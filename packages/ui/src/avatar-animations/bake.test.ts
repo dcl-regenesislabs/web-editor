@@ -1,0 +1,104 @@
+import { readFileSync } from 'node:fs'
+import { AnimationMixer, LoopOnce, Quaternion, Vector3 } from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { describe, expect, it } from 'vitest'
+import { inspectModel } from '../model-info'
+import { sampleAvatar } from '../three/avatar-motion'
+import { avatarTemplate } from './bake'
+
+const template = readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url))
+
+function bake(code: string, loop = false) {
+  const rig = avatarTemplate(template)
+  return rig.exportClip('low-reach', sampleAvatar(code, rig.nodes), loop)
+}
+
+describe('avatar motion', () => {
+  it.each([
+    { stance: 'plant()', left: [.089, 0], right: [-.089, 0], yaw: 0 },
+    { stance: 'plant([.039,.277,-73],[.039,-.277,-107])', left: [.039,.277], right: [.039,-.277], yaw: -80 }
+  ])('keeps both feet planted through a full crouch with $stance', async ({ stance, left, right, yaw }) => {
+    const clip = bake(`
+      ${stance}
+      const bend = (t, y, angle) => pose(t, {offset:[.04,y,.02], Hips:[0,${yaw},0], Spine:[angle,0,0]})
+      bend(0,-.14,0)
+      bend(.6,-.32,25)
+      bend(1.2,-.14,0)
+    `, true)
+    expect(clip).toMatchObject({ clip: 'low_reach_Avatar', frames: 37, seconds: 1.2 })
+    expect(inspectModel(clip.bytes)).toMatchObject({ animations: [clip.clip], externalResources: [] })
+    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    expect(animations[0].tracks).toHaveLength(63)
+    const mixer = new AnimationMixer(scene)
+    const action = mixer.clipAction(animations[0]).setLoop(LoopOnce, 1)
+    action.clampWhenFinished = true
+    action.play()
+    const at = (name: string) => scene.getObjectByName('Avatar_' + name)!.getWorldPosition(new Vector3())
+    mixer.setTime(0)
+    const start = at('Head')
+    const height = at('LeftFoot').y
+    for (let frame = 0; frame <= 36; frame++) {
+      mixer.setTime(frame / 30)
+      for (const [name, [x,z]] of [['LeftFoot', left], ['RightFoot', right]] as const) {
+        expect(at(name).distanceTo(new Vector3(x, height, z))).toBeLessThan(.0001)
+      }
+      if (frame === 18) expect(at('Head').y).toBeLessThan(start.y - .17)
+    }
+    expect(at('Head').distanceTo(start)).toBeLessThan(.0001)
+  })
+
+  it('keeps one wrist relative to the turning head and the other on a fixed target', async () => {
+    const clip = bake(`
+      plant()
+      const hold = (t, yaw) => pose(t, {
+        offset:[0,-.12,0], Head:[0,yaw,0],
+        RightReach:{from:"Head",at:[-.12,0,.15],turn:[0,180,0]},
+        LeftReach:{at:[.26,1.1,.32]}
+      })
+      pose(0,{})
+      hold(.4,-30)
+      hold(1.4,30)
+      pose(1.8,{})
+    `, true)
+    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const head = scene.getObjectByName('Avatar_Head')!
+    const neutral = head.getWorldQuaternion(new Quaternion()).invert()
+    const mixer = new AnimationMixer(scene)
+    mixer.clipAction(animations[0]).play()
+    for (let frame = 12; frame <= 42; frame++) {
+      mixer.setTime(frame / 30)
+      const facing = head.getWorldQuaternion(new Quaternion()).multiply(neutral)
+      const target = new Vector3(-.12,0,.15).applyQuaternion(facing).add(head.getWorldPosition(new Vector3()))
+      const right = scene.getObjectByName('Avatar_RightHand')!.getWorldPosition(new Vector3())
+      const left = scene.getObjectByName('Avatar_LeftHand')!.getWorldPosition(new Vector3())
+      expect(right.distanceTo(target)).toBeLessThan(.0001)
+      expect(left.distanceTo(new Vector3(.26,1.1,.32))).toBeLessThan(.0001)
+    }
+  })
+
+  it.each([
+    ['pose(0,{})', /two timed/],
+    ['pose(0,{});pose(0,{})', /increase/],
+    ['pose(0,{});pose(10,{})', /300 keys/],
+    ['pose(0,{});pose(1,{RightReach:{at:[2,2,2]}})', /wrist out of reach/],
+    ['pose(0,{LeftReach:{at:[0,0,0]},LeftArm:[0,0,0]})', /controls the arm/],
+    ['pose(0,{Elbow:[1,2,3]})', /Unknown avatar bone/],
+    ['pose(0,{Head:[1,2,NaN]})', /finite/],
+    ['plant();pose(0,{LeftLeg:[0,0,0]})', /plant controls/],
+    ['plant();pose(0,{RightToeBase:[0,0,0]})', /plant controls/],
+    ['plant();pose(0,{});pose(1,{offset:[0,2,0]})', /out of reach/],
+    ['pose(0,{});pose(1,{RightArm:[30,0,0]})', /End a loop/]
+  ])('rejects invalid choreography %s', (code, error) => {
+    expect(() => bake(code, true)).toThrow(error)
+  })
+
+  it('checks untrusted samples before writing any GLB', () => {
+    const rig = avatarTemplate(template)
+    const samples = sampleAvatar('pose(0,{});pose(.1,{})', rig.nodes)
+    const exportSamples = (values: Float32Array) => rig.exportClip('pose', values, false)
+    expect(() => exportSamples(samples.slice(1))).toThrow(/count/)
+    expect(() => exportSamples(samples.slice().fill(0))).toThrow(/rotation/)
+    expect(() => exportSamples(samples.slice().fill(NaN))).toThrow(/finite/)
+    expect(() => exportSamples(samples.slice().fill(1e9, -1))).toThrow(/hips/)
+  })
+})

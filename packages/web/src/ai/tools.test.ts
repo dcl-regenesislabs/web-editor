@@ -41,6 +41,17 @@ describe('assistant browser tools', () => {
     expect((await build()).avatarMotion.aimedActions).toEqual([])
   })
 
+  it('distinguishes movement clips from actions requiring emote permission', async () => {
+    const { run, files, encoder } = setup()
+    files.set('scene.json', encoder.encode('{}'))
+    const ride = 'AvatarMovement.createOrReplace(engine.PlayerEntity, { animation: {src:path} })'
+    files.set('src/scripts/Ride.ts', encoder.encode(ride))
+    const review = async () => JSON.parse(await run('build', { reviewMotion: true })).avatarMotion.review
+    expect(await review()).toContain('AvatarMovement')
+    files.set('src/scripts/Ride.ts', encoder.encode(ride + '\ntriggerSceneEmote({src:path})'))
+    expect(await review()).toContain('ALLOW_TO_TRIGGER_AVATAR_EMOTE')
+  })
+
   it('reports missing body motion even when the prop moves and the runtime contains unused animation helpers', async () => {
     const { run, files, encoder } = setup()
     files.set('scene.json', encoder.encode('{}'))

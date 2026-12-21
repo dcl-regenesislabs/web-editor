@@ -210,7 +210,8 @@ Each reply shows when it started and how long it took, counting up while it runs
 Usage and context meters are hidden; hosting limits are documented in the service guide.
 The assistant can import library prefabs, read their code, and place them as they are or copy that code into the game's own scripts and change it. It can also search 45 Creator Hub avatar animation clips. Animation imports
 download only a selected catalog entry, verify its content hash and preserve existing project files. They
-return a local `_emote.glb` path; the assistant still needs to wire playback and inspect motion in the game.
+return a local `_emote.glb` path. For [custom avatar motion](docs/EMOTES.md) the assistant writes editable
+pose scripts and the browser bakes a new clip using the editor's rig. Playback requires separate scene code.
 It can inspect model bounds and animation names, and use viewport images
 and runtime diagnostics to refine the result. It can attach prefabs to existing scene objects so visuals
 and trigger areas follow their movement. Redone creations remain authored and survive later saves,

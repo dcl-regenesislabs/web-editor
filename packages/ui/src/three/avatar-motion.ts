@@ -1,0 +1,185 @@
+import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three'
+import { AVATAR_FPS, MAX_AVATAR_FRAMES, type RigNode } from './protocol'
+
+const degrees = Math.PI / 180
+const rotation = (x: number, y: number, z: number) =>
+  new Quaternion().setFromEuler(new Euler(x * degrees, y * degrees, z * degrees, 'YXZ'))
+
+function triple(value: unknown, name: string): Vector3 {
+  if (!Array.isArray(value) || value.length !== 3 || ![value[0], value[1], value[2]].every(Number.isFinite)) {
+    throw Error(name + ' needs three finite numbers.')
+  }
+  return new Vector3().fromArray(value)
+}
+
+function basis(direction: Vector3, front: Vector3): Quaternion {
+  const y = direction.clone().normalize().negate()
+  const x = y.clone().cross(front).normalize()
+  return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, x.clone().cross(y)))
+}
+
+interface Target {
+  anchor?: number
+  at: Vector3
+  turn: Quaternion
+}
+
+interface Pose {
+  reaches: Map<string, Target>
+  time: number
+  offset: Vector3
+  turns: Map<number, Quaternion>
+}
+
+export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBuffer> {
+  const nodes = rig.map(n => {
+    const node = new Object3D()
+    if (n.rotation) node.quaternion.fromArray(n.rotation).normalize()
+    if (n.translation) node.position.fromArray(n.translation)
+    if (n.scale) node.scale.fromArray(n.scale)
+    return node
+  })
+  rig.forEach((n, i) => n.children?.forEach(child => nodes[i].add(nodes[child])))
+  const origin = nodes.map(n => n.getWorldPosition(new Vector3()))
+  const rest = nodes.map(n => n.getWorldQuaternion(new Quaternion()))
+  const index = (name: string) => {
+    const i = rig.findIndex(n => n.name === 'Avatar_' + name)
+    if (i < 0) throw Error('Unknown avatar bone ' + name + '. See game-feel/avatar-motion.md.')
+    return i
+  }
+  const hips = index('Hips')
+  const root = nodes[hips].parent!
+  const parents = nodes.map(n => nodes.indexOf(n.parent!))
+  const keys: Pose[] = []
+  const targets = new Map<string, Vector3>()
+  const plant = (left = [0.089, 0, 0], right = [-0.089, 0, 0]) => {
+    if (keys.length || targets.size) throw Error('Call plant once before the first pose.')
+    targets.set('Left', triple(left, 'Left ankle [x,z,yaw]'))
+    targets.set('Right', triple(right, 'Right ankle [x,z,yaw]'))
+  }
+  const pose = (time: number, angles: Record<string, unknown>) => {
+    if (keys.length >= MAX_AVATAR_FRAMES || !Number.isFinite(time) || time * AVATAR_FPS > MAX_AVATAR_FRAMES - 1 + 1e-6 ||
+      (keys.length === 0 ? time !== 0 : time <= keys[keys.length - 1].time)) {
+      throw Error('Start at 0 and increase pose times in seconds, up to 299/30 seconds and 300 keys.')
+    }
+    if (!angles || typeof angles !== 'object' || Array.isArray(angles)) throw Error('Use pose(seconds, { Bone: [x,y,z] }).')
+    const turns = new Map<number, Quaternion>()
+    const reaches = new Map<string, Target>()
+    const offset = triple(angles.offset ?? [0, 0, 0], 'offset')
+    for (const [key, value] of Object.entries({ LeftArm: [0, 0, -78], RightArm: [0, 0, 78], ...angles })) {
+      if (key === 'offset') continue
+      if (key === 'LeftReach' || key === 'RightReach') {
+        const side = key.slice(0, -5)
+        if (!value || typeof value !== 'object' || !('at' in value)) throw Error(key + ' needs {at:[x,y,z], from:"Head" or "Hips" or "Ground", turn:[x,y,z]}.')
+        if (['Arm', 'ForeArm', 'Hand'].some(joint => side + joint in angles)) throw Error(key + ' controls the arm, forearm and hand.')
+        const from = 'from' in value ? value.from : 'Ground'
+        if (from !== 'Ground' && from !== 'Head' && from !== 'Hips') throw Error('Reach from Ground, Head or Hips.')
+        const { x, y, z } = triple('turn' in value ? value.turn : [0, side === 'Right' ? 90 : -90, 0], key + '.turn')
+        reaches.set(side, { anchor: from === 'Ground' ? undefined : index(from), at: triple(value.at, key + '.at'), turn: rotation(x, y, z) })
+        continue
+      }
+      if (targets.size && /^(Left|Right)(UpLeg|Leg|Foot|ToeBase)$/.test(key)) throw Error('plant controls ' + key + '. Move the hips or omit plant.')
+      const { x, y, z } = triple(value, key)
+      turns.set(index(key), rotation(x, y, z))
+    }
+    keys.push({ time, offset, turns, reaches })
+  }
+  new Function('pose', 'plant', code)(pose, plant)
+  if (keys.length < 2) throw Error('Give at least two timed poses, including the final pose.')
+  const seconds = keys[keys.length - 1].time
+  const count = Math.round(seconds * AVATAR_FPS) + 1
+  if (count < 2) throw Error('An avatar clip needs at least one frame interval.')
+  const joints = nodes.length - 1
+  const samples = new Float32Array(count * (4 * joints + 3))
+  const identity = new Quaternion()
+  const deltas = rest.map(() => new Quaternion())
+  const points = origin.map(p => p.clone())
+  const edges = origin.map((p, i) => parents[i] < 0 ? p : p.clone().sub(origin[parents[i]]))
+
+  function limb(side: string, arm: boolean) {
+    const top = index(side + (arm ? 'Arm' : 'UpLeg'))
+    const mid = index(side + (arm ? 'ForeArm' : 'Leg'))
+    const tip = index(side + (arm ? 'Hand' : 'Foot'))
+    const upper = edges[mid].length(), lower = edges[tip].length()
+    const restPole = new Vector3(0, 0, arm ? -1 : 1)
+    const fromA = basis(edges[mid], restPole).invert(), fromB = basis(edges[tip], restPole).invert()
+    const label = side + (arm ? ' wrist' : ' foot')
+    function solve(target: Target, weight: number, time: number) {
+      const pole = arm
+        ? new Vector3(side === 'Left' ? .8 : -.8, -1, -.45).applyQuaternion(deltas[parents[top]])
+        : restPole.clone().applyQuaternion(target.turn)
+      const start = points[top]
+      const dir = target.at.clone().sub(start), dist = dir.length()
+      if (dist < 1e-6 || (weight === 1 && (dist > upper + lower + 1e-5 || dist < Math.abs(upper - lower)))) {
+        throw Error(label + ' out of reach at ' + time.toFixed(2) + ' s. Adjust the target or hips.')
+      }
+      dir.normalize()
+      // The elbow or knee lies on the circle where the two bone-length spheres meet.
+      const along = (upper * upper - lower * lower + dist * dist) / (2 * dist)
+      const bend = pole.clone().addScaledVector(dir, -dir.dot(pole)).normalize()
+      if (bend.lengthSq() < .5) throw Error('Cannot determine bend direction for ' + label)
+      const first = dir.clone().multiplyScalar(along).addScaledVector(bend, Math.sqrt(Math.max(0, upper * upper - along * along)))
+      deltas[top].slerp(basis(first, bend).multiply(fromA), weight)
+      deltas[mid].slerp(basis(dir.multiplyScalar(dist).sub(first), bend).multiply(fromB), weight)
+      deltas[tip].slerp(target.turn, weight)
+    }
+    return { side, tip, solve }
+  }
+
+  const legs = [...targets].map(([side, target]) => {
+    const leg = limb(side, false)
+    const at = new Vector3(target.x, origin[leg.tip].y, target.y)
+    return { ...leg, target: { at, turn: rotation(0, target.z, 0) } }
+  })
+  const arms = ['Left', 'Right'].filter(side => keys.some(k => k.reaches.has(side))).map(side => limb(side, true))
+  function resolve({ anchor, at, turn }: Target) {
+    if (anchor === undefined) return { at: at.clone(), turn: turn.clone() }
+    return { at: at.clone().applyQuaternion(deltas[anchor]).add(points[anchor]), turn: deltas[anchor].clone().multiply(turn) }
+  }
+
+  let key = 0
+  for (let frame = 0; frame < count; frame++) {
+    const time = seconds * (frame / (count - 1))
+    while (key < keys.length - 2 && time > keys[key + 1].time) key++
+    const start = keys[key], end = keys[key + 1]
+    const u = (time - start.time) / (end.time - start.time)
+    const mix = u * u * (3 - 2 * u)
+    const hip = start.offset.clone().lerp(end.offset, mix).add(origin[hips])
+    function apply(i: number) {
+      const parent = parents[i]
+      if (i === hips) points[i].copy(hip)
+      else points[i].copy(edges[i]).applyQuaternion(deltas[parent]).add(points[parent])
+      deltas[i].copy(start.turns.get(i) ?? identity).slerp(end.turns.get(i) ?? identity, mix).premultiply(deltas[parent])
+      rig[i].children?.forEach(apply)
+    }
+    apply(hips)
+    for (const leg of legs) {
+      leg.solve(leg.target, 1, time)
+      rig[leg.tip].children?.forEach(apply)
+    }
+    for (const arm of arms) {
+      const a = start.reaches.get(arm.side), b = end.reaches.get(arm.side)
+      const source = a ?? b
+      if (!source) continue
+      const weight = a && b ? 1 : a ? 1 - mix : mix
+      if (weight === 0) continue
+      const target = resolve(source)
+      if (a && b) {
+        const next = resolve(b)
+        target.at.lerp(next.at, mix)
+        target.turn.slerp(next.turn, mix)
+      }
+      arm.solve(target, weight, time)
+      rig[arm.tip].children?.forEach(apply)
+    }
+    let track = 0
+    for (let i = 0; i < nodes.length; i++) {
+      if (parents[i] < 0) continue
+      const parent = parents[i]
+      const local = deltas[parent].clone().multiply(rest[parent]).invert().multiply(deltas[i]).multiply(rest[i]).normalize()
+      local.toArray(samples, (track++ * count + frame) * 4)
+    }
+    root.worldToLocal(hip).toArray(samples, joints * count * 4 + frame * 3)
+  }
+  return samples
+}

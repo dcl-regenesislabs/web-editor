@@ -70,7 +70,7 @@ first clip autoplays without an Animator override, so explicitly establish the
 resting state for action-driven props. Start, interrupt and stop work from the
 station state, including reset and loss of the worker. Wire the clip names the build
 returned, not the ones the brief asked for. Read animations-tweens for scene-side control;
-an avatar pose needs the avatar-animation API and compatible rig, not a prop clip.
+for player poses use [avatar motion](../game-feel/avatar-motion.md) with avatar:true.
 
 ## Keep gameplay stable while changing art
 

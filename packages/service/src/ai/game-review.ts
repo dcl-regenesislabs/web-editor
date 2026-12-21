@@ -31,18 +31,19 @@ function landedOnPrimitive(value: unknown): boolean {
 /** Whether a scene_request changes the scene, rather than only reading it. */
 export const changesScene = (request: unknown): boolean => sceneEffect(request) !== 'none'
 export function changesProject(tool: string, args: Record<string, unknown>): boolean {
-  if (tool === 'scene_request') return changesScene(args.request)
+  if (tool === 'scene_request') return sceneEffect(args.request, true) !== 'none'
   if (tool === 'asset_request') return args.action === 'import_prefab' || args.action === 'import_animation'
   return ['write_file', 'edit_file', 'build_models', 'write_modules', 'make_thumbnail'].includes(tool)
 }
 
-function sceneEffect(request: unknown): Effect {
+function sceneEffect(request: unknown, includeFiles = false): Effect {
   if (typeof request === 'string') {
-    try { return sceneEffect(JSON.parse(request)) } catch { return 'none' }
+    try { return sceneEffect(JSON.parse(request), includeFiles) } catch { return 'none' }
   }
-  if (Array.isArray(request)) return worst(request.map(sceneEffect))
+  if (Array.isArray(request)) return worst(request.map(item => sceneEffect(item, includeFiles)))
   if (!object(request) || typeof request.type !== 'string' || READ_SCENE.has(request.type)) return 'none'
-  if (request.type === 'batch' && Array.isArray(request.requests)) return worst(request.requests.map(sceneEffect))
+  if (request.type === 'batch' && Array.isArray(request.requests)) return worst(request.requests.map(item => sceneEffect(item, includeFiles)))
+  if (request.type === 'buildModel' && request.avatar === true) return includeFiles ? 'behaviour' : 'none'
   const look = (request.type === 'setComponent' || request.type === 'removeComponent') && typeof request.component === 'string' && LOOK_COMPONENTS.has(request.component)
   return look ? 'look' : 'behaviour'
 }

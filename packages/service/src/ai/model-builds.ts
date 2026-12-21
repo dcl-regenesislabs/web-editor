@@ -260,7 +260,7 @@ export function createModelBuilds(options: {
   }
 
   function recordScene(request: unknown, result: unknown): void {
-    if (!object(request) || !object(result)) return
+    if (!object(request) || !object(result) || (request.type === 'buildModel' && request.avatar === true)) return
     if (options.composition) stations.observe(request, result)
     if (typeof result.id === 'string') rejectedSources.delete(result.id)
     if (request.type === 'buildModel') {

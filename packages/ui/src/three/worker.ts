@@ -1,3 +1,4 @@
+import { sampleAvatar } from './avatar-motion'
 import { generateDistrict } from './district'
 import { architecture } from './district-architecture'
 import type { DistrictLayer } from '@dcl-editor/contract'
@@ -10,7 +11,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
-import type { ThreeReply, ThreeRequest, WorkSurface } from './protocol'
+import type { ThreeReply, ThreeRequest, RigNode, WorkSurface } from './protocol'
 import { scriptError } from './script-error'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
@@ -225,7 +226,7 @@ function capGeometry(): void {
   }
 }
 
-async function build(code: string, model: string, surface?: WorkSurface): Promise<void> {
+async function build(code: string, model: string, surface?: WorkSurface, avatar?: RigNode[]): Promise<void> {
   // a build worker runs one script and is thrown away, so it is locked for good
   const now = performance.now.bind(performance)
   const started = now()
@@ -233,6 +234,11 @@ async function build(code: string, model: string, surface?: WorkSurface): Promis
   lockDown(self)
   const refused = refusedSyntax(code)
   if (refused !== null) throw new Error(refused)
+  if (avatar) {
+    const samples = sampleAvatar(code, avatar)
+    reply({ kind: 'posed', samples }, [samples.buffer])
+    return
+  }
   capGeometry()
   namer = partNamer(model)
   const root = new THREE.Group()
@@ -350,7 +356,7 @@ function handle(event: MessageEvent<ThreeRequest>): void {
     if (!['build', 'view', 'preview', 'clip'].includes(request.kind) && view === null) return
     if ((request.kind === 'build' && mode !== 'build') || ((request.kind === 'view' || request.kind === 'preview') && mode !== 'view')) throw new Error(`a ${String(mode)} worker does not ${request.kind}`)
     if (request.kind === 'build') {
-      build(request.code, request.name, request.surface).catch((error: unknown) => reply({ kind: 'failed', error: scriptError(error, request.code) }))
+      build(request.code, request.name, request.surface, request.avatar).catch((error: unknown) => reply({ kind: 'failed', error: scriptError(error, request.code) }))
     } else if (request.kind === 'view') {
       show(request)
     } else if (request.kind === 'preview') {

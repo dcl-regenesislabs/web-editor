@@ -1,9 +1,9 @@
+import { buildAvatar } from './avatar-build'
 import { rememberBounds } from './model-framing'
 import { buildDistrict } from './district'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import { attachScript } from '../script/attach'
-import { readOptionalProjectFile } from '../engine/read-project-file'
-import { isModelScriptPath, isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
+import { isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
@@ -36,7 +36,7 @@ import { modelStats, optimizePlacedModel } from './optimize-model'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
 import { fitModelHeight, fitNewDisplay, hasPlacementScale, modelCollisions, replacementPose, staleAnimator, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
-import { modelScriptExclusion } from './model-scripts'
+import { ignoreModelScripts, modelSource } from './model-source'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
@@ -367,6 +367,9 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     return { ...placed, size: info?.bounds?.size ?? sizeOf(asset), bounds: info?.bounds ?? null, ...cost }
   }
   if (request.type === 'optimizeModel') return optimizePlacedModel(request, signal, { entity, needEditMode, setComponent })
+  if (request.type === 'buildModel' && request.avatar !== undefined) {
+    return buildAvatar(request, signal, needEditMode)
+  }
   if (request.type === 'buildModel' && request.district !== undefined) {
     if (request.into !== 'Terrain' || Object.keys(request).some(key => !['type', 'into', 'district'].includes(key)))
       throw Error('Use only buildModel, into Terrain and district for a fresh settlement.')
@@ -634,15 +637,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     : target === undefined ? '' : entityName(state.snapshot, target) ?? String(request.into)
   const slug = modelSlug(name)
   if (slug === '' || slug.length > 60) throw new Error('buildModel needs name (or into): 1–60 letters or digits.')
-  let scriptPath = `models/src/${slug}.js`
-  let code = request.code
-  if (request.script !== undefined) {
-    if (code !== undefined) throw new Error('Give code or script, not both.')
-    if (!isModelScriptPath(request.script)) throw new Error('script must be a saved model script: models/src/<name>.js.')
-    scriptPath = request.script
-    code = new TextDecoder('utf-8', { fatal: true }).decode(await dataLayerReadFileBytes(scriptPath))
-  }
-  if (typeof code !== 'string' || code.length > 60_000) throw new Error('buildModel needs code or a saved script under 60,000 characters.')
+  const { code, script } = await modelSource(request)
+  const scriptPath = script ?? `models/src/${slug}.js`
   const buildStarted = performance.now()
   const { bytes, library, warnings, notes, times } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target))
   const modelBuildMs = Math.round(performance.now() - buildStarted)
@@ -766,20 +762,6 @@ async function placeGltf(request: Record<string, unknown>, rel: string, fallback
     // new content can re-instance the scene, which drops the editor's pick colliders
     void uiResyncScene()
   }
-}
-
-// model scripts are for editing, not for players: keep them out of the published scene
-// one at a time: two builds at once would each read the list without the line and both add it
-let ignoring: Promise<void> = Promise.resolve()
-function ignoreModelScripts(): Promise<void> {
-  ignoring = ignoring.then(addModelScriptsIgnore, addModelScriptsIgnore)
-  return ignoring
-}
-
-async function addModelScriptsIgnore(): Promise<void> {
-  const current = new TextDecoder('utf-8', { fatal: true }).decode(await readOptionalProjectFile('.dclignore'))
-  const next = modelScriptExclusion(current)
-  if (next !== current) await dataLayerSaveFile('.dclignore', next)
 }
 
 const ICON_CREDITS = `${ICON_DIR}/CREDITS.md`

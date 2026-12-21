@@ -1,0 +1,72 @@
+# Create an avatar emote
+
+For a custom motion or a gap in the catalog, write the choreography yourself.
+Call `scene_request` with `{type:"buildModel", avatar:true, name:"Lookout", loop:true, code:"..."}`.
+This creates an animation for the player's existing body and wearables. No entity or model search.
+Use a separate call per clip. Save the returned path before writing playback code.
+
+## Pose script
+
+Plain synchronous JavaScript with Math, pose and plant. For example, a low bow with a pause:
+
+```js
+plant()
+function bow(t, depth, bend) {
+  pose(t, {offset:[0,-depth,0], Spine:[bend,0,0], Spine1:[bend/2,0,0], Head:[-bend/3,0,0]})
+}
+bow(0,.03,0)
+bow(.55,.13,24)
+bow(.85,.13,24)
+bow(1.6,.03,0)
+```
+
+- Start at 0 seconds. Give 2–300 increasing keys through 9.96 s. The browser eases between
+  poses at 30 fps. Repeat a pose to hold it. With loop:true end exactly where you started.
+  Include anticipation, contact and recovery. Use intermediate keys for turns over 180°.
+- Every pose is complete. Omitted joints are at rest with arms lowered
+  (LeftArm [0,0,-78], RightArm [0,0,78]). offset is hip displacement in metres.
+  +x is the avatar's left, +y up, +z forward. Rotations [x,y,z] are degrees in the
+  resting avatar axes, applied Z then X then Y, inherited from the parent.
+  Positive Spine x bows forward. Negative arm x raises a lowered arm forward.
+  [0,0,0] at the upper arm reaches sideways.
+- Use Hips, Spine, Spine1, Spine2, Neck, Head. Prefix the following with Left or Right:
+  Shoulder, Arm, ForeArm, Hand, UpLeg, Leg, Foot, ToeBase. Fingers use e.g. LeftHandIndex1
+  (Thumb, Index, Middle, Ring, Pinky, segments 1–4).
+- Optional plant() before the first pose holds both ankles in place and bends knees toward
+  the toes. For a custom stance pass two [x,z,yawDegrees] arrays, left then right,
+  e.g. plant([.2,.04,10],[-.2,-.04,-10]). Lower the hips for a wide stance. If a foot
+  is out of reach, reduce stance width or lower the hips at the reported time. Omit
+  plant for steps, airborne moves or manual leg rotations. Animate travel in gameplay.
+- For contact, use the built-in arm solver instead of calculating angles. Inside a pose use
+  `RightReach:{from:"Ground",at:[-.2,1.18,.36],turn:[0,90,0]}` or LeftReach. Target the wrist,
+  allowing another 9 cm to the knuckles. From Head or Hips, the offset in metres and turn
+  follow that joint. From Ground (default), use absolute avatar coordinates from between
+  the feet. The standing head pivot is about 1.735 m high and the hips 1 m. Arm reach
+  from the shoulder is 54 cm. Turn sets hand rotation in degrees from the sideways T pose,
+  default fingers forward. Omit Arm, ForeArm and Hand on that side. You can still curl
+  fingers. Keep the target on consecutive keys to hold contact, omit it to release.
+- Edit the returned models/src script and pass its path as script instead of code to rebuild.
+  Rebind the returned animations/*_emote.glb path when it changes. Keep existing clips in use.
+
+## Playback
+
+For file-only requests stop after generation. For a stationary action declare
+ALLOW_TO_TRIGGER_AVATAR_EMOTE in scene.json and use triggerSceneEmote({src:path, loop:true})
+from ~system/RestrictedActions on entry. Match loop to the clip. Call stopEmote({}) on
+exit or cancellation. Walking interrupts these actions. See [work animation](work-animation.md).
+
+For custom locomotion on Bevy, check the project's SDK for AvatarMovement first.
+Only take over when the game controls movement. Update from the controller each tick:
+
+```ts
+AvatarMovement.createOrReplace(engine.PlayerEntity, {
+  velocity, orientation: yawDegrees, groundDirection: { x: 0, y: -1, z: 0 },
+  animation: { src: path, idle: false, loop: true, speed: 1, transitionSeconds: .12, sounds: [] }
+})
+```
+
+Supply velocity in metres per second, gravity, jump and facing. Match the pose to speed
+and turn state. Keep equipment aligned to the player. On exit and reset stop writing
+and call AvatarMovement.deleteFrom(engine.PlayerEntity). Keep ordinary movement available
+for clients without this support. Check bindings in code. Generating a clip alone cannot
+establish hand contact, game playback or cross-client support.

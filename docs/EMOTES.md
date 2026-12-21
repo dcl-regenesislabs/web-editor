@@ -1,8 +1,7 @@
 # Emotes in scenes
 
 What a scene can do with avatar emotes today, what the editor ships, and what is still open.
-Researched 2026-11-03 from bevy-explorer's source and docs.decentraland.org. Nothing below about
-the marketplace or generation is built yet.
+Researched 2026-11-03 from bevy-explorer's source and docs.decentraland.org.
 
 ## What the engine plays
 
@@ -16,6 +15,20 @@ the marketplace or generation is built yet.
 A scene emote file: the Decentraland rig (`Armature`, bones `Avatar_*`, 62 of them), one clip named
 `<Name>_Avatar`, at most 300 frames at 30 fps, at most 3 MB. A prop emote adds an `Armature_Prop`
 and a `<Name>_Prop` clip of the same length (≤3k triangles, 2 materials, 2 textures).
+
+## Custom avatar motion
+
+Ask the assistant to create an emote, for example “Make a looping bow with a short pause at the bottom.”
+It writes [pose keyframes](../packages/service/skills/game-feel/avatar-motion.md) using the avatar mode of
+`buildModel`. The existing model worker interpolates turns and can keep feet planted
+or guide a wrist to a target relative to the ground, hips or head.
+The editor checks sample counts, rotations, hip positions and loop closure. It reuses the verified Chop file's
+rig and replaces all of its animation tracks. There is no separate motion service or Blender step.
+
+The project gets a versioned clip in `animations/` and unpublished JavaScript in `models/src/`.
+Editing and rebuilding a script can produce a new path. Bind that path to the action. For moving stances
+the Bevy player controller can set `AvatarMovement.animation.src`. This requires a scene that controls
+movement. Other clients may need a fallback. Hand contact with props still needs individual choreography.
 
 ## What ships
 
@@ -41,13 +54,6 @@ node packages/kit/scripts/make-pickup-emotes.mjs
   - A Node retargeter from Mixamo/BVH skeletons onto `Avatar_*`.
   - A validator for the limits above.
   - A few prop templates (chest, lever, sword) with parametric timing.
-- [ ] **Generating emotes in real time from a prompt.**
-  - Hosted text-to-motion: Viggle returns a Mixamo-skeleton GLB for about $0.10; Meshy and
-    DeepMotion are the alternatives.
-  - Then our retargeter and the validator, then a preview before it lands in the scene.
-  - Not self-hosted for now. HY-Motion's license excludes the EU, UK and South Korea, outputs
-    included. The HumanML3D/AMASS-trained models (MoMask, T2M-GPT, MDM) are non-commercial.
-  - Prop emotes that touch an object need templates; generation can't place a hand on a lid.
 - [ ] **Marketplace emotes by URN.**
   - `https://marketplace-api.decentraland.org/v1/catalog?category=emote` (no auth) lists them with
     a thumbnail, URN, loop and prop/sound flags.

@@ -103,8 +103,8 @@ and trace input through the responsible system to a visible change. Include reje
 interruption and recovery. Use native pointer hover and outlines for aimed interactions.
 Equip the first tool visibly at spawn, restore it after reset and replace it on upgrade.
 For physical work sync a fitting body motion, prop contact, sound and result. A dance or
-celebration cannot represent work. Prefer a matching kit action or verified clip. If a
-motion is unavailable, animate the working part and identify the gap. A hazard needs a
+celebration cannot represent work. Prefer a matching kit action or verified clip. Otherwise create
+a custom clip with [avatar motion](../game-feel/avatar-motion.md). A hazard needs a
 reachable trigger, a readable warning, counterplay and a consequence.
 
 ## Progression

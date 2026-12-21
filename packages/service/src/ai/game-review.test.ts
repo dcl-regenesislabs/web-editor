@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { gameReview, loadedClean, validationPrompt } from './game-review.ts'
+import { changesProject, changesScene, gameReview, loadedClean, validationPrompt } from './game-review.ts'
 
 const image = { mimeType: 'image/jpeg', image: 'test-image' }
 const BUILD = 'a clean build after the last change'
@@ -21,6 +21,20 @@ function validated() {
   expect(turn.review.missing()).toEqual([])
   return turn
 }
+
+it('records file-only emotes without requesting a picture or build of an unchanged scene', () => {
+  const { review, saw } = watched()
+  const clip = { type: 'buildModel', avatar: true, name: 'Reach' }
+  const request = { type: 'batch', requests: [clip, { type: 'outline' }] }
+  expect(changesProject('scene_request', { request })).toBe(true)
+  expect(changesScene(request)).toBe(false)
+  saw('scene_request', { request }, {})
+  expect(review.missing()).toEqual([])
+  saw('scene_request', { request: { type: 'batch', requests: [clip, { type: 'buildModel', name: 'Desk' }] } }, {})
+  expect(review.missing()).toEqual([BUILD, SCENE])
+  saw('write_file', { path: 'src/scripts/Reach.ts' }, {})
+  expect(review.missing()).toEqual([BUILD])
+})
 
 it('requests a build for game HUD edits and ends in edit mode', () => {
   const { review, saw } = watched()

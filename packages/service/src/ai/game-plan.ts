@@ -98,7 +98,7 @@ export const GAME_PLAN_DESCRIPTION = 'Record the game design before building. Pr
   'To revise a recorded design, send revise with its revision ID and only changed fields. Replace lists in full.'
 
 const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look and place. Use exact target names. ' +
-  'Resolve avatar motions through search_animations. Check clip paths, permissions and action bindings in code. ' +
+  'Use search_animations for existing actions or game-feel/avatar-motion.md for custom motion. Check clip paths, permissions and action bindings in code. ' +
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
 export const GAME_PLAN_RULE = `Call plan_game before implementing a new game or substantial redesign.

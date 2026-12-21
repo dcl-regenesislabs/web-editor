@@ -276,6 +276,9 @@ scene_request accepts one request:
   model from actual rotated bounds, grounded and centred at position. Catalog sizes/pivots can be wrong.
   Use height or scale, not both. Without height, position uses the original pivot. Returns SDK-local bounds,
   native size, texture/material cost and remaining scene textures; address the reported resource if it constrains this scene.
+- For a custom avatar emote or when no clip fits, read_skill {path:"game-feel/avatar-motion.md"} and write
+  {type:"buildModel",avatar:true,name:"...",code:"<pose script>",loop?:true}. This saves a scene emote and
+  editable source without placing an entity. Use the returned path for playback.
 - {type:"buildModel",name:"Stone Tower",code:"<script>",position:{x:8,y:0,z:8}} builds a model from a three.js
   script, saving the GLB to models/ and unpublished source to models/src/<name>.js. into:"Tower" updates that
   entity instead of creating one, with the same transform and collisions rules as placeModel. ${MODEL_SCRIPT_RULES}

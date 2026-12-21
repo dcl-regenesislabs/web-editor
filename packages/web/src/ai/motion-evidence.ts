@@ -21,6 +21,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
   let imported = 0
   const aimedActions: string[] = []
   let directPlayback = false
+  let movement = false
   let stop = false
   for (const [path, bytes] of files) {
     if (/^custom\/.+_emote\.glb$/i.test(path)) bundled++
@@ -30,12 +31,15 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
         !/\b(?:addInteractions|inputSystem\.(?:isTriggered|isPressed))\s*\(/.test(source)) aimedActions.push(path)
     directPlayback ||= /\btrigger(?:Scene)?Emote\s*\(/.test(source)
+    movement ||= /\bAvatarMovement\.(?:create|createOrReplace|getMutable)\s*\(/.test(source) && /\banimation\s*[:=]/.test(source)
     stop ||= /\bstopEmote\s*\(/.test(source)
   }
-  const review = permission !== true
-    ? 'No confirmed avatar emote permission. If the player performs a manual action, wire its body motion and declare ALLOW_TO_TRIGGER_AVATAR_EMOTE.'
-    : !directPlayback && bundled === 0
-      ? 'No direct playback found. Check how manual actions move the avatar.'
-      : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
-  return { aimedActions, actions: actionChecks(files, permission, canTurn, plannedActions), permission, bundled, imported, directPlayback, stop, review }
+  const review = movement && !directPlayback && bundled === 0
+    ? 'Check the movement animation path, transitions and release of AvatarMovement on exit.'
+    : permission !== true
+      ? 'No confirmed avatar emote permission. If the player performs a manual action, wire its body motion and declare ALLOW_TO_TRIGGER_AVATAR_EMOTE.'
+      : !directPlayback && bundled === 0
+        ? 'No direct playback found. Check how manual actions move the avatar.'
+        : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
+  return { aimedActions, actions: actionChecks(files, permission, canTurn, plannedActions), permission, bundled, imported, directPlayback, movement, stop, review }
 }
