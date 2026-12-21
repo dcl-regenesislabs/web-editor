@@ -106,6 +106,17 @@ function pieces(I) {
         x.strokeStyle = 'rgba(255,210,140,.35)'; x.lineWidth = 1; x.setLineDash([3, 3])
         x.beginPath(); x.moveTo(rx + 5, ry + 4.5); x.lineTo(rx + rw - 5, ry + 4.5); x.moveTo(rx + 5, ry + rh - 4.5); x.lineTo(rx + rw - 5, ry + rh - 4.5); x.stroke(); x.setLineDash([])
       }],
+      ornament: [160, 14, (x, w, h) => {
+        const y = h / 2
+        for (const sd of [-1, 1]) {
+          const g = x.createLinearGradient(w / 2, 0, w / 2 + sd * (w / 2 - 4), 0); g.addColorStop(0, '#F2CF6E'); g.addColorStop(1, 'rgba(242,207,110,0)')
+          x.strokeStyle = g; x.lineWidth = 1.4; x.beginPath(); x.moveTo(w / 2 + sd * 10, y); x.lineTo(w / 2 + sd * (w / 2 - 4), y); x.stroke()
+          x.beginPath(); x.arc(w / 2 + sd * 14, y, 1.6, 0, 7); x.fillStyle = '#F2CF6E'; x.fill()
+        }
+        x.beginPath(); x.moveTo(w / 2, y - 6); x.lineTo(w / 2 + 7, y); x.lineTo(w / 2, y + 6); x.lineTo(w / 2 - 7, y); x.closePath()
+        const d = x.createLinearGradient(0, y - 6, 0, y + 6); d.addColorStop(0, '#E8553F'); d.addColorStop(1, '#8A1F12')
+        x.fillStyle = d; x.fill(); x.strokeStyle = '#F2CF6E'; x.lineWidth = 1.1; x.stroke()
+      }],
       button: [150, 40, capsuleButton(colorize(I.emberFill, '#B8321C', 1.5))],
       secondary: [150, 40, capsuleButton(colorize(I.emberFill, '#6B4A2B', 1.4))],
       chip: [120, 34, (x, w, h) => {
@@ -165,8 +176,8 @@ function pieces(I) {
         x.beginPath(); x.moveTo(22, 6); x.lineTo(w - 6, 6); x.lineTo(w - 22, h - 6); x.lineTo(6, h - 6); x.closePath()
         const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#1B1E24'); g.addColorStop(1, '#0C0D10'); x.fillStyle = g; x.fill()
         nine(x, colorize(I.neonBorder, '#9AA3B2', 1.2), 70, 44, 70, 44, 0.5, 0, 0, w, h, false)
-        for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { x.fillStyle = (i + j) % 2 ? '#FFFFFF' : '#16181C'; x.fillRect(22 + i * 4.5, 13 + j * 4.5, 4.5, 4.5) }
-        x.fillStyle = '#FFD000'; x.beginPath(); x.moveTo(23, 29); x.lineTo(45, 29); x.lineTo(43, 32); x.lineTo(21, 32); x.fill()
+        for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { x.fillStyle = (i + j) % 2 ? '#FFFFFF' : '#16181C'; x.fillRect(w - 50 + i * 4.5, h - 30 + j * 4.5, 4.5, 4.5) }
+        x.fillStyle = '#FFD000'; x.beginPath(); x.moveTo(w - 48, h - 14); x.lineTo(w - 26, h - 14); x.lineTo(w - 28, h - 11); x.lineTo(w - 50, h - 11); x.fill()
       }],
       button: [150, 40, (x, w, h) => { three(x, colorize(I.neonFill, '#FFC400', 1.7), 50, 50, 6, 6, w - 12, h - 12); three(x, colorize(I.neonBorder, '#D8DDE6', 1.2), 70, 70, 0, 0, w, h) }],
       secondary: [150, 40, (x, w, h) => { three(x, colorize(I.neonFill, '#4A505B', 1.3), 50, 50, 6, 6, w - 12, h - 12); three(x, colorize(I.neonBorder, '#9AA3B2', 1.2), 70, 70, 0, 0, w, h) }],

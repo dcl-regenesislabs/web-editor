@@ -83,8 +83,8 @@ export function HudChip(props: { value: string; label?: string; icon?: string; t
     ...face.shape, flexShrink: 0, pointerFilter: 'none' }} uiBackground={face.background}>
     {props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
       uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: toneColor(theme, props.tone) }} />}
-    {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={iconSize} nowrap={fit.oneLine} uiTransform={{ width: fit.label, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
-    <UiText value={shown} color={toneColor(theme, props.tone)} size={size.text * kick} height={iconSize} mono nowrap={fit.valueFits}
+    {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={iconSize} nowrap={fit.oneLine} font={theme.art?.fonts.body} uiTransform={{ width: fit.label, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
+    <UiText value={shown} color={toneColor(theme, props.tone)} size={size.text * kick} height={iconSize} mono nowrap={fit.valueFits} font={theme.art?.fonts.title}
       align={props.label === undefined && props.icon === undefined ? 'middle-center' : 'middle-right'}
       uiTransform={{ width: 'auto', flexGrow: 1, ...(props.id === undefined ? {} : { elementId: props.id }) }} />
   </ThemedEntity>
@@ -103,7 +103,7 @@ export function HudObjective(props: { text: string; width?: number; id?: string;
   const face = chipFace(theme, theme.tint)
   return <ThemedEntity uiTransform={{ width, height, padding: { left: size.pad, right: size.pad }, ...face.shape,
     flexShrink: 0, pointerFilter: 'none' }} uiBackground={face.background}>
-    <UiText value={props.text} color={theme.text} size={size.small} height={height} align="middle-center" nowrap={sansFits(props.text, size.small, width - 2 * size.pad)}
+    <UiText value={props.text} color={theme.text} size={size.small} height={height} align="middle-center" font={theme.art?.fonts.body} nowrap={sansFits(props.text, size.small, width - 2 * size.pad)}
       uiTransform={{ elementId: props.id ?? 'hud-objective' }} />
   </ThemedEntity>
 }
@@ -116,7 +116,7 @@ export function HudStatus(props: { text: string; tone?: HudTone; width?: number;
   const face = chipFace(theme, theme.panel)
   return <ThemedEntity uiTransform={{ width, height, padding: { left: size.pad * 1.5, right: size.pad }, ...face.shape,
     flexShrink: 0, pointerFilter: 'none' }} uiBackground={face.background}>
-    <UiText value={props.text} color={toneColor(theme, props.tone)} size={size.small} height={height} nowrap={sansFits(props.text, size.small, width - 2.5 * size.pad)}
+    <UiText value={props.text} color={toneColor(theme, props.tone)} size={size.small} height={height} font={theme.art?.fonts.body} nowrap={sansFits(props.text, size.small, width - 2.5 * size.pad)}
       uiTransform={{ elementId: props.id ?? 'hud-status' }} />
   </ThemedEntity>
 }

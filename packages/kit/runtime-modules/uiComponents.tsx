@@ -20,7 +20,7 @@ import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
 import { bindUiTheme } from './uiTheme'
 import ReactEcs, { Label, UiEntity, type UiTransformProps } from '@dcl/sdk/react-ecs'
-import { themeColorBinding, type UiColor, type UiTheme, type UiColorBinding } from './pure/uiTheme'
+import { themeColorBinding, type StyleFont, type UiColor, type UiTheme, type UiColorBinding } from './pure/uiTheme'
 
 export type UiSurface = 'hud' | 'window'
 export interface UiSizes { text: number; small: number; title: number; button: number; primary: number; pad: number; gap: number }
@@ -63,12 +63,18 @@ export function ThemedEntity(props: Parameters<typeof UiEntity>[0]) {
 export function UiText(props: {
   value: string; color: UiColor; size?: number; height?: number; align?: 'middle-left' | 'middle-center' | 'middle-right'
   mono?: boolean; nowrap?: boolean; uiTransform?: UiTransformProps
+  /** A UI Theme style's font, drawn bold at its own scale in place of the sans-serif or monospace face. */
+  font?: StyleFont
 }) {
-  return themedElement(Label({ value: props.value, fontSize: props.size ?? 20, color: props.color,
+  const labelProps: Parameters<typeof Label>[0] = { value: props.font === undefined ? props.value : `<b>${props.value}</b>`,
+    fontSize: (props.size ?? 20) * (props.font?.scale ?? 1), color: props.color,
     textAlign: props.align ?? 'middle-left', font: props.mono ? 'monospace' : 'sans-serif',
     ...(props.nowrap === true ? { textWrap: 'nowrap' as const } : {}),
     uiTransform: { width: '100%', height: props.height ?? labelHeight(1, props.size ?? 20, BODY_LINE), flexShrink: 0, pointerFilter: 'none', ...props.uiTransform }
-  }), { text: themeColorBinding(props.color) })
+  }
+  // fontSrc is newer than some scenes' SDK, so it goes on beside the typed props
+  if (props.font !== undefined) Object.assign(labelProps, { fontSrc: props.font.src })
+  return themedElement(Label(labelProps), { text: themeColorBinding(props.color) })
 }
 
 export function UiPanel(props: { theme: UiTheme; children?: ReactEcs.JSX.ReactNode; uiTransform?: UiTransformProps }) {

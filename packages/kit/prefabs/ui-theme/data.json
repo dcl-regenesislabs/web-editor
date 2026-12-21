@@ -11,8 +11,12 @@
     "hud",
     "design"
   ],
-  "version": "1.6.0",
+  "version": "1.7.0",
   "changelog": [
+    {
+      "version": "1.7.0",
+      "notes": "Styles read like a game's own UI: bold style fonts, larger and outlined where the style calls for it, with title decorations (Fantasy's ornament, Cozy's rule, Sci-Fi's band, Racing's left-aligned title and stripe) and bigger buttons and close buttons."
+    },
     {
       "version": "1.6.0",
       "notes": "Each style draws with its own art and fonts: a framed window (Fantasy's carved wood and title ribbon, Cozy's gold capsule, Sci-Fi's chamfered steel, Racing's slanted frame, Arcade's neon capsule, Decentraland's purple), matching buttons, close buttons and HUD chips."
