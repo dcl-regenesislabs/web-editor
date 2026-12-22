@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { EditorShell, PhonePreviewState } from '@dcl-editor/contract'
+import { type DclEditorHost, setHost } from '../engine/hosted'
 import { captureMobileView } from './mobile-view'
 
 beforeEach(() => vi.useFakeTimers())
-afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); setHost(null) })
 
 function setup(mode: PhonePreviewState['mode'] = 'closed', ready = false) {
   let state: PhonePreviewState = { mode, ready, url: mode === 'closed' ? null : 'http://preview.test/' }
@@ -40,9 +41,14 @@ it('opens a closed preview on request, waits for readiness and for its loading s
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('leaves a closed preview alone during automatic validation', async () => {
+it.each([
+  { mode: 'Simple mode', host: null, path: 'Open Phone → Try it here' },
+  // a v0 host is the whole editor (entry-mode.ts)
+  { mode: 'the whole editor', host: { version: 0 } as Partial<DclEditorHost> as DclEditorHost, path: 'Open Preview → As a phone' }
+])('leaves a closed preview alone during automatic validation, and names the way to it in $mode', async ({ host, path }) => {
+  setHost(host)
   const { shell, listeners } = setup()
-  await expect(captureMobileView(false, new AbortController().signal)).rejects.toThrow('Open Preview')
+  await expect(captureMobileView(false, new AbortController().signal)).rejects.toThrow(path)
   expect(shell.phonePreview).not.toHaveBeenCalled()
   expect(shell.capturePhonePreview).not.toHaveBeenCalled()
   expect(listeners.size).toBe(0)

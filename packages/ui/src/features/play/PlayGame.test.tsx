@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { state } from '@scene/state'
 import { PlayGame } from './PlayGame'
 import { GAME_LIFE_MARKER, GAME_LOG_TAIL, GAME_POLL_MS, GAME_SILENT_MS } from './game-life'
+import { type DclEditorHost, setHost } from '../../engine/hosted'
 import { consumerStore } from '../../prefabs/consumers'
 import { mount, run } from '../../test/render'
 import { PROBLEM_MARKER } from '../editor/log-roles'
@@ -11,6 +12,9 @@ import { resetForTest } from './run-window'
 const { sceneLogs } = vi.hoisted(() => ({ sceneLogs: vi.fn(async () => '') }))
 
 vi.mock('../../engine/cmd', () => ({ cmd: { sceneLogs } }))
+
+// a v0 host is the whole editor (entry-mode.ts)
+const wholeEditor = { version: 0, engineConsole: async () => '' } as Partial<DclEditorHost> as DclEditorHost
 
 // Mutate the property, never the window itself — this suite renders into the DOM.
 const shellHost = window as unknown as {
@@ -87,6 +91,7 @@ function scene(scripts: Record<string, string>, attached = Object.keys(scripts))
 }
 
 beforeEach(() => {
+  setHost(wholeEditor)
   backlog = []
   pushLine = null
   resetForTest()
@@ -94,6 +99,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setHost(null)
   sceneLogs.mockReset()
   delete shellHost.editorShell
   vi.useRealTimers()
@@ -148,6 +154,24 @@ describe('the Game strip', () => {
     hud.click(hud.find('.eui-play-game-logs'))
     expect(onLogs).toHaveBeenCalledOnce()
     hud.unmount()
+  })
+
+  it('leaves the problems and the logs to the assistant in Simple mode, and still says the game is out of reach', async () => {
+    vi.useFakeTimers()
+    setHost(null)
+    scene({ 'src/race.ts': GAME_SCRIPT })
+    sceneLogs.mockResolvedValue([RUNNING, CLIENT_CARD].join('\n'))
+    const running = mount(<PlayGame onLogs={() => {}} />)
+    await nextPoll()
+    expect(running.text()).toBe('')
+    running.unmount()
+    sceneLogs.mockResolvedValue('[1.0] Log: hello')
+    const silent = mount(<PlayGame onLogs={() => {}} />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(GAME_SILENT_MS + 1000)
+    })
+    expect(silent.text()).toBe('✕ Can’t reach the Multiplayer Server')
+    silent.unmount()
   })
 
   it('counts a card the Multiplayer Server printed, which never reaches this console', async () => {

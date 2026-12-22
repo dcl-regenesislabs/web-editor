@@ -10,6 +10,7 @@ import type { WorldEntry } from '../worlds/inventory'
 import { refreshWorlds, worldScenesOf, type WorldsState } from '../worlds/worlds-store'
 import { conflictRegions } from './publish-conflict'
 import {
+  ASK_ASSISTANT,
   BUILD_LOG,
   BUILDING_NOTE,
   CHECKING_NOTE,
@@ -19,6 +20,8 @@ import {
   conflictRows,
   SIGNED_OUT_NOTE,
   KEEPS_PUBLISHING,
+  LISTING_WHERE,
+  type ListingGap,
   moveLine,
   NO_NAME_HEADING,
   NO_NAME_NOTE,
@@ -113,6 +116,8 @@ export interface PublishViewInput {
   sceneTitle: string
   picked: string | null
   localBase: string | null
+  /** what the scene's listing still lacks (publish-preflight.ts), or null */
+  listingGap: ListingGap | null
   /** ref for the build log — a callback, not a RefObject: the log lives inside a
    *  Shelf and mounts only when it is opened, so scrolling it to the newest line
    *  has to happen on attach. Keyed on the log itself it never fired for a
@@ -120,6 +125,7 @@ export interface PublishViewInput {
   attachLog: (el: HTMLPreElement | null) => void
   onPick: (name: string) => void
   onManageWorld?: (name: string) => void
+  onAskAssistant?: (request: string) => void
   close: () => void
 }
 
@@ -286,6 +292,29 @@ function conflictEvidence(conflict: ConflictReview, world: string, wallet: strin
   )
 }
 
+function listingNote(input: PublishViewInput): ReactNode {
+  const { close, listingGap: gap, onAskAssistant } = input
+  if (gap === null) return null
+  return (
+    <p className="eui-publish-note">
+      {gap.line}{' '}
+      {onAskAssistant === undefined ? (
+        LISTING_WHERE
+      ) : (
+        <LinkButton
+          tone="inline"
+          onClick={() => {
+            close()
+            onAskAssistant(gap.ask)
+          }}
+        >
+          {ASK_ASSISTANT}
+        </LinkButton>
+      )}
+    </p>
+  )
+}
+
 function pickerEvidence(input: PublishViewInput): ReactNode {
   const { worlds, picked } = input
   if (worlds.length === 0 && input.worldsStatus !== 'ready') return <Spinner size="md" />
@@ -306,6 +335,7 @@ function pickerEvidence(input: PublishViewInput): ReactNode {
         }))}
       />
       {picked !== null && total > 0 && <p className="eui-publish-note">{pickTimeLine(picked, total, input.localBase)}</p>}
+      {listingNote(input)}
     </>
   )
 }
@@ -495,6 +525,7 @@ export function publishView(input: PublishViewInput): PublishView {
       mark: 'world',
       headline: NO_NAME_HEADING,
       note: shared ? NO_NAME_SHARED_NOTE : NO_NAME_NOTE,
+      evidence: shared ? listingNote(input) : undefined,
       actions: shared
         ? {
             secondary: { label: 'Get a NAME', onClick: () => openExternal(NAME_MARKETPLACE) },

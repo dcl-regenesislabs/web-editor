@@ -60,6 +60,35 @@
 /* the compiler's own error lines — short, so no fixed well of emptiness */
 .eui-loading-log.err { height: auto; max-height: 260px; min-height: 0; color: var(--error); }
 
+/* ---- Simple mode's loading screen (SceneOpening.tsx) ----
+   The Create page's violet goes on until the scene is there, then it fades. */
+.eui-opening {
+  /* on violet the panel greys measure under 4.6:1, as in a dialog */
+  --text-2: var(--dcl-text-secondary-on-brand, #cfcdd4);
+  pointer-events: auto;
+  position: fixed; inset: 0; z-index: 90;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3);
+  padding: var(--space-7); text-align: center;
+  background:
+    radial-gradient(70% 90% at 0% 100%, color-mix(in srgb, var(--glow) 34%, transparent) 0%, transparent 100%),
+    radial-gradient(60% 60% at 100% 0%, color-mix(in srgb, var(--glow) 12%, transparent) 0%, transparent 100%),
+    var(--surface-brand);
+  color: var(--text); font-family: var(--font-family);
+  transition: opacity var(--dur-mid) ease;
+}
+.eui-opening.leaving { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .eui-opening { transition: none; }
+}
+.eui-opening-thumb {
+  /* the Create page's card, whose picture this is */
+  width: min(360px, 70vw); aspect-ratio: 500 / 329; object-fit: cover; flex: none;
+  border-radius: var(--r-panel); box-shadow: var(--shadow-modal); margin-bottom: var(--space-3);
+}
+.eui-opening-title { font-size: var(--fs-2xl); font-weight: 700; line-height: 1.2; max-width: min(720px, 86vw); overflow-wrap: anywhere; }
+.eui-opening-line { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-md); color: var(--text-2); }
+.eui-opening-actions { display: flex; gap: var(--space-3); margin-top: var(--space-4); }
+
 /* ---- in-scene topbar: solid, opaque — priority is legibility over the 3D
    view, so no gradient or translucency ---- */
 .eui-topbar {
@@ -102,15 +131,18 @@
   background: var(--paper); color: var(--text); cursor: pointer;
 }
 .eui-topbar-home:hover, .eui-topbar-btn:hover { background: var(--raised); }
+/* the ground stays solid over the world: only what is written on it dims */
+.eui-topbar-btn:disabled { color: var(--text-3); cursor: default; }
+.eui-topbar-btn:disabled:hover { background: var(--paper); }
 .eui-topbar-btn.on { border-color: var(--ink-45); background: var(--raised); }
 /* labeled variant (the Preview dropdown trigger) — same chrome, own width */
 .eui-topbar-btn.wide { width: auto; padding: 0 14px; gap: 6px; font: 600 var(--fs-body)/1 var(--font-family); white-space: nowrap; }
-/* Play and Stop are one place: the same width, so the press that starts the game is
-   where the one that ends it will be */
-.eui-topbar-play { min-width: 86px; }
-.eui-topbar-play.stop svg { color: var(--warning); }
-/* the rest keeps its room so Stop does not move, and leaves the screen to the game */
-.eui-topbar.stop-only > :not(.eui-topbar-play) { visibility: hidden; }
+/* the game is on: the colour of the frame around it */
+.eui-topbar-live { display: contents; }
+.eui-topbar-live.on svg { color: var(--warning); }
+/* the rest leaves the screen to the game: what stays closes up at the edge, over the chat's own */
+.eui-topbar.in-play { justify-content: flex-end; }
+.eui-topbar.in-play > :not(.eui-topbar-mode, .eui-topbar-assistant) { display: none; }
 /* a guest's Publish is the secondary Button, a white wash that reads as nothing over
    the world: it takes the row's own ground */
 .eui-topbar button.eui-topbar-publish.secondary { background: var(--paper); box-shadow: inset 0 0 0 1px var(--divider); }
@@ -121,6 +153,8 @@
 /* reuse the DS .eui-ctx + .eui-menu-item; only override position (absolute
    under the trigger) */
 .eui-topbar-menu { position: absolute; right: 0; top: calc(var(--control-h-md) + 6px); z-index: 81; min-width: 180px; }
+/* a second line stays on one: the trigger's own width would fold it */
+.eui-topbar-menu:has(.has-sub) { width: max-content; max-width: min(360px, 90vw); }
 /* the preview failure notes are sentences — cap the width so they wrap */
 .eui-topbar-note { max-width: 224px; }
 

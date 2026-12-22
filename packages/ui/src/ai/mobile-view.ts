@@ -1,5 +1,6 @@
 import { MOBILE_VIEW_CANNOT_OPEN, MOBILE_VIEW_UNSUPPORTED } from '@dcl-editor/contract'
 import type { EditorShell, PhonePreviewCapture } from '@dcl-editor/contract'
+import { phoneHerePath } from '../features/preview/phone-menu'
 
 // The runtime reports ready when loading ends, then fades its loading screen out over the game for a second: wait two.
 const LOADING_FADE_MS = 2_000
@@ -11,7 +12,7 @@ export async function captureMobileView(openIfClosed: boolean, signal: AbortSign
   if (shell.phonePreviewState?.().mode === 'closed' && openIfClosed) {
     const opened = await shell.phonePreview?.('embedded')
     signal.throwIfAborted()
-    if (!opened?.ok) throw new Error(MOBILE_VIEW_CANNOT_OPEN)
+    if (!opened?.ok) throw new Error(`${MOBILE_VIEW_CANNOT_OPEN} Check ${phoneHerePath()}.`)
   }
   const loading = shell.phonePreviewState?.().ready !== true
   await waitForPreview(shell, signal)
@@ -40,7 +41,7 @@ async function waitForPreview(shell: EditorShell, signal: AbortSignal): Promise<
     }
     const check = (): void => {
       const preview = shell.phonePreviewState?.()
-      if (preview === undefined || preview.mode === 'closed') finish(new Error('Open Preview → As a phone before taking a mobile picture.'))
+      if (preview === undefined || preview.mode === 'closed') finish(new Error(`Open ${phoneHerePath()} before taking a mobile picture.`))
       else if (preview.ready) finish()
     }
     const abort = (): void => finish(signal.reason instanceof Error ? signal.reason : new Error('Mobile capture cancelled.'))

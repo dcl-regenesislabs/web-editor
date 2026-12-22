@@ -143,3 +143,20 @@ describe('AiPanel providers', () => {
     view.unmount()
   })
 })
+
+describe('the empty chat', () => {
+  const claude: AiProviderInfo = { id: 'claude', label: 'Claude', available: true, models: [], defaultModel: 'default' }
+
+  it.each([
+    { entry: true, title: 'What do you want to build?', ask: 'Describe what you want to build…' },
+    { entry: false, title: 'Edit your scripts by chatting', ask: 'Describe what you want it to do…' }
+  ])('speaks of the scene in Simple mode and of scripts and selection only in the whole editor (entry: $entry)', async ({ entry, title, ask }) => {
+    if (shellHost.editorShell) shellHost.editorShell.aiProviders = async () => [claude]
+    const view = mount(<AiPanel shown fill={false} height={300} entry={entry} />)
+    await view.settle()
+    expect(view.find('.eui-ai-empty-title')?.textContent).toBe(title)
+    expect(view.find('.eui-ai-input')?.getAttribute('placeholder')).toBe(ask)
+    expect(/entity|script|Whole scene/.test(view.text())).toBe(!entry)
+    view.unmount()
+  })
+})

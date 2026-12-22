@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EditorShell } from '@dcl-editor/contract'
 import { state } from '@scene/state'
+import { chrome, setAssistantOpen } from '../../core/chrome'
+import { aiStore } from '../../panels/ai-store'
 import { mount, run } from '../../test/render'
 import { SceneTopbar } from './SceneTopbar'
 
@@ -11,10 +13,19 @@ vi.mock('../../actions/playback', async (importOriginal) => ({
   uiStop
 }))
 
+const restarting = vi.hoisted(() => ({ now: false }))
+vi.mock('../../boot/boot', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../boot/boot')>()),
+  isRestarting: () => restarting.now
+}))
+
 afterEach(() => {
   run(() => {
+    restarting.now = false
     state.status = 'logging-in'
     state.frozen = false
+    aiStore.turnRunning = false
+    setAssistantOpen(true)
   })
   delete window.editorShell
   vi.clearAllMocks()
@@ -29,63 +40,125 @@ function shell(more: Partial<EditorShell> = {}): void {
 }
 
 describe('the entry-mode top bar', () => {
-  it('offers Play while the scene is paused, since entry mode has no toolbar', () => {
+  it('always has Play, off until the scene can take it', () => {
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry />)
+    const play = view.byText('Play', 'button')
+    const off = (): boolean => play instanceof HTMLButtonElement && play.disabled
+    expect(off()).toBe(true)
     run(() => {
       state.status = 'ready'
       state.frozen = true
     })
-    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry />)
-    expect(view.byText('Play', 'button')).not.toBeNull()
+    expect(off()).toBe(false)
     run(() => {
-      state.frozen = false
+      state.status = 'loading-snapshot'
     })
-    expect(view.byText('Play', 'button')).toBeNull()
+    expect(off()).toBe(true)
+    expect(view.byText('Play', 'button')).toBe(play)
     view.unmount()
   })
 
-  it('puts Stop where Play was, alone on the bar, while the scene plays', () => {
+  const side = (view: ReturnType<typeof mount>, name: 'Edit' | 'Play'): HTMLButtonElement | null => {
+    const button = view.byText(name, 'button')
+    return button instanceof HTMLButtonElement ? button : null
+  }
+  const marked = (view: ReturnType<typeof mount>): string[] =>
+    view.all('.eui-topbar-mode button[aria-pressed="true"]').map((b) => b.textContent?.trim() ?? '')
+
+  it('has Edit and Play always in sight, with the side the creator is in marked', () => {
     run(() => {
       state.status = 'ready'
       state.frozen = true
     })
     const bar = (playing: boolean): JSX.Element => <SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing={playing} fullScreen={playing} />
     const view = mount(bar(false))
-    const play = view.byText('Play', 'button')
-    const place = play?.nextElementSibling
-    expect(view.byText('Stop', 'button')).toBeNull()
+    expect(marked(view)).toEqual(['Edit'])
+    view.click(side(view, 'Edit'))
+    expect(uiPlay).not.toHaveBeenCalled()
+    view.click(side(view, 'Play'))
+    expect(uiPlay).toHaveBeenCalledTimes(1)
     run(() => {
       state.frozen = false
     })
     view.render(bar(true))
-    const stop = view.byText('Stop', 'button')
-    expect(view.byText('Play', 'button')).toBeNull()
-    expect(stop).not.toBeNull()
-    expect(stop).not.toBe(play)
-    expect(stop?.nextElementSibling).toBe(place)
-    expect(view.find('.eui-topbar.stop-only')).not.toBeNull()
-    view.click(stop)
+    expect(marked(view)).toEqual(['Play'])
+    expect(view.find('.eui-topbar.in-play')).not.toBeNull()
+    // the second click of a double click on Play lands on Play again
+    view.click(side(view, 'Play'))
+    expect(uiPlay).toHaveBeenCalledTimes(1)
+    expect(uiStop).not.toHaveBeenCalled()
+    view.click(side(view, 'Edit'))
     expect(uiStop).toHaveBeenCalledTimes(1)
     view.unmount()
   })
 
-  it('does not stop on the second click of a double click on Play', () => {
-    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing fullScreen />)
+  it('is back in Edit while the scene starts over, and takes no press until it has', () => {
     run(() => {
-      view.byText('Stop', 'button')?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
+      state.status = 'ready'
+      state.frozen = false
+      restarting.now = true
     })
-    expect(uiStop).not.toHaveBeenCalled()
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing fullScreen />)
+    expect(marked(view)).toEqual(['Edit'])
+    expect(side(view, 'Play')?.disabled).toBe(true)
+    // it would not pause: the scene is still playing
+    run(() => {
+      restarting.now = false
+      state.frozen = true
+      state.frozen = false
+    })
+    expect(marked(view)).toEqual(['Play'])
+    expect(side(view, 'Edit')?.disabled).toBe(false)
     view.unmount()
   })
 
-  it('leaves Play to the toolbar in the whole editor', () => {
+  it('does not keep the focus of a mouse press on the switch, for a jump (Space) to press again', () => {
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing fullScreen />)
+    const play = side(view, 'Play')
+    play?.focus()
+    run(() => {
+      play?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    })
+    expect(document.activeElement).not.toBe(play)
+    view.unmount()
+  })
+
+  it.each([{ playing: false }, { playing: true }])('hides the chat and brings it back (playing: $playing)', ({ playing }) => {
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing={playing} fullScreen={playing} />)
+    const toggle = view.find('.eui-topbar-assistant')
+    const said = (): Array<string | null | undefined> => ['aria-label', 'aria-pressed', 'data-tip'].map((name) => toggle?.getAttribute(name))
+    view.click(toggle)
+    expect(chrome.assistantOpen).toBe(false)
+    expect(said()).toEqual(['Assistant', 'false', 'Show the assistant'])
+    run(() => (aiStore.turnRunning = true))
+    expect(said()).toEqual(['Assistant, working', 'false', 'The assistant is working. Show it'])
+    view.click(toggle)
+    expect(chrome.assistantOpen).toBe(true)
+    expect(said()).toEqual(['Assistant', 'true', 'Hide the assistant'])
+    view.unmount()
+  })
+
+  it('does not keep the focus of a mouse press on the chat toggle, for a jump (Space) to press again', () => {
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing fullScreen />)
+    const toggle = view.find('.eui-topbar-assistant')
+    toggle?.focus()
+    run(() => {
+      toggle?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    })
+    expect(document.activeElement).not.toBe(toggle)
+    view.unmount()
+  })
+
+  it('leaves Play and the chat to the toolbar in the whole editor', () => {
     run(() => {
       state.status = 'ready'
       state.frozen = true
     })
     const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} />)
-    expect(view.byText('Play', 'button')).toBeNull()
+    expect(view.find('.eui-topbar-mode')).toBeNull()
+    expect(view.find('.eui-topbar-assistant')).toBeNull()
     view.render(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} playing />)
-    expect(view.byText('Stop', 'button')).toBeNull()
+    expect(view.find('.eui-topbar-mode')).toBeNull()
     view.unmount()
   })
 })
@@ -105,9 +178,12 @@ describe.each([{ mode: 'entry', entry: true }, { mode: 'advanced', entry: false 
 // The same menu in both modes: the simulator in this tab, and the QR for the app when the
 // shell can tunnel the scene to a phone.
 describe.each([
-  { mode: 'entry', entry: true, trigger: 'Phone' },
-  { mode: 'advanced', entry: false, trigger: 'Preview' }
-])('the $mode preview menu', ({ entry, trigger }) => {
+  { mode: 'entry', entry: true, trigger: 'Phone', here: 'Try it here', app: 'Open on your phone', title: 'Open on your phone' },
+  { mode: 'advanced', entry: false, trigger: 'Preview', here: 'As a phone', app: 'On your phone', title: 'Preview on your phone' }
+])('the $mode preview menu', ({ entry, trigger, here, app, title }) => {
+  const item = (view: ReturnType<typeof mount>, label: string): HTMLElement | null =>
+    view.all('.eui-topbar-menu .eui-menu-item').find((b) => (b.querySelector('.lbl') ?? b).textContent === label) ?? null
+
   const open = (): ReturnType<typeof mount> => {
     const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry={entry} />)
     view.click(view.byText(trigger, 'button'))
@@ -117,10 +193,10 @@ describe.each([
   it('opens the phone simulator in the tab', async () => {
     shell({ phoneLink: async () => ({ ok: false, reason: 'unavailable' }) })
     const view = open()
-    view.click(view.byText('As a phone', 'button'))
+    view.click(item(view, here))
     await view.settle()
     expect(window.editorShell?.phonePreview).toHaveBeenCalledWith('embedded')
-    expect(view.byText('As a phone', 'button')).toBeNull()
+    expect(item(view, here)).toBeNull()
     view.unmount()
   })
 
@@ -128,31 +204,66 @@ describe.each([
     const phoneLink = vi.fn<NonNullable<EditorShell['phoneLink']>>(async () => ({ ok: true, realm: 'https://tunnel.test/x', link: 'decentraland://open?preview=x' }))
     shell({ phoneLink })
     const view = open()
-    view.click(view.byText('On your phone', 'button'))
+    view.click(item(view, app))
     await view.settle()
     expect(phoneLink).toHaveBeenCalled()
-    expect(document.body.textContent).toContain('Preview on your phone')
-    expect(view.byText('On your phone', 'button')).toBeNull()
+    expect(document.body.textContent).toContain(title)
+    expect(item(view, app)).toBeNull()
     view.unmount()
   })
 
   it('offers only the simulator without a phone link', () => {
     shell()
     const view = open()
-    expect(view.byText('As a phone', 'button')).not.toBeNull()
-    expect(view.byText('On your phone', 'button')).toBeNull()
+    expect(item(view, here)).not.toBeNull()
+    expect(item(view, app)).toBeNull()
     view.unmount()
   })
 
   it('says why the simulator did not open, and forgets it on the next open', async () => {
     shell({ phonePreview: vi.fn(async () => ({ ok: false, reason: 'no-scene' }) as const) })
     const view = open()
-    view.click(view.byText('As a phone', 'button'))
+    view.click(item(view, here))
     await view.settle()
     expect(view.text()).toContain('The scene is still starting')
     view.click(view.byText(trigger, 'button'))
     view.click(view.byText(trigger, 'button'))
     expect(view.text()).not.toContain('The scene is still starting')
+    view.unmount()
+  })
+})
+
+describe("Simple mode's QR dialog", () => {
+  const LINK = 'decentraland://open?preview=https%3A%2F%2Ftunnel.test%2Fx'
+  const dialog = async (phoneLink: NonNullable<EditorShell['phoneLink']>): Promise<ReturnType<typeof mount>> => {
+    shell({ phoneLink })
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry />)
+    view.click(view.byText('Phone', 'button'))
+    view.click(view.all('.eui-topbar-menu .eui-menu-item')[1])
+    await view.settle()
+    return view
+  }
+
+  it('never writes the link out, and offers to copy it only when asked', async () => {
+    const view = await dialog(async () => ({ ok: true, realm: 'https://tunnel.test/x', link: LINK }))
+    expect(document.body.textContent).toContain('Scan it with your phone’s camera')
+    expect(view.byText('Copy link', 'button')).toBeNull()
+    view.click(view.byText('Can’t scan it?', 'button'))
+    expect(view.byText('Copy link', 'button')).not.toBeNull()
+    expect(document.body.textContent).not.toContain('decentraland://')
+    view.unmount()
+  })
+
+  it('says why there is no code, and asks for another', async () => {
+    const phoneLink = vi.fn<NonNullable<EditorShell['phoneLink']>>()
+      .mockResolvedValueOnce({ ok: false, reason: 'no-scene' })
+      .mockResolvedValue({ ok: true, realm: 'https://tunnel.test/x', link: LINK })
+    const view = await dialog(phoneLink)
+    expect(document.body.textContent).toContain('The scene is still starting')
+    view.click(view.byText('Try again', 'button'))
+    await view.settle()
+    expect(phoneLink).toHaveBeenCalledTimes(2)
+    expect(document.body.textContent).toContain('Scan it with your phone’s camera')
     view.unmount()
   })
 })

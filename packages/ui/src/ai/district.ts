@@ -52,7 +52,7 @@ export function districtParts(input: unknown) {
 interface DistrictHost {
   terrain: unknown
   occupied: (name: string) => boolean
-  editing: () => boolean
+  editing: () => boolean | Promise<boolean>
   build: (request: Record<string, unknown>) => Promise<Record<string, unknown>>
   weather: (spec: DistrictSpec) => Promise<{ id: string; script: string; texture: string }>
   settings?: SceneSettingsEditor
@@ -92,7 +92,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
   for (const { layer, name, code } of parts) {
     signal.throwIfAborted()
     try {
-      if (!host.editing()) throw Error(PLAYING)
+      if (!(await host.editing())) throw Error(PLAYING)
       const started = performance.now()
       const result = await host.build({
         type: 'buildModel',
@@ -135,7 +135,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
   signal.throwIfAborted()
   if (plan.art.weather !== 'clear') {
     try {
-      if (!host.editing()) throw Error(PLAYING)
+      if (!(await host.editing())) throw Error(PLAYING)
       layers.push({ name: WEATHER_NAME, ...(await host.weather(plan.art)) })
     } catch (error) {
       signal.throwIfAborted()
@@ -160,7 +160,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     }
   }
   signal.throwIfAborted()
-  if (!host.editing()) {
+  if (!(await host.editing())) {
     return {
       ...plan, layers, ...decoration, retry: [{ type: 'sceneSettings', spawnPoints: [plan.spawn] }],
       error: [decoration?.error, 'Play started before the spawn was set. Stop it, then send retry.'].filter(Boolean).join(' / '),

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Modal, Shelf, StateBlock, useLoad } from '../../ds'
 import { getHost } from '../../engine/hosted'
+import { useStore } from '../../core/store'
 import { useAuth } from '../account/auth'
+import { entryMode } from '../editor/entry-mode'
 import { ensureWorlds, refreshWorlds, useWorlds } from '../worlds/worlds-store'
 import { resetPublish, usePublish, watchPublish } from './publish-flow'
-import { readLocalFootprint } from './publish-preflight'
+import { readListingGap, readLocalFootprint } from './publish-preflight'
 import { GlobeIcon } from '../worlds/common'
 import { PublishFooter } from './PublishFooter'
 import { anyAction, publishView } from './publish-view'
@@ -15,6 +17,8 @@ export function PublishModal(props: {
   currentWorld: string | null
   onClose: () => void
   onManageWorld?: (name: string) => void
+  /** puts a request in this scene's assistant composer, unsent, where the caller has one: the listing note offers it */
+  onAskAssistant?: (request: string) => void
 }): JSX.Element {
   const auth = useAuth()
   const { worlds, status, error: worldsError } = useWorlds()
@@ -22,6 +26,9 @@ export function PublishModal(props: {
   const [picked, setPicked] = useState<string | null>(props.currentWorld?.toLowerCase() ?? null)
   const logRef = useRef<HTMLPreElement | null>(null)
   const { data: local } = useLoad(() => readLocalFootprint(props.dir), [props.dir])
+  // for Simple mode, which has no checks card to say it
+  const simple = useStore(entryMode)
+  const { data: listingGap } = useLoad(() => readListingGap(props.dir), [props.dir])
   useEffect(ensureWorlds, [auth.wallet])
   useEffect(watchPublish, [])
   // a NAME bought in another tab shows up when the creator comes back
@@ -60,9 +67,11 @@ export function PublishModal(props: {
     sceneTitle: props.sceneTitle,
     picked,
     localBase: local?.base ?? null,
+    listingGap: simple ? listingGap ?? null : null,
     attachLog,
     onPick: setPicked,
     onManageWorld: props.onManageWorld,
+    onAskAssistant: props.onAskAssistant,
     close
   })
 

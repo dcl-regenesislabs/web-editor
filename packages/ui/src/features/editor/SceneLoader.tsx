@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ServersReady } from '@dcl-editor/contract'
+import { DOWNLOADING_SCENE, type ServersReady } from '@dcl-editor/contract'
 import { Button, Spinner } from '../../ds'
 import { DclAlert } from '../../dcl-icons'
 import { useStore } from '../../core/store'
@@ -7,12 +7,15 @@ import { AiPanel } from '../../panels/AiPanel'
 import { aiStore, openCodeAt } from '../../panels/ai-store'
 import { BackButton } from './BackButton'
 import { Editor } from './Editor'
+import { entryMode } from './entry-mode'
 import { errorLocation, stripAnsi, useSceneHealth } from './scene-health'
+import { SceneOpening, type OpeningScene } from './SceneOpening'
 
 // Scene-loading lifecycle: the page lands here (with ?project, no realm) while
 // main starts the scene servers. Streams build logs; on servers-ready it mounts
 // the editor (iframe in background, engine-init overlay until ready); on error
-// it shows the failure + logs instead of a frozen screen.
+// it shows the failure + logs instead of a frozen screen. In Simple mode one screen covers
+// both waits (SceneOpening).
 export function SceneLoader(props: { project: string }): JSX.Element {
   const shell = window.editorShell
   const [ready, setReady] = useState<ServersReady | null>(null)
@@ -23,7 +26,8 @@ export function SceneLoader(props: { project: string }): JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [logs, setLogs] = useState<string[]>([])
   // the id is a slug the creator never typed: name the scene by its title
-  const [title, setTitle] = useState<string | null>(null)
+  const [scene, setScene] = useState<OpeningScene | null>(null)
+  const entry = useStore(entryMode)
   const pre = useRef<HTMLPreElement>(null)
   // A code error in the scene stops the first build, so nothing rebuilds on its
   // own: this screen needs an explicit Try again, unlike the in-editor flow where
@@ -39,7 +43,8 @@ export function SceneLoader(props: { project: string }): JSX.Element {
     }
     void shell.getState().then((s) => {
       setLogs(s.logs.slice(-80))
-      setTitle(s.projects.find((p) => p.path === props.project)?.title ?? null)
+      const project = s.projects.find((p) => p.path === props.project)
+      setScene({ title: project?.title ?? 'Your scene', thumbnail: project?.thumbnail ?? null })
     })
     shell.onStackLog((line) => setLogs((prev) => [...prev.slice(-200), line]))
     shell.onServersReady?.(apply)
@@ -54,6 +59,16 @@ export function SceneLoader(props: { project: string }): JSX.Element {
     if (pre.current !== null) pre.current.scrollTop = pre.current.scrollHeight
   }, [logs])
 
+  // the last line only: an older download's is still in the log
+  const last = logs[logs.length - 1]
+  const opening = entry && (
+    <SceneOpening
+      project={props.project}
+      scene={scene}
+      progress={last?.startsWith(DOWNLOADING_SCENE) ? last : null}
+      opened={ready !== null}
+    />
+  )
   if (ready !== null) {
     const p = new URLSearchParams()
     p.set('realm', ready.realm)
@@ -62,8 +77,14 @@ export function SceneLoader(props: { project: string }): JSX.Element {
     if (ready.spawn !== '') p.set('spawn', ready.spawn)
     if (ready.spawnPoints !== '[]') p.set('spawnPoints', ready.spawnPoints)
     p.set('project', props.project)
-    return <Editor params={p} preview={session} />
+    return (
+      <>
+        <Editor params={p} preview={session} />
+        {opening}
+      </>
+    )
   }
+  if (entry && error === null) return <>{null}{opening}</>
   // the creator's own code stopped the server — lead with their error, not ours
   const codeError = error !== null && health !== null
   // the project stays open after a failed first build, so its code can be fixed here
@@ -83,7 +104,7 @@ export function SceneLoader(props: { project: string }): JSX.Element {
         {error === null ? <Spinner size="xl" /> : <div className="eui-loading-x"><DclAlert size="xl" /></div>}
         <div className="eui-loading-title">
           {error === null
-            ? `Starting ${title ?? 'your scene'}…`
+            ? `Starting ${scene?.title ?? 'your scene'}…`
             : codeError
               ? 'Your scene has a code error'
               : 'Failed to start the scene'}

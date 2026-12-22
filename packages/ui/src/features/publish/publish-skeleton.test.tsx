@@ -25,11 +25,13 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { describe, expect, it, vi, type Mock } from 'vitest'
+import { describe, expect, it, onTestFinished, vi, type Mock } from 'vitest'
 import type { PublishState } from './publish-flow'
 import type { WorldEntry } from '../worlds/inventory'
 import { caseState, FAMILY_CAP, PUBLISH_CASES, SCENE_DIR, SCENE_TITLE, type PublishCase, type WorldsStatus } from './publish-states'
+import { type DclEditorHost, setHost } from '../../engine/hosted'
 import { mount, type Mounted } from '../../test/render'
+import type { ListingGap } from './publish-copy'
 import { PublishModal } from './PublishModal'
 
 // The flow's state, and every side effect a control can have, in one place the
@@ -45,6 +47,7 @@ const store = vi.hoisted(() => {
     worlds: [] as WorldEntry[],
     status: 'ready' as WorldsStatus,
     error: null as string | null,
+    gap: null as ListingGap | null,
     fired,
     fire:
       (name: string) =>
@@ -85,7 +88,8 @@ vi.mock('../account/auth', async (importOriginal) => ({
 // outside act(). Nothing asserted here depends on the local footprint.
 vi.mock('./publish-preflight', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./publish-preflight')>()),
-  readLocalFootprint: () => new Promise<null>(() => undefined)
+  readLocalFootprint: () => new Promise<null>(() => undefined),
+  readListingGap: async () => store.gap
 }))
 
 // ---- what "another feature's class" means, read off the stylesheets ----
@@ -356,6 +360,53 @@ describe('the publish dialog, rendered', () => {
         `${c.id}: “${headline}” appears more than once in the body. The headline slot and the note (or the step list) were fed the same sentence — a refusal stated twice in two type sizes, one line apart.`
       ).toBe(1)
     })
+  })
+})
+
+describe('what the listing still lacks', () => {
+  const GAP = 'Your scene has no thumbnail. Players see it before they enter.'
+  const ASK = 'Make a thumbnail for this scene'
+  const opened = async (id: string, onAskAssistant?: (request: string) => void): Promise<{ view: Mounted; onClose: Mock }> => {
+    const s = caseState(caseById(id))
+    Object.assign(store, { job: s.job, wallet: s.wallet, worlds: s.worlds, status: s.worldsStatus, error: s.worldsError, gap: { line: GAP, ask: ASK } })
+    const onClose = vi.fn()
+    const view = mount(<PublishModal dir={SCENE_DIR} sceneTitle={SCENE_TITLE} currentWorld={s.picked} onClose={onClose} onAskAssistant={onAskAssistant} />)
+    await view.settle()
+    store.gap = null
+    return { view, onClose }
+  }
+
+  it('is said before publishing, holds nothing, and hands the request to the assistant', async () => {
+    const ask = vi.fn()
+    const { view, onClose } = await opened('C1', ask)
+    expect(view.text()).toContain(GAP)
+    expect(view.byText('Publish', 'button')?.hasAttribute('disabled')).toBe(false)
+    view.click(view.byText('Ask the assistant', 'button'))
+    expect(onClose).toHaveBeenCalled()
+    expect(ask).toHaveBeenCalledWith(ASK)
+    view.unmount()
+  })
+
+  it('names the place where there is no assistant to ask', async () => {
+    const { view } = await opened('C1')
+    expect(view.text()).toContain('You can change this in Scene settings.')
+    expect(view.byText('Ask the assistant', 'button')).toBeNull()
+    view.unmount()
+  })
+
+  it('is not said outside Simple mode', async () => {
+    onTestFinished(() => setHost(null))
+    // a v0 host is the whole editor (entry-mode.ts)
+    setHost({ version: 0, engineConsole: async () => '' } as Partial<DclEditorHost> as DclEditorHost)
+    const { view } = await opened('C1')
+    expect(view.text()).not.toContain(GAP)
+    view.unmount()
+  })
+
+  it('stays out of a publish already under way', async () => {
+    const { view } = await opened('W2')
+    expect(view.text()).not.toContain(GAP)
+    view.unmount()
   })
 })
 

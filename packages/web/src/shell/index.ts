@@ -7,7 +7,7 @@
 // Signed in, on a page with a project service, the projects are also copied to
 // the account (sync/engine.ts). Nothing here waits for that copy.
 import type { EditorShell, HostState, ProjectImportReport, ProjectInfo, ProjectPackages, SceneBuildEvent, SceneSettings, ServersReady } from '@dcl-editor/contract'
-import { TRASH_DAYS, copySuffix, object } from '@dcl-editor/contract'
+import { DOWNLOADING_SCENE, TRASH_DAYS, copySuffix, object } from '@dcl-editor/contract'
 import { contentCid } from '@dcl-editor/contract/cid'
 import { LOCK_FILE, PREVIEW_CACHE_NAME, PREVIEW_STORAGE_CACHE_NAME, assetPacksStubUpgrades, fetchVerified, lockedKey, parseLock, previewEntityId } from '@dcl-editor/scene-compiler'
 import { notify } from '@scene/reactive'
@@ -419,7 +419,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     }
     try {
       // downloads a scene that is only on the account, and brings one that is behind up to date
-      await sync.prepareOpen(id, (done, total) => log(`Downloading from your account… ${done}/${total}`))
+      await sync.prepareOpen(id, (done, total) => log(`${DOWNLOADING_SCENE} ${done}/${total}`))
       if (mine !== generation) return
       if (!(await store.open(id))) {
         fail('This scene is open in another tab. Close it there to edit it here.')

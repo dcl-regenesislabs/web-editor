@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { mount, run, type Mounted } from './test/render'
-import { aiStore } from './panels/ai-store'
+import { aiStore, prefillAssistant } from './panels/ai-store'
+import { PLAY_FAILED } from '@scene/notices'
 import { state } from '@scene/state'
 import type { EditorShell, PhonePreviewState } from '@dcl-editor/contract'
-import { setRightOpen } from './core/chrome'
+import { chrome, setAssistantOpen, setRightOpen } from './core/chrome'
 import { setStoredFlag } from './core/persist'
 import { type DclEditorHost, setHost } from './engine/hosted'
 
@@ -21,7 +22,10 @@ afterEach(() => {
   ui?.unmount()
   ui = null
   delete window.editorShell
-  run(() => setRightOpen(true))
+  run(() => {
+    setRightOpen(true)
+    setAssistantOpen(true)
+  })
   setStoredFlag('left', true)
 })
 
@@ -84,4 +88,57 @@ it('does not warn about editing over a full-screen game', () => {
   run(() => (state.playEditWarn = true))
   expect(ui.text()).not.toContain('Editing while playing')
   expect(state.playEditWarn).toBe(false)
+})
+
+describe('the chat in entry mode', () => {
+  const chat = (): HTMLElement | null => ui?.find('.eui-right-col') ?? null
+  beforeEach(() => {
+    setHost({ version: 1, engineConsole: async () => '', busSession: '' } as Partial<DclEditorHost> as DclEditorHost)
+    Object.defineProperty(window, 'editorShell', { configurable: true, value: {
+      aiSend: async () => ({ ok: true }), aiStop: async () => {}, aiReset: async () => {}, aiProviders: async () => [], onAiEvent: () => {}
+    } })
+  })
+
+  it.each([{ open: true }, { open: false }])('stays as the creator left it (shown: $open) through Play, a turn and Stop', ({ open }) => {
+    run(() => setAssistantOpen(open))
+    ui = mount(<App />)
+    const seen = [shown(chat())]
+    ui.render(<App playing />)
+    seen.push(shown(chat()))
+    run(() => (aiStore.turnRunning = true))
+    seen.push(shown(chat()))
+    run(() => (aiStore.turnRunning = false))
+    seen.push(shown(chat()))
+    ui.render(<App playing={false} />)
+    seen.push(shown(chat()))
+    expect(seen).toEqual([open, open, open, open, open])
+  })
+
+  it('has a flag of its own: the whole editor hiding its dock does not hide it', () => {
+    run(() => setRightOpen(false))
+    ui = mount(<App />)
+    expect(shown(chat())).toBe(true)
+  })
+
+  it('comes back when the creator hands it a request', () => {
+    run(() => setAssistantOpen(false))
+    ui = mount(<App />)
+    expect(shown(chat())).toBe(false)
+    run(() => prefillAssistant('Make a thumbnail for this scene'))
+    expect(chrome.assistantOpen).toBe(true)
+    expect(shown(chat())).toBe(true)
+  })
+})
+
+it('leaves the routine notices out of Simple mode, and says there what went wrong in plain words', () => {
+  setHost(null)
+  ui = mount(<App />)
+  const says = (notice: string): string | null | undefined => {
+    run(() => (state.saveStatus = notice))
+    return ui?.find('.eui-toast')?.textContent
+  }
+  expect(says('saved → assets/scene/main.composite')).toBeUndefined()
+  expect(says('restarted')).toBeUndefined()
+  expect(says(`${PLAY_FAILED}: Error: rpc timed out`)).toBe('Your scene could not start. Press Play to try again.')
+  run(() => (state.saveStatus = ''))
 })

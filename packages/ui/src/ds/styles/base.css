@@ -271,6 +271,9 @@
 /* an item that carries a second line grows out of the fixed row height; the
    ellipsis rule above still clips the wrapper, and .sub re-opens wrapping in it */
 .eui-menu-item.has-sub { height: auto; align-items: flex-start; padding-top: 6px; padding-bottom: 6px; }
+.eui-ctx.roomy .eui-menu-item.has-sub { height: auto; align-items: center; padding: var(--space-2) var(--space-3); gap: var(--space-3); }
+.eui-ctx.roomy .eui-menu-item.has-sub .sub { font-size: var(--fs-xs); font-weight: 500; }
+.eui-ctx.roomy .eui-menu-item.has-sub svg { width: 18px; height: 18px; }
 .eui-menu-item .txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .eui-menu-item .sub { color: var(--text-3); font-size: 10.5px; line-height: 1.35; white-space: normal; }
 .eui-menu-label {
@@ -703,6 +706,13 @@
    auto is rejected because only the vertical scrollbar is sized (base.css:151),
    so a horizontal one keeps its default height inside a ~30px pill. */
 .eui-seg:not(.lg) { flex-wrap: wrap; }
+/* md sits straight on the 3D view, among the top bar's buttons: their solid ground and height. The active
+   segment is neutral, since the brand colour of that row is Publish's. */
+.eui-seg.md { --seg-r: var(--r-control-lg); margin: 0; max-width: none; height: var(--control-h-md); box-sizing: border-box; align-self: center; flex-wrap: nowrap; background: var(--paper); box-shadow: inset 0 0 0 1px var(--divider); }
+.eui-seg.md .eui-seg-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; font-size: var(--fs-body); }
+.eui-seg.md .eui-seg-btn.active { background: var(--fill-5); color: var(--text); }
+.eui-seg.md.off { opacity: 1; }
+.eui-seg.md.off .eui-seg-btn:not(.active) { color: var(--text-3); }
 /* local-model cards reuse .eui-asset; the glyph stands in for a thumbnail
    (sizing comes from the shared ".eui-asset img, .eui-asset .glyph" rule) */
 .eui-asset .glyph { display: flex; align-items: center; justify-content: center; color: var(--text-3); background: var(--paper-hi); }

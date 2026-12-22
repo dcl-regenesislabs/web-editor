@@ -12,6 +12,7 @@ import {
   provenanceBaseline
 } from '@scene/state'
 import { notify } from '@scene/reactive'
+import { RESTARTED_UNPAUSED, RESTART_CANCELLED, RESTART_FAILED, STALE_EDITOR, WOULD_NOT_PAUSE } from '@scene/notices'
 import { isFrozenStatus } from '@scene/commands'
 import { baseParcelCorner, takeSpawnMove } from './launch-params'
 import {
@@ -330,7 +331,7 @@ async function autoPause(): Promise<void> {
       // gets another go. Say so: an unfrozen scene means every edit from here is
       // runtime-only, which is not something to discover silently.
       setFrozen(false)
-      state.saveStatus = 'the scene would not pause — press Pause before editing'
+      state.saveStatus = WOULD_NOT_PAUSE
       console.warn('[editor-ui]', state.saveStatus)
     }
   } finally {
@@ -436,7 +437,7 @@ async function restartOnce(server: boolean): Promise<void> {
     if (hasPendingSave()) state.saveStatus = 'saving…'
     const flushed = await flushPendingSave()
     if (!flushed.ok) {
-      state.saveStatus = 'restart cancelled — your latest change could not be saved'
+      state.saveStatus = RESTART_CANCELLED
       return
     }
     state.saveStatus = 'restarting…'
@@ -483,9 +484,9 @@ async function restartOnce(server: boolean): Promise<void> {
     autoHideSceneUi()
     noteSceneUpToDate() // the restart loaded the current bundle
     await sendToScene({ type: 'resync' })
-    state.saveStatus = paused ? 'restarted' : 'restarted, but the scene would not pause — press Pause'
+    state.saveStatus = paused ? 'restarted' : RESTARTED_UNPAUSED
   } catch (e) {
-    state.saveStatus = `restart failed: ${String(e)}`
+    state.saveStatus = `${RESTART_FAILED}: ${String(e)}`
   }
 }
 
@@ -520,7 +521,7 @@ function handleSceneMessage(msg: SceneToPageMessage): void {
         // The engine reads the system scene's content mapping ONCE at launch
         // (engine-host.ts), so a scene rebuilt while the app was running is only
         // picked up on relaunch — that, not a browser cache, is the usual cause.
-        state.saveStatus = `⚠ stale editor scene loaded — ${detail}. Quit and reopen the app to pick up the rebuilt scene`
+        state.saveStatus = `${STALE_EDITOR} — ${detail}. Quit and reopen the app to pick up the rebuilt scene`
         console.warn('[editor-ui]', state.saveStatus)
       }
       state.scene = msg.scene ?? undefined

@@ -2,6 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { browserSceneRequest } from './scene'
 import { playChange } from './play-change'
 import { state } from '@scene/state'
+import { playback } from '../actions/playback'
+import { entryMode } from '../features/editor/entry-mode'
+import { stopPlay } from './playtest'
 import { uiDeleteEntityRecursive } from '../actions/entities'
 
 type Snap = Record<string, Record<string, unknown>>
@@ -31,6 +34,9 @@ vi.mock('../assets', () => ({ importCatalogFile: vi.fn(), loadModelCatalog: vi.f
 vi.mock('../engine/datalayer', () => ({ dataLayerListFiles: vi.fn(), dataLayerReadFile: vi.fn(), dataLayerReadFileBytes: vi.fn(), dataLayerSaveFile: vi.fn(), dataLayerSaveFileBytes: vi.fn() }))
 vi.mock('./library-bytes', () => ({ materialBytes: vi.fn(), soundBytes: vi.fn() }))
 vi.mock('../engine/bus', () => ({ sendToScene: vi.fn() }))
+vi.mock('../actions/playback', () => ({ playback: { by: null } }))
+vi.mock('../features/editor/entry-mode', () => ({ entryMode: vi.fn(() => true) }))
+vi.mock('./playtest', () => ({ stopPlay: vi.fn() }))
 vi.mock('./code-model', () => ({ buildCodeModel: vi.fn(), overBudget: () => [], MODEL_BUDGET: {} }))
 vi.mock('./requests', () => ({ runRequestText: vi.fn() }))
 vi.mock('../prefabs/generate', () => ({ regenerateSpawnables: vi.fn() }))
@@ -56,6 +62,7 @@ const signal = new AbortController().signal
 
 beforeEach(() => {
   codeIds.clear()
+  playback.by = null
   state.frozen = true
   state.snapshot = {
     '512': named('Old Station'),
@@ -118,6 +125,33 @@ describe('the assistant deleting an entity', () => {
     state.frozen = false
     await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal))
       .rejects.toThrow(/^The scene is playing\. Run playtest stop in a message of its own.*same message/)
+    expect(deleteRecursive).not.toHaveBeenCalled()
+  })
+
+  it('stops a game the creator started, then deletes in edit mode', async () => {
+    state.frozen = false
+    playback.by = 'creator'
+    vi.mocked(stopPlay).mockImplementation(async () => { state.frozen = true })
+    await browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal)
+    expect(stopPlay).toHaveBeenCalledTimes(1)
+    expect(deleteRecursive).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the assistant to the creator, not back to playtest, when their stopped game would not pause', async () => {
+    state.frozen = false
+    playback.by = 'creator'
+    vi.mocked(stopPlay).mockResolvedValue()
+    await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal)).rejects.toThrow('Ask them to press Edit')
+    expect(deleteRecursive).not.toHaveBeenCalled()
+  })
+
+  it('leaves the creator\'s game running outside Simple mode', async () => {
+    vi.mocked(entryMode).mockReturnValueOnce(false).mockReturnValueOnce(false)
+    vi.mocked(stopPlay).mockClear()
+    state.frozen = false
+    playback.by = 'creator'
+    await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal)).rejects.toThrow('The scene is playing')
+    expect(stopPlay).not.toHaveBeenCalled()
     expect(deleteRecursive).not.toHaveBeenCalled()
   })
 

@@ -2,13 +2,16 @@ import { useState, type ReactNode } from 'react'
 import type { OpenPreview } from '@dcl-editor/contract'
 import { MenuItem } from '../../ds'
 import { DclChevronDown, DclPhone } from '../../dcl-icons'
+import { IconQr } from '../../icons'
+import { PHONE_MENU } from '../preview/phone-menu'
 
 // The two ways to see the scene on a phone, the same in both modes so they cannot drift: the
 // simulator in this tab, and the QR that opens it in the Decentraland app when the shell can
-// tunnel it there. Only the trigger's face differs.
-export function PreviewMenu(props: { trigger: ReactNode; tip?: string; onPhoneLink: () => void }): JSX.Element | null {
+// tunnel it there. Only the words and the trigger's face differ.
+export function PreviewMenu(props: { trigger: ReactNode; tip?: string; simple?: boolean; onPhoneLink: () => void }): JSX.Element | null {
   const [open, setOpen] = useState(false)
   const [fail, setFail] = useState<Extract<OpenPreview, { ok: false }>['reason'] | null>(null)
+  const menu = props.simple === true ? PHONE_MENU.simple : PHONE_MENU.whole
   const shell = window.editorShell
   const phone = shell?.phonePreview
   if (phone === undefined) return null
@@ -37,12 +40,12 @@ export function PreviewMenu(props: { trigger: ReactNode; tip?: string; onPhoneLi
         <>
           <div className="eui-topbar-scrim" onClick={() => setOpen(false)} />
           <div className="eui-ctx roomy eui-topbar-menu">
-            <MenuItem icon={<DclPhone />} onClick={asPhone}>
-              As a phone
+            <MenuItem icon={<DclPhone />} sub={menu.hereSub} onClick={asPhone}>
+              {menu.here}
             </MenuItem>
             {shell?.phoneLink !== undefined && (
-              <MenuItem icon={<DclPhone />} onClick={() => { setOpen(false); props.onPhoneLink() }}>
-                On your phone
+              <MenuItem icon={props.simple === true ? <IconQr /> : <DclPhone />} sub={menu.appSub} onClick={() => { setOpen(false); props.onPhoneLink() }}>
+                {menu.app}
               </MenuItem>
             )}
             {fail === 'no-scene' && (

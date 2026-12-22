@@ -145,6 +145,7 @@
 }
 .eui-ai-confirm .msg { flex: 1 1 100%; }
 .eui-ai-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.eui-ai-chips:empty { display: none; }
 .eui-ai-ctx {
   display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%;
   padding: 4px 9px; border-radius: var(--r-control); font-size: var(--fs-xs);

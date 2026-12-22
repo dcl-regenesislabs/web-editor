@@ -205,11 +205,14 @@ export function Editor(props: { params: URLSearchParams; preview?: number }): JS
       {booting && (health !== null ? (
         <SceneCodeErrorOverlay health={health} project={props.params.get('project')} />
       ) : (
-        <EngineInitOverlay />
+        // Simple mode's loading screen is SceneOpening, over the editor: only a failure is said here
+        (!entry || status === 'error' || status === 'scene-broken') && <EngineInitOverlay />
       ))}
       {!ready && !everReady && stalled && <InspectorStallNotice onLogs={() => openLogs()} />}
-      {revealed && health !== null && <SceneHealthBanner health={health} onLogs={() => openLogs()} />}
-      {revealed && !uiHidden && !fullScreen && <SceneChecksCard />}
+      {/* in Simple mode a broken build is the assistant's to fix: the next message carries it (view-note.ts) */}
+      {revealed && health !== null && !entry && <SceneHealthBanner health={health} onLogs={() => openLogs()} />}
+      {/* Simple mode has no panels to fix a finding in: the assistant gets them with each build (view-note.ts) */}
+      {revealed && !uiHidden && !fullScreen && !entry && <SceneChecksCard />}
       {revealed && !uiHidden && !fullScreen && !entry && <SceneInsightsDock />}
       {props.params.get('project') !== null && <SyncConflictGate project={props.params.get('project') as string} />}
       {/* Play is the game as a player sees it: the chrome stays mounted (the
