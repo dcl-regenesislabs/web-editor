@@ -135,7 +135,8 @@ refine them through their saved scripts, or place more with `at`.
 
 `sky` is a dome with layered mist inside the scene, saved as the locked `Atmosphere` entity, plus the hour and
 ambient light on the scene root. It is ordinary geometry because the pinned SDK and engine have no `Skybox` or
-`EnvironmentFog`; the editor view and Play draw the same thing. The mobile client has not been checked yet. `hour` only lights the ground, since
+`EnvironmentFog`; the editor view and Play draw the same thing. Each layer of mist is a ring of overlapping flat panels
+with soft ends, so it has no hard edge at eye level; looking down from above can still show faint streaks. The mobile client has not been checked yet. `hour` only lights the ground, since
 the dome hides the real sky: a night with a readable ground is a dark `zenith` at noon. Any model script can call
 `addons.atmosphere(root, { size, zenith, horizon, mist, mistColor, stars, paint })`, where `paint(ctx, width, height)`
 draws a moon, clouds or light shafts over the gradient. `{type:"sceneLight", hour, ambient, brightness}` sets the

@@ -32,3 +32,24 @@ it('leaves the air clear without mist and refuses values it cannot draw', () => 
   expect(() => built({ mist: 2 })).toThrow('mist')
   expect(() => built({ zenith: 'red' })).toThrow('#rrggbb')
 })
+
+it('never cuts a layer of mist off in a hard line, also for a player outside it', () => {
+  const root = built({ mist: 0.7 })
+  const layer = root.getObjectByName('Mist 1')!
+  const look = (degrees: number) => {
+    const turn = (degrees * Math.PI) / 180
+    return new Raycaster(new Vector3(0, 1.6, -40), new Vector3(Math.sin(turn), 0, Math.cos(turn))).intersectObject(layer)
+  }
+  let changes = 0
+  for (let degrees = -80, before = look(-80); degrees <= 80; degrees += 0.1) {
+    const now = look(degrees)
+    if (now.length !== before.length) {
+      changes++
+      const [more, fewer] = now.length > before.length ? [now, before] : [before, now]
+      const faces = new Set(fewer.map((hit) => Math.floor(hit.faceIndex! / 2)))
+      for (const hit of more.filter((h) => !faces.has(Math.floor(h.faceIndex! / 2)))) expect(Math.min(hit.uv!.x, 1 - hit.uv!.x)).toBeLessThan(0.1)
+    }
+    before = now
+  }
+  expect(changes).toBeGreaterThan(1)
+})

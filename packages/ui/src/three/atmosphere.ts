@@ -18,6 +18,7 @@ export interface Atmosphere {
 const EXPOSURE = 0.32
 const SEGMENTS = 48
 const RINGS = 10
+const PANELS = 16
 // how far out each veil of mist stands: several faint ones read as depth, one strong one reads as a wall
 const VEILS = [0.5, 0.6, 0.7, 0.79, 0.88, 0.96]
 
@@ -42,35 +43,61 @@ function painted(width: number, height: number, draw: (ctx: OffscreenCanvasRende
   return map
 }
 
-// Faces look inward, so the scene stays visible from outside. A rounded square reaches the corners of the land.
-function shell(width: number, depth: number, height: number, rings: number, dome: boolean): T.BufferGeometry {
+// A rounded square reaches the corners of the land.
+function outline(turn: number): [number, number] {
+  const c = Math.cos(turn), s = Math.sin(turn)
+  const out = (Math.abs(c) ** 5 + Math.abs(s) ** 5) ** -0.2 / 2
+  return [c * out, s * out]
+}
+
+function geometry(at: number[], uv: number[], index: number[]): T.BufferGeometry {
+  const made = new T.BufferGeometry()
+  made.setAttribute('position', new T.Float32BufferAttribute(at, 3))
+  made.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  made.setIndex(index)
+  made.computeVertexNormals()
+  return made
+}
+
+// Faces of the dome and the veils look inward, so the scene stays visible from outside.
+function dome(width: number, depth: number, height: number): T.BufferGeometry {
   const at: number[] = [], uv: number[] = [], index: number[] = []
-  for (let j = 0; j <= rings; j++) {
-    const v = j / rings, rise = (v * Math.PI) / 2
-    const reach = dome ? Math.max(0, Math.cos(rise)) ** 0.35 : 1
+  for (let j = 0; j <= RINGS; j++) {
+    const v = j / RINGS, rise = (v * Math.PI) / 2
+    const reach = Math.max(0, Math.cos(rise)) ** 0.35
     for (let i = 0; i <= SEGMENTS; i++) {
-      const turn = (i / SEGMENTS) * Math.PI * 2, c = Math.cos(turn), s = Math.sin(turn)
-      const out = ((Math.abs(c) ** 5 + Math.abs(s) ** 5) ** -0.2 * reach) / 2
-      at.push(c * out * width, (dome ? Math.sin(rise) : v) * height - 1, s * out * depth)
+      const [x, z] = outline((i / SEGMENTS) * Math.PI * 2)
+      at.push(x * reach * width, Math.sin(rise) * height - 1, z * reach * depth)
       uv.push(i / SEGMENTS, v)
-      if (j < rings && i < SEGMENTS) {
+      if (j < RINGS && i < SEGMENTS) {
         const a = j * (SEGMENTS + 1) + i, up = a + SEGMENTS + 1
         index.push(a, a + 1, up, a + 1, up + 1, up)
       }
     }
   }
-  const geometry = new T.BufferGeometry()
-  geometry.setAttribute('position', new T.Float32BufferAttribute(at, 3))
-  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  geometry.setIndex(index)
-  geometry.computeVertexNormals()
-  return geometry
+  return geometry(at, uv, index)
 }
 
-function glow(map: T.Texture, veil: boolean): T.MeshStandardMaterial {
+// Flat panels, each fading out over the middle of the next: a curved wall seen from outside ends in a hard line where it
+// turns away, while a flat panel is seen whole, soft ends included, or not at all.
+function veil(width: number, depth: number, height: number): T.BufferGeometry {
+  const at: number[] = [], uv: number[] = [], index: number[] = []
+  for (let i = 0; i < PANELS; i++) {
+    for (const u of [0, 1]) {
+      const [x, z] = outline(((i + u * 2) / PANELS) * Math.PI * 2)
+      at.push(x * width, -1, z * depth, x * width, height - 1, z * depth)
+      uv.push(u, 0, u, 1)
+    }
+    const a = i * 4
+    index.push(a, a + 2, a + 1, a + 2, a + 3, a + 1)
+  }
+  return geometry(at, uv, index)
+}
+
+function glow(map: T.Texture, clear: boolean): T.MeshStandardMaterial {
   return new T.MeshStandardMaterial({
     color: 0x000000, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: EXPOSURE, roughness: 1, metalness: 0,
-    ...(veil ? { map, transparent: true, depthWrite: false } : {})
+    ...(clear ? { map, transparent: true, depthWrite: false } : {})
   })
 }
 
@@ -102,22 +129,31 @@ export function atmosphere(root: T.Object3D, o: Atmosphere): void {
     }
     o.paint?.(ctx, w, h)
   })
-  const dome = new T.Mesh(shell(width * 0.985, depth * 0.985, height, RINGS, true), glow(sky, false))
-  dome.name = 'Sky'
-  root.add(dome)
+  const above = new T.Mesh(dome(width * 0.985, depth * 0.985, height), glow(sky, false))
+  above.name = 'Sky'
+  root.add(above)
   if (mist === 0) return
   const alpha = 1 - (1 - 0.97 * mist ** 0.7) ** (1 / VEILS.length)
-  const veil = glow(painted(4, 128, (ctx) => {
+  const haze = glow(painted(64, 128, (ctx) => {
     const color = o.mistColor ?? o.horizon
     const fade = ctx.createLinearGradient(0, 128, 0, 0)
     fade.addColorStop(0, rgba(color, alpha))
     fade.addColorStop(0.45, rgba(color, alpha * 0.85))
     fade.addColorStop(1, rgba(color, 0))
     ctx.fillStyle = fade
-    ctx.fillRect(0, 0, 4, 128)
+    ctx.fillRect(0, 0, 64, 128)
+    // two overlapping panels always add up to one
+    const ends = ctx.createLinearGradient(0, 0, 64, 0)
+    for (let i = 0; i <= 16; i++) {
+      const t = 1 - Math.abs(i / 8 - 1)
+      ends.addColorStop(i / 16, `rgba(0,0,0,${t * t * (3 - 2 * t)})`)
+    }
+    ctx.globalCompositeOperation = 'destination-in'
+    ctx.fillStyle = ends
+    ctx.fillRect(0, 0, 64, 128)
   }), true)
   VEILS.forEach((reach, i) => {
-    const mesh = new T.Mesh(shell(width * reach, depth * reach, height * (0.3 + 0.06 * i), 1, false), veil)
+    const mesh = new T.Mesh(veil(width * reach, depth * reach, height * (0.3 + 0.06 * i)), haze)
     mesh.name = 'Mist ' + (i + 1)
     root.add(mesh)
   })
