@@ -64,6 +64,7 @@ Rules for modules in this folder:
 | `spawnPoints` | spawn points by name: `requestSpawn('Crate Spawner')` from any script |
 | `zoneBus` | trigger-zone membership, keyed by entity Name |
 | `respawn` | per-player safe destinations and respawn requests; Run Progress handles course moves unless Health & Respawn or another handler takes ownership |
+| `localRestart` | a client-side round's way back to its start: `move(start)`, then `pending()` holds pickups and zones until the player is seen there; `failed` offers a retry |
 | `roundEnd` | `endRound(text)` from any server code; Game Flow is the one receiver, shows the text as the round's result and takes its break |
 | `harm` | `harmPlayer(player, amount)` from any server code; Health & Respawn is the one receiver and owns the hit points |
 | `inventory` | each player's bag: a count per kind kept by the server, saved in `game.playerData` under `inventory`, limits on kinds and stack size, store from and take into the hand through `carry`, and the script API (`countOf`, `bagOf`, `roomFor`, `onInventory`, `addItems`, `removeItems`); the Inventory registers into it |

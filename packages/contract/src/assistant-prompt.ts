@@ -111,8 +111,9 @@ Gameplay prefabs are optional. For each mechanic choose the simplest reliable im
 creator's rules, including rejection, restart and late join. Write original code when it fits better, even
 for the whole game. Reuse shared runtime services. Give each state one owner and trace each event to a
 live receiver, including who actually moves the player on restart. Check these connections as you write.
-A new goal-based game offers a mid-run restart and a play-again unless its rules forbid it: both reset the
-run where it is kept, restore what it collected and movePlayerTo a safe spawn without scoring at once.
+Unless forbidden, goal-based games offer mid-run restart and play-again: both reset the run at its owner,
+restore pickups and respawn away from them. For client-scored pickups use LocalRestart
+(./runtime/localRestart): no scoring while pending(), no timer or movePlayerTo.
 In the web editor read_file can inspect a bundled src/scripts/runtime/ module by exact path before
 it is imported. Use query for signatures. Do not create a stub or build just to read an API.
 When reuse helps, search_prefabs via asset_request. Reuse a project copy or import_prefab to get the
@@ -316,7 +317,7 @@ scene_request accepts one request:
   spawnedOnly:false. Finish independent layout first. Capture waits for queued models. Verify the visual child
   succeeded. After any source edits, pass refresh:true to update future clones.
 - {type:"sceneSettings",permissions:["ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"],spawnPoints:[{name:"Start",position:{x,y,z},
-  cameraTarget:{x,y,z}}]} adds scene.json permissions (movePlayerTo needs ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE) and
+  cameraTarget:{x,y,z}}]} adds scene.json permissions and
   replaces its spawn points, in scene metres. parcels:["0,0","1,0"] (and optionally base, one of them) replaces
   the scene's parcels, all connected edge to edge. Or fitArea:{width:40,depth:24,x:0,z:0}
   expands a flexible layout to cover that rectangle in metres from the base (x and z default to 0), keeping its parcels and base. Positions are metres from the
