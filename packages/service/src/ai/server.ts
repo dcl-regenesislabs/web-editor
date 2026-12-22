@@ -14,7 +14,7 @@ import type { Operations } from './operations.ts'
 import type { UsageMeter } from './usage.ts'
 import type { SessionLog } from './session-log.ts'
 import type { ImageProvider } from './images.ts'
-import { createWalletImages, DEFAULT_IMAGES_PER_DAY } from './thumbnail.ts'
+import { createWalletImages, DEFAULT_IMAGES_PER_DAY, type WalletImages } from './thumbnail.ts'
 import { profileAvatar } from './profile.ts'
 import type { AgentFactory, AssistantService } from './types.ts'
 import type { BaseComponents } from '../types.ts'
@@ -45,12 +45,14 @@ export interface AssistantLimits {
   turnsAtOnce: number
   /** Images (thumbnails) one wallet may have made per UTC day. */
   imagesPerDay: number
+  /** UI style drawings one wallet may have made per UTC day; 0 turns them off. */
+  uiStylesPerDay: number
 }
 
 // few creators use it: generous, a guard against runaway scripts rather than a quota anyone meets
 export const DEFAULT_ASSISTANT_LIMITS: AssistantLimits = {
   wallets: null, turnsPerMinute: 30, turnsPerDay: 100, turnsPerIpPerDay: 300, turnsPerDayTotal: 2000, turnsAtOnce: 2,
-  imagesPerDay: DEFAULT_IMAGES_PER_DAY
+  imagesPerDay: DEFAULT_IMAGES_PER_DAY, uiStylesPerDay: 0
 }
 
 const MAX_SOCKETS = 32
@@ -89,7 +91,7 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
   /** Where today's prompt counts are kept, so a restart does not hand out a fresh day. */
   countsPath?: string
   /** The image model and its per-wallet day count; without it thumbnails report themselves unavailable. */
-  images?: { provider: ImageProvider; usage: UsageMeter }
+  images?: { provider: ImageProvider; usage: UsageMeter; styles?: UsageMeter }
   operations?: Operations
   /** How long a stop waits for running turns; compose's stop_grace_period must be longer. */
   drainMs?: number
@@ -205,11 +207,11 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
       const usage = options.usage?.forWallet(wallet)
       const walletImages = createWalletImages(options.images?.provider, options.images?.usage.forWallet(wallet), limits.imagesPerDay,
         (signal) => profileAvatar(wallet, signal))
-      const images = options.operations === undefined ? walletImages : {
-        ...walletImages,
-        generate: async (...args: Parameters<typeof walletImages.generate>) => {
+      const reported = (source: WalletImages): WalletImages => ({
+        ...source,
+        generate: async (...args) => {
           try {
-            const picture = await walletImages.generate(...args)
+            const picture = await source.generate(...args)
             options.operations?.imageGenerated(wallet, true)
             return picture
           } catch (error) {
@@ -217,7 +219,10 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
             throw error
           }
         }
-      }
+      })
+      const styles = options.images?.styles === undefined || limits.uiStylesPerDay === 0 ? undefined
+        : reported(createWalletImages(options.images.provider, options.images.styles.forWallet(wallet), limits.uiStylesPerDay, undefined, 'UI style drawings'))
+      const images: WalletImages = { ...reported(walletImages), ...(styles === undefined ? {} : { styles }) }
       connection = createConnection({ factory, logger, send, allowTurn: () => allowTurn(wallet, client), memory: memory?.forWallet(wallet), usage, images, operations,
         sessions: sessions?.forWallet(wallet) })
       connections.set(socket, connection)

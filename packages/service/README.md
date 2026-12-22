@@ -328,6 +328,7 @@ block and directory overhead when sizing the volume; logical byte limits are not
 | `ASSISTANT_WEEKLY_LIMIT` | 200000 | the same per week, from Monday 00:00 UTC |
 | `AI_IMAGE_AUTH_PATH` | none | ChatGPT (Codex) OAuth session file for the image model behind `make_thumbnail` (`--ai-image-auth`); must be outside `STORAGE_DIR` in production. Unset, the assistant says thumbnails are unavailable |
 | `ASSISTANT_IMAGES_PER_DAY` | 10 | thumbnail images per wallet per UTC day, counted in `image-usage/` beside that file |
+| `ASSISTANT_UI_STYLES_PER_DAY` | 0 | UI style drawings (`draw_ui_style`, up to 3 for one style) per wallet per UTC day, counted in `ui-style-usage/` beside that file. 0 leaves the assistant without the tool; it also needs `AI_IMAGE_AUTH_PATH` |
 | `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | none: `/admin/` answers 404 | set both to serve the [operations dashboard](#operations-dashboard-and-telemetry): the Access team slug and the dashboard application's audience tag |
 | `ADMIN_LOCAL` | none | `1` serves `/admin/` without sign-in; only on a loopback `HTTP_SERVER_HOST` outside production |
 | `ASSISTANT_SESSION_LOG` | `0` | `1` keeps every assistant session **in plaintext** in `sessions/` beside the credential, readable on [`/admin/`](#recorded-sessions); for development deployments whose users know their sessions are studied |

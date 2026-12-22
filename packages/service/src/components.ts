@@ -45,10 +45,10 @@ async function assistantLimits(config: IConfigComponent, enabled: boolean): Prom
   if (enabled && process.env.NODE_ENV === 'production' && !listed) {
     throw new Error('ASSISTANT_WALLETS must list the wallets that may use the assistant (or be * for any)')
   }
-  const count = async (name: string, fallback: number) => {
+  const count = async (name: string, fallback: number, least = 1) => {
     const value = await config.getNumber(name)
     if (value === undefined) return fallback
-    if (!Number.isSafeInteger(value) || value < 1) throw new Error(`${name} must be a positive integer`)
+    if (!Number.isSafeInteger(value) || value < least) throw new Error(`${name} must be ${least === 0 ? 'zero or ' : ''}a positive integer`)
     return value
   }
   return {
@@ -58,7 +58,8 @@ async function assistantLimits(config: IConfigComponent, enabled: boolean): Prom
     turnsPerIpPerDay: await count('ASSISTANT_TURNS_PER_IP_PER_DAY', DEFAULT_ASSISTANT_LIMITS.turnsPerIpPerDay),
     turnsPerDayTotal: await count('ASSISTANT_TURNS_PER_DAY_TOTAL', DEFAULT_ASSISTANT_LIMITS.turnsPerDayTotal),
     turnsAtOnce: await count('ASSISTANT_TURNS_AT_ONCE', DEFAULT_ASSISTANT_LIMITS.turnsAtOnce),
-    imagesPerDay: await count('ASSISTANT_IMAGES_PER_DAY', DEFAULT_ASSISTANT_LIMITS.imagesPerDay)
+    imagesPerDay: await count('ASSISTANT_IMAGES_PER_DAY', DEFAULT_ASSISTANT_LIMITS.imagesPerDay),
+    uiStylesPerDay: await count('ASSISTANT_UI_STYLES_PER_DAY', DEFAULT_ASSISTANT_LIMITS.uiStylesPerDay, 0)
   }
 }
 
@@ -182,7 +183,10 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
     // one image counts 1, so the meter's daily limit is the image cap
     images: imageAuthPath === undefined ? undefined : {
       provider: createCodexImageProvider({ token: await codexTokenSource(imageAuthPath) }),
-      usage: createUsageMeter(join(dirname(imageAuthPath), 'image-usage'), { daily: limits.imagesPerDay, weekly: limits.imagesPerDay * 7 })
+      usage: createUsageMeter(join(dirname(imageAuthPath), 'image-usage'), { daily: limits.imagesPerDay, weekly: limits.imagesPerDay * 7 }),
+      ...(limits.uiStylesPerDay === 0 ? {} : {
+        styles: createUsageMeter(join(dirname(imageAuthPath), 'ui-style-usage'), { daily: limits.uiStylesPerDay, weekly: limits.uiStylesPerDay * 7 })
+      })
     }
   })
   // a phone on the LAN cannot reach the service at the address the editor uses in development

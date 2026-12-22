@@ -81,6 +81,8 @@ export function createBrowserAssistant(options: {
         if (request.type === 'batch' && Array.isArray(request.requests)) return { tool: 'Scene', detail: `${request.requests.length} changes` }
         if (request.type === 'sceneSettings') return { tool: 'Scene', detail: 'Settings' }
         if (request.type === 'saveThumbnail') return { tool: 'Thumbnail', detail: 'New version' }
+        if (request.type === 'uiSheetTemplate') return { tool: 'UI style', detail: 'Drawing' }
+        if (request.type === 'saveUiStyle') return { tool: 'UI style', detail: 'Cutting and checking' }
         if (request.type === 'readThumbnail') return { tool: 'Thumbnail', detail: 'Current' }
         if (request.type === 'useThumbnail') return { tool: 'Thumbnail', detail: `Version ${String(request.version)}` }
         if (request.type === 'attachScript') return null

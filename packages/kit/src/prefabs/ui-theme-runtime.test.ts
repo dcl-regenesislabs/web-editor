@@ -32,6 +32,7 @@ vi.mock('@dcl/sdk/ecs', () => ({
 }))
 
 import { bindUiTheme, sceneUiTheme, setUiTheme } from '../../runtime-modules/uiTheme'
+import { createUiTheme, normalRecipe, recipeId } from '../../runtime-modules/pure/uiTheme'
 
 describe('theme component lifecycle', () => {
   it('renders after the engine seals, propagates one theme and falls back when it is deleted', () => {
@@ -45,6 +46,16 @@ describe('theme component lifecycle', () => {
     expect(sceneUiTheme().accent).toEqual({ r: 0, g: 0, b: 1, a: 1 })
     host.config.delete(512)
     expect(sceneUiTheme('#FFFFFF').accent).toEqual({ r: 1, g: 1, b: 1, a: 1 })
+  })
+
+  it("carries an Own style's recipe to every HUD, and reads a broken one as the default", () => {
+    const recipe = normalRecipe({ shape: 'Fantasy', panel: '#10202A', button: '#C62828', rim: '#2E7D32', text: '#FFFFFF' })
+    setUiTheme(512 as Entity, '#000000', 'Dark', 'Own', recipe)
+    expect(sceneUiTheme().art?.name).toBe(`own-${recipeId(recipe)}`)
+    expect(sceneUiTheme().accent).toEqual(createUiTheme('#C62828').accent)
+    host.config.set(512, { accent: '#000000', appearance: 'Dark', style: 'Own', recipe: '{not json' })
+    expect(sceneUiTheme().art?.name).toBe(`own-${recipeId(normalRecipe(undefined))}`)
+    host.config.delete(512)
   })
 
   it('sends only preview metadata to the renderer and passes returned engine events back to the SDK', async () => {
