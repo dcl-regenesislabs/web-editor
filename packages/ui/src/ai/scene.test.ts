@@ -187,16 +187,59 @@ describe('optimizeModel', () => {
     const source = glb(139546), fit = glb(99998)
     vi.mocked(inspectModel).mockImplementation(info.inspectModel)
     vi.mocked(optimizeCodeModel).mockResolvedValueOnce(fit).mockResolvedValueOnce(glb(120000))
-    vi.mocked(overBudget).mockReturnValue(['triangles 139546 > 100000'])
     onTestFinished(() => {
       vi.mocked(inspectModel).mockReset()
       vi.mocked(optimizeCodeModel).mockReset()
-      vi.mocked(overBudget).mockReturnValue([])
     })
     expect((await prepareModelExport(source, undefined, signal)).info.triangles).toBe(99998)
     expect((await prepareModelExport(source, undefined, signal)).bytes).toBe(source)
     expect((await prepareModelExport(source, 'high', signal)).bytes).toBe(source)
     expect(optimizeCodeModel).toHaveBeenCalledTimes(2)
+  })
+
+  it('fits a rigid animation locally only if the result retains its moving clips', async () => {
+    const source = glb(4), fit = glb(3)
+    const { inspectModel: inspect } = await vi.importActual<{ inspectModel: typeof inspectModel }>('../model-info')
+    const motion = { name: 'Wind', changing: true, durationSeconds: 1, keyframes: 2, tracks: 1 }
+    const animated = { ...inspect(source, 'generated'), triangles: 145444, animations: ['Wind'], clipDetails: [motion] }
+    const output = { ...inspect(fit, 'generated'), animations: ['Wind'], clipDetails: [motion] }
+    vi.mocked(inspectModel).mockReturnValueOnce(animated).mockReturnValueOnce(output)
+      .mockReturnValueOnce(animated).mockReturnValueOnce({ ...output, clipDetails: [{ ...motion, changing: false }] })
+    vi.mocked(optimizeCodeModel).mockResolvedValue(fit)
+    onTestFinished(() => {
+      vi.mocked(inspectModel).mockReset()
+      vi.mocked(optimizeCodeModel).mockReset()
+    })
+    const signal = new AbortController().signal
+    expect((await prepareModelExport(source, undefined, signal)).bytes).toBe(fit)
+    expect((await prepareModelExport(source, undefined, signal)).bytes).toBe(source)
+  })
+
+  it('keeps the full-size source image when fitting a default export', async () => {
+    function textured(width: number) {
+      const model = unpack(glb(50))
+      const header = new DataView(new ArrayBuffer(24))
+      header.setUint32(0, 0x89504e47)
+      header.setUint32(16, width)
+      header.setUint32(20, width / 2)
+      const image = new Uint8Array(header.buffer)
+      const bufferView = model.parts.push(image) - 1
+      model.views.push({ buffer: 0, byteLength: image.length })
+      model.json.images = [{ bufferView, mimeType: 'image/png' }]
+      return { bytes: repack(model), image }
+    }
+    const source = textured(2048), fit = textured(1024)
+    const info = await vi.importActual<{ inspectModel: typeof inspectModel }>('../model-info')
+    vi.mocked(inspectModel).mockImplementation(info.inspectModel)
+    vi.mocked(optimizeCodeModel).mockResolvedValueOnce(fit.bytes)
+    onTestFinished(() => {
+      vi.mocked(inspectModel).mockReset()
+      vi.mocked(optimizeCodeModel).mockReset()
+    })
+    const result = await prepareModelExport(source.bytes, undefined, new AbortController().signal)
+    expect(result.bytes).toBe(fit.bytes)
+    expect(result.sourceTextures).toEqual([source.image])
+    expect(result.info.largestImage).toBe(1024)
   })
 
   async function placed(master = glb(100)) {

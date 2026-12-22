@@ -1,36 +1,42 @@
 import { ensureContentMapped } from '../assets'
 import { dataLayerReadFileBytes, dataLayerSaveFileBytes } from '../engine/datalayer'
+import { checkReviewedClips } from '../clip-motion'
 import { inspectModel } from '../model-info'
 import { sha256Hex } from '../prefabs/hashes'
 import { unpack } from '../three/glb-parts'
-import { modelByteLimit, modelLimits, MODEL_LIMITS, type ModelDetail } from '../three/protocol'
+import { modelByteLimit, modelLimits, type ModelDetail } from '../three/protocol'
 import { texturePlan } from '../three/texture-delivery'
 import type { LibraryName, MaterialMap } from '../three/materials'
-import { optimizeCodeModel, overBudget } from './code-model'
+import { optimizeCodeModel } from './code-model'
 import { modelStats } from './optimize-model'
 import { materialBytes } from './library-bytes'
 
 export async function prepareModelExport(bytes: Uint8Array<ArrayBuffer>, detail: ModelDetail | undefined, signal: AbortSignal) {
   const info = inspectModel(bytes, 'generated')
-  if (!detail && info.triangles > MODEL_LIMITS.triangles && info.triangles <= modelLimits('high').triangles && info.primitives < MODEL_LIMITS.triangles &&
-      !info.animations.length && overBudget(modelStats(info), info.textureProblems).length === 1) {
-    // The simplifier rounds up per primitive and keeps collision geometry intact.
-    const target = MODEL_LIMITS.triangles - info.primitives
-    try {
-      const reduced = await optimizeCodeModel(bytes, target / info.triangles, signal)
-      const candidate = inspectModel(reduced, 'generated')
-      if (reduced.byteLength <= modelByteLimit() && candidate.triangles > 0 && candidate.triangles <= MODEL_LIMITS.triangles &&
-          candidate.primitives === info.primitives && candidate.externalResources.every(uri => info.externalResources.includes(uri))) {
-        return { bytes: reduced, info: candidate, sourceTextures: [], reducedFrom: info.triangles }
-      }
-    } catch {
-      signal.throwIfAborted()
-    }
+  const limits = modelLimits(detail)
+  const resize = info.largestImage > limits.largestTexture
+  const reduce = !detail && info.triangles > limits.triangles
+  const original = { bytes, info, sourceTextures: [], reducedFrom: undefined }
+  if (!resize && !reduce) return original
+  const stats = modelStats(info)
+  if (stats.materials > limits.materials || stats.textures > limits.textures || info.triangles > modelLimits('high').triangles ||
+      (reduce && info.primitives >= limits.triangles) || (!resize && info.textureProblems.length)) return original
+  try {
+    const sourceTextures = resize ? texturePlan(unpack(bytes)).map(texture => texture.bytes) : []
+    const ratio = reduce ? (limits.triangles - info.primitives) / info.triangles : 1
+    const fitted = await optimizeCodeModel(bytes, ratio, signal, detail, !detail)
+    const candidate = inspectModel(fitted, 'generated')
+    if (fitted.byteLength > modelByteLimit(detail) || candidate.triangles <= 0 || candidate.triangles > limits.triangles ||
+        candidate.primitives !== info.primitives || candidate.textureProblems.length ||
+        candidate.externalResources.some(uri => !info.externalResources.includes(uri))) return original
+    const moving = info.clipDetails.filter(clip => clip.changing).map(clip => clip.name)
+    checkReviewedClips({ clips: info.animations, moving }, candidate.clipDetails)
+    return { bytes: fitted, info: candidate, sourceTextures, reducedFrom: reduce ? info.triangles : undefined }
+  } catch (error) {
+    signal.throwIfAborted()
+    if (detail) throw error
+    return original
   }
-  if (detail !== 'high' || info.largestImage <= MODEL_LIMITS.largestTexture) return { bytes, info, sourceTextures: [] }
-  const sourceTextures = texturePlan(unpack(bytes)).map(texture => texture.bytes)
-  const resized = await optimizeCodeModel(bytes, 1, signal, detail)
-  return { bytes: resized, info: inspectModel(resized, 'generated'), sourceTextures }
 }
 
 interface ModelFiles {

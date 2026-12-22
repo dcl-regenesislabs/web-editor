@@ -4,6 +4,7 @@ import { buildDistrict } from './district'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import { attachScript } from '../script/attach'
 import { isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
+import { MODEL_LIMIT_ERROR } from '../../../contract/src/model-budget'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
@@ -611,7 +612,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const { bytes: raw, library, warnings, notes, times, atmosphere } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail)
   const { bytes, info, sourceTextures, reducedFrom } = await prepareModelExport(raw, detail, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
-  if (reducedFrom) notes.push(`Reduced the static mesh from ${reducedFrom} to ${info.triangles} triangles. The source script is unchanged.`)
+  if (reducedFrom) notes.push(`Reduced the mesh from ${reducedFrom} to ${info.triangles} triangles. The source script is unchanged.`)
   if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')
   checkExport(info.clipDetails ?? [], warnings)
   // the only files a built model may point at are the shared materials written beside it
@@ -620,7 +621,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   if (info.externalResources.some((uri) => !info.sharedImages.includes(uri)) || outside.length > 0) throw new Error('The model refers to files outside the shared materials.')
   const stats = modelStats(info)
   const over = overBudget(stats, info.textureProblems, detail)
-  if (over.length > 0) throw new Error(`The model exceeds the authoring limits (${over.join(', ')}); simplify it and build again.`)
+  if (over.length > 0) throw new Error(`${MODEL_LIMIT_ERROR} (${over.join(', ')}); simplify it and build again.`)
   const advice = modelBudgetWarnings(stats)
   // a rebuild gets a new path, so the engine loads it instead of a cached copy
   const rel = `models/${slug}-${(await sha256Hex(bytes)).slice(0, 8)}.glb`

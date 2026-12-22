@@ -28,6 +28,26 @@ function chunks(bytes: Uint8Array) {
 }
 
 describe('a derived game model', () => {
+  it('fits the whole animated model when repeated colliders cannot give up their share', async () => {
+    const original = await model(root => root.add(root.children[1].clone()))
+    const before = original.slice()
+    const limit = 626
+    const result = await simplifyGeneratedGlb(original, 0.5, limit)
+    const loaded = await new GLTFLoader().parseAsync(result.bytes.slice().buffer, '')
+    const costs: number[] = []
+    loaded.scene.traverse(node => {
+      if (node instanceof THREE.Mesh) costs.push(node.geometry.index.count / 3)
+    })
+    expect(costs.slice(1)).toEqual([50, 50])
+    expect(result.originalTriangles).toBe(1252)
+    expect(result.triangles).toBe(costs.reduce((a, b) => a + b))
+    expect(result.triangles).toBeLessThanOrEqual(limit)
+    expect(costs[0]).toBeGreaterThan(510)
+    expect(result.maxError).toBeLessThanOrEqual(0.01)
+    expect(loaded.animations[0].name).toBe('Wind')
+    expect(original).toEqual(before)
+  })
+
   it('reduces the visual mesh and preserves its authored vertex attributes, material, animation and collider', async () => {
     const original = await model()
     const copy = original.slice()

@@ -70,10 +70,10 @@ export async function buildCodeModel(code: string, name: string, signal: AbortSi
   return checked(reply, detail)
 }
 
-export async function optimizeCodeModel(bytes: Uint8Array, ratio: number, signal: AbortSignal, detail?: ModelDetail): Promise<Uint8Array<ArrayBuffer>> {
+export async function optimizeCodeModel(bytes: Uint8Array, ratio: number, signal: AbortSignal, detail?: ModelDetail, fit = false): Promise<Uint8Array<ArrayBuffer>> {
   signal.throwIfAborted()
   if (bytes.byteLength > HIGH_DETAIL_GLB_BYTES) throw new Error(`The model exceeds ${HIGH_DETAIL_GLB_BYTES / 1_000_000} MB.`)
-  const reply = await runModelWorker({ kind: 'optimize', bytes: bytes.slice().buffer, ratio, detail }, signal)
+  const reply = await runModelWorker({ kind: 'optimize', bytes: bytes.slice().buffer, ratio, detail, fit }, signal)
   if (reply.kind !== 'optimized') throw new Error(reply.kind === 'failed' ? reply.error : 'No optimized model was returned.')
   if (!(reply.glb instanceof ArrayBuffer) || reply.glb.byteLength === 0 || reply.glb.byteLength > HIGH_DETAIL_GLB_BYTES) throw new Error('Invalid optimized model.')
   return new Uint8Array(reply.glb)
