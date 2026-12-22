@@ -400,6 +400,10 @@ the opening strategy, what rewards adapting, the payoff and the responsible
 action in `playthrough`. This design step leaves Play closed.
 With Scene Kit, the plan supplies
 ready script and art jobs together and explains each missing job in `defer`.
+Model writers share the opening view (`firstTenSeconds`), camera (`place`)
+and finishes (`look`). New Scene Kit games that order models in the plan
+mark scenery jobs with `surroundings: true` or explain existing coverage in
+`defer.surroundings`. Only scenery writers get the extra composition guidance.
 New game plans choose how the player moves for each action. Work Station and
 Resource Node can play bundled motions. For other physical actions the editor
 imports a matching catalog clip or [builds a custom pose](docs/EMOTES.md)

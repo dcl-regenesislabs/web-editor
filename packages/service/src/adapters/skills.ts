@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { posix } from 'node:path'
 import { object } from '../../../contract/src/assistant.ts'
+import { MODEL_SCRIPT_RULES } from '../../../contract/src/assistant-prompt.ts'
 
 const PAGE_SIZE = 16_000
 const SKILLS_DIR = new URL('../../skills/', import.meta.url)
@@ -53,6 +54,7 @@ export async function createSkillsComponent(): Promise<SkillsComponent> {
   const editor = await readEditorSkills()
   for (const name of SUPERSEDED) files.delete(`${name}/SKILL.md`)
   for (const [path, content] of editor.files) files.set(path, content)
+  files.set('model-building/script.md', MODEL_SCRIPT_RULES)
   const editorNames = new Set(editor.catalog.map((skill) => skill.name))
   const catalog = [...editor.catalog, ...sdkCatalog.filter((skill) => !SUPERSEDED.has(skill.name) && !editorNames.has(skill.name))]
     .map((skill) => `- ${skill.name}/SKILL.md: ${skill.description}`).join('\n')

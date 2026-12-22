@@ -40,17 +40,19 @@ export const PART_PLAN_SCHEMA = Type.Object({
   })),
   modules: Type.Optional(MODULE_SCHEMA),
   defer: Type.Optional(Type.Object({
+    surroundings: Type.Optional(Type.String({ pattern: '\\S', description: 'Only if existing scenery, custom terrain or intentional minimalism supplies the setting. Explain how.' })),
     models: Type.Optional(Type.String({ pattern: '\\S' })),
     modules: Type.Optional(Type.String({ pattern: '\\S' }))
   }, { description: 'For each absent job name its dependency or why it is unnecessary. Land changes delay placement only.' })),
   models: Type.Optional(Type.Array(Type.Object({
     into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
+    surroundings: Type.Optional(Type.Boolean({ description: 'Mark the jobs that build the inhabited space around play, including sides and skyline. Required for new games unless defer.surroundings explains coverage.' })),
     at: modelPosition, area: modelArea, face: modelFace, placePrefab: modelBehavior,
     also: Type.Optional(Type.Array(newModelCopy, { maxItems: MAX_MODEL_COPIES })),
     collisions: Type.Optional(COLLISIONS), ...modelMotion
   }, { additionalProperties: false }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS,
-    description: 'Start build_models alongside modules for ready NEW visuals. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Use placePrefab for new behaviors with known params. Give distinct playable structures their own geometry. Reserve also for identical copies. Use further batches as needed. At most 200 new targets in all, copies included. Omit for edits.'
+    description: 'Start build_models alongside modules for ready NEW visuals, including the setting visible behind the action. Use exact target names, positions and briefs with dimensions, silhouette, surface finish and moving parts. Writers share look, place and firstTenSeconds. Use placePrefab for new behaviors with known params. Give distinct playable structures their own geometry. Reserve also for identical copies. Use further batches as needed. At most 200 new targets in all, copies included. Omit for edits.'
   })),
   parts: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
     minItems: 1, maxItems: 24,
@@ -63,6 +65,10 @@ export function checkAssignments(plan: Record<string, unknown>): void {
     if (!plan[key] && !(object(plan.defer) && plan.defer[key])) {
       throw Error('Include ready ' + key + ' now or explain the dependency or reason in defer.' + key + '.')
     }
+  }
+  if (Array.isArray(plan.models) && !plan.models.some(m => object(m) && m.surroundings === true) &&
+    !(object(plan.defer) && plan.defer.surroundings)) {
+    throw Error('Assign the surrounding world to models with surroundings:true, or describe its existing coverage in defer.surroundings.')
   }
 }
 

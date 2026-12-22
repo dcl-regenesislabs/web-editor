@@ -135,8 +135,8 @@ For a species the kinds do not cover, assemble tubes and foliage with its charac
 curved supports, RoundedBoxGeometry and boolean openings instead of inventing those
 algorithms. Name only animated or externally referenced parts so static parts merge.
 
-For repeated rails, planks and trim, start with
-`new addons.RoundedBoxGeometry(width,height,depth,1,radius)` (108 triangles).
+For distant runs of rails, planks and trim use a plain box (12 triangles).
+For visible rounded edges use `new addons.RoundedBoxGeometry(width,height,depth,1,radius)` (108 triangles).
 Two corner segments cost 300 triangles per box and three cost 588; reserve those
 for a visible rounded silhouette such as a cushion. Leave room for later details
 and spend more on close-up silhouettes when the scene can afford it.

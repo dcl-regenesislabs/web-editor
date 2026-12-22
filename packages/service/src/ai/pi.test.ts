@@ -346,6 +346,7 @@ it('hands every model writer the recorded ONE LOOK word for word, before and aft
     for (const brief of briefs) {
       expect(brief).toContain(DESIGN.look)
       expect(brief).toContain(DESIGN.place)
+      expect(brief).toContain(DESIGN.firstTenSeconds)
       expect(brief).not.toContain(DESIGN.session)
     }
     expect(lastRequest).toContain(`ONE LOOK. ${DESIGN.look}`)
@@ -900,7 +901,7 @@ it('fits the whole journey before placing art and retries a failed fit without s
     ...DESIGN, footprint: { width: 224, depth: 128 },
     areas: [area('Port', 20), area('Fort', 90), area('Cape', 196)],
     models: [{ into: 'Beacon', area: 'Cape', at: [1, 0, 0], brief: 'Tall lantern' }],
-    defer: { modules: 'Use kit behaviors' }
+    defer: { modules: 'Use kit behaviors', surroundings: 'Existing coast and cliffs' }
   }
   const { models: _models, defer: _defer, ...outline } = trip
   const planned = await gameTurn([...asks([['plan_game', outline]]), fauxAssistantMessage('Planned.')],
@@ -1159,6 +1160,8 @@ it.each(['0', '1'])('offers a measurable footprint and open-ended play with Scen
     expect(required).toEqual(expect.arrayContaining(['footprint', 'session', 'place', 'loop', 'content']))
     expect(required).toContain('bindings')
     expect(described.plan_game).toContain('revise')
+    expect(system).toContain('model-building/script.md')
+    expect(system).not.toContain('addons.grainUVs')
     expect(system.match(/Use the dawn tide as an alternate route/g)).toHaveLength(1)
     expect(system).not.toMatch(/LOOP CHECK|mobile_check|check the action in Play/)
     expect(properties.footprint.description).toContain('metres')
@@ -1454,7 +1457,7 @@ it('starts planned visuals without waiting for the script to finish', async () =
   try {
     const modules = { contract: 'export go()', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
     const info = vi.fn<(line: string) => void>()
-    const models = [{ into: 'Bell', at: [12, 0, 10], brief: 'A tarnished brass market bell' }]
+    const models = [{ into: 'Market', at: [12, 0, 10], brief: 'A covered market around the stalls', surroundings: true }]
     const turn = await gameTurn([
       ...asks([['plan_game', { ...DESIGN, modules, models }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')
     ], async (tool, args) => {
@@ -1482,6 +1485,7 @@ it('starts planned visuals without waiting for the script to finish', async () =
     expect(turn.writers).toBe(1)
     expect(turn.briefs[0]).toContain(DESIGN.look)
     expect(turn.briefs[0]).toContain(models[0].brief)
+    expect(turn.briefs[0]).toContain('Frame the play space')
     expect(events).toEqual(['placed', 'model', 'script', 'build'])
   } finally { vi.unstubAllEnvs() }
 })

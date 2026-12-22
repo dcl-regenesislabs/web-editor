@@ -32,9 +32,10 @@ Every folder here with a `SKILL.md` (including `scene-ui/`, `game-sounds/`, `gam
 repository. The service layers it over the bundle at startup. An editor skill can replace an SDK
 skill: `build-ui` loses its `SKILL.md` and keeps its references, which `scene-ui` links to.
 
-The shared assistant prompt includes the essential model helper signatures, surface
-names and finish rules. Common model builds do not depend on a separate skill lookup;
-`model-building/SKILL.md` supplies the full options and longer examples when needed.
+Model writers receive the browser API and finish rules directly. The coordinator
+can read the same rules through `model-building/script.md` for direct authoring.
+The service exposes this reference from `MODEL_SCRIPT_RULES`. Longer examples
+live in `model-building/SKILL.md`.
 
 ## Updating game design
 

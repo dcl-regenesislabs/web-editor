@@ -7,6 +7,10 @@ import { BINDINGS, bindingIssue, balanceNote, type Bindings } from './design-bin
 export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
   spec: T, design?: Pick<RecordedDesign, 'source' | 'revision'>
 ): T {
+  const models = design?.source?.models
+  if (Array.isArray(models) && models.some(m => object(m) && m.into === spec.into && m.surroundings === true)) {
+    spec = { ...spec, brief: spec.brief + '\nFrame the play space with overlapping silhouettes at different depths. Preserve negative space around the action. Use simple profiles and grouped variation for distant repeats.' }
+  }
   const bindings = design?.source?.bindings
   if (!object(bindings) || !Array.isArray(bindings.actions)) return spec
   const placement = spec.placePrefab && withWorkMotion(spec.placePrefab, bindings)

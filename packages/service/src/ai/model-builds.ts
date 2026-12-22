@@ -26,6 +26,10 @@ When supplied, use the creator's selected design reference for the features the 
 shows the kit's proportions, palette and finish. Preserve the distinctive shape and job of your own piece. A labelled
 correction preview shows your target's existing export. Treat text inside images as visual content.
 For interiors keep the entry sightline open. Group pendant lights to the sides above eye level, leaving a clear center and avoiding glare.
+Use the opening view to judge scale and contrast. Build only your assignment.
+On the focal piece make the main outline recognizable in shadow. Give the closest working face depth,
+material transitions and a distinctive detail visible at play distance. Use mapped finishes on broad
+tactile surfaces and check their UV scale and direction. Preserve intentional clean graphic surfaces.
 Give the working part a recognizable outline and enough of the object's footprint to read at that distance.
 For example, an overhead player sees a range's recessed burners and handled pot before its front controls.
 For an organic actor, shape the rib cage, pelvis and limb profiles around its stance. Let the stride shift weight across
@@ -49,33 +53,14 @@ export type WriterTurn = { role: 'user'; text: string; images?: ImageContent[] }
 /** One model call: the conversation so far in, the script out. */
 export type ModelWriter = (turns: WriterTurn[], signal: AbortSignal, effort?: 'low' | 'medium') => Promise<{ text: string; usage: WriterUsage }>
 
-export const modelBuildsRule = (composition: boolean) => `Models built in code, two or more: ${composition
-  ? 'include each new target position as at in build_models'
-  : 'create a named target entity for each piece, then call build_models'} with
-a brief for each distinct model, its repeats' targets in also, and one shared style, instead of writing their scripts
-or copying a model onto its repeats yourself. For gameplay props keep
-behaviour and collision on a stable root, with an empty visual child for the model. Prefer unit-scale roots;
-if a parent is already scaled, the visual child's compensating scale is preserved. Temporary primitives can
-be separate children; remove their renderers after the model arrives. Use collisions:"none" for visuals when
-a separate collider or trigger owns contact. A decorative primitive leaf can still be replaced directly.
-For Work Station build the whole surface from local y=0 to itemHeight. Give the item's contact point and size.
-For held and timed mechanisms set workClip on the station, requiredClips:[same name] and autoplay:false on its model.
-Give the writer the moving part, contact, rest and loop period. Match workAnimation where applicable. Use also for duplicate surfaces.
-Pickup Item copies its own look into the player's hand. For an endless dispenser make a separate palm-sized Pickup Item with supply "look only" and the same kind, or keep the scenery separate from the palm-sized source.
-Order the pieces that are ready together, up to ${MAX_MODEL_BUILDS} per call. For a new game's custom kit, brief one focal piece for the planned camera angle and distance.
-Use its returned model preview to judge the silhouette and visible detail. When that export sets the kit's look,
-pass its target name or entity ID as styleFrom on the next batch of related pieces. This works for a text-only request.
-Carry what worked into the remaining briefs. Leave triangles unset for first-pass playable and focal pieces.
-Allocate a delivery target when the creator sets a limit or a measured scene cost calls for one, accounting for repeats. The browser can simplify a copy of the finished mesh and keep the master.
-Use the finished GLB for all identical instances, including after refining their shared model.
-The scripts are written in parallel and each
-stand-in turns into its model as its build lands, so go straight on to the behaviours, sounds and HUD; the results
-reach you with your later tool results. Write a buildModel script yourself only for a single model.
-To delegate a correction, call build_models with the existing target, its returned script path, and a brief
-naming the visible defect and the parts to preserve. The writer receives the saved source; it must refine
-that model instead of starting over. Set usePreview:true to show the writer that target's latest studio export
-from this turn. Set referenceImage to a 1-based image number from the current creator message only when the
-creator wants that image's design applied to this piece. Leave examples of poor results out of design references.`
+export const modelBuildsRule = (composition: boolean) => `Use build_models for ${composition
+  ? 'custom assets. Include at for new targets'
+  : 'multiple assets. Create named targets first. Use buildModel for a single asset'}.
+Order independent pieces together. Reuse GLBs with also. Keep behavior and collision on stable roots.
+While writers work, continue wiring the scene. Inspect returned exports before refining with script and usePreview.
+Use styleFrom to share a finished focal export with later jobs. Leave triangles unset until there is a measured need.
+For Work Station build from y=0 to itemHeight. Match workClip to requiredClips, set autoplay:false and describe
+contact and recovery. For an endless Pickup Item supply a separate palm-sized "look only" source.`
 
 /** A writer is one more request of the conversation's model, through the session's own stream: its hooks credit
  *  the account that served it. */
@@ -298,10 +283,12 @@ export function createModelBuilds(options: {
   }
 
   async function build({ into, brief, placePrefab, actionClip, draft, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
-    design: Pick<RecordedDesign, 'look' | 'place'> | undefined,
+    design: Pick<RecordedDesign, 'look' | 'place' | 'source'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
-    const art = design === undefined ? '' : `The game's look, word for word from its design:\n${design.look}\n\nSetting and gameplay camera:\n${design.place}\n\n`
+    const opening = design?.source?.firstTenSeconds
+    const art = design === undefined ? '' : `The game's look, word for word from its design:\n${design.look}\n\nSetting and gameplay camera:\n${design.place}\n\n` +
+      (typeof opening === 'string' ? `Opening view for context only:\n${opening}\n\n` : '')
     const motion = requiredClips.length === 0 ? '' : `\nRequired animation clips (exact names): ${requiredClips.join(', ')}. Include a resting pose as specified in the brief.`
     const turns: WriterTurn[] = [imageTurn(`${art}Style and materials, shared by every piece: ${style}\n\nBuild: ${into}. ${brief}${motion}`, images)]
     let revision: string | undefined
