@@ -1,14 +1,55 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { playAction, stopAction } from '../../runtime-modules/avatarAction'
 
+type EmoteReply = { success: boolean } | null | undefined
+
 const sdk = vi.hoisted(() => ({
-  start: vi.fn(async (_options: { src: string }) => ({ success: true })),
-  stop: vi.fn(async () => ({ success: true })),
+  start: vi.fn<(options: { src: string }) => Promise<EmoteReply>>(),
+  stop: vi.fn<() => Promise<EmoteReply>>(),
+  mobile: false,
   server: false
 }))
 vi.mock('@dcl/sdk/network', () => ({ isServer: () => sdk.server }))
+vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => sdk.mobile }))
 vi.mock('@dcl/sdk/ecs', () => ({ AvatarMask: { AM_UPPER_BODY: 0 } }))
 vi.mock('~system/RestrictedActions', () => ({ triggerSceneEmote: sdk.start, stopEmote: sdk.stop }))
+
+beforeEach(() => {
+  sdk.mobile = false
+  sdk.server = false
+  sdk.start.mockReset().mockResolvedValue({ success: true })
+  sdk.stop.mockReset().mockResolvedValue({ success: true })
+})
+
+it.each([undefined, null])('tracks a mobile loop through release when both emote calls resolve to %s', async reply => {
+  sdk.mobile = true
+  sdk.start.mockResolvedValueOnce(reply)
+  sdk.stop.mockResolvedValueOnce(reply)
+  await playAction('cut', 'knife', true, true)
+  await playAction('cut', 'knife', true, true)
+  await stopAction('cut')
+  await stopAction('cut')
+  expect(sdk.start).toHaveBeenCalledOnce()
+  expect(sdk.start).toHaveBeenCalledWith({ src: 'knife', loop: true, mask: 0 })
+  expect(sdk.stop).toHaveBeenCalledOnce()
+})
+
+it.each([undefined, null])('does not take ownership of a desktop emote when the reply is %s', async reply => {
+  sdk.start.mockResolvedValueOnce(reply)
+  await playAction('cut', 'knife', true)
+  await stopAction('cut')
+  expect(sdk.stop).not.toHaveBeenCalled()
+})
+
+it('leaves other emotes alone when a mobile start fails', async () => {
+  sdk.mobile = true
+  sdk.start.mockResolvedValueOnce({ success: false }).mockRejectedValueOnce(Error('unavailable'))
+  await playAction('cut', 'knife', true)
+  await playAction('cut', 'knife', true)
+  await stopAction('cut')
+  expect(sdk.start).toHaveBeenCalledTimes(2)
+  expect(sdk.stop).not.toHaveBeenCalled()
+})
 
 it('plays only on a client and deduplicates held work until release', async () => {
   sdk.server = true
@@ -26,7 +67,6 @@ it('plays only on a client and deduplicates held work until release', async () =
 })
 
 it('serializes a late stop before a new upper-body gesture and skips cancelled starts', async () => {
-  sdk.start.mockClear()
   await playAction('fish', 'reel', true)
   let complete!: (value: { success: boolean }) => void
   sdk.stop.mockImplementationOnce(() => new Promise(resolve => { complete = resolve }))
@@ -44,7 +84,7 @@ it('serializes a late stop before a new upper-body gesture and skips cancelled s
 })
 
 it.each(['refused', 'rejected'])('can retry a %s stop without cancelling the next owner', async failure => {
-  sdk.stop.mockClear()
+  sdk.mobile = true
   await playAction('cut', 'knife', true)
   if (failure === 'refused') sdk.stop.mockResolvedValueOnce({ success: false })
   else sdk.stop.mockRejectedValueOnce(Error('unavailable'))
@@ -58,7 +98,6 @@ it.each(['refused', 'rejected'])('can retry a %s stop without cancelling the nex
 })
 
 it('can restart the same held action after the explorer interrupted the emote', async () => {
-  sdk.start.mockClear()
   await playAction('cut', 'knife', true)
   await playAction('cut', 'knife', true, false, true)
   expect(sdk.start).toHaveBeenCalledTimes(2)

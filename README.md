@@ -428,6 +428,8 @@ action IDs. A new clip action requires a full plan with `avatarMotions`.
 Static checks look for playback, permissions and cleanup, including the clip
 assigned to the player and release of `AvatarMovement`. They cannot verify
 that a controller runs or that the avatar touches a moving prop.
+On mobile, actions and Work Stations can stop a loop even when Godot
+omits the emote reply. Moving poses still depend on Bevy’s `AvatarMovement`.
 The assistant designs the world before choosing its footprint. Area distances and
 shortcut estimates guide the design. With ready jobs the editor fits
 the land before dispatch for recognized new games. Set `footprint.fit` explicitly

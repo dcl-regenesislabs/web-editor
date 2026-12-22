@@ -2,6 +2,7 @@
 import { AvatarMask } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
 import { stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
+import { emoteAccepted } from './emoteResult'
 
 type Clip = { action: string; src: string; loop: boolean; upperBody: boolean }
 let desired: Clip | undefined
@@ -15,13 +16,13 @@ function request(clip?: Clip) {
     if (desired !== clip) return
     if (playing) {
       const result = await stopEmote({})
-      if (!result.success) throw Error('Could not stop ' + playing.action)
+      if (!emoteAccepted(result)) throw Error('Could not stop ' + playing.action)
       playing = undefined
     }
     if (!clip || desired !== clip) return
     const { src, loop, upperBody } = clip
     const result = await triggerSceneEmote({ src, loop, ...(upperBody ? { mask: AvatarMask.AM_UPPER_BODY } : {}) })
-    if (result.success) playing = clip
+    if (emoteAccepted(result)) playing = clip
     else {
       if (desired === clip) desired = undefined
       console.log('[avatarAction] Could not play ' + src)

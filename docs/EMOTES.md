@@ -34,6 +34,12 @@ The build checks the action ID, clip file, loop, upper-body mask and emote
 permission. These checks cannot tell whether the action is reachable or
 whether the hand actually touches the lever.
 
+While [Godot #3668](https://github.com/decentraland/godot-explorer/issues/3668)
+is open, custom actions and Work Stations treat a mobile emote call that
+resolves to `undefined` or `null` as queued. This lets release stop the loop
+even without a playback confirmation. Explicit refusals and rejected promises
+still count as failures. This workaround does not provide `AvatarMovement`.
+
 ## Custom avatar motion
 
 Ask the assistant to create an emote, for example “Make a looping bow with a short pause at the bottom.”

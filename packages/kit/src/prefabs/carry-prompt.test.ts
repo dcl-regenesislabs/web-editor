@@ -6,6 +6,7 @@ import { WorkStation } from '../../prefabs/work-station/scripts/work-station'
 
 const host = vi.hoisted(() => {
   type Value = Record<string, unknown>
+  type EmoteReply = { success: boolean } | null | undefined
   const stores: Array<Map<number, Value>> = []
   const component = () => {
     const values = new Map<number, Value>()
@@ -38,8 +39,9 @@ const host = vi.hoisted(() => {
     pressed: false,
     requests: [] as unknown[],
     turn: vi.fn(async (_opts: unknown) => ({ success: true })),
-    startMotion: vi.fn(async (_opts: unknown) => ({ success: true })),
-    stopMotion: vi.fn(async () => ({ success: true })),
+    startMotion: vi.fn<(opts: unknown) => Promise<EmoteReply>>(),
+    stopMotion: vi.fn<() => Promise<EmoteReply>>(),
+    mobile: false,
     answer: (_reply: unknown): void => {},
     state: {} as Record<string, unknown>,
     hint: (): string => '',
@@ -83,7 +85,7 @@ vi.mock('@dcl/sdk/ecs', () => ({
   }
 }))
 vi.mock('@dcl/sdk/network', () => ({ isServer: () => false }))
-vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => false }))
+vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.mobile }))
 vi.mock('~system/RestrictedActions', () => ({ movePlayerTo: host.turn, triggerSceneEmote: host.startMotion, stopEmote: host.stopMotion }))
 vi.mock('../../runtime-modules/game', () => ({
   game: {
@@ -153,9 +155,10 @@ beforeEach(() => {
   host.systems.length = 0
   host.requests.length = 0
   host.remove.mockClear()
+  host.mobile = false
   host.turn.mockClear()
-  host.startMotion.mockClear()
-  host.stopMotion.mockClear()
+  host.startMotion.mockReset().mockResolvedValue({ success: true })
+  host.stopMotion.mockReset().mockResolvedValue({ success: true })
   for (const key of Object.keys(host.state)) delete host.state[key]
   const globals = globalThis as unknown as Record<string, unknown>
   delete globals.__dclCarry_v1
@@ -395,6 +398,18 @@ describe('work station avatar motion', () => {
     tick()
     await Promise.resolve()
     expect(host.stopMotion).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([undefined, null])('stops the mobile worker on release when the emote reply is %s', async reply => {
+    host.mobile = true
+    host.startMotion.mockResolvedValueOnce(reply)
+    host.stopMotion.mockResolvedValueOnce(reply)
+    prepare('chop')
+    await work('0xada')
+    await work('0xada')
+    await work()
+    expect(host.startMotion).toHaveBeenCalledOnce()
+    expect(host.stopMotion).toHaveBeenCalledOnce()
   })
 
   it('faces an opted-in station from the current feet once for local work only', async () => {
