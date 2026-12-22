@@ -487,6 +487,19 @@ describe('a playtest run as steps', () => {
     expect(mock.probe).not.toHaveBeenCalled()
   })
 
+  it('allows a complete uppercase kit label but never broadens partial HUD matches', async () => {
+    vi.useFakeTimers()
+    const hud = mock.snapshot.getMockImplementation()!
+    onTestFinished(() => { mock.snapshot.mockImplementation(hud) })
+    mock.game = kitchen(null, 0)
+    mock.snapshot.mockImplementation(async () => ({ '512': { UiText: { value: 'REINICIAR' } } }))
+    const check = (value: string) => run({ steps: [{ action: 'waitFor', hud: value, timeoutMs: 4000 }] })
+    expect((await check('Reiniciar')).steps[0]).toMatchObject({ ok: true, waitedMs: 0 })
+    expect((await check('INIC')).ok).toBe(true)
+    expect((await check('Reini')).ok).toBe(false)
+    expect((await check('Continuar')).ok).toBe(false)
+  })
+
   it('waits for a game.state condition instead of a fixed sleep, and fails clearly when it never holds', async () => {
     vi.useFakeTimers()
     mock.game = kitchen(null, 0)
@@ -548,6 +561,41 @@ describe('a playtest run as steps', () => {
     canvas.removeEventListener('keydown', serve)
     const nothing = await run({ steps })
     expect(nothing).toMatchObject({ ok: false, failedStep: 2, error: 'game.state.kitchen.served did not change within 4 s: it is 1.' })
+  })
+
+  it.each([5000, 10000])('counts a pickup during the walk without waiting out a %i ms timeout', async (timeoutMs) => {
+    mock.command.mockImplementation(async (command: string) => {
+      if (command === 'walk_player_to') mock.game = kitchen(null, 1)
+      return '(1, 2, 3)'
+    })
+    const result = await run({ steps: [
+      { action: 'walk', to: { x: 1, y: 2, z: 3 } },
+      { action: 'waitFor', path: 'score', changes: true, timeoutMs }
+    ] })
+    expect(result).toMatchObject({ ok: true, steps: [
+      { ok: true, changed: { score: { before: 0, after: 1 } } },
+      { ok: true, before: 0, value: 1 }
+    ] })
+    expect(result.steps[1].waitedMs).toBeLessThan(250)
+    expect(mock.probe).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([1200, null])('only counts pickups since the last walk, with a pickup delay of %s', async (delay) => {
+    let walked = 0
+    mock.command.mockImplementation(async (command: string) => {
+      if (command === 'walk_player_to') {
+        if (++walked === 1) mock.game = kitchen(null, 1)
+        else if (delay !== null) setTimeout(() => { mock.game = kitchen(null, 2) }, delay)
+      }
+      return '(1, 2, 3)'
+    })
+    const result = await run({ steps: [
+      { action: 'walk', to: { x: 2, y: 2, z: 3 } },
+      { action: 'walk', to: { x: 1, y: 2, z: 3 } },
+      { action: 'waitFor', path: 'score', changes: true, timeoutMs: 2000 }
+    ] })
+    if (delay === null) expect(result).toMatchObject({ ok: false, failedStep: 3, error: 'game.state.score did not change within 2 s: it is 1.' })
+    else expect(result.steps[2]).toMatchObject({ ok: true, before: 1, value: 2 })
   })
 
   it('shortens a wait or a hold that is too long, with a note, instead of refusing the chain', async () => {

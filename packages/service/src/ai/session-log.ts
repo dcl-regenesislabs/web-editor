@@ -4,6 +4,7 @@
 import { appendFile, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
+import type { WindowSample } from '../../../contract/src/assistant.ts'
 import type { TurnLimit, TurnUsage } from './types.ts'
 import type { ReviewRecord } from './code-review-turn.ts'
 import type { TurnTiming } from './turn-timing.ts'
@@ -38,6 +39,8 @@ export interface StepRecord {
   by?: 'reviewer' | 'apply'
   /** How long the call waited behind others before the browser got it; absent when it did not wait. */
   waitMs?: number
+  /** How the editor's window drew while the tool ran, as the browser reported it; absent on calls under 500 ms. */
+  window?: WindowSample
 }
 
 export interface TurnRecord {
