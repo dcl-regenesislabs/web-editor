@@ -52,7 +52,7 @@ async function pause(): Promise<void> {
   const wasPlaying = !state.frozen
   await run(pauseScene(), false)
   if (wasPlaying && state.frozen) {
-    trackCreator('play_stopped')
+    trackStop('creator')
     await reloadSnapshot()
   }
   backToEditing()
@@ -62,21 +62,26 @@ async function pause(): Promise<void> {
 // left as Pause leaves it. The toolbar's Stop, the top bar's, the play bar's and F5 all come here.
 // A Stop takes over a hung Play as Pause does; a second press while one is under way waits for it.
 let stopping: Promise<void> | null = null
-export const uiStop = (): Promise<void> => {
+export const uiStop = (by: PlayedBy = 'creator'): Promise<void> => {
   if (stopping !== null) return stopping
   transition = null
-  const done = exclusive(stop).finally(() => {
+  const done = exclusive(() => stop(by)).finally(() => {
     if (stopping === done) stopping = null
   })
   stopping = done
   return done
 }
 
-async function stop(): Promise<void> {
+async function stop(by: PlayedBy): Promise<void> {
   const wasPlaying = !state.frozen
   await restartScene({ server: true })
-  if (wasPlaying && state.frozen) trackCreator('play_stopped')
+  if (wasPlaying && state.frozen) trackStop(by)
   backToEditing()
+}
+
+function trackStop(by: PlayedBy): void {
+  if (entryMode()) trackCreator('play_stopped', { by })
+  else trackCreator('play_stopped')
 }
 
 function backToEditing(): void {
@@ -144,8 +149,8 @@ async function play(gen: number, by: PlayedBy): Promise<void> {
   // waves exactly one press past this, so a wrong rule never traps a creator.
   // Simple mode has no card to say why or to wave it through, so nothing holds Play there.
   const simple = entryMode()
-  const blocking = simple ? [] : playBlockingFindings()
-  if (blocking.length > 0 && !consumePlayOverride()) {
+  const blocking = playBlockingFindings()
+  if (!simple && blocking.length > 0 && !consumePlayOverride()) {
     revealSceneChecks()
     state.saveStatus = `Play is blocked — ${blocking[0].title}`
     return

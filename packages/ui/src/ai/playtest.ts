@@ -452,7 +452,7 @@ export function stopPlay(): Promise<void> {
     forget()
     await usePlatform('desktop')
     // in Simple mode the creator's own game ends as their Stop ends it: their editing camera back, the scene server restarted
-    await (entryMode() && playback.by === 'creator' && !state.frozen ? uiStop() : restartScene())
+    await (entryMode() && playback.by === 'creator' && !state.frozen ? uiStop('assistant') : restartScene())
   })
 }
 

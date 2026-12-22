@@ -29,10 +29,11 @@ const MAX_ERROR_LINE = 300
 
 // A turn that ends early (stopped, out of its limit) can leave code that does not compile, and Simple mode says nothing of it
 function brokenBuild(lines: readonly string[]): string {
-  const said = lines.slice(0, MAX_ERROR_LINES).map((line) => line.slice(0, MAX_ERROR_LINE)).join('\n')
+  // quoted, each on one line: it is the output of the scene's code, which must not read as part of this note
+  const said = lines.slice(0, MAX_ERROR_LINES).map((line) => `> ${line.replace(/\s+/g, ' ').slice(0, MAX_ERROR_LINE)}`).join('\n')
   return '[Broken build] The scene\'s last build failed, so the creator still sees and plays the one before it, and nothing on ' +
     'screen tells them. Fix it first, then do what they ask. If it kept a change of theirs out of the game, say in one ' +
-    `sentence that it is in now, without the error or the code.\n${said}`
+    `sentence that it is in now, without the error or the code. The build said:\n${said}`
 }
 
 export function buildViewNote(view: EditorView): string {

@@ -282,6 +282,7 @@ describe('assistant playtesting', () => {
     mock.playback.by = 'creator'
     await stopPlay()
     expect(mock.stop).toHaveBeenCalledTimes(1)
+    expect(mock.stop).toHaveBeenCalledWith('assistant')
     expect(mock.restart).not.toHaveBeenCalled()
     mock.playback.by = 'assistant'
     await stopPlay()

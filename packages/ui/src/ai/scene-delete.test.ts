@@ -137,8 +137,16 @@ describe('the assistant deleting an entity', () => {
     expect(deleteRecursive).toHaveBeenCalledTimes(1)
   })
 
+  it('sends the assistant to the creator, not back to playtest, when their stopped game would not pause', async () => {
+    state.frozen = false
+    playback.by = 'creator'
+    vi.mocked(stopPlay).mockResolvedValue()
+    await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal)).rejects.toThrow('Ask them to press Stop')
+    expect(deleteRecursive).not.toHaveBeenCalled()
+  })
+
   it('leaves the creator\'s game running outside Simple mode', async () => {
-    vi.mocked(entryMode).mockReturnValueOnce(false)
+    vi.mocked(entryMode).mockReturnValueOnce(false).mockReturnValueOnce(false)
     vi.mocked(stopPlay).mockClear()
     state.frozen = false
     playback.by = 'creator'

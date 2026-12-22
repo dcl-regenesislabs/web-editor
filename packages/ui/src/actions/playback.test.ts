@@ -103,11 +103,22 @@ describe('a scene check that blocks Play', () => {
     expect(host.play).toHaveBeenCalledTimes(1)
     expect(revealSceneChecks).not.toHaveBeenCalled()
     expect(playback.by).toBe('creator')
-    expect(host.track).toHaveBeenCalledWith('play_started', { forced: false, by: 'creator', during_turn: true })
+    expect(host.track).toHaveBeenCalledWith('play_started', { forced: true, by: 'creator', during_turn: true })
+  })
+
+  it('counts who ended the game in Simple mode', async () => {
+    vi.mocked(entryMode).mockReturnValue(true)
+    for (const [stop, by] of [[() => uiStop(), 'creator'], [() => uiStop('assistant'), 'assistant'], [() => uiPause(), 'creator']] as const) {
+      host.restart.mockImplementation(async () => { state.frozen = true })
+      state.frozen = false
+      await stop()
+      expect(host.track).toHaveBeenLastCalledWith('play_stopped', { by })
+    }
   })
 
   it('knows the assistant\'s Play from the creator\'s', async () => {
     vi.mocked(entryMode).mockReturnValue(true)
+    vi.mocked(playBlockingFindings).mockReturnValue([])
     await uiPlay('assistant')
     expect(playback.by).toBe('assistant')
     expect(host.track).toHaveBeenCalledWith('play_started', { forced: false, by: 'assistant', during_turn: false })
