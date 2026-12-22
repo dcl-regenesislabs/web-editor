@@ -18,7 +18,7 @@ import type { AgentFactory, AssistantAgent, BrowserCallOptions, CompactionStep, 
 import type { WalletImages } from './thumbnail.ts'
 
 const sceneOperations = new Set([
-  'buildModel', 'placeModel', 'optimizeModel', 'findModels', 'inspect', 'outline', 'check', 'sceneSettings',
+  'buildModel', 'placeModel', 'optimizeModel', 'sceneLight', 'findModels', 'inspect', 'outline', 'check', 'sceneSettings',
   'placePrefab', 'createPrefab', 'setParams', 'attachScript', 'createEntity', 'move', 'setComponent', 'deleteEntity'
 ])
 

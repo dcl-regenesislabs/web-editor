@@ -1,0 +1,84 @@
+import { object } from '../../../contract/src/assistant.ts'
+import { districtLamps, type DistrictPlan } from '../../../contract/src/district.ts'
+
+export const SITES = ['lots', 'trees', 'lamps', 'cover'] as const
+export type Site = (typeof SITES)[number]
+interface Spot { at: number[]; face: number[]; width?: number; depth?: number }
+export interface DistrictSites { spots: Record<Exclude<Site, 'cover'>, Spot[]>; spec: DistrictPlan['spec']; budget: number; used: Set<Site> }
+
+// the ground and the placed pieces get this much of the scene's triangles; a landmark and a few characters need the rest
+const PLACED = 0.65
+const SHARE: Record<Site, number> = { lots: 0.52, trees: 0.26, lamps: 0.07, cover: 0.15 }
+const PER_PARCEL = 10_000
+const round = (n: number) => Math.round(n * 100) / 100
+
+/** The free spots of a custom district: what stands there is up to the models commissioned for it. */
+export function districtSites({ spec, lots, ...plan }: DistrictPlan, result: Record<string, unknown>): DistrictSites | undefined {
+  if (!spec.custom) return
+  const trees = (Array.isArray(result.trees) ? result.trees : []).filter((p): p is number[] =>
+    Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
+  const layers: unknown[] = Array.isArray(result.layers) ? result.layers : []
+  const ground = layers.reduce<number>((sum, layer) =>
+    sum + (object(layer) && object(layer.stats) && typeof layer.stats.triangles === 'number' ? layer.stats.triangles : 0), 0)
+  return {
+    spec, used: new Set(),
+    budget: Math.max(20_000, (spec.width / 16) * (spec.depth / 16) * PER_PARCEL * PLACED - ground),
+    spots: {
+      lots: lots.map(({ x, z, height, yaw, width, depth }) => ({
+        at: [round(x), round(height), round(z)], face: [round(x - Math.sin(yaw)), round(z - Math.cos(yaw))], width, depth
+      })),
+      trees: trees.map(([x, y, z], i) => ({ at: [x, y - 0.05, z], face: [round(x + Math.cos(i * 2.4)), round(z + Math.sin(i * 2.4))] })),
+      lamps: districtLamps({ spec, lots, ...plan }).map(({ x, y, z, faceX }) => ({ at: [round(x), round(y), round(z)], face: [round(faceX), round(z)] }))
+    }
+  }
+}
+
+interface SitedModel {
+  into: string; brief: string; site?: Site; at?: unknown; area?: unknown; face?: unknown; parent?: unknown; nearSpawn?: unknown; script?: string
+  also?: unknown; triangles?: number; collisions?: 'none' | 'model'; placePrefab?: unknown
+}
+interface Placement {
+  at: number[]; face?: number[]; brief: string; triangles: number; collisions?: 'none' | 'model'
+  also?: { into: string; at: number[]; face: number[]; collisions?: 'none' | 'model' }[]
+}
+
+/** The spots, footprint and share of the scene's triangles of each model that names a site, by its row. */
+export function siteModels(models: SitedModel[], sites: DistrictSites | undefined): { placements: (Placement | undefined)[]; taken: Site[] } {
+  const wanted = [...new Set(models.flatMap((m) => m.site ?? []))]
+  if (!wanted.length) return { placements: [], taken: [] }
+  if (!sites) throw Error('site needs a custom district. Build its ground first, or give at.')
+  const total = wanted.reduce((sum, site) => sum + SHARE[site], 0)
+  const placements = models.map((model): Placement | undefined => {
+    const { site } = model
+    if (!site) return
+    if ([model.at, model.area, model.face, model.parent, model.nearSpawn, model.script, model.also, model.placePrefab].some((v) => v !== undefined) || /^\d+$/.test(model.into)) {
+      throw Error(`site places "${model.into}" and its copies as new targets. Omit at, face, also, parent and script with it. Correct a built piece by its script without site.`)
+    }
+    if (sites.used.has(site)) throw Error(`The ${site} already have their pieces. Refine those by script, or place more with at.`)
+    const peers = models.filter((m) => m.site === site)
+    const share = sites.budget * (SHARE[site] / Math.max(total, 0.6))
+    if (site === 'cover') {
+      const triangles = model.triangles ?? Math.round(share / peers.length)
+      return {
+        at: [0, 0, 0], collisions: 'none', triangles,
+        brief: `${model.brief}\nThis model dresses all the open ground at once. Begin the script with this line:\nconst district = ${JSON.stringify(sites.spec)};\n` +
+          `Make 2 to 6 variants, each a THREE.Group standing on y=0 at its own origin: a clump 0.5 to 1.2 m across that reads from 10 m away, simple enough to repeat hundreds of times (about 15 to 50 triangles, single-sided cones or blades, no thin planes seen edge-on). Share at most 3 materials. ` +
+          `Then call addons.strew(root, variants, district, {count:600, near:0.75, triangles:${triangles}}). It turns, scales and spreads them clear of paths and buildings and merges them. Add nothing else to root.`
+      }
+    }
+    const spots = sites.spots[site].filter((_, i) => i % peers.length === peers.indexOf(model))
+    if (!spots.length) throw Error(`This district has ${sites.spots[site].length} ${site} for ${peers.length} pieces. Commission fewer.`)
+    const triangles = model.triangles ?? Math.max(200, Math.round(share / sites.spots[site].length))
+    const size = site === 'lots'
+      ? ` Keep its walls within ${round(Math.min(...spots.map((s) => s.width ?? 5)))} m along X and ${round(Math.min(...spots.map((s) => s.depth ?? 4)))} m along Z. The entrance faces -Z onto the path.`
+      : site === 'lamps' ? ' It stands 0.8 m beside the path with its front at -Z. Keep it under 0.7 m wide.' : ' Keep it under 3.4 m across. It is seen from every side.'
+    const [first, ...others] = spots
+    return {
+      at: first.at, face: first.face, triangles,
+      also: others.map(({ at, face }, i) => ({ into: `${model.into} ${i + 2}`, at, face, ...(model.collisions ? { collisions: model.collisions } : {}) })),
+      brief: `${model.brief}\nOrigin at the center of its base on the ground.${size} ${spots.length} copies stand in the scene, so build it in at most ${triangles} triangles: ` +
+        'spend them on the silhouette and the parts seen from the path, with low segment counts on small or repeated parts. Share at most 5 materials across its parts.'
+    }
+  })
+  return { placements, taken: wanted }
+}

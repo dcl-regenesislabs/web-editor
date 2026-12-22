@@ -24,6 +24,7 @@ import { CRAFT_API, craftRule, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts
 import { createModelBuilds, modelBuildsRule, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
 import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { DISTRICT_RULE, districtDirection } from './district.ts'
+import { SITES } from './district-sites.ts'
 import { checkAssignments, expandLayout, fitPlannedLand, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
 import { changesProject, gameReview, loadedClean, validationPrompt } from './game-review.ts'
 import { turnTiming } from './turn-timing.ts'
@@ -255,6 +256,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         if (composition && message.role === 'toolResult' && message.toolName === 'build_models' && !message.isError && object(message.details)) {
           colors.palette = readPalette(message.details.palette) ?? colors.palette
           colors.direction = readDirection(message.details.direction) ?? colors.direction
+          if (Array.isArray(message.details.sites)) for (const site of SITES) if (message.details.sites.includes(site)) district?.sites?.used.add(site)
         }
         if (composition && message.role === 'toolResult' && message.toolName === 'scene_request' && !message.isError && Array.isArray(message.content)) {
           for (const block of message.content) if (object(block) && typeof block.text === 'string' && block.text.includes('"spawnApplied"'))
@@ -295,7 +297,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           craftEnabled && process.env.DCL_FAST_MODELS === '1' ? 'low' : ASSISTANT_EFFORT),
         ...(craftEnabled ? { review: sessionWriter(runtime, model, () => current, REVIEW_PROMPT) } : {}),
         revise: sessionWriter(runtime, model, () => current, craftEnabled ? CRAFT_API + '\n\n' + REVISION_PROMPT : REVISION_PROMPT),
-        call: observedCall, logger, canStart: () => acceptingBuilds,
+        call: observedCall, logger, canStart: () => acceptingBuilds, sites: () => district?.sites,
         design: () => district ? {
           ...design,
           look: [design?.look, district.look].filter(Boolean).join(' '),

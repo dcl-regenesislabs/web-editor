@@ -1,32 +1,42 @@
-import { object, modelSlug, planDistrict, type DistrictLayer, type DistrictSpec } from '@dcl-editor/contract'
+import { object, modelSlug, districtLamps, planDistrict, type DistrictLayer, type DistrictSpec, type SceneLight } from '@dcl-editor/contract'
 import { cardTerrain, cardTerrainModel, TERRAIN_SCRIPT } from '../actions/terrain-ground'
 import { dataLayerListFiles, dataLayerReadFileBytes } from '../engine/datalayer'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import type { SceneSettingsEditor } from './scene'
 
+// said where the assistant decides what to commission
+const NEXT = 'The land is bare. Commission pieces for lots, trees, lamps and cover, and the landmark, in one build_models call with site on each. No coordinates or copies for those.'
+
+const DESIGN_IT = 'A village or city is designed for its request. Send the same district with custom:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}} in this place\'s own colors, then commission its buildings.'
+
 export function districtParts(input: unknown) {
-  const { spec, lots, route, pond, pathWidth, arrival, cameraTarget, entry } = planDistrict(
-    object(input) ? { ...input, alignedEntry: true } : input
-  )
+  const layout = planDistrict(object(input) ? { ...input, alignedEntry: true } : input)
+  const { spec, lots, route, pond, pathWidth, arrival, cameraTarget, entry } = layout
   const layers: Array<[string, DistrictLayer]> = [['Terrain', 'ground']]
-  for (let i = 0; i < lots.length; i += 8) layers.push(['District block ' + (1 + i / 8), i / 8])
-  layers.push(['District streets', 'street'])
-  const parts = layers.map(([name, layer]) => ({
+  if (!spec.custom) layers.push(['District streets', 'street'])
+  const parts: Array<{ name: string; layer: DistrictLayer | 'sky'; code: string }> = layers.map(([name, layer]) => ({
     name,
     layer,
     code:
       'const district = ' +
       JSON.stringify(spec) +
-      '\naddons.note(addons.district(root, clips, district, ' +
-      JSON.stringify(layer) +
-      '))'
+      (spec.custom
+        ? '\nconst { trees } = addons.district(root, clips, district, "ground")\n' +
+          // a note keeps 600 characters
+          'for (let i = 0; i < trees.length; i += 10) addons.note({ trees: trees.slice(i, i + 10) })'
+        : '\naddons.note(addons.district(root, clips, district, ' + JSON.stringify(layer) + '))')
   }))
+  if (spec.custom) {
+    const { zenith, horizon, mist, mistColor, stars } = spec.custom.sky
+    const sky = { size: [spec.width, spec.depth], zenith, horizon, mist, mistColor, stars, seed: spec.seed }
+    parts.push({ name: 'Atmosphere', layer: 'sky', code: 'addons.atmosphere(root, ' + JSON.stringify(sky) + ')' })
+  }
   const a = arrival,
     b = route[route.length - 1]
   return {
     parts,
     art: spec,
-    buildings: lots.length,
+    sites: spec.custom ? { lots: lots.length, lamps: districtLamps(layout).length } : undefined,
     landmark: [b.x, b.height, b.z],
     ...(entry ? { entry, entryLocal: [0, 0, -b.radius] } : {}),
     route,
@@ -49,11 +59,24 @@ export function districtParts(input: unknown) {
   }
 }
 
+function treeSpots(notes: unknown): unknown[] {
+  if (!Array.isArray(notes)) return []
+  return notes.flatMap((note: unknown) => {
+    try {
+      const said: unknown = JSON.parse(String(note))
+      return object(said) && Array.isArray(said.trees) ? said.trees : []
+    } catch {
+      return []
+    }
+  })
+}
+
 interface DistrictHost {
   terrain: unknown
   occupied: (name: string) => boolean
   editing: () => boolean
   build: (request: Record<string, unknown>) => Promise<Record<string, unknown>>
+  light: (light: SceneLight) => Promise<unknown>
   weather: (spec: DistrictSpec) => Promise<{ id: string; script: string; texture: string }>
   settings?: SceneSettingsEditor
 }
@@ -63,6 +86,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
       ? { ...input, seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 1 }
       : input
   const { parts, ...plan } = districtParts(draft)
+  if (plan.art.setting !== 'landscape' && !plan.art.custom) throw Error(DESIGN_IT)
   if (
     !host.settings ||
     !cardTerrainModel(host.terrain) ||
@@ -87,6 +111,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
       throw Error(name + ' already exists. Edit its saved script.')
   }
   const layers = []
+  const trees: unknown[] = []
   let decoration: { failed: string; error: string; pending: string[] } | undefined
   const PLAYING = 'Play started during the district build. Stop it, then request the pending layers.'
   for (const { layer, name, code } of parts) {
@@ -98,10 +123,12 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
         type: 'buildModel',
         ...(layer === 'ground' ? { into: name } : { name }),
         code,
-        position: { x: 0, y: 0, z: 0 },
-        collisions: layer === 'street' ? 'none' : 'model'
+        position: layer === 'sky' ? { x: plan.art.width / 2, y: 0, z: plan.art.depth / 2 } : { x: 0, y: 0, z: 0 },
+        collisions: layer === 'ground' ? 'model' : 'none'
       })
       const { id, model, script, modelBuildMs, delivery, kb, stats } = result
+      if (layer === 'sky' && plan.art.custom) await host.light(plan.art.custom.sky)
+      if (layer === 'ground' && plan.art.custom) trees.push(...treeSpots(result.notes))
       layers.push({
         name,
         id,
@@ -115,7 +142,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
       })
     } catch (error) {
       signal.throwIfAborted()
-      if (layer === 'street') {
+      if (layer !== 'ground') {
         decoration = { failed: name, error: String(error), pending: [name] }
         continue
       }
@@ -168,5 +195,5 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     }
   }
   await host.settings({ spawnPoints: [plan.spawn] })
-  return { ...plan, layers, ...decoration, spawnApplied: true }
+  return { ...plan, layers, ...(plan.sites ? { trees, sites: { ...plan.sites, trees: trees.length, cover: 1 }, next: NEXT } : {}), ...decoration, spawnApplied: true }
 }

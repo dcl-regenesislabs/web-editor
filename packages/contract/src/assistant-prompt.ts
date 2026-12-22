@@ -95,7 +95,7 @@ These are SDK API references, adapted to this web editor by the rules here:
 - Script components live in src/scripts/, even where an example says assets/scripts/.
 - Use scene_request for authored entities and components, not composite edits or MCP calls.
 - In a Script component, adapt main() examples to this.entity and start()/update().
-- No Skybox, Sun or EnvironmentFog: use the Sky prefab.
+- No Skybox, Sun or EnvironmentFog: use sceneLight.
 - Skills add no tools: no shell, MCP servers, downloads, external file storage or deployments.
   Use scene_request findModels/placeModel for catalog models, buildModel for models made in code, findSounds/addSound
   for library sounds, and asset_request for library prefabs and avatar animation clips. Other external
@@ -296,6 +296,7 @@ scene_request accepts one request:
 - {type:"optimizeModel",into:"entity id",source:"models/<original-build>.glb",triangles:3000} reduces a copy
   of a placed generated model for a measured triangle limit. Compare its preview and clips. Reuse the returned
   model for matching instances. Restore the master with setComponent GltfContainer patch:{src:sourceModel}.
+- {type:"sceneLight",hour:19.5,ambient:"#c890a8",brightness:0.8} lights the scene.
 - {type:"findSounds",query:"splash",kind:"effect"} searches library sounds; kind (effect, voice, ambience or music,
   the last two loops) narrows it, alone lists it.
 - {type:"addSound",name:"coin"} copies a library sound into assets/audio/library/<name>.mp3 (once) and answers {path,

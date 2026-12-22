@@ -1,15 +1,19 @@
 import * as T from 'three'
 import { districtSample, planDistrict, type DistrictPlan, type DistrictLayer } from '@dcl-editor/contract'
+import { craft } from './craft'
 import { architecture, type Surface } from './district-architecture'
-import { seededRandom } from './model-geometry'
+import { bounded, count, seededRandom, type Point3 } from './model-geometry'
 import { terrainField, type TerrainOptions, type Terrain } from './model-terrain'
 import { plantBorder } from './plant-border'
 import { terrainTheme } from './terrain-themes'
+import { isLibraryName, LIBRARY, surface as scan, type LibraryName } from './materials'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 type Ground = (
-  options: TerrainOptions & { theme: string; ground?: string; path?: string; colors: { ground: string; path: string } }
+  options: TerrainOptions & { theme: string; ground?: string; path?: string; colors: { ground: string; path: string; water?: string; horizon?: string }; materials?: Looks }
 ) => Terrain
+const SURFACES = ['ground', 'path', 'rock', 'shore'] as const
+export type Looks = Partial<Record<(typeof SURFACES)[number], T.Material>>
 
 export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
   const { spec, route, pathWidth, pond, lots } = plan
@@ -30,17 +34,18 @@ export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
     footprint: { width: (l.yaw ? l.depth : l.width) + 0.6, depth: (l.yaw ? l.width : l.depth) + 0.6 },
     blend: 2.3
   }))
-  const relief = urban ? 0 : spec.theme === 'snow' ? 2 : 1.4
+  const own = spec.custom
+  const relief = own ? (own.land === 'flat' ? 0 : own.relief) : urban ? 0 : spec.theme === 'snow' ? 2 : 1.4
   return {
     theme: spec.theme,
-    style: terrainTheme(spec.theme)?.style,
+    style: own ? (own.land === 'flat' ? 'hills' : own.land) : terrainTheme(spec.theme)?.style,
     seed: spec.seed,
     size: [spec.width, spec.depth],
     relief,
     sightline: [route[0].name, route[route.length - 1].name],
     ...(spec.setting === 'landscape' ? { grove: 'Landmark', cliff: 1.2 } : {}),
-    edge: urban ? 'open' : 'rim',
-    ...(urban
+    edge: own ? (own.rim ? 'rim' : 'open') : urban ? 'open' : 'rim',
+    ...(own ? { cliff: own.rock ? 2 : 100, colors: { ground: own.ground, path: own.path, water: own.water, horizon: own.sky.horizon } } : urban
       ? {
           ground: 'cobblestone',
           path: 'stone-blocks',
@@ -49,11 +54,11 @@ export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
       : { colors: { ground: spec.theme === 'autumn' ? '#d7ac6e' : '#f6eadb', path: '#dfc5a7' } }),
     areas: [...routeAreas, ...(pond ? [{ ...pond, blend: 2.2 }] : []), ...platform],
     paths: route.slice(1).map((b, i) => ({ from: route[i].name, to: b.name, width: pathWidth })),
-    rim: urban ? false : spec.setting === 'landscape'
+    rim: own ? own.rim > 0 && { height: own.rim + spec.rise, width: Math.min(14, spec.width * 0.2) } : urban ? false : spec.setting === 'landscape'
       ? { height: 3.2 + spec.rise, width: Math.min(15, spec.width * 0.23) }
       : { height: 9 + spec.rise, width: Math.min(11, spec.width * 0.18) },
-    trees: spec.canopy ?? (urban ? 0 : 19),
-    boulders: urban ? 0 : 17
+    trees: own ? 0 : spec.canopy ?? (urban ? 0 : 19),
+    boulders: own || urban ? 0 : 17
   }
 }
 
@@ -212,15 +217,163 @@ function weather(root: T.Group, clips: unknown[], plan: DistrictPlan) {
   )
 }
 
+// Open ground clear of the trail, the lots, the pond and the landmark, most of it where players walk.
+function openGround(plan: DistrictPlan, height: Terrain['heightAt'], seed: number) {
+  const { spec, route, pathWidth, lots, pond, arrival } = plan
+  const random = seededRandom(spec.seed ^ seed)
+  const target = route[route.length - 1]
+  const stop = target.z - target.radius
+  const free = (x: number, z: number, room: number) =>
+    x > room && z > room && x < spec.width - room && z < spec.depth - room &&
+    Math.hypot(x - target.x, z - target.z) > target.radius + room &&
+    (z > stop || Math.abs(x - districtSample(route, z).x) > pathWidth / 2 + room) &&
+    (!pond || Math.hypot(x - pond.x, z - pond.z) > pond.radius + 1 + room) &&
+    lots.every((l) => Math.abs(x - l.x) > (l.yaw ? l.depth : l.width) / 2 + room || Math.abs(z - l.z) > (l.yaw ? l.width : l.depth) / 2 + room)
+  // a tall piece on the straight line from the spawn would hide the landmark
+  const inView = (x: number, z: number) => {
+    const t = (z - arrival.z) / (target.z - arrival.z)
+    return t > -0.2 && t < 1 && Math.abs(x - arrival.x - (target.x - arrival.x) * t) < 3.5
+  }
+  return (wanted: number, room: number, apart: number, near: number) => {
+    const spots: Point3[] = []
+    for (let i = 0; i < wanted * 12 && spots.length < wanted; i++) {
+      let x = random() * spec.width,
+        z = random() * spec.depth
+      if (random() < near) {
+        z = route[0].z - 4 + random() * (target.z + target.radius + 8 - route[0].z)
+        x = districtSample(route, z).x + (random() - 0.5) * 30
+      }
+      if (!free(x, z, room) || (apart && (inView(x, z) || spots.some((s) => Math.hypot(s[0] - x, s[2] - z) < apart)))) continue
+      spots.push([x, height(x, z), z])
+    }
+    return spots
+  }
+}
+
+/** Repeats small authored pieces over a district's open ground, merged into one mesh per material. */
+export function strew(root: T.Group, variants: T.Object3D[], input: unknown, options: { count?: number; near?: number; triangles?: number } = {}) {
+  const plan = planDistrict(input)
+  count(variants.length, 'strewn variants', 1, 8)
+  const wanted = count(options.count ?? 400, 'strewn copies', 1, 3000)
+  const limit = count(options.triangles ?? 24000, 'strewn triangles', 100, 60000)
+  const parts = variants.map((variant) => {
+    variant.removeFromParent()
+    variant.updateMatrixWorld(true)
+    const meshes: { geometry: T.BufferGeometry; material: T.Material }[] = []
+    variant.traverse((node) => {
+      if (!(node instanceof T.Mesh)) return
+      if (Array.isArray(node.material)) throw Error('Use one material per strewn mesh')
+      const geometry: T.BufferGeometry = node.geometry.clone().applyMatrix4(node.matrixWorld)
+      if (!geometry.getAttribute('normal')) geometry.computeVertexNormals()
+      meshes.push({ geometry, material: node.material })
+    })
+    if (!meshes.length) throw Error('Each strewn variant needs a mesh')
+    return meshes
+  })
+  const cost = parts.map((meshes) => meshes.reduce((n, { geometry: g, material }) =>
+    n + ((g.index?.count ?? g.getAttribute('position').count) / 3) * (material.side === T.DoubleSide ? 2 : 1), 0))
+  const total = Math.min(wanted, Math.max(variants.length, Math.floor(limit / (cost.reduce((a, b) => a + b) / cost.length))))
+  const { heightAt } = terrainField(districtOptions(plan))
+  const spots = openGround(plan, heightAt, 7717)(total, 0.35, 0, bounded(options.near ?? 0.75, 'near', 0, 1))
+  const random = seededRandom(plan.spec.seed ^ 409)
+  const poses = spots.map((at) => new T.Matrix4().compose(new T.Vector3(...at),
+    new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), random() * Math.PI * 2), new T.Vector3().setScalar(0.75 + random() * 0.5)))
+  const point = new T.Vector3()
+  const turned = new T.Matrix3()
+  parts.forEach((meshes, v) => {
+    const mine = poses.filter((_, i) => i % parts.length === v)
+    if (!mine.length) return
+    for (const { geometry, material } of meshes) {
+      const p = geometry.getAttribute('position'),
+        n = geometry.getAttribute('normal'),
+        t = geometry.getAttribute('uv')
+      const corners = geometry.index ? Array.from(geometry.index.array) : Array.from({ length: p.count }, (_, i) => i)
+      const position = new Float32Array(p.count * 3 * mine.length),
+        normal = new Float32Array(position.length),
+        uv = new Float32Array(p.count * 2 * mine.length)
+      const index: number[] = []
+      mine.forEach((pose, copy) => {
+        turned.getNormalMatrix(pose)
+        const from = copy * p.count
+        for (let i = 0; i < p.count; i++) {
+          point.fromBufferAttribute(p, i).applyMatrix4(pose).toArray(position, (from + i) * 3)
+          point.fromBufferAttribute(n, i).applyMatrix3(turned).normalize().toArray(normal, (from + i) * 3)
+          if (t) uv.set([t.getX(i), t.getY(i)], (from + i) * 2)
+        }
+        for (const c of corners) index.push(from + c)
+      })
+      const field = new T.BufferGeometry().setIndex(index)
+      field.setAttribute('position', new T.BufferAttribute(position, 3))
+      field.setAttribute('normal', new T.BufferAttribute(normal, 3))
+      if (t) field.setAttribute('uv', new T.BufferAttribute(uv, 2))
+      field.userData = { ...geometry.userData }
+      root.add(new T.Mesh(field, material))
+    }
+  })
+  return spots.length
+}
+
+function libraryName(name: string): LibraryName {
+  if (!isLibraryName(name)) throw Error('custom.textures takes ' + LIBRARY.join(', '))
+  return name
+}
+
+/** The tint that brings a texture's average to a color, or as near as it gets: a tint only darkens. */
+function tintOver(name: LibraryName, shade: string): string {
+  const want = new T.Color(shade)
+  const own = new T.Color(scan(name).average)
+  return '#' + new T.Color(Math.min(1, want.r / own.r), Math.min(1, want.g / own.g), Math.min(1, want.b / own.b)).getHexString()
+}
+
+function ownGround(root: T.Group, plan: DistrictPlan, make: Ground, surface: Surface, looks: Looks) {
+  const own = plan.spec.custom!
+  const materials: Looks = {}
+  const washes = new Map<T.Material, string>()
+  for (const kind of SURFACES) {
+    const given = looks[kind]
+    const from = kind === 'shore' ? 'path' : kind
+    const texture = own.textures[from]
+    const shade = own[from] ?? own.ground
+    if (given) {
+      if (given instanceof T.MeshStandardMaterial) for (const map of [given.map, given.normalMap, given.roughnessMap, given.metalnessMap, given.emissiveMap])
+        if (map) map.wrapS = map.wrapT = T.RepeatWrapping
+      materials[kind] = given
+    } else if (texture) {
+      const name = libraryName(texture)
+      // a fully metallic floor mirrors the sky and turns black
+      materials[kind] = surface(name, { color: tintOver(name, shade), metalness: Math.min(0.3, scan(name).metalness) })
+    } else {
+      const plain = new T.MeshStandardMaterial({ color: shade })
+      washes.set(plain, shade)
+      materials[kind] = plain
+    }
+  }
+  const options = districtOptions(plan)
+  const land = make({ ...options, materials })
+  const { wash } = craft(new T.Group(), [])
+  land.group.traverse((node) => {
+    const shade = node instanceof T.Mesh ? washes.get(node.material) : undefined
+    if (shade) wash(node as T.Mesh, shade)
+  })
+  root.add(land.group)
+  const trees = openGround(plan, land.heightAt, 2203)(Math.min(30, plan.spec.canopy || 16), 1.6, 3.6, 0.7)
+  return { trees: trees.map((at) => at.map((n) => Math.round(n * 10) / 10)) }
+}
+
 export function generateDistrict(
   root: T.Group,
   clips: unknown[],
   input: unknown,
   layer: DistrictLayer,
   make: Ground,
-  surface: Surface
+  surface: Surface,
+  looks: Looks = {}
 ) {
   const plan = planDistrict(input)
+  if (plan.spec.custom) {
+    if (layer !== 'ground') throw Error('A custom district has only its ground. Every other piece is its own model.')
+    return ownGround(root, plan, make, surface, looks)
+  }
   if (layer === 'ground') root.add(make(districtOptions(plan)).group)
   else if (layer === 'street') street(root, plan, surface)
   else if (layer === 'weather' && plan.spec.weather !== 'clear') weather(root, clips, plan)

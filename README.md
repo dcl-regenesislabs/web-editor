@@ -354,7 +354,7 @@ Use `pendants` for hanging lights that leave a clear center aisle. The model rev
 flags low rows of bright fixtures crossing the middle of a floor edge.
 For fresh landscapes and settlements, the scene kit can build a district through the normal `buildModel` request
 on untouched card terrain. Settlements score six alternatives for the approach, lot count
-and balance. Domed cities mix towers and storefronts with smaller rooftop domes.
+and balance.
 A landscape leaves the lots open and supports planted borders and a shorter approach.
 Ferns and flowers follow bends and frame the clearing. Grassy borders add tufts between clusters.
 Choose up to 96 trees. Crowded stands use simpler branches and leaf clusters to fit the ground model.
@@ -365,9 +365,12 @@ New vista plans give writers a level entrance on the last stretch of the trail. 
 across ramp openings. Scene inspection warns when a model's bounds surround the spawn.
 A failed decorative street layer is reported separately so weather and spawn can still be applied.
 Choose city or village streets independently of the avenue, switchback
-or crescent route. Buildings have level foundations. Mix roof, window,
-facade, palette, terrain, elevation, pond and weather settings. The district shares scanned
-materials and saves editable model scripts for the ground, building groups and street details.
+or crescent route. Buildings have level foundations. Mix
+terrain, elevation, pond and weather settings. The district saves editable model scripts for the ground,
+and for the paths of a landscape or the sky of a designed world.
+Villages, cities and invented worlds are designed for each request: `custom` colors build the land, paths, sky,
+mist and weather, and the assistant then designs every building, tree, lamp and plant for that world and names a `site` for each in `build_models`. The editor
+places the copies and divides the scene's triangles between them ([how it works](docs/SCENE-GENERATION.md#worlds-with-their-own-look)).
 For rain, snow or leaves it attaches `src/scripts/DistrictWeather.ts` and a sprite under
 `assets/weather/`. The client runs a particle emitter near the player in Play. Existing projects
 keep their authored weather. Model writers receive the shared palette and route. Use explicit terrain

@@ -3,14 +3,16 @@ import { buildDistrict } from './district'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import { attachScript } from '../script/attach'
 import { readOptionalProjectFile } from '../engine/read-project-file'
-import { isModelScriptPath, isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
+import { isModelScriptPath, isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, sceneLight, type ModelCopy } from '@dcl-editor/contract'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
 import { entityName, nameKey, NAME_COMPONENT } from '@scene/custom-components'
 import { isAllowedComponent } from '@scene/allowed-components'
 import { uiAddEntity, uiDeleteEntityRecursive } from '../actions/entities'
-import { uiDeleteComponent, uiSetComponentValue } from '../actions/components'
+import { lightScene } from './scene-light'
+import { merged } from './merge-patch'
+import { uiDeleteComponent, uiSetComponentValue, uiSetEntityFlag } from '../actions/components'
 import { SPAWNABLES_PATH } from '../prefabs/codegen'
 import { registeredPrefabIds } from '../prefabs/registry-ids'
 import { missingVisual, visualSources } from '../features/editor/scene-check-spawn-visuals'
@@ -64,14 +66,6 @@ function entity(ref: unknown): string {
   const id = resolveEntityRef(state.snapshot, ref)
   if (id === null || isReservedEntity(id) || isUiEntity(state.snapshot, id)) throw new Error('No editable entity matches that reference.')
   return id
-}
-
-// a patch lays its fields over the current value, object by object: {position:{y:3}} moves one axis
-function merged(current: unknown, patch: unknown): unknown {
-  if (!object(current) || !object(patch)) return patch
-  const out: Record<string, unknown> = { ...current }
-  for (const [key, value] of Object.entries(patch)) out[key] = merged(current[key], value)
-  return out
 }
 
 async function confirmPrefabRegistered(id: string, folder: string): Promise<void> {
@@ -366,6 +360,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const cost = await catalogTextureCost(info)
     return { ...placed, size: info?.bounds?.size ?? sizeOf(asset), bounds: info?.bounds ?? null, ...cost }
   }
+  if (request.type === 'sceneLight') return lightScene(sceneLight(request))
   if (request.type === 'optimizeModel') return optimizePlacedModel(request, signal, { entity, needEditMode, setComponent })
   if (request.type === 'buildModel' && request.district !== undefined) {
     if (request.into !== 'Terrain' || Object.keys(request).some(key => !['type', 'into', 'district'].includes(key)))
@@ -376,6 +371,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       // a district takes minutes: a layer placed after Play started would be runtime-only and gone on Stop
       editing: () => state.frozen,
       build: part => buildModel(part, signal, settings, false),
+      light: lightScene,
       weather: async spec => {
         const { texture, source, svg } = weatherSource(spec)
         const bytes = await iconPng(svg, 64)
@@ -744,6 +740,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   if (overMaterials !== null) advice.push(overMaterials)
   const budgetOnly = !warnings.length && advice.length > 0
   warnings.push(...advice)
+  // it surrounds the scene, so a click must reach what stands in front of or behind it
+  if (typeof placed.id === 'string' && /addons\.atmosphere\(/.test(String(request.code ?? ''))) await uiSetEntityFlag(placed.id, 'inspector::Lock', true)
   return { ...placed, ...(budgetOnly ? { budgetOnly } : {}), ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: modelLimits(detail), kb: Math.round(bytes.length / 1024), scene }
 }
 

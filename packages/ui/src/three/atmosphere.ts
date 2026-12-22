@@ -1,0 +1,124 @@
+import * as T from 'three'
+import { seededRandom } from './model-geometry'
+
+export interface Atmosphere {
+  size?: [number, number]
+  height?: number
+  zenith: string
+  horizon: string
+  mist?: number
+  mistColor?: string
+  stars?: number
+  seed?: number
+  /** draws over the gradient: x goes once around, the bottom row is the horizon */
+  paint?: (ctx: OffscreenCanvasRenderingContext2D, width: number, height: number) => void
+}
+
+// the explorer shows an emissive color about three times brighter than written, at every hour
+const EXPOSURE = 0.32
+const SEGMENTS = 48
+const RINGS = 10
+// how far out each veil of mist stands: several faint ones read as depth, one strong one reads as a wall
+const VEILS = [0.5, 0.6, 0.7, 0.79, 0.88, 0.96]
+
+function number(value: unknown, fallback: number, low: number, high: number, key: string): number {
+  if (value === undefined) return fallback
+  if (typeof value !== 'number' || !(value >= low && value <= high)) throw Error(`atmosphere ${key} must be between ${low} and ${high}`)
+  return value
+}
+
+function rgba(hex: string, alpha: number): string {
+  if (typeof hex !== 'string' || !/^#[0-9a-f]{6}$/i.test(hex)) throw Error('Use #rrggbb atmosphere colors')
+  const n = parseInt(hex.slice(1), 16)
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${alpha})`
+}
+
+function painted(width: number, height: number, draw: (ctx: OffscreenCanvasRenderingContext2D) => void): T.CanvasTexture {
+  const ctx = new OffscreenCanvas(width, height).getContext('2d')
+  if (!ctx) throw Error('The sky needs a 2D canvas')
+  draw(ctx)
+  const map = new T.CanvasTexture(ctx.canvas)
+  map.colorSpace = T.SRGBColorSpace
+  return map
+}
+
+// Faces look inward, so the scene stays visible from outside. A rounded square reaches the corners of the land.
+function shell(width: number, depth: number, height: number, rings: number, dome: boolean): T.BufferGeometry {
+  const at: number[] = [], uv: number[] = [], index: number[] = []
+  for (let j = 0; j <= rings; j++) {
+    const v = j / rings, rise = (v * Math.PI) / 2
+    const reach = dome ? Math.max(0, Math.cos(rise)) ** 0.35 : 1
+    for (let i = 0; i <= SEGMENTS; i++) {
+      const turn = (i / SEGMENTS) * Math.PI * 2, c = Math.cos(turn), s = Math.sin(turn)
+      const out = ((Math.abs(c) ** 5 + Math.abs(s) ** 5) ** -0.2 * reach) / 2
+      at.push(c * out * width, (dome ? Math.sin(rise) : v) * height - 1, s * out * depth)
+      uv.push(i / SEGMENTS, v)
+      if (j < rings && i < SEGMENTS) {
+        const a = j * (SEGMENTS + 1) + i, up = a + SEGMENTS + 1
+        index.push(a, a + 1, up, a + 1, up + 1, up)
+      }
+    }
+  }
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position', new T.Float32BufferAttribute(at, 3))
+  geometry.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geometry.setIndex(index)
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+function glow(map: T.Texture, veil: boolean): T.MeshStandardMaterial {
+  return new T.MeshStandardMaterial({
+    color: 0x000000, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: EXPOSURE, roughness: 1, metalness: 0,
+    ...(veil ? { map, transparent: true, depthWrite: false } : {})
+  })
+}
+
+/** A sky and layered mist made of ordinary meshes, for clients without Skybox and EnvironmentFog. */
+export function atmosphere(root: T.Object3D, o: Atmosphere): void {
+  const [width, depth] = o.size ?? [64, 64]
+  number(width, 0, 8, 320, 'size'); number(depth, 0, 8, 320, 'size')
+  const height = number(o.height, Math.min(60, Math.max(width, depth) * 0.72), 8, 80, 'height')
+  const mist = number(o.mist, 0.3, 0, 1, 'mist')
+  const stars = number(o.stars, 0, 0, 1, 'stars')
+  const detailed = stars > 0 || o.paint !== undefined
+  const sky = painted(detailed ? 1024 : 4, detailed ? 512 : 256, (ctx) => {
+    const { width: w, height: h } = ctx.canvas
+    const fade = ctx.createLinearGradient(0, h, 0, 0)
+    fade.addColorStop(0, rgba(o.horizon, 1))
+    fade.addColorStop(0.12, rgba(o.horizon, 1))
+    fade.addColorStop(0.75, rgba(o.zenith, 1))
+    fade.addColorStop(1, rgba(o.zenith, 1))
+    ctx.fillStyle = fade
+    ctx.fillRect(0, 0, w, h)
+    const random = seededRandom(o.seed ?? 1)
+    for (let i = 0; i < stars * 700; i++) {
+      const up = 0.15 + random() * 0.8, size = 0.5 + random() ** 3 * 1.6
+      ctx.fillStyle = `rgba(255,255,255,${0.35 + random() * 0.65})`
+      ctx.beginPath()
+      // a texel covers more sky across than up, and less of it where the dome narrows
+      ctx.ellipse(random() * w, h * (1 - up), (size * 0.45) / Math.max(0.25, Math.cos((up * Math.PI) / 2)), size, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    o.paint?.(ctx, w, h)
+  })
+  const dome = new T.Mesh(shell(width * 0.985, depth * 0.985, height, RINGS, true), glow(sky, false))
+  dome.name = 'Sky'
+  root.add(dome)
+  if (mist === 0) return
+  const alpha = 1 - (1 - 0.97 * mist ** 0.7) ** (1 / VEILS.length)
+  const veil = glow(painted(4, 128, (ctx) => {
+    const color = o.mistColor ?? o.horizon
+    const fade = ctx.createLinearGradient(0, 128, 0, 0)
+    fade.addColorStop(0, rgba(color, alpha))
+    fade.addColorStop(0.45, rgba(color, alpha * 0.85))
+    fade.addColorStop(1, rgba(color, 0))
+    ctx.fillStyle = fade
+    ctx.fillRect(0, 0, 4, 128)
+  }), true)
+  VEILS.forEach((reach, i) => {
+    const mesh = new T.Mesh(shell(width * reach, depth * reach, height * (0.3 + 0.06 * i), 1, false), veil)
+    mesh.name = 'Mist ' + (i + 1)
+    root.add(mesh)
+  })
+}

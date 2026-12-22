@@ -1487,6 +1487,37 @@ it('checks actions in interactive districts even without a game plan', async () 
   } finally { vi.unstubAllEnvs() }
 })
 
+it('stands the pieces designed for a custom world on its free spots once, also after the conversation is restored', async () => {
+  vi.stubEnv('DCL_SCENE_KIT', '1')
+  try {
+    const art = { seed: 7, alignedEntry: true, wall: '#123456', custom: { ground: '#7a4a6e', path: '#b8b2a8', sky: { zenith: '#101828', horizon: '#c05020' } } }
+    const kit = { style: 'Glazed ceramic', models: [
+      { into: 'Dome', brief: 'A pressurized dome', site: 'lots' }, { into: 'Spire', brief: 'A glowing plant', site: 'trees' }
+    ] }
+    const placed: { name: string; components: { Transform: { position: { x: number } } } }[] = []
+    const browser = (name: string, args: Record<string, unknown>) => {
+      if (name !== 'scene_request' || !object(args.request)) return answered(name, args)
+      if (args.request.district) return JSON.stringify({ art, spawnApplied: true, trees: [[10, 0, 10], [50, 1, 30]] })
+      if (args.label !== 'Placing model targets') return answered(name, args)
+      const requests = args.request.requests as typeof placed
+      placed.push(...requests)
+      return JSON.stringify({ results: requests.map((_, i) => ({ ok: true, result: { id: String(512 + i) } })) })
+    }
+    const request = { type: 'buildModel', into: 'Terrain', district: art }
+    const turn = await gameTurn([...asks([['scene_request', { request }], ['build_models', kit]]), fauxAssistantMessage('Built.')], browser)
+    expect(turn).toMatchObject({ writers: 2, errors: [] })
+    expect(placed.filter(p => p.name.startsWith('Spire')).map(p => p.components.Transform.position.x)).toEqual([10, 50])
+    expect(placed.filter(p => p.name.startsWith('Dome')).length).toBeGreaterThan(3)
+    for (const brief of turn.briefs) {
+      expect(brief).toContain('#7a4a6e')
+      expect(brief).toContain('Glazed ceramic')
+      expect(brief).not.toContain('#123456')
+    }
+    const again = await gameTurn([...asks([['build_models', { ...kit, models: [{ ...kit.models[0], into: 'Hut' }] }]]), fauxAssistantMessage('Done.')], browser, turn.snapshot as unknown[])
+    expect(again.errors).toEqual([expect.stringContaining('The lots already have their pieces')])
+  } finally { vi.unstubAllEnvs() }
+})
+
 it('counts coordinator time before the provider emits the first response event', async () => {
   vi.stubEnv('DCL_SCENE_KIT', '1')
   const info = vi.fn<(line: string) => void>()

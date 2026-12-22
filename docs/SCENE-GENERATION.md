@@ -95,8 +95,8 @@ Edit the generated script in `models/src/` to revise a mesh. The deployed GLB us
 its filename so a different export gets a new path. Materials from the shared library refer to
 project textures. Custom paint and surface detail can be embedded in a model.
 
-A district replaces untouched starter terrain. It saves the resolved seed, terrain, streets
-and building groups as separate scripts. The planner reserves a plaza so a writer can add an
+A district replaces untouched starter terrain. It saves the resolved seed, terrain and paths or sky
+as separate scripts. The planner reserves a plaza so a writer can add an
 original landmark. If weather attachment fails, inspect the returned entity and files before
 retrying attachment. Apply the spawn settings only after attachment succeeds. Existing projects
 retain their authored weather and layout.
@@ -122,11 +122,43 @@ that includes a required path fails, the editor stops waiting for that build to 
 When `mapped` is false, fix the compile error and check the preview after the next build
 before retrying the model. A timeout or unrelated file issue can also leave the map incomplete.
 
-For a focal prop in a city the planner can frame the plaza with a second row of buildings.
-Shopfronts use recessed panes, trim and awnings. Set `roof: "dome"` for round towers with ribbed shells.
-Cities mix them with smaller domes above storefronts. Their windows and surfaces use the district palette. Landscapes place some
+For a focal prop in a city the planner can frame the plaza with a second row of lots. Landscapes place some
 of the canopy along the approach. `framing.secondary` suggests a second prop position when
 there is room. Check the size of the new prop against the space available.
+
+### Worlds with their own look
+
+The built-in themes are landscapes: a forest, a beach, a desert. The assistant designs every village, city or
+invented world for its request, and a district request for a village or city without `custom` is refused. Scenes
+that already have the ready-made streets keep rebuilding from their saved scripts. The editor only decides where
+things go:
+
+1. `district.custom` gives the land its shape and colors: `ground`, `path` and `sky` are required, `rock`, `water`,
+   `land`, `relief`, `rim` and library `textures` are optional. A texture is tinted to the color asked
+   but never gets brighter than its scan, so pale or vivid ground is better painted. It builds the ground, paths, sky, weather and spawn.
+2. One `build_models` call commissions the pieces in parallel. `site` says where each one stands:
+
+| `site` | Placed on | Told to the writer |
+|---|---|---|
+| `lots` | every building lot, facing the path | footprint, copies, triangles |
+| `trees` | open ground, clear of the paths and the view to the landmark | copies, triangles |
+| `lamps` | alternating sides of the path | copies, triangles |
+| `cover` | all open ground, as one merged model through `addons.strew` | triangles |
+
+Pieces that share a site split its spots. Each kind of piece gets a share of the scene's triangle budget
+(10,000 per parcel) after the ground; `triangles` on a model overrides it. A site takes one set of pieces:
+refine them through their saved scripts, or place more with `at`.
+
+`sky` is a dome with layered mist inside the scene, saved as the locked `Atmosphere` entity, plus the hour and
+ambient light on the scene root. It is ordinary geometry because the pinned SDK and engine have no `Skybox` or
+`EnvironmentFog`; the editor view and Play draw the same thing. The mobile client has not been checked yet. `hour` only lights the ground, since
+the dome hides the real sky: a night with a readable ground is a dark `zenith` at noon. Any model script can call
+`addons.atmosphere(root, { size, zenith, horizon, mist, mistColor, stars, paint })`, where `paint(ctx, width, height)`
+draws a moon, clouds or light shafts over the gradient. `{type:"sceneLight", hour, ambient, brightness}` sets the
+light alone.
+
+To redraw the ground itself, pass materials as the last argument in `models/src/terrain.js`:
+`addons.district(root, clips, district, 'ground', { ground, path, rock, shore })`.
 
 The district approach describes the landmark. The planned gameplay camera
 still determines which side of a prop a player sees. Set `face` on each

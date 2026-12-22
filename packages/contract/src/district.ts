@@ -36,6 +36,59 @@ function color(value: unknown, fallback: string) {
   return value
 }
 
+export const LANDS = ['hills', 'flat', 'dunes', 'ridges', 'terraces'] as const
+
+function customSky(value: unknown) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw Error('custom needs sky with zenith and horizon colors')
+  const o: Record<string, unknown> = { ...value }
+  if (o.zenith === undefined || o.horizon === undefined) throw Error('custom.sky needs zenith and horizon colors')
+  return {
+    zenith: color(o.zenith, ''),
+    horizon: color(o.horizon, ''),
+    mist: field(o.mist, 0.3, 0, 1, 'custom.sky.mist'),
+    ...(o.mistColor === undefined ? {} : { mistColor: color(o.mistColor, '') }),
+    stars: field(o.stars, 0, 0, 1, 'custom.sky.stars'),
+    ...sceneLight(o)
+  }
+}
+
+export interface SceneLight { hour: number; ambient: string; brightness: number }
+
+/** The hour that places the sun, and the light in the shadows. */
+export function sceneLight(input: Record<string, unknown>): SceneLight {
+  return {
+    hour: field(input.hour, 12, 0, 24, 'hour'),
+    ambient: color(input.ambient, '#ffffff'),
+    brightness: field(input.brightness, 1, 0.2, 2, 'brightness')
+  }
+}
+
+/** A world whose pieces are all designed for it: the layout keeps only its land and surface colours. */
+function customLand(value: unknown) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw Error('custom is an object with ground and path colors')
+  const o: Record<string, unknown> = { ...value }
+  if (o.ground === undefined || o.path === undefined) throw Error('custom needs ground and path colors')
+  const given: Record<string, unknown> = typeof o.textures === 'object' && o.textures !== null ? { ...o.textures } : {}
+  const textures: Partial<Record<'ground' | 'path' | 'rock', string>> = {}
+  for (const key of ['ground', 'path', 'rock'] as const) {
+    const name = given[key]
+    if (name === undefined) continue
+    if (typeof name !== 'string' || !/^[a-z-]{1,40}$/.test(name)) throw Error('Use library surface names in custom.textures')
+    textures[key] = name
+  }
+  return {
+    land: choice(o.land, LANDS, 'custom.land'),
+    relief: field(o.relief, 1.2, 0, 4, 'custom.relief'),
+    rim: field(o.rim, 4, 0, 14, 'custom.rim'),
+    ground: color(o.ground, ''),
+    path: color(o.path, ''),
+    ...(o.rock === undefined ? {} : { rock: color(o.rock, '') }),
+    water: color(o.water, '#5fb0c8'),
+    textures,
+    sky: customSky(o.sky)
+  }
+}
+
 export function districtSpec(input: unknown) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Supply district options')
   const o: Record<string, unknown> = { ...input }
@@ -87,7 +140,8 @@ export function districtSpec(input: unknown) {
     trim: color(o.trim, urban ? '#354252' : '#532e22'),
     tile: color(o.tile, urban ? '#465767' : '#46505b'),
     metal: color(o.metal, '#d69b50'),
-    light: color(o.light, '#ffbb61')
+    light: color(o.light, '#ffbb61'),
+    ...(o.custom === undefined ? {} : { custom: customLand(o.custom) })
   }
 }
 export type DistrictSpec = ReturnType<typeof districtSpec>
@@ -242,4 +296,16 @@ export function districtSample(route: DistrictPoint[], z: number) {
     return { x: p.x + (b.x - p.x) * t, z, height: p.height + (b.height - p.height) * s * s * (3 - 2 * s) }
   }
   return { x: last.x, z, height: last.height }
+}
+
+/** Where lamps stand along the route: alternating sides, clear of the walking lane. */
+export function districtLamps({ route, pathWidth, spec }: DistrictPlan) {
+  const target = route[route.length - 1]
+  const lamps: { x: number; y: number; z: number; faceX: number }[] = []
+  for (let z = route[0].z + 3; z < target.z - target.radius && lamps.length < 16; z += Math.max(4.5, spec.depth / 14)) {
+    const at = districtSample(route, z)
+    const side = lamps.length % 2 ? 1 : -1
+    lamps.push({ x: at.x + side * (pathWidth / 2 + 0.8), y: at.height, z, faceX: at.x })
+  }
+  return lamps
 }

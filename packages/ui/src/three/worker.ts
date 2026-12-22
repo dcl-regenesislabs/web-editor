@@ -1,4 +1,5 @@
-import { generateDistrict } from './district'
+import { atmosphere } from './atmosphere'
+import { generateDistrict, strew, type Looks } from './district'
 import { architecture } from './district-architecture'
 import type { DistrictLayer } from '@dcl-editor/contract'
 import { surfaceTime } from './surface-time'
@@ -13,6 +14,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
 import type { ModelDetail, ThreeReply, ThreeRequest, WorkSurface } from './protocol'
 import { scriptError } from './script-error'
+import { runScript } from './run-script'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
 import { libraryProjection, externalizeLibraryImages, grainUVs } from './library-glb'
@@ -153,8 +155,8 @@ function note(...values: unknown[]): void {
 const addons = {
   note, craft,
   architecture: (input: unknown) => architecture(input, libraryMaterial),
-  district: (root: THREE.Group, clips: unknown[], input: unknown, layer: DistrictLayer): ReturnType<typeof generateDistrict> =>
-    generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial),
+  district: (root: THREE.Group, clips: unknown[], input: unknown, layer: DistrictLayer, looks?: Looks): ReturnType<typeof generateDistrict> =>
+    generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial, looks), strew, atmosphere,
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
   material: libraryMaterial, palette,
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
@@ -162,7 +164,7 @@ const addons = {
     ...options, trunkMaterial: options.trunkMaterial ?? libraryMaterial('bark'),
     leafMaterial: options.leafMaterial ?? leavesFor(treeKind(options.kind))
   }),
-  terrain: (options: TerrainOptions & { theme?: string; ground?: string; rock?: string; path?: string; shore?: string; colors?: Partial<Record<TerrainColor, string>> }) => {
+  terrain: (options: TerrainOptions & { theme?: string; ground?: string; rock?: string; path?: string; shore?: string; colors?: Partial<Record<TerrainColor, string>>; materials?: Looks }) => {
     const theme = terrainTheme(options.theme)
     const colors = { ...theme?.colors, ...options.colors }
     const edge = options.edge ?? theme?.edge
@@ -172,10 +174,10 @@ const addons = {
     const canopyWidth = kind === 'broadleaf' && options.grove ? 1.27 : wide
     const leaves = kind === 'broadleaf' ? leafMaterial(theme?.leaves, 'sprig') : leavesFor(kind, theme?.leaves)
     return terrain({ ...options, edge, style: options.style ?? theme?.style }, {
-      ground: libraryMaterial(options.ground ?? theme?.ground ?? 'grass', { color: colors.ground }),
-      rock: libraryMaterial(options.rock ?? theme?.rock ?? 'rock', { color: colors.rock }),
-      path: libraryMaterial(options.path ?? theme?.path ?? 'gravel', { color: colors.path }),
-      shore: libraryMaterial(options.shore ?? theme?.shore ?? 'sand', { color: colors.shore }),
+      ground: options.materials?.ground ?? libraryMaterial(options.ground ?? theme?.ground ?? 'grass', { color: colors.ground }),
+      rock: options.materials?.rock ?? libraryMaterial(options.rock ?? theme?.rock ?? 'rock', { color: colors.rock }),
+      path: options.materials?.path ?? libraryMaterial(options.path ?? theme?.path ?? 'gravel', { color: colors.path }),
+      shore: options.materials?.shore ?? libraryMaterial(options.shore ?? theme?.shore ?? 'sand', { color: colors.shore }),
       water: new THREE.MeshStandardMaterial({ color: colors.water ?? (edge === 'sea' ? '#1f8fa6' : '#2f5f6b'), roughness: 0.08, metalness: 0, transparent: true, opacity: 0.8 }),
       lava: new THREE.MeshStandardMaterial({ color: '#ff5a1f', emissive: colors.lava ?? '#ff4a10', emissiveIntensity: 2.5 }),
       foam: foamMaterial(),
@@ -233,7 +235,7 @@ async function build(code: string, model: string, surface?: WorkSurface, detail?
   namer = partNamer(model)
   const root = new THREE.Group()
   const clips: unknown[] = []
-  new Function('THREE', 'addons', 'root', 'clips', code)(THREE, { ...addons, canvas: modelCanvas(detail) }, root, clips)
+  runScript(code, { ...addons, canvas: modelCanvas(detail) }, root, clips, () => { notes.length = 0 })
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
   expandVectorTracks(root, animations)

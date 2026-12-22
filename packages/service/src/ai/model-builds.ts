@@ -1,6 +1,8 @@
 import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelDetail, modelFace, modelMotion, modelPosition, newModelCopy, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { stationArt } from './station-art.ts'
+import { placementTargets, resolvedCopies, type CopyTarget } from './model-copies.ts'
+import { siteModels, SITES, type DistrictSites, type Site } from './district-sites.ts'
 import { applyReview } from './craft.ts'
 import { normalizeContext, uuidv7, type Api, type ImageContent, type Model } from '@earendil-works/pi-ai'
 import { Type } from 'typebox'
@@ -69,32 +71,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
-type CopyTarget = ModelCopy & { at?: number[]; area?: string; face?: number[] }
-type ModelSpec = TargetSpec & { brief: string; detail?: 'high'; actionClip?: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | CopyTarget> }
-
-function placementTargets(models: ModelSpec[]): TargetSpec[] {
-  const targets: TargetSpec[] = [...models]
-  for (const model of models) {
-    for (const copy of model.also ?? []) {
-      if (typeof copy === 'string') continue
-      const { into, at, area, face } = copy
-      if (at === undefined && area === undefined && face === undefined) continue
-      if (!at || model.script || model.nearSpawn) throw Error('Use at on each new copy. Omit copy placements for revisions and nearSpawn.')
-      if (/^\d+$/.test(into)) throw Error(`Omit at for the existing target ${into}: a placed copy is a new entity with its own name.`)
-      // a copy sits in the same frame as its model: under a parent, at is local to it
-      targets.push({ into, at, area, face, parent: model.parent, copyOf: model.into })
-    }
-  }
-  return targets
-}
-
-function resolvedCopies(copies: NonNullable<ModelSpec['also']>, ids: ReadonlyMap<string, string>) {
-  return copies.flatMap<string | ModelCopy>(copy => {
-    if (typeof copy === 'string' || !copy.at) return [copy]
-    const into = ids.get(copy.into)
-    return into ? [{ into, collisions: copy.collisions }] : []
-  })
-}
+type ModelSpec = TargetSpec & { brief: string; site?: Site; detail?: 'high'; actionClip?: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | CopyTarget> }
 
 function clipParam(prefab: TargetSpec['placePrefab']) {
   if (prefab?.slug === 'builtin:task-point') return 'successClip'
@@ -186,6 +163,7 @@ export function createModelBuilds(options: {
   logger?: { info(message: string): void }
   atOnce?: number
   canStart?: () => boolean
+  sites?: () => DistrictSites | undefined
   composition?: boolean
   colors?: SceneStyle
   design?: () => Pick<RecordedDesign, 'look' | 'place' | 'origins' | 'source' | 'revision'> | undefined
@@ -542,6 +520,7 @@ export function createModelBuilds(options: {
           nearSpawn: Type.Optional(Type.Boolean({ description: 'Place one new model on level ground facing the starting camera. Use instead of at, parent or area.' })),
           at: Type.Optional(modelPosition), area: modelArea, face: modelFace,
           parent: Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this existing entity.' })),
+          site: Type.Optional(Type.Union(SITES.map(site => Type.Literal(site)), { description: 'For a custom district. Stands copies of this new piece on every free spot of that kind, shared evenly with other pieces of the same site in this call. Sets positions, facing, footprint and triangles. cover spreads small dressing over the open ground.' })),
           placePrefab: modelBehavior
         } : {}),
         detail: modelDetail,
@@ -573,6 +552,7 @@ export function createModelBuilds(options: {
         (item.script === undefined || isModelScriptPath(item.script)) &&
         (item.referenceImage === undefined || typeof item.referenceImage === 'number' && Number.isInteger(item.referenceImage) && item.referenceImage >= 1 && item.referenceImage <= 4) &&
         (item.usePreview === undefined || typeof item.usePreview === 'boolean') &&
+        (item.site === undefined || options.composition === true && SITES.some(site => site === item.site)) &&
         (item.collisions === undefined || item.collisions === 'none' || item.collisions === 'model') &&
         (item.requiredClips === undefined || Array.isArray(item.requiredClips) && item.requiredClips.length <= 16 &&
           item.requiredClips.every((clip) => typeof clip === 'string' && clip.trim() !== '' && clip.length <= 64) &&
@@ -581,7 +561,9 @@ export function createModelBuilds(options: {
       if (validated.length === 0 || validated.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are detail ("high"), triangles (an integer from 50 to ${MODEL_LIMITS.triangles}, or ${HIGH_DETAIL_LIMITS.triangles} with high detail), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), up to 16 unique requiredClips (1–64 characters), ` +
         `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}` +
         (options.composition ? ', or {into, at, area?, face?, collisions?} for a new copy.' : '.'))
-      const models = validated.map(spec => bindActionClip({ ...spec, actionClip: undefined }, stations.forModel(spec)))
+      const sites = options.sites?.()
+      const { placements: spots, taken } = siteModels(validated, sites)
+      const models = validated.map((spec, i) => bindActionClip({ ...spec, ...spots[i], actionClip: undefined }, stations.forModel(spec)))
       if (models.some(m => m.showcase !== undefined && (typeof m.showcase !== 'boolean' ||
         (m.showcase && (!m.nearSpawn || m.requiredClips?.length || m.also?.length || options.design?.()))))) {
         throw Error('Use showcase only for a standalone static nearSpawn prop.')
@@ -673,6 +655,7 @@ export function createModelBuilds(options: {
         started = true
         if (palette) shared.palette = palette
         if (inherited) shared.direction = inherited
+        for (const site of taken) sites?.used.add(site)
         pump()
       }
       resolveIdle()
@@ -683,7 +666,7 @@ export function createModelBuilds(options: {
       if (placements.roots.size) lines.push('Placed prefab root IDs (reuse these even if a child failed) ' + JSON.stringify(Object.fromEntries(placements.roots)))
       if (ids.size) lines.push('New target IDs ' + JSON.stringify(Object.fromEntries(ids)))
       if (failures.size) lines.push('Failed placements. Repair only these targets. ' + JSON.stringify(Object.fromEntries(failures)))
-      return { content: [{ type: 'text', text: lines.join('\n') }], details: count && options.composition ? { ...shared } : {} }
+      return { content: [{ type: 'text', text: lines.join('\n') }], details: count && options.composition ? { ...shared, ...(sites?.used.size ? { sites: [...sites.used] } : {}) } : {} }
     }
   }
 
