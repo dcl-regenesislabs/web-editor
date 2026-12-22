@@ -1,21 +1,64 @@
 # Emotes in scenes
 
 What a scene can do with avatar emotes today, what the editor ships, and what is still open.
-Researched 2026-11-03 from bevy-explorer's source and docs.decentraland.org. Nothing below about
-the marketplace or generation is built yet.
+Researched 2026-11-03 from bevy-explorer's source and docs.decentraland.org.
 
 ## What the engine plays
 
 | Call | Plays | Notes |
 |---|---|---|
 | `triggerEmote({ predefinedEmote })` | a base emote by name (`wave`, `clap`, `openChest`, `lever`, `sittingChair1`…) | bevy passes the string through as an emote URN (`crates/dcl/src/js/restricted_actions.rs`), so a marketplace `urn:` probably works too; untested, undocumented |
-| `triggerSceneEmote({ src, loop })` | a `*_emote.glb` from the scene's own files | the player must stand still in the scene; walking cuts it short; **no sound** (`crates/avatar/src/animate.rs`), so pair an AudioSource |
+| `triggerSceneEmote({ src, loop })` | a `*_emote.glb` from the scene's own files | walking can interrupt full-body playback. In Bevy, pass `mask: AvatarMask.AM_UPPER_BODY` to keep walking during a gesture; **no sound** (`crates/avatar/src/animate.rs`), so pair an AudioSource |
 | AvatarShape `expressionTriggerId` (NPCs) | a base name, a scene file or a marketplace URN | always full-body and not looping (`crates/avatar/src/lib.rs`) |
 | `AvatarAttach` | an entity on any of 26 anchor points | local player, other players or NPCs (`crates/avatar/src/attach.rs`); the Pickup Item already uses it |
 
 A scene emote file: the Decentraland rig (`Armature`, bones `Avatar_*`, 62 of them), one clip named
 `<Name>_Avatar`, at most 300 frames at 30 fps, at most 3 MB. A prop emote adds an `Armature_Prop`
 and a `<Name>_Prop` clip of the same length (≤3k triangles, 2 materials, 2 textures).
+
+## Actions in generated games
+
+The [game design skill](../packages/service/skills/game-design/SKILL.md#avatar)
+defines the choices. A held chopping action names its Work Station in the
+plan. Placement sets its work animation and the station plays it while the
+player works. A timed cooker can run without an avatar.
+
+For a custom action such as pulling a lever, the assistant supplies an importable
+catalog reference or writes a pose script. The planner resolves the GLB before
+script generation. The client calls `playAction` on entry and `stopAction` on
+completion or interruption. The shared helper handles rapid transitions.
+After a failed stop, the same action can retry cleanup. If the explorer
+interrupts a held loop, pass `true` as the fifth argument to `playAction`
+once on re-entry.
+The build checks the action ID, clip file, loop, upper-body mask and emote
+permission. These checks cannot tell whether the action is reachable or
+whether the hand actually touches the lever.
+
+While [Godot #3668](https://github.com/decentraland/godot-explorer/issues/3668)
+is open, custom actions and Work Stations treat a mobile emote call that
+resolves to `undefined` or `null` as queued. This lets release stop the loop
+even without a playback confirmation. Explicit refusals and rejected promises
+still count as failures. This workaround does not provide `AvatarMovement`.
+
+## Custom avatar motion
+
+Ask the assistant to create an emote, for example “Make a looping bow with a short pause at the bottom.”
+It writes [pose keyframes](../packages/service/skills/game-feel/avatar-motion.md) using the avatar mode of
+`buildModel`. The existing model worker interpolates turns and can keep feet planted
+or guide a wrist to a target relative to the ground, hips or head. It checks
+reachability at every requested contact time, including between samples.
+The editor checks sample counts, rotations, hip positions and loop closure. It reuses the verified Chop file's
+rig and replaces all of its animation tracks. There is no separate motion service or Blender step.
+
+The project gets a versioned clip in `animations/` and unpublished JavaScript in `models/src/`.
+Editing and rebuilding a script can produce a new path. Bind that path to the action. For moving stances
+the Bevy player controller can set `AvatarMovement.animation.src`. This requires a scene that controls
+movement. Use literal paths or local variables and call `AvatarMovement.deleteFrom(engine.PlayerEntity)`
+when releasing control. The build checks both operations statically. For rigid equipment under the feet, the assistant can import
+[`ride`](../packages/kit/runtime-modules/ride.ts) from `./runtime/ride`. It mounts a visual once on
+the player and converts scene headings and lean to Bevy angles. Model the gear with +Z forward
+and match the sole offset and foot positions to the bindings across all clips.
+Other clients may need a fallback. Hand contact with props still needs individual choreography.
 
 ## What ships
 
@@ -41,13 +84,6 @@ node packages/kit/scripts/make-pickup-emotes.mjs
   - A Node retargeter from Mixamo/BVH skeletons onto `Avatar_*`.
   - A validator for the limits above.
   - A few prop templates (chest, lever, sword) with parametric timing.
-- [ ] **Generating emotes in real time from a prompt.**
-  - Hosted text-to-motion: Viggle returns a Mixamo-skeleton GLB for about $0.10; Meshy and
-    DeepMotion are the alternatives.
-  - Then our retargeter and the validator, then a preview before it lands in the scene.
-  - Not self-hosted for now. HY-Motion's license excludes the EU, UK and South Korea, outputs
-    included. The HumanML3D/AMASS-trained models (MoMask, T2M-GPT, MDM) are non-commercial.
-  - Prop emotes that touch an object need templates; generation can't place a hand on a lid.
 - [ ] **Marketplace emotes by URN.**
   - `https://marketplace-api.decentraland.org/v1/catalog?category=emote` (no auth) lists them with
     a thumbnail, URN, loop and prop/sound flags.

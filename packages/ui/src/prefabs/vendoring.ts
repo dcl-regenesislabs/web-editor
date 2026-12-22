@@ -112,8 +112,13 @@ function withTs(rel: string): string {
 // — a reach into another prefab folder — is not a runtime import.
 const RUNTIME_PREFIX = new RegExp(`^(\\.\\.?/)+$|^(\\.\\./)+src/scripts/$`)
 
-export function runtimeModuleOf(spec: string): string | null {
+export function runtimeModuleOf(spec: string, importer?: string): string | null {
   if (!spec.startsWith('.')) return null
+  if (importer) {
+    const path = resolveModulePath(importer.slice(0, importer.lastIndexOf('/')), spec)
+    const prefix = 'src/scripts/runtime/'
+    return path.startsWith(prefix) ? withTs(path.slice(prefix.length)) : null
+  }
   const i = spec.lastIndexOf(`${RUNTIME_DIR}/`)
   if (i < 0) return null
   if (!RUNTIME_PREFIX.test(spec.slice(0, i))) return null
@@ -122,10 +127,10 @@ export function runtimeModuleOf(spec: string): string | null {
 }
 
 /** The runtime modules a script imports directly, as paths inside `runtime/`. */
-export function runtimeImportsOf(text: string): string[] {
+export function runtimeImportsOf(text: string, importer?: string): string[] {
   const found: string[] = []
   for (const spec of importSpecifiers(text)) {
-    const rel = runtimeModuleOf(spec)
+    const rel = runtimeModuleOf(spec, importer)
     if (rel !== null && !found.includes(rel)) found.push(rel)
   }
   return found

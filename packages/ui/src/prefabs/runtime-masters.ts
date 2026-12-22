@@ -1,3 +1,5 @@
+import { importSpecifiers, resolveSibling } from './vendoring'
+
 // The runtime-module masters, bundled into the ui build.
 //
 // `packages/kit/runtime-modules` is the single source every scene's
@@ -38,4 +40,21 @@ export function runtimeMasterPath(rel: string): string {
 
 export function runtimeMasterRels(): string[] {
   return Object.keys(MASTERS).sort()
+}
+
+export function shippedMasters(entries: string[]): Record<string, string> {
+  const masters: Record<string, string> = {}
+  const queue = [...entries]
+  while (queue.length > 0) {
+    const rel = runtimeMasterPath(queue.shift() as string)
+    if (rel in masters) continue
+    const text = runtimeMaster(rel)
+    if (text === null) continue
+    masters[rel] = text
+    for (const spec of importSpecifiers(text)) {
+      const dep = resolveSibling(rel, spec)
+      if (dep !== null && !(dep in masters)) queue.push(dep)
+    }
+  }
+  return masters
 }

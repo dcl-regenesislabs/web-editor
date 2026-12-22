@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
+import { avatarTemplate } from '@ui/avatar-animations/bake'
+import { sampleAvatar } from '@ui/three/avatar-motion'
 import { actionChecks } from './action-checks'
 import { motionEvidence } from './motion-evidence'
 
@@ -232,6 +234,145 @@ it('reports target and actual moving clip evidence without rejecting runtime-onl
     { action: 'escape', target: 'unconfirmed' }
   ])
   expect(result.issues).toEqual([expect.stringContaining('Ring')])
+})
+
+it('blocks missing or swapped work motions on the named station and resource node', () => {
+  const files = scene(
+    { kind: 'work-station', name: 'Prep', mode: 'hold to work', workAnimation: 'stir' },
+    { kind: 'resource-node', name: 'Vein' }
+  )
+  files.set('scene.json', new TextEncoder().encode('{"requiredPermissions":["ALLOW_TO_TRIGGER_AVATAR_EMOTE"]}'))
+  files.set('custom/part/emotes/Stir_emote.glb', readFileSync(new URL('../../../kit/animations/Stir_emote.glb', import.meta.url)))
+  const planned = [{ id: 'cut', target: 'Prep', avatar: 'chop' }, { id: 'dig', target: 'Vein', avatar: 'mine' }]
+  expect(motionEvidence(files, planned).blockers).toEqual([expect.stringContaining('cut'), expect.stringContaining('dig')])
+  files.set('custom/part/emotes/Mine_emote.glb', readFileSync(new URL('../../../kit/prefabs/resource-node/emotes/Mine_emote.glb', import.meta.url)))
+  const stir = { ...planned[0], avatar: 'stir' }
+  expect(motionEvidence(files, [stir, planned[1]]).blockers).toEqual([])
+  expect(motionEvidence(files, [{ ...stir, clip: 'Mix' }]).blockers).toEqual([expect.stringContaining('workClip Mix')])
+})
+
+it('requires a real moving clip and matching action, loop, mask and cleanup calls, ignoring comments and unrelated references', () => {
+  const path = 'animations/Chop_emote.glb'
+  const files = scene()
+  const encoder = new TextEncoder()
+  const build = () => motionEvidence(files, [{ id: 'prep', avatar: 'clip' }], [{ action: 'prep', path, playback: 'emote', loop: true, upperBody: true }])
+  const script = (id: string, upper: boolean) => files.set('src/scripts/Work.ts', encoder.encode(
+    "import { playAction, stopAction } from './runtime/avatarAction'\n" +
+    "const spare = '" + path + "' // playAction('prep','" + path + "',true,true)\n" +
+    "playAction('" + id + "','" + path + "',true," + upper + "); stopAction('" + id + "')"))
+  script('other', true)
+  files.set(path, new Uint8Array(4))
+  expect(build().blockers).toEqual([expect.stringContaining('cannot read'), expect.stringContaining('playAction'),
+    expect.stringContaining('stopAction'), expect.stringContaining('ALLOW_TO_TRIGGER_AVATAR_EMOTE')])
+  files.set('scene.json', encoder.encode('{"requiredPermissions":["ALLOW_TO_TRIGGER_AVATAR_EMOTE"]}'))
+  files.set(path, readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  script('prep', false)
+  expect(build().blockers).toEqual([expect.stringContaining('playAction')])
+  script('prep', true)
+  expect(build()).toMatchObject({ blockers: [], issues: [], stop: true, directPlayback: true })
+})
+
+it('traces movement clips to the player and checks release even in a separate cleanup function', () => {
+  const files = scene()
+  const path = 'animations/Chop_emote.glb'
+  files.set(path, readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  const encoder = new TextEncoder()
+  const start = 'AvatarMovement.createOrReplace(engine.PlayerEntity, { animation: { src } })'
+  const end = 'AvatarMovement.deleteFrom(engine.PlayerEntity)'
+  const check = (code: string, cleanup = end) => {
+    files.set('src/scripts/Ride.ts', encoder.encode(`const src = '${path}'\n${code}`))
+    files.set('src/scripts/Reset.ts', encoder.encode('export function reset() { ' + cleanup + '\n}'))
+    return motionEvidence(files, [{ id: 'ride', avatar: 'clip' }], [{ action: 'ride', path, playback: 'movement' }]).blockers
+  }
+  expect(check('// ' + start)).toEqual([expect.stringContaining('AvatarMovement')])
+  expect(check(start.replace('engine.PlayerEntity', 'npc'))).toHaveLength(1)
+  expect(check(start.replace('src }', 'src: "other.glb" }'))).toHaveLength(1)
+  expect(check(start, '// ' + end)).toEqual([expect.stringContaining('deleteFrom')])
+  expect(check(start, 'AvatarMovement.deleteFrom(npc)')).toHaveLength(1)
+  expect(check(start)).toEqual([])
+  expect(check('const player = engine.PlayerEntity; AvatarMovement.getMutable(player).animation = { src }')).toEqual([])
+  const table = 'const clips = { air: src, idle: "other.glb" } as const\n'
+  expect(check(table + start.replace('{ src }', '{ src: clips.air }'))).toEqual([])
+  expect(check(table + start.replace('{ src }', '{ src: clips.idle }'))).toHaveLength(1)
+  expect(check(table + start.replace('{ src }', '{ src: clips["air"] }'))).toEqual([])
+  expect(check('const choose = () => src\n' + start.replace('{ src }', '{ src: choose() }'))).toEqual([])
+  expect(check(`
+    class Rider {
+      drive(src: string) { ${start} }
+      tick(air: boolean) {
+        let pose = 'other.glb'
+        if (air) pose = src
+        this.drive(pose)
+      }
+    }`)).toEqual([])
+  expect(check('function ride() { const src = "other.glb"; ' + start + ' }')).toHaveLength(1)
+})
+
+it('resolves nested namespace imports of the shared action helper only', () => {
+  const files = scene()
+  const path = 'animations/Chop_emote.glb'
+  files.set(path, readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  const encoder = new TextEncoder()
+  files.set('scene.json', encoder.encode('{"requiredPermissions":["ALLOW_TO_TRIGGER_AVATAR_EMOTE"]}'))
+  const check = (from: string) => {
+    files.set('src/scripts/game/Work.ts', encoder.encode(`
+      import * as motion from '${from}'
+      motion.playAction('cut', '${path}', true)
+      motion.stopAction('cut')`))
+    return motionEvidence(files, [{ id: 'cut', avatar: 'clip' }], [{ action: 'cut', path, playback: 'emote', loop: true }]).blockers
+  }
+  expect(check('../runtime/avatarAction')).toEqual([])
+  expect(check('./runtime/avatarAction')).toHaveLength(2)
+})
+
+it('finds clip references after interpolated strings in the action controller', () => {
+  const files = scene()
+  const path = 'animations/Chop_emote.glb'
+  const encoder = new TextEncoder()
+  files.set(path, readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  files.set('scene.json', encoder.encode('{"requiredPermissions":["ALLOW_TO_TRIGGER_AVATAR_EMOTE"]}'))
+  files.set('src/scripts/Work.ts', encoder.encode([
+    "import { playAction, stopAction } from './runtime/avatarAction'",
+    'const label = (n: number) => `Combo ${n}`',
+    `playAction('chop', '${path}', false, false)`,
+    "stopAction('chop')"
+  ].join('\n')))
+  const result = motionEvidence(files, [{ id: 'chop', avatar: 'clip' }], [{ action: 'chop', path, playback: 'emote', loop: false }])
+  expect(result).toMatchObject({ blockers: [], issues: [] })
+})
+
+it('accepts a new wrist-targeted gesture baked on the real avatar rig', () => {
+  const rig = avatarTemplate(readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  const code = `
+    plant()
+    pose(0, { RightReach: { at: [-.2, 1.25, .23] } })
+    pose(.4, { RightReach: { at: [-.2, 1.35, .4] } })
+    pose(.8, { RightReach: { at: [-.2, 1.25, .23] } })
+  `
+  const clip = rig.exportClip('press', sampleAvatar(code, rig.nodes), false)
+  const path = 'animations/press_emote.glb'
+  const files = scene()
+  files.set(path, clip.bytes)
+  const encoder = new TextEncoder()
+  files.set('scene.json', encoder.encode('{"requiredPermissions":["ALLOW_TO_TRIGGER_AVATAR_EMOTE"]}'))
+  files.set('src/scripts/Press.ts', encoder.encode(`
+    import { playAction as start, stopAction } from './runtime/avatarAction'
+    export function press() { start('press', '${path}', false, false) }
+    export function release() { stopAction('press') }
+  `))
+  expect(motionEvidence(files, [{ id: 'press', avatar: 'clip' }],
+    [{ action: 'press', path, playback: 'emote', loop: false }]).blockers).toEqual([])
+})
+
+it('keeps avatar checks active while the matching station model is still building', () => {
+  const files = scene({ kind: 'work-station', name: 'Board', mode: 'hold to work', workAnimation: 'chop', workClip: 'Slice' })
+  files.set('scene.json', new TextEncoder().encode('{"requiredPermissions":["ALLOW_TO_TRIGGER_AVATAR_EMOTE"]}'))
+  const planned = [{ id: 'cut', target: 'Board', avatar: 'chop', clip: 'Slice' }]
+  const check = (building: string[]) => motionEvidence(files, planned, undefined, { building })
+  expect(check(['Board']).blockers).toEqual([expect.stringContaining('chop avatar motion')])
+  files.set('custom/part/emotes/Chop_emote.glb', readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  expect(check(['Board'])).toMatchObject({ blockers: [], actions: { issueCount: 0, planned: [{ animated: 'pending' }] } })
+  expect(check([]).blockers).toEqual([expect.stringContaining('workClip Slice')])
 })
 
 it('reports a planned clip as pending while its model, or the model on its child, is still building', () => {

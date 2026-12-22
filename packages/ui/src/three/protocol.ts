@@ -20,9 +20,20 @@ export interface ModelStats {
   largestTexture: number
 }
 
+export const AVATAR_FPS = 30
+export const MAX_AVATAR_FRAMES = 300
+
+export interface RigNode {
+  name: string
+  children?: number[]
+  translation?: number[]
+  rotation?: number[]
+  scale?: number[]
+}
+
 export type ThreeRequest =
   // name: the model's, which its unnamed parts are named after
-  | { kind: 'build'; code: string; name: string; surface?: WorkSurface; detail?: ModelDetail }
+  | { kind: 'build'; code: string; name: string; surface?: WorkSurface; detail?: ModelDetail; avatar?: RigNode[] }
   | { kind: 'optimize'; bytes: ArrayBuffer; ratio: number; detail?: ModelDetail }
   | { kind: 'preview'; bytes: ArrayBuffer; files: Record<string, ArrayBuffer> }
   // the preview: a canvas the worker draws on, and the model's bytes
@@ -41,6 +52,7 @@ export type ThreeReply =
   // library: the shared materials this model points at, whose files the page writes beside it
   // warnings: what the worker changed so the model meets Decentraland's rules; notes: what the script reported
   | { kind: 'built'; glb: ArrayBuffer; clips: string[]; library: string[]; warnings: string[]; notes?: string[]; times?: ModelTimes }
+  | { kind: 'posed'; samples: Float32Array<ArrayBuffer> }
   | { kind: 'optimized'; glb: ArrayBuffer }
   | { kind: 'shown' }
   | { kind: 'previewed'; preview: ModelPreview }

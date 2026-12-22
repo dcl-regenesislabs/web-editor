@@ -190,11 +190,17 @@ export function actionChecks(
   permission: boolean | null,
   canTurn = false,
   plannedActions?: unknown,
-  modelBuilds?: unknown
+  modelBuilds?: unknown,
+  blockers: string[] = []
 ) {
+  const work = Array.isArray(plannedActions) ? plannedActions.filter(object).filter(a =>
+    a.avatar === 'chop' || a.avatar === 'stir' || a.avatar === 'mine') : []
   const path = COMPOSITE_CANDIDATES.find((p) => files.has(p))
   const scene = path && parseSceneJson(files.get(path))
-  if (!scene || !Array.isArray(scene.components)) return { checked: false }
+  if (!scene || !Array.isArray(scene.components)) {
+    if (work.length) blockers.push('Missing scene data for planned avatar work.')
+    return { checked: false }
+  }
   const issues: string[] = []
   const tasks: Task[] = []
   const labels = new Map<string, string>()
@@ -241,6 +247,9 @@ export function actionChecks(
     }
     return names
   }
+  const bound = new Map<string, string>()
+  const equipment = new Map<string, string>()
+  const pendingClips = new Map<string, string>()
   const planned = []
   if (Array.isArray(plannedActions)) {
     // the service names a build by its target's name or id; its stand-in has no clips yet
@@ -261,6 +270,7 @@ export function actionChecks(
       const paths = [...(own ? [own] : []), ...(models.get(id) ?? [])]
       const animated = paths.some((file) => moving(file).has(clip))
       if (!animated && (pending(id) || [...parents].some(([child, parent]) => parent === id && pending(child)))) {
+        pendingClips.set(id, clip)
         planned.push({ action: action.id, target, clip, animated: 'pending' })
         continue
       }
@@ -275,11 +285,16 @@ export function actionChecks(
       if (!Array.isArray(rows)) continue
       for (const row of rows) {
         if (!object(row) || typeof row.path !== 'string') continue
-        const match = /^(custom\/[^/]+)\/scripts\/(work-station|task-point)\.ts$/.exec(row.path)
+        const match = /^(custom\/[^/]+)\/scripts\/(work-station|task-point|resource-node)\.ts$/.exec(row.path)
         if (!match) continue
         const params = parameters(row.layout)
         if (!params) {
           issues.push('#' + id + ' has unreadable script settings')
+          continue
+        }
+        if (match[2] === 'resource-node') {
+          const swing = entry(params.swingEmote) ?? 'emotes/Mine_emote.glb'
+          if (work.length && swing === 'emotes/Mine_emote.glb' && moving(match[1] + '/' + swing).size) bound.set(id, 'mine')
           continue
         }
         const action = match[2] === 'task-point' ? 'successClip' : 'workClip'
@@ -288,9 +303,11 @@ export function actionChecks(
           const children = models.get(id) ?? []
           if (action === 'workClip' && !['hold to work', 'timed'].includes(String(entry(params.mode))))
             issues.push('#' + id + ' needs held or timed work to trigger workClip.')
-          if (children.length !== 1) issues.push('#' + id + ' needs exactly one direct GLB child for ' + action + '.')
-          else if (!moving(children[0]).has(clip.trim()))
+          const waiting = children.length <= 1 && pendingClips.get(id) === clip.trim()
+          if (!waiting && children.length !== 1) issues.push('#' + id + ' needs exactly one direct GLB child for ' + action + '.')
+          else if (!waiting && !moving(children[0]).has(clip.trim()))
             issues.push('#' + id + ' needs a moving clip named ' + clip.trim() + ' in ' + children[0])
+          else if (action === 'workClip') equipment.set(id, clip.trim())
         }
         if (action === 'workClip' && !String(clip ?? '').trim() && models.has(id) &&
             ['hold to work', 'timed'].includes(String(entry(params.mode)))) {
@@ -343,9 +360,18 @@ export function actionChecks(
             issues.push('#' + id + ' needs ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE to face the station. Otherwise disable faceWork.')
           const file = match[1] + '/emotes/' + (motion === 'chop' ? 'Chop' : 'Stir') + '_emote.glb'
           if (!moving(file).size) issues.push('#' + id + ' needs a readable animation with motion in ' + file)
+          else bound.set(id, motion)
         }
       }
     }
+  }
+  for (const action of work) {
+    const targets = [...labels].filter(([, name]) => name === action.target)
+    if (targets.length !== 1 || bound.get(targets[0][0]) !== action.avatar)
+      blockers.push(action.id + ' needs the ' + action.avatar + ' avatar motion enabled on ' + action.target + ' with its moving emote file.')
+    else if (action.avatar !== 'mine' && action.clip && equipment.get(targets[0][0]) !== action.clip)
+      blockers.push(action.id + ' needs workClip ' + action.clip + ' on the direct model child of ' + action.target + '.')
+    if (!permission) blockers.push(action.id + ' needs ALLOW_TO_TRIGGER_AVATAR_EMOTE.')
   }
   const names = new Set<string>()
   for (const t of tasks) {

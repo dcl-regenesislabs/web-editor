@@ -65,7 +65,8 @@ If an action is refused, preserve the player's work when the rules allow and mak
 
 Every hit, pickup, landing, death and reveal gets the full response at once: read [juice](juice.md) for
 the checklist and the SDK calls. For a worker operating a tool (chopping, hammering, cooking), read
-[work animation](work-animation.md).
+[work animation](work-animation.md). For custom emotes or a riding stance while moving, read
+[avatar motion](avatar-motion.md).
 
 ## The HUD of a game
 
