@@ -173,7 +173,7 @@ before upgrading. Deploy browser and service transport updates together.
 | `PUT /prefabs/:name/manifest` `{ files }` | `{ name, updatedAt }`. Creates only: 409 `exists`; 400 `invalid-prefab-name`; 413 `too-many-prefabs`, `quota-exceeded`; the rest as a project manifest |
 | `GET /prefabs/:name/files/:hash` | the bytes, only for a hash in that prefab; else 404 |
 | `DELETE /prefabs/:name` | `{ name }`; gone for good; its files go at the first purge after nothing else names them |
-| `GET /health` | `{ ok: true, version?, flags }`, unsigned: `flags` names which of `DCL_SCENE_KIT`, `DCL_MODEL_STUDIO`, `DCL_FAST_MODELS` and `DCL_FAST_COORDINATOR` are `1` |
+| `GET /health` | `{ ok: true, version? }`, unsigned |
 
 Order: content first, manifest last. A client that gets `missing-blobs` asks for uploads again.
 
