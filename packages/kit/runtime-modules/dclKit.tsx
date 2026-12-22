@@ -362,6 +362,8 @@ export function DclModal(props: DclModalProps) {
   const titleLine = dclTextWidth(layout.titleText, sizes.title)
   const banner = art?.heading === 'ribbon' && layout.title > 0 && titleLine <= titleWidth
     ? { src: uiStylePicture(art, 'title'), width: Math.min(inner, titleLine + sizes.title * 5), height: layout.title + sizes.title } : null
+  // a drawn style's crest stands on the banner; a phone has no height to spare for it
+  const crest = art?.emblem === true && banner !== null && !isMobile() ? Math.round(sizes.title * 3) : 0
   const align = art?.align === 'left' ? 'top-left' as const : 'top-center' as const
   const mark = art === undefined ? null : hexColor(art.mark)
   const ruleWidth = Math.min(titleWidth, Math.round(sizes.title * 3.2))
@@ -389,7 +391,7 @@ export function DclModal(props: DclModalProps) {
           <UiEntity uiTransform={{ width: 4, height: '100%', pointerFilter: 'none' }} uiBackground={{ color: mark }} />
         </UiEntity>}
         <DclText id={`${props.id}-title`} value={layout.titleText} size={sizes.title * landing.scale} width={titleWidth}
-          height={layout.title} align={align} wrap font={art?.fonts.title} {...inkColor(art?.title, palette.title)} />
+          height={layout.title} align={banner !== null ? 'middle-center' : align} wrap font={art?.fonts.title} {...inkColor(art?.title, palette.title)} />
         {mark !== null && (art?.heading === 'rule' || art?.heading === 'stripe') && <UiEntity uiTransform={{ elementId: `${props.id}-rule`, positionType: 'absolute',
           position: { left: art.heading === 'rule' ? (titleWidth - ruleWidth) / 2 : 0, top: layout.title + sizes.textGap / 2 - 3 },
           width: ruleWidth, height: art.heading === 'rule' ? 4 : 6, pointerFilter: 'none' }} uiBackground={{ color: mark }} />}
@@ -444,6 +446,9 @@ export function DclModal(props: DclModalProps) {
           margin: { top: (i === 0 ? 0 : sizes.section) + motion.offset, bottom: -motion.offset }, opacity: motion.opacity, pointerFilter: 'none' }}>{section.element}</UiEntity>
       })}
     </UiEntity>
+    {crest > 0 && art !== undefined && <UiEntity uiTransform={{ elementId: `${props.id}-emblem`, positionType: 'absolute', position: { left: (layout.width - crest) / 2,
+      top: sizes.pad - sizes.title * 0.4 - crest }, width: crest, height: crest, opacity: leaving === null ? sectionIn(open.content, 0).opacity : 1, pointerFilter: 'none' }}
+      uiBackground={{ texture: { src: uiStylePicture(art, 'emblem') }, textureMode: 'stretch' }} />}
     {props.onClose !== undefined && <UiEntity uiTransform={{ elementId: `${props.id}-close-slot`, positionType: 'absolute', position: { top: sizes.closeInset, right: sizes.closeInset },
       width: sizes.close, height: sizes.close, opacity: leaving === null ? sectionIn(open.content, 0).opacity : 1, pointerFilter: 'none' }}>
       <DclCloseButton id={`${props.id}-close`} palette={palette} onPress={props.onClose} />

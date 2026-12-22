@@ -16,6 +16,8 @@ export interface WalletImages {
   generate(request: ImageRequest, signal?: AbortSignal): Promise<PictureData>
   /** The creator's own avatar, or null without one */
   avatar(signal?: AbortSignal): Promise<PictureData | null>
+  /** Drawn UI styles, on a day count of their own; absent where the service has them off */
+  styles?: Pick<WalletImages, 'refusal' | 'generate'>
 }
 
 // a line-up of Decentraland avatars, so people on the poster look like avatars rather than film characters
@@ -25,12 +27,12 @@ export const IMAGES_UNAVAILABLE = 'Making thumbnails is not set up on this assis
   'The creator can choose an image as the thumbnail in Scene settings.'
 
 export function createWalletImages(provider: ImageProvider | undefined, usage: WalletUsage | undefined, perDay: number,
-  avatar: (signal?: AbortSignal) => Promise<PictureData | null> = async () => null): WalletImages {
+  avatar: (signal?: AbortSignal) => Promise<PictureData | null> = async () => null, made = 'thumbnail images'): WalletImages {
   return {
     async refusal() {
       if (provider === undefined || usage === undefined) return IMAGES_UNAVAILABLE
       if (!(await usage.exhausted())) return null
-      return `This account has made today's ${perDay} thumbnail images. More can be made after ${(await usage.balance()).dailyResetAt}.`
+      return `This account has made today's ${perDay} ${made}. More can be made after ${(await usage.balance()).dailyResetAt}.`
     },
     async generate(request, signal) {
       if (provider === undefined || usage === undefined) throw new Error(IMAGES_UNAVAILABLE)

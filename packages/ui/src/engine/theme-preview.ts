@@ -1,24 +1,27 @@
 import { state, setSnapshotComponents, type Snapshot } from '@scene/state'
 import { subscribe } from '@scene/reactive'
-import { createUiTheme, uiStyle, type UiAppearance, type UiColorToken, type UiStyle } from '../../../kit/runtime-modules/pure/uiTheme'
+import { createUiTheme, normalRecipe, uiStyle, type UiAppearance, type UiColorToken, type UiStyle, type UiStyleRecipe } from '../../../kit/runtime-modules/pure/uiTheme'
 import { scriptsOn } from '../script/references'
 import { parseLayout } from '../script/parser'
 import { isRecord } from '../prefabs/format'
 import { cmd } from './cmd'
 import { log } from '../log'
 
-interface ThemeSettings { accent: string; appearance: UiAppearance; style: UiStyle }
+export interface ThemeSettings { accent: string; appearance: UiAppearance; style: UiStyle; recipe?: UiStyleRecipe }
 interface ThemePatch { id: string; name: string; value: Record<string, unknown> }
 
-function themeSettings(snapshot: Snapshot): ThemeSettings | undefined {
+/** The placed UI Theme's settings (the lowest entity's, as the kit picks), and an Own style's recipe in range. */
+export function themeSettings(snapshot: Snapshot): ThemeSettings | undefined {
   for (const id of Object.keys(snapshot).sort((a, b) => Number(a) - Number(b))) {
     const script = scriptsOn(snapshot, id).find(s => /\/ui-theme\.ts$/.test(s.path))
     if (script === undefined) continue
     const params = parseLayout(script.layout)?.params
+    const style = uiStyle(params?.style?.value)
     return {
       accent: typeof params?.accentColor?.value === 'string' ? params.accentColor.value : '#FF2D55',
       appearance: params?.appearance?.value === 'Light' ? 'Light' : 'Dark',
-      style: uiStyle(params?.style?.value)
+      style,
+      ...(style === 'Own' ? { recipe: normalRecipe(params?.ownStyle?.value) } : {})
     }
   }
 }
@@ -41,7 +44,7 @@ function themePreviewPatches(snapshot: Snapshot): ThemePatch[] {
     if (!isRecord(bindings)) continue
     for (const [role, binding] of Object.entries(bindings)) {
       if (!isRecord(binding) || typeof binding.token !== 'string' || typeof binding.fallbackAccent !== 'string') continue
-      const theme = createUiTheme(settings?.accent ?? binding.fallbackAccent, settings?.appearance ?? 'Brand', binding.fallbackAccent, settings?.style)
+      const theme = createUiTheme(settings?.accent ?? binding.fallbackAccent, settings?.appearance ?? 'Brand', binding.fallbackAccent, settings?.style, settings?.recipe)
       if (!Object.prototype.hasOwnProperty.call(theme, binding.token) || ['radius', 'gap', 'corner', 'outline', 'speed'].includes(binding.token)) continue
       const color = theme[binding.token as UiColorToken]
       const name = role === 'text' ? 'UiText' : role === 'background' ? 'UiBackground' : role === 'border' ? 'UiTransform' : undefined

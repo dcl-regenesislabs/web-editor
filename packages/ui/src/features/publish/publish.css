@@ -38,7 +38,7 @@
 
 /* where a publish made in the page landed: the link the creator can share */
 .eui-publish-url { margin: 0; font-size: var(--fs-sm); color: var(--text-2); word-break: break-all; }
-.eui-publish-url .where { font-family: var(--font-mono); color: var(--text); user-select: text; }
+.eui-publish-url .where { color: var(--text); user-select: text; }
 
 /* one parsed problem: the compiler's own sentence, ending in the place it
    happened. The location is a link inside the line rather than a control under

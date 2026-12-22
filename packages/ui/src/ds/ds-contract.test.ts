@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest'
 import { CANONICAL_ROLES, UNROLED } from './canonical-roles'
 import { CHIP_SIZES, CHIP_TONES } from './Chip'
 import { DENSITIES, MODAL_SIZES, SPINNER_SIZES } from './index'
+import { DCL_ICON_SIZES } from '../dcl-icons'
 import { STATE_TONES } from './StateBlock'
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -64,6 +65,33 @@ function findLines(files: string[], test: (line: string) => boolean): string[] {
   }
   return hits.filter((h) => !ALLOWED_LEGACY.some((a) => h.startsWith(a)))
 }
+
+// a var() read: its name, and whether a value follows the comma
+const VAR_READ = /var\(\s*(--[a-z0-9-]+)\s*(,(?!\s*\)))?/g
+
+// Every style rule with its own declarations, those inside an at-rule included: a flat
+// `selector { body }` scan takes `@media (…)` for the selector and skips the rules in it.
+function styleRules(css: string): Array<{ selector: string; body: string }> {
+  const rules: Array<{ selector: string; body: string }> = []
+  const open: Array<{ selector: string; body: string }> = []
+  let text = ''
+  for (const c of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
+    if (c === '{') {
+      open.push({ selector: text.slice(text.lastIndexOf(';') + 1).trim().replace(/\s+/g, ' '), body: '' })
+      text = ''
+    } else if (c === '}') {
+      const rule = open.pop()
+      if (rule !== undefined && !rule.selector.startsWith('@')) rules.push({ ...rule, body: text })
+      text = ''
+    } else text += c
+  }
+  return rules
+}
+
+// what reads as the brand on screen: ruby, its aliases, and the dialog's violet and pink
+const BRAND_EDGE = /(?:border|outline|box-shadow)[^;]*var\(\s*--(?:primary|brand|chart-1|surface-brand|glow)\b/
+const brandFocusRules = (css: string): string[] =>
+  styleRules(css).filter((r) => /:focus/.test(r.selector) && BRAND_EDGE.test(r.body)).map((r) => r.selector)
 
 describe('ds contract', () => {
   it('R1 every exported component has exactly one registered role', () => {
@@ -135,6 +163,13 @@ describe('ds contract', () => {
     expect(cssVariants('eui-ds-spinner'), 'a spinner size exists in CSS that the component API cannot produce, or vice versa').toEqual(
       [...SPINNER_SIZES].sort()
     )
+  })
+
+  it('R5g icon CSS declares exactly the sizes the design system icons can emit', () => {
+    expect(cssVariants('eui-dcl-icon'), 'an icon size exists in CSS that the icons cannot produce, or vice versa').toEqual([...DCL_ICON_SIZES].sort())
+    // a step that outranks `.eui-menu-item svg` draws one row's icon larger than its neighbours'
+    const sized = CSS.flatMap((f) => styleRules(read(f))).filter((r) => r.selector.includes('.eui-dcl-icon') && /\b(?:width|height)\s*:/.test(r.body))
+    expect(sized.filter((r) => !/^:where\([^()]*\)$/.test(r.selector)).map((r) => r.selector), 'an icon step has to stay inside :where()').toEqual([])
   })
 
   it('R5e select-field CSS declares exactly the densities the component can emit', () => {
@@ -334,8 +369,10 @@ describe('ds contract', () => {
     const hits: string[] = []
     for (const f of CSS) {
       read(f).split('\n').forEach((line, i) => {
-        for (const m of line.matchAll(/var\(\s*(--[a-z0-9-]+)/g)) {
-          if (!declared.has(m[1])) hits.push(`${rel(f)}:${i + 1} — ${m[1]}`)
+        for (const m of line.matchAll(VAR_READ)) {
+          // the design system's names are declared by the page, so what this file owes is the fallback
+          const named = m[1].startsWith('--dcl-') ? m[2] !== undefined : declared.has(m[1])
+          if (!named) hits.push(`${rel(f)}:${i + 1} — ${m[1]}`)
         }
       })
     }
@@ -368,6 +405,23 @@ describe('ds contract', () => {
       'CONVENTIONS.md "Styling" — class prefixes are ownership. A primitive gets a size/variant prop, or the caller passes ' +
         'className and styles its OWN class'
     ).toEqual([])
+  })
+
+  it('R16 no focus rule is drawn in the brand colour', () => {
+    // The brand ruby and the error red are two steps apart, so a field focused in
+    // ruby looks invalid. Focus is --focus-border.
+    const hits = CSS.flatMap((f) => brandFocusRules(read(f)).map((sel) => `${rel(f)} — ${sel.slice(0, 80)}`))
+    expect(hits, 'focus takes --focus-border: ruby on a field reads as the error red').toEqual([])
+  })
+
+  it('R14 and R16 see what they are written to catch', () => {
+    const fallbacks = (css: string): boolean[] => [...css.matchAll(VAR_READ)].map((m) => m[2] !== undefined)
+    expect(fallbacks('var(--dcl-a, #fff) var(--dcl-a) var(--dcl-a,) var(--dcl-a, )')).toEqual([true, false, false, false])
+    expect(brandFocusRules('.a:focus { border-color: var(--primary); }')).toEqual(['.a:focus'])
+    // inside an at-rule, and after a sibling in the same one
+    expect(brandFocusRules('@media (hover: hover) { .a { color: red; } .b:focus-within { outline: 1px solid var(--brand-hover); } }')).toEqual(['.b:focus-within'])
+    expect(brandFocusRules('@supports (x: y) { @media print { .c:focus { box-shadow: 0 0 0 2px var(--chart-1); } } }')).toEqual(['.c:focus'])
+    expect(brandFocusRules('.d:focus { border-color: var(--focus-border); color: var(--primary); } .e { border-color: var(--brand); }')).toEqual([])
   })
 
   it('ALLOWED_LEGACY is shrink-only — no stale exemptions', () => {

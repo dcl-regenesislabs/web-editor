@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Spinner, labelTip } from '../../ds'
+import { cx } from '../../ds/cx'
 import { useAuth } from '../account/auth'
 import { usePublish } from '../publish/publish-flow'
 import { useStore } from '../../core/store'
@@ -11,15 +12,16 @@ import { SceneSettingsModal } from '../scene-settings/SceneSettingsModal'
 import { PhoneLinkModal } from '../preview/PhoneLinkModal'
 import { BACK_LABEL, backToProjects, reloadEditor, useLeaving } from './nav'
 import { openCodeEditor } from '../../panels/ai-store'
-import { IconCode, IconPlay } from '../../icons'
-import { uiPlay } from '../../actions/playback'
+import { IconCode } from '../../icons'
+import { DclBack, DclPhone, DclPlay, DclSettings, DclStop } from '../../dcl-icons'
+import { uiPlay, uiStop } from '../../actions/playback'
 import { SyncChip } from '../sync/SyncChip'
 import { getHost } from '../../engine/hosted'
 import { useRevealNearPointer } from './topbar-reveal'
 import { setAdvanced } from '../../core/chrome'
 import { canAskAssistant } from '../../panels/ai-store'
 import { advancedOffered } from './entry-mode'
-import { PhoneIcon, PreviewMenu } from './PreviewMenu'
+import { PreviewMenu } from './PreviewMenu'
 
 const TerminalIcon = (): JSX.Element => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -29,25 +31,20 @@ const TerminalIcon = (): JSX.Element => (
   </svg>
 )
 
-const ArrowLeftIcon = (): JSX.Element => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-    <path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-)
-
-const GearIcon = (): JSX.Element => (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-    <circle cx="8" cy="8" r="2.1" stroke="currentColor" strokeWidth="1.4" />
-    <path d="M8 1.6v1.8M8 12.6v1.8M14.4 8h-1.8M3.4 8H1.6M12.5 3.5l-1.3 1.3M4.8 11.2l-1.3 1.3M12.5 12.5l-1.3-1.3M4.8 4.8 3.5 3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-  </svg>
-)
-
 // Slim top bar over the viewport: scene name on the left, settings + back-to-
 // home on the right. Replaces the old floating ⌂ button. In entry mode it keeps only what a
 // creator building by asking needs: back, Publish, the phone preview, the settings menu (the
 // only way to rename there) and the way to the whole editor, always shown and with no band of
 // its own over the world.
-export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void; project?: string | null; entry?: boolean }): JSX.Element {
+// While its scene plays full screen, entry mode's bar is Stop alone, in Play's place.
+export function SceneTopbar(props: {
+  logsOpen: boolean
+  onToggleLogs: () => void
+  project?: string | null
+  entry?: boolean
+  playing?: boolean
+  fullScreen?: boolean
+}): JSX.Element {
   const entry = props.entry === true
   const scene = useStore(() => state.scene)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -73,7 +70,7 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
   }, [project, publishing])
   const barRef = useRef<HTMLDivElement>(null)
   useRevealNearPointer(barRef)
-  // entry mode has no toolbar: Play is here, and Stop is the play bar's own
+  // entry mode has no toolbar: Play is here, and Stop takes its place
   const canPlay = useStore(() => state.status === 'ready' && state.frozen)
   const modeSwitch = canAskAssistant() && advancedOffered() && (
     <button
@@ -85,9 +82,9 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
     </button>
   )
   return (
-    <div className={`eui-topbar${entry ? ' entry' : ''}`} ref={barRef}>
+    <div className={cx('eui-topbar', entry && 'entry', entry && props.fullScreen === true && 'stop-only')} ref={barRef}>
       <button className="eui-topbar-home" {...labelTip(leaving ? 'Saving…' : BACK_LABEL)} onClick={home} disabled={leaving} aria-busy={leaving}>
-        {leaving ? <Spinner size="xs" /> : <ArrowLeftIcon />}
+        {leaving ? <Spinner size="xs" /> : <DclBack />}
       </button>
       <div className="eui-topbar-title">
         <span className="eui-title">{title}</span>
@@ -101,20 +98,34 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
       )}
       {entry && (
         <PreviewMenu
-          trigger={<><PhoneIcon /> Phone</>}
+          trigger={<><DclPhone /> Phone</>}
           tip="Try the scene on a phone: here in the tab, or in the Decentraland app"
           onPhoneLink={() => setPhoneLinkOpen(true)}
         />
       )}
+      {/* two buttons, not one that changes: Stop must not inherit the focus Play got from
+          the click, or the first jump (Space) would stop the game */}
       {entry && canPlay && (
-        <button className="eui-topbar-btn wide" data-tip="Play the scene as a player" onClick={() => void uiPlay()}>
-          <IconPlay /> Play
+        <button key="play" className="eui-topbar-btn wide eui-topbar-play" data-tip="Play the scene as a player" onClick={() => void uiPlay()}>
+          <DclPlay size="sm" /> Play
+        </button>
+      )}
+      {entry && props.playing === true && (
+        <button
+          key="stop"
+          className="eui-topbar-btn wide eui-topbar-play stop"
+          data-tip="Stop and go back to editing (F5)"
+          // the second click of a double click on Play lands here
+          onClick={(e) => { if (e.detail < 2) void uiStop() }}
+        >
+          <DclStop size="sm" /> Stop
         </button>
       )}
       {entry ? modeSwitch : null}
       {canPublish(window.editorShell) && project !== null && (
         <Button
           variant={guest ? 'secondary' : 'primary'}
+          size="md"
           className={`eui-topbar-publish${publishingNow ? ' busy' : ''}`}
           tip={guest ? 'Sign in to publish' : publishingNow ? `Publishing to ${job.world ?? 'your world'}…` : undefined}
           onClick={() => setPublishing(true)}
@@ -135,12 +146,12 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
       {window.editorShell !== undefined && (
         <div className="eui-topbar-menu-wrap">
           <button className="eui-topbar-btn" {...labelTip('Settings')} onClick={() => setMenuOpen((v) => !v)}>
-            <GearIcon />
+            <DclSettings />
           </button>
           {menuOpen && (
             <>
               <div className="eui-topbar-scrim" onClick={() => setMenuOpen(false)} />
-              <div className="eui-ctx eui-topbar-menu">
+              <div className="eui-ctx roomy eui-topbar-menu">
                 {project !== null && window.editorShell?.sceneSettings !== undefined && (
                   <button
                     className="eui-menu-item"

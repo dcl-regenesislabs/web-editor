@@ -7,9 +7,10 @@ import { labelTip } from '../../ds'
 import { IconStopPlay } from '../../icons'
 import { advancedOffered } from '../editor/entry-mode'
 
-// The one piece of editor chrome left while playing: the game's state beside a
-// way out. The scene's own UI owns the rest of the screen.
-export function PlayStop(props: { onLogs: () => void; overLogs?: boolean; children?: ReactNode }): JSX.Element {
+// The editor chrome left while playing: the game's state beside a way out. The scene's
+// own UI owns the rest of the screen. `stop` is false where the top bar holds Stop, in
+// the place Play was pressed (SceneTopbar.tsx).
+export function PlayStop(props: { onLogs: () => void; overLogs?: boolean; stop: boolean; children?: ReactNode }): JSX.Element {
   const inspecting = useStore(() => state.playInspect)
   return (
     <div className={props.overLogs === true ? 'eui-play-bar over-logs' : 'eui-play-bar'}>
@@ -29,15 +30,17 @@ export function PlayStop(props: { onLogs: () => void; overLogs?: boolean; childr
       <button className="eui-play-btn" {...labelTip('Scene and server logs')} onClick={props.onLogs}>
         Logs
       </button>
-      <button
-        className="eui-play-btn"
-        {...labelTip('Playing — changes won’t be saved. Stop to go back to editing (F5)')}
-        onClick={() => void uiStop()}
-      >
-        <IconStopPlay />
-        Stop
-        <kbd className="eui-kbd">F5</kbd>
-      </button>
+      {props.stop && (
+        <button
+          className="eui-play-btn stop"
+          {...labelTip('Playing — changes won’t be saved. Stop to go back to editing (F5)')}
+          onClick={() => void uiStop()}
+        >
+          <IconStopPlay />
+          Stop
+          <kbd className="eui-kbd">F5</kbd>
+        </button>
+      )}
     </div>
   )
 }

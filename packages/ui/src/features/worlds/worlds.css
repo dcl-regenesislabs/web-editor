@@ -16,7 +16,7 @@
 
 /* world detail — full-page tabs: header, tab bar, then the active tab body
    owns the whole content area */
-/* go-back affordance: reads as a link (violet, underline on hover), and never
+/* go-back affordance: reads as a link (brand, underline on hover), and never
    stretches/centers inside flex columns */
 .eui-back {
   align-self: flex-start; display: inline-flex; align-items: center; gap: 6px;

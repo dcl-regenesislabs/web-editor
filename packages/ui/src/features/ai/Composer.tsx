@@ -3,7 +3,9 @@ import { useLayoutEffect, type RefObject } from 'react'
 import { baseName } from '../../script/project-files'
 import { type CodeSelection } from '../../panels/ai-store'
 import { type EntityInfo } from '../../ai/context'
-import { ArrowUpIcon, CubeIcon, ImageIcon } from './icons'
+import { Button } from '../../ds'
+import { DclClose, DclImage, DclItem } from '../../dcl-icons'
+import { ArrowUpIcon } from './icons'
 import { composerPlaceholder, MAX_ATTACH, QUICK_ACTIONS } from './chat-helpers'
 
 export function Composer(props: {
@@ -39,21 +41,20 @@ export function Composer(props: {
     <div className="eui-ai-composer">
       {props.confirm !== null && (
         <div className="eui-ai-confirm">
-          <span>{props.confirm.label}</span>
-          <span style={{ flex: 1 }} />
-          <button className="eui-ai-confirm-btn" onClick={props.onConfirmYes}>
-            Yes
-          </button>
-          <button className="eui-ai-confirm-btn ghost" onClick={props.onConfirmCancel}>
+          <span className="msg">{props.confirm.label}</span>
+          <Button variant="secondary" onClick={props.onConfirmCancel}>
             Cancel
-          </button>
+          </Button>
+          <Button variant="primary" onClick={props.onConfirmYes}>
+            Yes
+          </Button>
         </div>
       )}
       <div className="eui-ai-chips">
         {entities.length > 0 ? (
           entities.map((e) => (
             <span key={e.id} className="eui-ai-ctx on" data-tip="The assistant sees this entity and its components">
-              <CubeIcon />
+              <DclItem size="sm" />
               <span className="nm">{e.name}</span>
               {entities.length === 1 && (
                 <span className="ct">
@@ -61,13 +62,13 @@ export function Composer(props: {
                 </span>
               )}
               <button className="x" onClick={() => props.onUnselectEntity(e.id)} aria-label={`Unselect ${e.name}`}>
-                ✕
+                <DclClose size="sm" />
               </button>
             </span>
           ))
         ) : (
           <span className="eui-ai-ctx empty" data-tip="Select an entity to scope edits to it">
-            <CubeIcon />
+            <DclItem size="sm" />
             <span className="ct">Whole scene</span>
           </span>
         )}
@@ -79,7 +80,7 @@ export function Composer(props: {
               L{selection.startLine}–{selection.endLine}
             </span>
             <button className="x" onClick={props.onClearSelection} aria-label="Remove code">
-              ✕
+              <DclClose size="sm" />
             </button>
           </span>
         )}
@@ -101,7 +102,7 @@ export function Composer(props: {
             <span key={i} className="eui-ai-attachment" title={img.name}>
               <img src={img.dataUrl} alt={img.name} />
               <button className="rm" aria-label={`Remove ${img.name}`} onClick={() => props.onRemoveImage(i)}>
-                ✕
+                <DclClose size="xs" />
               </button>
             </span>
           ))}
@@ -154,7 +155,7 @@ export function Composer(props: {
             aria-label="Attach image"
             onClick={() => props.fileRef.current?.click()}
           >
-            <ImageIcon />
+            <DclImage />
           </button>
           <span style={{ flex: 1 }} />
           {props.busy ? (

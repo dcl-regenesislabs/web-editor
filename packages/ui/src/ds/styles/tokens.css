@@ -3,31 +3,41 @@
 .eui-root button, .eui-root input, .eui-root select, .eui-root textarea {
   text-transform: none; letter-spacing: normal;
 }
-/* ---------- tokens (ported from bevy-explorer react-web tokens.css) ---------- */
+/* a <button> does not inherit its font, so a rule that sets only a size rendered in
+   the browser's Arial. :where() keeps this under every class that names a font. */
+:where(.eui-root) button { font-family: inherit; }
+/* ---------- tokens: the DCL-ONE design system (dcl-one library/ui/foundations) ----------
+   A --dcl-* name belongs to the page: both explorer hosts load the foundations on
+   :root and custom properties inherit into the shadow root, so a change there
+   reaches the editor. The fallback is the same value, for a page without them. */
 :host, .eui-root {
   /* palette */
-  --brand: #982de2;
-  --brand-hover: #ad4af0;
-  --brand-active: rgba(152, 45, 226, 0.5);
-  --violet-deep: #5800a0;
+  --brand: var(--dcl-action-primary, #ff2d55);
+  --brand-hover: var(--dcl-action-primary-hover, #ff4a6c);
+  /* the dialogs' violet, and the pink glow over it */
+  --surface-brand: var(--dcl-bg-surface-brand, #4c147c);
+  --glow: var(--dcl-rarities-mythic, #ff4bed);
   --magenta: #e848e0;
   --panel: #161518;
-  --accent: #ff743a;
+  --accent: var(--dcl-action-secondary, #ff7439);
   --accent-ink: #1a1206;
   --text: #fcfcfc;
   --gold: #ffc95b;
-  --purple: #982de2;
   --pearl: #ecebed;
   --green: #30cd00;
   --lavender: #c640cd;
   --red: #ff0000;
   --white-10: rgba(255, 255, 255, 0.1);
-  --error: #ff2424;
-  --error-text: #ffd0d8;
-  --success: #44b600;
+  /* the error red sits next to the brand ruby, so colour alone never says "error":
+     an error also carries an icon or its own words */
+  --error: var(--dcl-feedback-error, #fb3b3b);
+  --error-text: var(--dcl-feedback-error-subtle, #ffcdd4);
+  /* an edge needs 3:1, not a text's 4.5: it stays red on the dialog's violet, where --error turns pale */
+  --error-line: var(--dcl-feedback-error, #fb3b3b);
+  --success: var(--dcl-feedback-success, #34ce77);
   /* amber: "true but needs your attention" — the autosave-pending dot's colour,
      promoted to a token when the code-created entity marker needed it too */
-  --warning: hsl(38, 90%, 55%);
+  --warning: var(--dcl-feedback-warning, #fe9c2a);
   /* the client half of the multiplayer colour language (MULTIPLAYER-PLAN §8):
      --success/green says the server owns a value, this blue says the client
      decides it. Only guarantee chips speak it — it is not a status colour. */
@@ -46,8 +56,8 @@
   --axis-z: #2e5cdb;
   /* the chart fill, and the only data colour outside that gizmo language — the
      axis trio above stays pinned to the viewport handles and is off limits here.
-     #ad4af0 measures 3.73:1 on --paper-hi; --brand #982de2 is 2.97:1 and fails
-     WCAG 1.4.11's 3:1 floor for non-text. Do not "fix" this back to --brand. */
+     The lighter ruby measures 4.85:1 on --paper-hi, over WCAG 1.4.11's 3:1 floor
+     for non-text, and is one step off the --brand of the controls around a chart. */
   --chart-1: var(--brand-hover);
 
   /* surface washes / hairlines / text-on-dark */
@@ -63,20 +73,15 @@
   --ink-65: rgba(255, 255, 255, 0.65);
   --ink-6: rgba(255, 255, 255, 0.6);
   --ink-45: rgba(255, 255, 255, 0.45);
-  /* the tertiary-text step. 45% white measures 4.31:1 on --paper-hi, under the
-     4.5:1 WCAG AA floor for body text, and every card and panel in the app is
-     that surface; 54% clears it at 5.56:1 on --paper-hi and 5.96:1 on --paper.
-     --ink-45 stays for the non-text uses (a field hairline, the search glyph)
-     that are not held to a text ratio. */
-  --ink-54: rgba(255, 255, 255, 0.54);
   --scrim: rgba(0, 0, 0, 0.5);
 
-  /* radii. A control takes --r-control or --r-pill and nothing else — anything
-     else puts a stadium beside a card in one row. */
-  --r-xs: 4px;
-  --r-control: 10px;
-  --r-card: 14px;
-  --r-panel: 18px;
+  /* radii. A control's corner is fixed by its height: --r-control up to 28px,
+     --r-control-lg at 36-40px, --r-panel at 48px. */
+  --r-xs: 6px;
+  --r-control: 8px;
+  --r-control-lg: 12px;
+  --r-card: 12px;
+  --r-panel: 16px;
   --r-pill: 999px;
 
   /* spacing scale — the only vertical/horizontal gaps a panel block may use.
@@ -101,9 +106,9 @@
                               screen's purpose. A full-window surface does not by itself
                               earn this rung — the loading/error overlays' actions are an
                               escape hatch and a retry, so they take lg.  → --label-xl */
-  --control-h-lg: 40px;    /* forms and the launch-window toolbar row: Select default,
-                              SearchField lg, the add-modal's fields      → --label-md */
-  --control-h-md: 36px;    /* dialog feet, secondary CTAs, topbar chrome,
+  --control-h-lg: 40px;    /* dialog feet, forms and the launch-window toolbar row: Select
+                              default, SearchField lg, the add-modal's fields → --label-lg */
+  --control-h-md: 36px;    /* secondary CTAs, topbar chrome and its menus,
                               SearchField base, TextInput md              → --label-md */
   --control-h: 28px;       /* panel rows: buttons, inputs, SearchField sm, Select row → --label-sm */
   --control-h-dense: 26px; /* inspector prop rows: Select compact, NumberField → --label-sm */
@@ -134,11 +139,12 @@
      Nothing below --fs-2xs on purpose: the ~20 raw 10px type sites are a staged
      migration, and the rung that names them lands with them. */
   --fs-2xs: 11px;  /* micro caption: Notice, prop hints, shelf notes */
-  --fs-xs: 12px;   /* dense caption: panel secondary text, asset labels, wallet mono */
+  --fs-xs: 12px;   /* dense caption: panel secondary text, asset labels, the wallet */
   --fs-sm: 13px;   /* APP BODY — and .eui-root's own size, so every `font: inherit`
                       control lands on the ladder for free */
+  --fs-body: 14px; /* the design system's body-sm: the chat, the top bar and its menus */
   --fs-md: 15px;   /* comfortable body: form values, toast, launch-window prose */
-  --fs-lg: 17px;   /* object title: dialog head, card name, StateBlock headline */
+  --fs-lg: 18px;   /* object title: dialog head, card name, StateBlock headline */
   --fs-xl: 22px;   /* full-window overlay title, first-run headline */
   --fs-2xl: 28px;  /* page title: the picker's h1, the overlay's ✕ glyph */
   /* the ONLY fluid type token: a hero owns the window so it may track it, while a
@@ -152,10 +158,10 @@
      far more visual mass than the same nominal size in sentence case, so a label
      never takes an --fs-* step and a reading size never takes a --label-* one. For
      a control the rung is fixed by its height. */
-  --label-xs: 10px; /* 22px controls; .eui-overline, .eui-group-label, panel chrome */
-  --label-sm: 11px; /* 26-28px controls; form field labels */
-  --label-md: 13px; /* 36-40px controls: Button md/lg, the dialog feet */
-  --label-lg: 14px; /* NON-CONTROL section headings on display surfaces */
+  --label-xs: 11px; /* 22px controls */
+  --label-sm: 12px; /* 26-28px controls */
+  --label-md: 13px; /* 36px controls */
+  --label-lg: 14px; /* 40px controls: Button lg, the dialog feet */
   --label-xl: 15px; /* 48px display controls. Deliberately nothing above it. */
 
   /* icons / glyphs — also the Spinner's diameters (SPINNER_SIZES) */
@@ -181,19 +187,23 @@
 
   /* legacy editor aliases — old names, new values, so existing eui-* rules re-theme */
   --paper: var(--panel);
-  --paper-hi: #242326; /* --panel + a --fill-2 wash, flattened */
+  --paper-hi: var(--dcl-bg-surface, #25212a);
+  --raised: var(--dcl-bg-surface-raised, #2d2a33); /* a filled object on a panel: the creator's own message */
   --input: #100f12; /* recessed field — darker than the panel */
   --divider: var(--white-10);
   --divider-soft: var(--line);
-  --text-2: var(--ink-7);
-  --text-3: var(--ink-54);
+  /* silver, the tertiary step, measures 6.71:1 on --paper and 5.83:1 on --paper-hi */
+  --text-2: var(--dcl-neutrals-gray, #cfcdd4);
+  --text-3: var(--dcl-text-secondary, #a09ba8);
   --hover: var(--fill-3);
   --primary: var(--brand);
-  --primary-dark: #7b1fb8;
-  --primary-selected: rgba(152, 45, 226, 0.16);
-  --primary-border: rgba(152, 45, 226, 0.6);
-  --primary-glow: rgba(152, 45, 226, 0.35);
-  --error-hover: rgba(255, 36, 36, 0.14);
+  --primary-selected: var(--dcl-action-primary-subtle, rgba(255, 45, 85, 0.2));
+  --primary-border: color-mix(in srgb, var(--primary) 60%, transparent);
+  /* focus is white, never the brand: the ruby on a field's edge reads as the error red
+     beside it. Ruby is an action or a selection, amber is unsaved, red is an error. */
+  --focus-border: var(--dcl-transparencies-white-60, rgba(255, 255, 255, 0.6));
+  --focus-ring: 0 0 0 2px var(--white-10);
+  --error-hover: color-mix(in srgb, var(--error) 14%, transparent);
   --surface: linear-gradient(180deg, var(--paper-hi) 0%, var(--paper) 72px);
   --shadow-float:
     0 0 0 1px rgba(0, 0, 0, 0.4),

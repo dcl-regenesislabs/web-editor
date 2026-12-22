@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { sansFits, sansMeasured, sansTextWidth, textWidth } from '../runtime-modules/pure/dclModalLayout'
 import { HUD_CHIP_MIN_WIDTH, hudChipWidth } from '../runtime-modules/pure/hudChip'
 import { KICK } from '../runtime-modules/pure/uiMotion'
+import { fontWidth } from '../runtime-modules/pure/uiTheme'
 
 // uiSizes('hud') and the icon a chip of that size holds (hudChipHeight() less its padding), and HUD_COLUMN_WIDTH
 const DEVICES = {
@@ -15,6 +16,19 @@ describe('a HUD chip', () => {
     const fit = hudChipWidth({ label: 'Treasure', value: '0', icon: true }, size, icon, COLUMN)
     expect(fit.label).toBe(sansTextWidth('Treasure', size.small))
     expect(fit.width).toBeGreaterThanOrEqual(3 * size.pad + icon + 2 * size.gap + fit.label + Math.ceil(size.text * 0.6 * KICK.peak))
+  })
+
+  // the widest of common labels and values in each bold font, against the built-in faces' widths (measured in Chrome)
+  it.each([
+    ['Cinzel Decorative', 0.8, 1.31, 1.1], ['Cinzel', 0.85, 1.19, 1.07], ['Orbitron', 0.78, 1.37, 1.38], ['Montserrat', 0.88, 1.19, 1.1], ['Fredoka', 0.95, 1.03, 0.9]
+  ])('keeps a label off its value in %s', (src, scale, label, value) => {
+    const wide = fontWidth({ src, scale })
+    expect(wide).toBeGreaterThanOrEqual(label)
+    expect(wide).toBeGreaterThanOrEqual(value)
+    const { size, icon } = DEVICES.desktop
+    const fit = hudChipWidth({ label: 'Caramelos', value: '60', icon: true }, size, icon, COLUMN, { label: wide, value: wide })
+    expect(fit.oneLine).toBe(true)
+    expect(fit.label).toBeGreaterThanOrEqual(sansTextWidth('Caramelos', size.small) * label)
   })
 
   it('stays as wide as it always was with neither label nor icon', () => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ServersReady } from '@dcl-editor/contract'
 import { Button, Spinner } from '../../ds'
+import { DclAlert } from '../../dcl-icons'
 import { useStore } from '../../core/store'
 import { AiPanel } from '../../panels/AiPanel'
 import { aiStore, openCodeAt } from '../../panels/ai-store'
@@ -79,7 +80,7 @@ export function SceneLoader(props: { project: string }): JSX.Element {
   return (
     <div className="eui-loading">
       <div className="eui-loading-card">
-        {error === null ? <Spinner size="xl" /> : <div className="eui-loading-x">✖</div>}
+        {error === null ? <Spinner size="xl" /> : <div className="eui-loading-x"><DclAlert size="xl" /></div>}
         <div className="eui-loading-title">
           {error === null
             ? `Starting ${title ?? 'your scene'}…`

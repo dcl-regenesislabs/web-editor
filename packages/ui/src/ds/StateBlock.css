@@ -19,7 +19,7 @@
 }
 /* tone tints the disc and nothing else — the headline never changes colour, so a
    state cannot shout twice. Asserted against STATE_TONES by ds-contract R5c. */
-.eui-ds-state-icon.success { background: rgba(68, 182, 0, 0.14); color: var(--success); }
+.eui-ds-state-icon.success { background: color-mix(in srgb, var(--success) 14%, transparent); color: var(--success); }
 .eui-ds-state-icon.error { background: var(--error-hover); color: var(--error); font-weight: 800; }
 .eui-ds-state-t { font-size: var(--fs-lg); font-weight: 700; margin: 0; }
 .eui-ds-state-note { font-size: var(--fs-sm); color: var(--text-3); margin: 0 auto; line-height: 1.5; max-width: 360px; }
