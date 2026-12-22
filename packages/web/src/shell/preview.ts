@@ -22,6 +22,8 @@ import {
 } from '@dcl-editor/scene-compiler'
 import { freezePackages } from './packages'
 import { readKey, writeKey } from '@ui/core/persist'
+import { shippedMasters } from '@ui/prefabs/runtime-masters'
+import { runtimeImportsOf } from '@ui/prefabs/vendoring'
 import { parseSceneJson } from './scene-json'
 import type { SceneCompilerFiles } from '../workers'
 
@@ -29,6 +31,26 @@ const REBUILD_DEBOUNCE_MS = 150
 const MACHINE_ID_KEY = 'dcl-editor.machineId'
 
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+
+// The preview can compile a script before the editor has saved its imported helpers.
+function previewSnapshot(files: Map<string, Uint8Array>) {
+  const snapshot = new Map(files)
+  const decoder = new TextDecoder()
+  const missing = new Set<string>()
+  const prefix = 'src/scripts/runtime/'
+  for (const [path, bytes] of files) {
+    if (!/^(src|custom\/[^/]+\/scripts)\/.+\.tsx?$/.test(path) || path.startsWith(prefix)) continue
+    const source = decoder.decode(bytes)
+    if (!source.includes('runtime/')) continue
+    for (const rel of runtimeImportsOf(source, path)) {
+      if (!files.has(prefix + rel)) missing.add(rel)
+    }
+  }
+  for (const [rel, source] of Object.entries(shippedMasters([...missing]))) {
+    if (!snapshot.has(prefix + rel)) snapshot.set(prefix + rel, new TextEncoder().encode(source))
+  }
+  return snapshot
+}
 
 // Random per browser and never sent: previewMachineId derives the ids that are.
 export function browserSecret(): string {
@@ -209,7 +231,7 @@ export function createPreviews(options: {
             await mount(id, files, true)
             mountedHere = mounted
           }
-          const snapshot = new Map(files)
+          const snapshot = previewSnapshot(files)
           return { snapshot, result: await bundler.build(snapshot) }
         })
         if (stopped) return false
