@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { creationRun, createInOnePass } from './batch-runs'
 import { browserSceneRequest } from './scene'
 import { playChange } from './play-change'
 import { stationSurface } from './model-placement'
@@ -40,7 +41,8 @@ vi.mock('@scene/state', () => ({
   componentKey: (id: string, name: string) => `${id}:${name}`,
   isUiEntity: () => false, isRuntimeEntity: () => false, provenanceBaseline: () => null
 }))
-vi.mock('@scene/custom-components', () => ({ entityName: () => 'Box', NAME_COMPONENT: 'core::Name' }))
+vi.mock('@scene/custom-components', () => ({ entityName: (snapshot: typeof state.snapshot, id: string) => (snapshot[id]?.['core::Name'] as { value?: string })?.value ?? 'Box',
+  nameKey: (name: string) => name.trim().toLowerCase(), NAME_COMPONENT: 'core::Name' }))
 vi.mock('../engine/cmd', () => ({ cmd: { componentSchema: () => Promise.reject(new Error('no engine')) } }))
 vi.mock('@scene/allowed-components', () => ({ isAllowedComponent: () => true }))
 vi.mock('../actions/entities', () => ({ uiAddEntity: vi.fn(), uiAddEntities: vi.fn() }))
@@ -1004,7 +1006,81 @@ describe('a batch that creates a run of placed entities', () => {
     expect(uiAddEntities).not.toHaveBeenCalled()
   })
 
-  it('leaves an entity with a parent, or with no position, to the single way', async () => {
+  const child = (name: string, parent: string) => ({ ...box(name, 1), parent })
+
+  it('resolves each level after its parents exist, with local transforms, repeated parents and ordered results', async () => {
+    let next = 1000
+    const signal = new AbortController().signal
+    onTestFinished(() => { for (let id = 1000; id < next; id++) delete state.snapshot[String(id)] })
+    vi.mocked(uiAddEntities).mockReset().mockImplementation(async specs => specs.map(spec => {
+      const id = String(next++)
+      state.snapshot[id] = { ...spec.components, 'core::Name': { value: spec.name } }
+      return id
+    }))
+    const requests = [
+      box('A', 2), box('B', 4), child('C', ' a '), child('D', '1001'), child('E', 'A'),
+      child('F', 'C'), child('G', 'D')
+    ]
+    const result = await browserSceneRequest({ type: 'batch', requests }, signal)
+    expect(vi.mocked(uiAddEntities).mock.calls.map(([specs]) => specs.map(s => s.components.Transform))).toMatchObject(
+      [[0, 0], [1000, 1001, 1000], [1002, 1003]].map(parents => parents.map(parent => ({ parent }))))
+    expect(state.snapshot['1002'].Transform).toMatchObject({ position: { x: 1, y: 0.5, z: 4 } })
+    expect(result).toEqual({ results: requests.map((_, i) => ({ ok: true, result: { id: String(1000 + i) } })) })
+    expect(requests[2]).toEqual(child('C', ' a '))
+  })
+
+  it('splits at ambiguous, missing, reserved, conflicting and newly shadowed parent references', () => {
+    state.snapshot['1010'] = { 'core::Name': { value: 'Pole' } }
+    state.snapshot['1011'] = { 'core::Name': { value: ' pole ' } }
+    state.snapshot['1'] = {}
+    onTestFinished(() => { delete state.snapshot['1010']; delete state.snapshot['1011']; delete state.snapshot['1'] })
+    const valid = child('Branch', '1010')
+    for (const parent of ['Pole', 'Missing', '1', 1010, null]) {
+      expect(creationRun([valid, { ...child('Leaf', '1010'), parent }], 0)).toHaveLength(1)
+    }
+    expect(creationRun([valid, { ...valid, components: { Transform: { position: {}, parent: 1011 } } }], 0)).toHaveLength(1)
+    state.snapshot['1011'] = { 'core::Name': { value: 'Branch' } }
+    expect(creationRun([valid, child('Leaf', 'branch')], 0)).toHaveLength(1)
+  })
+
+  it('does not write a stale parent or a cancelled run after preparing components', async () => {
+    state.snapshot['1020'] = { 'core::Name': { value: 'Tree' } }
+    onTestFinished(() => { delete state.snapshot['1020'] })
+    vi.mocked(uiAddEntities).mockReset()
+    const run = creationRun([child('Left', 'Tree'), child('Right', 'Tree')], 0)
+    const controller = new AbortController()
+    const stale = createInOnePass(run, controller.signal, vi.fn())
+    state.snapshot['1020'] = {}
+    expect(await stale).toBeNull()
+    state.snapshot['1020'] = { 'core::Name': { value: 'Tree' } }
+    const cancelled = createInOnePass(run, controller.signal, vi.fn())
+    controller.abort()
+    expect(await cancelled).toBeNull()
+    expect(uiAddEntities).not.toHaveBeenCalled()
+  })
+
+  it('retries only an unallocated child with its original parent and reports a dropped component', async () => {
+    const signal = new AbortController().signal
+    state.snapshot['1030'] = {}
+    onTestFinished(() => { delete state.snapshot['1030']; delete state.snapshot['1031']; delete state.snapshot['1032'] })
+    vi.mocked(uiAddEntities).mockReset().mockImplementation(async specs => {
+      state.snapshot['1031'] = { Transform: specs[0].components.Transform }
+      return ['1031', null]
+    })
+    vi.mocked(uiAddEntity).mockReset().mockImplementation(async (_, parent) => {
+      state.snapshot['1032'] = { Transform: { parent } }
+      state.activeEntity = '1032'
+    })
+    const result = await browserSceneRequest({ type: 'batch', requests: [child('Left', '1030'), child('Right', '1030')] }, signal)
+    expect(uiAddEntity).toHaveBeenCalledTimes(1)
+    expect(uiAddEntity).toHaveBeenCalledWith('Right', 1030)
+    expect(result).toMatchObject({ results: [
+      { ok: true, result: { id: '1031', failed: [expect.stringContaining('MeshRenderer')] } },
+      { ok: true, result: { id: '1032' } }
+    ] })
+  })
+
+  it('keeps isolated creations and entities without a position on the single path', async () => {
     vi.mocked(uiAddEntities).mockReset()
     vi.mocked(uiAddEntity).mockReset().mockImplementation(async () => {
       const id = String(960 + vi.mocked(uiAddEntity).mock.calls.length)
