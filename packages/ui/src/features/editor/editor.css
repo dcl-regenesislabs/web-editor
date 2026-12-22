@@ -134,12 +134,12 @@
 .eui-topbar-btn.on { border-color: var(--ink-45); background: var(--raised); }
 /* labeled variant (the Preview dropdown trigger) — same chrome, own width */
 .eui-topbar-btn.wide { width: auto; padding: 0 14px; gap: 6px; font: 600 var(--fs-body)/1 var(--font-family); white-space: nowrap; }
-/* Play and Stop are one place: the same width, so the press that starts the game is
-   where the one that ends it will be */
+/* Play and Stop are one width: with the whole bar up, one takes the other's place and nothing moves */
 .eui-topbar-play { min-width: 86px; }
 .eui-topbar-play.stop svg { color: var(--warning); }
-/* the rest keeps its room so Stop and the chat's toggle do not move, and leaves the screen to the game */
-.eui-topbar.stop-only > :not(.eui-topbar-play, .eui-topbar-assistant) { visibility: hidden; }
+/* the rest leaves the screen to the game: what stays closes up at the edge, over the chat's own */
+.eui-topbar.stop-only { justify-content: flex-end; }
+.eui-topbar.stop-only > :not(.eui-topbar-play, .eui-topbar-assistant) { display: none; }
 /* a guest's Publish is the secondary Button, a white wash that reads as nothing over
    the world: it takes the row's own ground */
 .eui-topbar button.eui-topbar-publish.secondary { background: var(--paper); box-shadow: inset 0 0 0 1px var(--divider); }

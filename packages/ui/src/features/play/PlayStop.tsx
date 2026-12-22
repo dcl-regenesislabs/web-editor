@@ -9,8 +9,8 @@ import { aiStore } from '../../panels/ai-store'
 import { advancedOffered, entryMode } from '../editor/entry-mode'
 
 // The editor chrome left while playing: the game's state beside a way out. The scene's
-// own UI owns the rest of the screen. `stop` is false where the top bar holds Stop, in
-// the place Play was pressed (SceneTopbar.tsx).
+// own UI owns the rest of the screen. `stop` is false where the top bar holds Stop
+// (SceneTopbar.tsx).
 export function PlayStop(props: { onLogs: () => void; overLogs?: boolean; stop: boolean; children?: ReactNode }): JSX.Element {
   const inspecting = useStore(() => state.playInspect)
   const interrupted = useStore(() => entryMode() && aiStore.turnRunning && playback.by === 'creator')

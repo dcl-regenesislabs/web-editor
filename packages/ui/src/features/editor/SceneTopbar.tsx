@@ -55,7 +55,7 @@ function AssistantToggle(): JSX.Element {
 // creator building by asking needs: back, Publish, the phone preview, the chat's toggle, the settings
 // menu (the only way to rename there) and the way to the whole editor, always shown and with no band of
 // its own over the world.
-// While its scene plays full screen, entry mode's bar is Stop, in Play's place, and the chat's toggle.
+// While its scene plays full screen, entry mode's bar is Stop and the chat's toggle, together at the right edge.
 export function SceneTopbar(props: {
   logsOpen: boolean
   onToggleLogs: () => void
@@ -134,7 +134,7 @@ export function SceneTopbar(props: {
           key="stop"
           className="eui-topbar-btn wide eui-topbar-play stop"
           data-tip="Stop and go back to editing (F5)"
-          // the second click of a double click on Play lands here
+          // the second click of a double click on Play can land here
           onClick={(e) => { if (e.detail < 2) void uiStop() }}
         >
           <DclStop size="sm" /> Stop

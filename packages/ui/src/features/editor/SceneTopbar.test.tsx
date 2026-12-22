@@ -47,7 +47,7 @@ describe('the entry-mode top bar', () => {
     view.unmount()
   })
 
-  it('puts Stop where Play was while the scene plays', () => {
+  it('puts Stop in for Play while the scene plays', () => {
     run(() => {
       state.status = 'ready'
       state.frozen = true
