@@ -15,6 +15,7 @@ import type { UsageMeter } from './usage.ts'
 import type { SessionLog } from './session-log.ts'
 import type { ImageProvider } from './images.ts'
 import { createWalletImages, DEFAULT_IMAGES_PER_DAY, type WalletImages } from './thumbnail.ts'
+import { DEFAULT_UI_STYLES_PER_DAY } from './ui-style.ts'
 import { profileAvatar } from './profile.ts'
 import type { AgentFactory, AssistantService } from './types.ts'
 import type { BaseComponents } from '../types.ts'
@@ -52,7 +53,7 @@ export interface AssistantLimits {
 // few creators use it: generous, a guard against runaway scripts rather than a quota anyone meets
 export const DEFAULT_ASSISTANT_LIMITS: AssistantLimits = {
   wallets: null, turnsPerMinute: 30, turnsPerDay: 100, turnsPerIpPerDay: 300, turnsPerDayTotal: 2000, turnsAtOnce: 2,
-  imagesPerDay: DEFAULT_IMAGES_PER_DAY, uiStylesPerDay: 0
+  imagesPerDay: DEFAULT_IMAGES_PER_DAY, uiStylesPerDay: DEFAULT_UI_STYLES_PER_DAY
 }
 
 const MAX_SOCKETS = 32

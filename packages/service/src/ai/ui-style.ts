@@ -5,6 +5,8 @@ import type { PictureData } from './images.ts'
 import type { WalletImages } from './thumbnail.ts'
 import type { BrowserCall } from './types.ts'
 
+/** Drawings a wallet gets a day: three styles or more. */
+export const DEFAULT_UI_STYLES_PER_DAY = 10
 /** Drawings one call may spend: each one after the first is told what the checks found wrong. */
 const TRIES = 3
 
