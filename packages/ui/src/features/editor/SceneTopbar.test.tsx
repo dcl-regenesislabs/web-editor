@@ -232,3 +232,38 @@ describe.each([
     view.unmount()
   })
 })
+
+describe("Simple mode's QR dialog", () => {
+  const LINK = 'decentraland://open?preview=https%3A%2F%2Ftunnel.test%2Fx'
+  const dialog = async (phoneLink: NonNullable<EditorShell['phoneLink']>): Promise<ReturnType<typeof mount>> => {
+    shell({ phoneLink })
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry />)
+    view.click(view.byText('Phone', 'button'))
+    view.click(view.all('.eui-topbar-menu .eui-menu-item')[1])
+    await view.settle()
+    return view
+  }
+
+  it('never writes the link out, and offers to copy it only when asked', async () => {
+    const view = await dialog(async () => ({ ok: true, realm: 'https://tunnel.test/x', link: LINK }))
+    expect(document.body.textContent).toContain('Scan it with your phone’s camera')
+    expect(view.byText('Copy link', 'button')).toBeNull()
+    view.click(view.byText('Can’t scan it?', 'button'))
+    expect(view.byText('Copy link', 'button')).not.toBeNull()
+    expect(document.body.textContent).not.toContain('decentraland://')
+    view.unmount()
+  })
+
+  it('says why there is no code, and asks for another', async () => {
+    const phoneLink = vi.fn<NonNullable<EditorShell['phoneLink']>>()
+      .mockResolvedValueOnce({ ok: false, reason: 'no-scene' })
+      .mockResolvedValue({ ok: true, realm: 'https://tunnel.test/x', link: LINK })
+    const view = await dialog(phoneLink)
+    expect(document.body.textContent).toContain('The scene is still starting')
+    view.click(view.byText('Try again', 'button'))
+    await view.settle()
+    expect(phoneLink).toHaveBeenCalledTimes(2)
+    expect(document.body.textContent).toContain('Scan it with your phone’s camera')
+    view.unmount()
+  })
+})

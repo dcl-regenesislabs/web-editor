@@ -8,7 +8,7 @@ export const PHONE_MENU = {
     here: 'Try it here',
     hereSub: 'A phone screen in this tab',
     app: 'Open on your phone',
-    appSub: 'With a QR code, in the Decentraland app'
+    appSub: 'Scan a QR code with its camera'
   },
   whole: { trigger: 'Preview', here: 'As a phone', hereSub: undefined, app: 'On your phone', appSub: undefined }
 } as const
