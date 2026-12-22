@@ -1,4 +1,5 @@
 import { object } from '../../../contract/src/assistant.ts'
+import { STREW_TRIANGLES } from '../../../contract/src/model-budget.ts'
 import { districtLamps, type DistrictPlan } from '../../../contract/src/district.ts'
 
 export const SITES = ['lots', 'trees', 'lamps', 'cover'] as const
@@ -58,7 +59,7 @@ export function siteModels(models: SitedModel[], sites: DistrictSites | undefine
     const peers = models.filter((m) => m.site === site)
     const share = sites.budget * (SHARE[site] / Math.max(total, 0.6))
     if (site === 'cover') {
-      const triangles = model.triangles ?? Math.round(share / peers.length)
+      const triangles = Math.min(STREW_TRIANGLES, model.triangles ?? Math.round(share / peers.length))
       return {
         at: [0, 0, 0], collisions: 'none', triangles,
         brief: `${model.brief}\nThis model dresses all the open ground at once. Begin the script with this line:\nconst district = ${JSON.stringify(sites.spec)};\n` +

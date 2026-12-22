@@ -85,7 +85,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     input && typeof input === 'object' && !Array.isArray(input) && !('seed' in input)
       ? { ...input, seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 1 }
       : input
-  const { parts, ...plan } = districtParts(draft)
+  const { parts, sites, ...plan } = districtParts(draft)
   if (plan.art.setting !== 'landscape' && !plan.art.custom) throw Error(DESIGN_IT)
   if (
     !host.settings ||
@@ -112,7 +112,9 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
   }
   const layers = []
   const trees: unknown[] = []
-  let decoration: { failed: string; error: string; pending: string[] } | undefined
+  // only once the ground stands: the pieces need its heights
+  const land = () => (sites ? { trees, sites: { ...sites, trees: trees.length, cover: 1 }, next: NEXT } : {})
+  let decoration: { failed: string; error: string; pending: string[]; retry?: unknown[] } | undefined
   const PLAYING = 'Play started during the district build. Stop it, then request the pending layers.'
   for (const { layer, name, code } of parts) {
     signal.throwIfAborted()
@@ -127,7 +129,6 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
         collisions: layer === 'ground' ? 'model' : 'none'
       })
       const { id, model, script, modelBuildMs, delivery, kb, stats } = result
-      if (layer === 'sky' && plan.art.custom) await host.light(plan.art.custom.sky)
       if (layer === 'ground' && plan.art.custom) trees.push(...treeSpots(result.notes))
       layers.push({
         name,
@@ -140,6 +141,15 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
         stats,
         elapsedMs: Math.round(performance.now() - started)
       })
+      if (layer !== 'sky' || !plan.art.custom) continue
+      const { hour, ambient, brightness } = plan.art.custom.sky
+      try {
+        if (!host.editing()) throw Error(PLAYING)
+        await host.light({ hour, ambient, brightness })
+      } catch (error) {
+        signal.throwIfAborted()
+        decoration = { failed: 'Scene light', error: String(error), pending: ['Scene light'], retry: [{ type: 'sceneLight', hour, ambient, brightness }] }
+      }
     } catch (error) {
       signal.throwIfAborted()
       if (layer !== 'ground') {
@@ -177,8 +187,9 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
           : undefined
       return {
         ...plan,
+        ...land(),
         layers,
-        retry,
+        retry: retry ? [...(decoration?.retry ?? []), ...retry] : decoration?.retry,
         failed: WEATHER_NAME,
         error: [decoration?.error, String(error)].filter(Boolean).join(' / '),
         pending: [...(decoration?.pending ?? []), WEATHER_NAME],
@@ -189,11 +200,11 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
   signal.throwIfAborted()
   if (!host.editing()) {
     return {
-      ...plan, layers, ...decoration, retry: [{ type: 'sceneSettings', spawnPoints: [plan.spawn] }],
+      ...plan, ...land(), layers, ...decoration, retry: [...(decoration?.retry ?? []), { type: 'sceneSettings', spawnPoints: [plan.spawn] }],
       error: [decoration?.error, 'Play started before the spawn was set. Stop it, then send retry.'].filter(Boolean).join(' / '),
       spawnApplied: false
     }
   }
   await host.settings({ spawnPoints: [plan.spawn] })
-  return { ...plan, layers, ...(plan.sites ? { trees, sites: { ...plan.sites, trees: trees.length, cover: 1 }, next: NEXT } : {}), ...decoration, spawnApplied: true }
+  return { ...plan, ...land(), layers, ...decoration, spawnApplied: true }
 }

@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
 import { planDistrict, districtSample } from '../../../contract/src/district.ts'
+import { STREW_TRIANGLES } from '../../../contract/src/model-budget.ts'
+import { districtDirection } from './district.ts'
 import { districtSites, siteModels } from './district-sites.ts'
 
 const input = { seed: 7, alignedEntry: true, custom: { ground: '#8ac0a0', path: '#e0c8a0', sky: { zenith: '#101828', horizon: '#c05020' } } }
@@ -42,4 +44,16 @@ it('keeps a site for one set of pieces and explains what it cannot place', () =>
   district.used.add('lots')
   expect(() => siteModels(kit, district)).toThrow('already have')
   expect(districtSites(planDistrict({ seed: 7 }), { trees })).toBeUndefined()
+})
+
+it('never asks for more dressing than a script may strew, however large the land', () => {
+  const plan = planDistrict({ ...input, width: 192, depth: 192 })
+  const [dressing] = siteModels([kit[4]], districtSites(plan, { trees })).placements
+  expect(dressing!.triangles).toBe(STREW_TRIANGLES)
+})
+
+it('offers the sites of a world whose weather failed, and none when its ground did', () => {
+  const failed = { art: input, spawnApplied: false }
+  expect(districtDirection(JSON.stringify({ ...failed, trees, sites: { trees: 3 } }))?.sites?.spots.trees).toHaveLength(3)
+  expect(districtDirection(JSON.stringify(failed))).toBeUndefined()
 })

@@ -156,6 +156,21 @@ it('builds only the land of a custom world and hands back its free spots', async
   expect(result).toMatchObject({ sites: { trees: 3, cover: 1, lots: expect.any(Number) } })
   expect(host.settings).toHaveBeenCalledWith({ spawnPoints: [result.spawn] })
 })
+it('keeps the free spots of a custom world, and what to send again, when its light and weather fail', async () => {
+  const host = fixture()
+  host.build.mockResolvedValue({ id: '512', model: 'Terrain', notes: ['{"trees":[[1,0,2]]}'] } as never)
+  host.light.mockRejectedValueOnce(Error('a Sky prefab lights this scene'))
+  host.weather.mockRejectedValueOnce(Error('attachment failed'))
+  const result = await buildDistrict({ seed: 7, weather: 'rain', custom }, host, signal)
+  expect(result.layers.map((l) => l.name)).toEqual(['Terrain', 'Atmosphere'])
+  expect(result).toMatchObject({
+    spawnApplied: false, trees: [[1, 0, 2]], sites: { trees: 1 }, pending: ['Scene light', 'District weather'],
+    retry: [{ type: 'sceneLight', hour: 20, ambient: '#8090c0', brightness: 0.6 }]
+  })
+  const broken = fixture()
+  broken.build.mockRejectedValueOnce(Error('save failed'))
+  expect(await buildDistrict({ seed: 7, custom }, broken, signal)).not.toHaveProperty('sites')
+})
 it.each(['village', 'city'])('asks for a design before building any %s', async (setting) => {
   const host = fixture()
   await expect(buildDistrict({ setting, theme: 'spooky' }, host, signal)).rejects.toThrow('custom:{ground,path,sky')

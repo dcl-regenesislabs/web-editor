@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { districtSample, planDistrict, type DistrictPlan, type DistrictLayer } from '@dcl-editor/contract'
+import { STREW_TRIANGLES } from '../../../contract/src/model-budget'
 import { craft } from './craft'
 import { architecture, type Surface } from './district-architecture'
 import { bounded, count, seededRandom, type Point3 } from './model-geometry'
@@ -255,7 +256,7 @@ export function strew(root: T.Group, variants: T.Object3D[], input: unknown, opt
   const plan = planDistrict(input)
   count(variants.length, 'strewn variants', 1, 8)
   const wanted = count(options.count ?? 400, 'strewn copies', 1, 3000)
-  const limit = count(options.triangles ?? 24000, 'strewn triangles', 100, 60000)
+  const limit = count(options.triangles ?? 24000, 'strewn triangles', 100, STREW_TRIANGLES)
   const parts = variants.map((variant) => {
     variant.removeFromParent()
     variant.updateMatrixWorld(true)

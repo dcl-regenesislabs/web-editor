@@ -14,7 +14,8 @@ export function districtDirection(text: string, logger?: { info(message: string)
   let result: unknown
   // most build results are not a district's, and some are not JSON at all
   try { result = JSON.parse(text) } catch { return }
-  if (!object(result) || !result.spawnApplied || !object(result.art)) return
+  // a designed world whose weather or spawn failed still has its ground, and sites to build on
+  if (!object(result) || !(result.spawnApplied || object(result.sites)) || !object(result.art)) return
   let plan: ReturnType<typeof planDistrict>
   try {
     plan = planDistrict(result.art)
