@@ -134,7 +134,7 @@ async function reviewedTurn(mode: CodeReviewMode | undefined, script: (reviewEnd
         (error: unknown) => connection.receive({ kind: 'result', turnId: event.turnId, callId: event.callId, ok: false, text: String(error) }))
     }
   })
-  connection.receive({ kind: 'prompt', turnId: 'one', projectId: 'scene', params: { provider: 'claude', model: 'test', text: 'Build a kitchen game' } })
+  connection.receive({ kind: 'prompt', turnId: 'one', projectId: 'scene', params: { provider: 'claude', model: 'test', text: 'Add serving logic to the kitchen game' } })
   try {
     await vi.waitFor(() => expect(record).toHaveBeenCalledOnce(), { timeout: 5_000 })
   } finally { await connection.close() }

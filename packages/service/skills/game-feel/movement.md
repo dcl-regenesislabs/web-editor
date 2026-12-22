@@ -11,10 +11,13 @@ Lay out distances for these default numbers, not for a walking person:
 | Double jump | 2 m more height in the air |
 | Glide | 6 m/s forward while falling 1 m/s: about 6 m forward per metre of height |
 
-A running jump, double jump and glide together carry a player 30–40 m and over a 3 m wall. Measure
-what matters in seconds of running, not metres: a flag or goal run at least 8–10 s, an enemy base no
-closer than 5 s, checkpoints 3–5 s apart. When that does not fit the land, lengthen the route the player
-must actually take (walls, cliffs, ramps up to a base) and take away what skips it:
+A running jump, double jump and glide together carry a player 30–40 m and over a 3 m wall.
+A downhill approach adds range. Measure edge to edge from the highest accessible takeoff.
+A 12 m gap or a 3 m wall alone will not separate zones with these abilities.
+
+Use the game design for pacing and the location of checkpoints. Verify any route the rules
+depend on against the strongest moves available to that player. Change the layout first.
+When a game rule calls for different movement, the SDK offers these controls.
 
 - `InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableDoubleJump: true, disableGliding: true }) })`
   removes the double jump and the glide; `disableJump`, `disableRun`, `disableJog`, `disableWalk`,
@@ -25,8 +28,7 @@ must actually take (walls, cliffs, ramps up to a base) and take away what skips 
 
 Both work only on `engine.PlayerEntity`, each client for its own player: the server sends the player's
 client a message (a role, carrying the flag) and that client sets them. Set them back when the state ends:
-on drop, death, respawn and a new round. A wall or gap the plan relies on is at least 3 m high or 12 m
-wide, or the double jump and glide are off.
+on drop, death, respawn and a new round.
 
 ## Decide the moves from the rules
 

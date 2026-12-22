@@ -58,14 +58,19 @@ function coerceRow(fields: Record<string, ScriptParam>, row: ParamRow, prefabs: 
   return { value: out }
 }
 
+function numeric(value: ParamValue): number {
+  if (typeof value === 'number') return value
+  return typeof value === 'string' && value.trim() ? Number(value) : NaN
+}
+
 function coerce(param: ScriptParam, value: ParamValue, prefabs: PrefabRefChoice[]): Coerced {
   switch (param.type) {
     case 'number': {
-      const n = typeof value === 'number' ? value : Number(value)
+      const n = numeric(value)
       return Number.isFinite(n) ? { value: n } : { problem: `expects a number, not ${JSON.stringify(value)}` }
     }
     case 'slider': {
-      const n = typeof value === 'number' ? value : Number(value)
+      const n = numeric(value)
       const min = param.min ?? -Infinity
       const max = param.max ?? Infinity
       if (!Number.isFinite(n)) return { problem: `expects a number, not ${JSON.stringify(value)}` }

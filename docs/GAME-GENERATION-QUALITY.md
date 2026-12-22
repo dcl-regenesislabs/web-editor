@@ -1334,3 +1334,18 @@ Turns took 745 s (102 steps), 582 s (52) and 378 s (52). The check never fired, 
 its finding reaching a turn and being acted on in the same batch is not observed yet, only unit-tested. Seen along
 the way: the race turn placed a UI Theme, whose default Dark look made that game black rather than the brand purple,
 and ended without a phone check or a playtest.
+
+## 2026-12-22: one shared design, checked in edit mode (#226)
+
+A policy change, recorded here without a benchmark: no before and after runs were measured for it.
+
+- A request recognised as a new game stays read-only until `plan_game` accepts a design. Any other request is never
+  locked, even when a plan the assistant recorded on its own is refused.
+- `playtest`, `mobile_check` and `ui_layout` leave the assistant's tools. A game is checked by its build, the scene
+  checks and views in edit mode, so the scripted play (LOOP CHECK) no longer runs. The 2026-12-17 entry found that it
+  caught real defects: watch for those in later runs.
+- The whole-game floors (three areas, 96 m, progression) are gone. A new game instead names its shortcut, the change
+  that answers it and the payoff, and links the change to a planned action.
+- The land grows to the planned footprint before any writer starts, up to 1024 parcels, unless the creator fixed it. An
+  area above the published build limit for that footprint is refused.
+- A planned clip whose model is still building is reported as pending, not as a mismatch to resolve.

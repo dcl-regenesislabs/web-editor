@@ -1,8 +1,30 @@
 import { describe, expect, it } from 'vitest'
-import { getScriptParams, mergeLayout, parseLayout } from './parser'
+import { parseScriptLayout, resolveScriptParams } from '../../../kit/runtime-modules/pure/scriptInit'
+import { freshLayout, getScriptParams, mergeLayout, parseLayout } from './parser'
 import { buildScriptPath, getScriptTemplateClass, getZoneReactionTemplate, toPascalCase } from './template'
 
 describe('getScriptParams', () => {
+  it('lets constructor defaults run for imported settings while preserving explicit overrides and argument order', () => {
+    const layout = freshLayout(`export class Rules {
+      constructor(public src: string, public entity: Entity, public rockGold: number = D.rockGold ?? 6,
+        public bagSize = D.bagSize ?? 5, public enabled: boolean = D.enabled, public goal = 50) {}
+    }`)
+    const args = resolveScriptParams(parseScriptLayout(layout), () => () => {})
+    expect(args).toEqual([undefined, undefined, undefined, 50])
+    const D = { rockGold: 9, bagSize: 4, enabled: true }
+    const canMine = (gold = D.rockGold ?? 6, capacity = D.bagSize ?? 5, enabled = D.enabled) =>
+      enabled && gold > 0 && capacity > 0
+    expect(Reflect.apply(canMine, undefined, args)).toBe(true)
+    const fresh = parseLayout(layout)!
+    expect(Object.entries(fresh.params).filter(([, p]) => p.computedDefault).map(([name]) => name)).toEqual(['rockGold', 'bagSize', 'enabled'])
+    const stored = parseLayout(layout)!
+    stored.params.rockGold.value = ''
+    stored.params.bagSize.value = 0
+    stored.params.enabled.value = false
+    const merged = mergeLayout(fresh, stored)
+    expect(resolveScriptParams(merged, () => () => {})).toEqual([undefined, 0, false, 50])
+  })
+
   it('parses class constructor params after src/entity', () => {
     const { params, error } = getScriptParams(`
       import { Entity } from '@dcl/sdk/ecs'
