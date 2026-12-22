@@ -6,9 +6,35 @@ export interface UiColor { r: number; g: number; b: number; a: number }
 // window match from a game's first build. A placed UI Theme picks Dark or Light.
 export type UiAppearance = 'Dark' | 'Light' | 'Brand'
 // A style is a whole look for the kit: its colours, how round its corners are, an outline, and how quickly its
-// windows open. 'Custom' is Accent Color with Dark or Light; 'Decentraland' is the brand purple and pink.
-export const UI_STYLES = ['Custom', 'Decentraland', 'Racing', 'Fantasy', 'Arcade', 'Cozy', 'Sci-Fi'] as const
+// windows open. 'Custom' is Accent Color with Dark or Light; 'Decentraland' is the brand purple and pink; 'Own' is a
+// recipe (UiStyleRecipe): one of the other styles' shapes in the creator's colours and fonts, its pictures baked by
+// the editor.
+export const UI_STYLES = ['Custom', 'Decentraland', 'Racing', 'Fantasy', 'Arcade', 'Cozy', 'Sci-Fi', 'Own'] as const
 export type UiStyle = typeof UI_STYLES[number]
+/** The styles with pictures of their own, whose shapes a recipe builds on. */
+export const UI_STYLE_SHAPES = ['Decentraland', 'Racing', 'Fantasy', 'Arcade', 'Cozy', 'Sci-Fi'] as const
+export type UiStyleShape = typeof UI_STYLE_SHAPES[number]
+export const UI_STYLE_HEADINGS = ['As the shape', 'Ribbon', 'Rule', 'Stripe', 'Band', 'None'] as const
+
+/** An Own style: a shape's frame, buttons, chips and close button in four colours, with two Google Fonts families.
+ *  Anything out of range falls back to the shape's own (normalRecipe), so a recipe never draws broken. */
+export interface UiStyleRecipe {
+  shape: UiStyleShape
+  /** The window's background. */
+  panel: string
+  /** The main button, the title's ribbon or band and the HUD's accent. */
+  button: string
+  /** The frame's border, its corner marks and the chips' outline. */
+  rim: string
+  /** The title; the body text is a shade of it toward the panel. */
+  text: string
+  titleFont: string
+  bodyFont: string
+  heading: typeof UI_STYLE_HEADINGS[number]
+  /** The id of a drawn style's pictures (drawn-<id>-<piece>.png), which then replace the shape's; its colours above are
+   *  the ones measured in the drawing. */
+  drawing?: string
+}
 
 interface StyleLook {
   accent: string; panel: string; surface: string; hover: string; text: string; muted: string; border: string
@@ -18,7 +44,7 @@ interface StyleLook {
   /** A light look: dark text on a pale panel. */
   light?: boolean
 }
-type StyleWithLook = Exclude<UiStyle, 'Custom' | 'Decentraland'>
+type StyleWithLook = Exclude<UiStyle, 'Custom' | 'Decentraland' | 'Own'>
 
 const STYLE_LOOKS: Record<StyleWithLook, StyleLook> = {
   // carbon black and a signal yellow, square corners, quick
@@ -45,6 +71,12 @@ export interface UiSlices { top: number; right: number; bottom: number; left: nu
  *  (no network; a client that resolves no family names, like the Unity desktop explorer) the built-in face still
  *  fits the boxes it was measured for. */
 export interface StyleFont { src: string; scale: number }
+
+/** How much wider than the built-in faces to measure text drawn in this font at its full size, as the HUD draws it.
+ *  The 8% covers the bold weight: measured on the fonts the styles use, their words are up to 1.07 / scale wide. */
+export function fontWidth(font: StyleFont | undefined): number {
+  return font === undefined ? 1 : Math.max(1, 1.08 / font.scale)
+}
 
 /** How much of a style's desktop text scale a phone takes: its window text is already 24 and more. */
 export const PHONE_TEXT_GROWTH = 0.4
@@ -73,10 +105,12 @@ export interface StyleArt {
   mark: string
   /** Fantasy's gold ornament between a window's text and its buttons. */
   ornament: boolean
+  /** A drawn style's crest, over the title. */
+  emblem?: boolean
 }
 export const UI_STYLE_DIR = 'assets/images/ui-styles'
 export const UI_STYLE_PIECES = ['frame', 'button', 'secondary', 'chip', 'close'] as const
-export type UiStylePiece = typeof UI_STYLE_PIECES[number] | 'title' | 'ornament'
+export type UiStylePiece = typeof UI_STYLE_PIECES[number] | 'title' | 'ornament' | 'emblem'
 export const UI_STYLE_SLICES: Record<'frame' | 'button' | 'secondary' | 'chip' | 'title', UiSlices> = {
   frame: { top: 0.3, right: 0.3, bottom: 0.3, left: 0.3 },
   button: { top: 0.45, right: 0.2, bottom: 0.45, left: 0.2 },
@@ -86,7 +120,7 @@ export const UI_STYLE_SLICES: Record<'frame' | 'button' | 'secondary' | 'chip' |
 }
 
 const font = (src: string, scale = 1): StyleFont => ({ src, scale })
-const STYLE_ART: Record<Exclude<UiStyle, 'Custom'>, StyleArt> = {
+const STYLE_ART: Record<UiStyleShape, StyleArt> = {
   Fantasy: { name: 'fantasy', fonts: { title: font('Cinzel Decorative', 0.8), body: font('Cinzel', 0.85), button: font('Cinzel', 0.85) },
     title: { text: '#FFE9A8', outline: '#3A0B04', rim: 1 / 12 }, body: { text: '#F3E1BB', shadow: '#000000' },
     button: { text: '#FFE9A8', outline: '#3A0E06' }, secondary: { text: '#F3E1BB', outline: '#2A1606' },
@@ -110,9 +144,147 @@ const STYLE_ART: Record<Exclude<UiStyle, 'Custom'>, StyleArt> = {
     scale: { title: 1.7, body: 1.3, button: 1.45 }, upper: { title: false, button: false }, align: 'center', heading: 'none', mark: '#FF2D55', ornament: false }
 }
 
-/** A style's pictures and fonts; Custom draws with colours alone. */
-export function styleArt(style: UiStyle): StyleArt | undefined {
-  return style === 'Custom' ? undefined : STYLE_ART[style]
+/** Each shape's own colours, a recipe's defaults: the ones its pictures are drawn in. */
+export const UI_STYLE_SHAPE_COLORS: Record<UiStyleShape, Pick<UiStyleRecipe, 'panel' | 'button' | 'rim' | 'text'>> = {
+  Decentraland: { panel: '#55177A', button: '#FF2D55', rim: '#FFFFFF', text: '#FFFFFF' },
+  Racing: { panel: '#1B1E24', button: '#FFC400', rim: '#9AA3B2', text: '#FFFFFF' },
+  Fantasy: { panel: '#55351C', button: '#B8321C', rim: '#E2B04A', text: '#FFE9A8' },
+  Arcade: { panel: '#2B1470', button: '#00D2F0', rim: '#FF3EA5', text: '#FFE14D' },
+  Cozy: { panel: '#FFFBEF', button: '#5FA84E', rim: '#E0B465', text: '#6B3F17' },
+  'Sci-Fi': { panel: '#061018', button: '#1FB8E6', rim: '#7FA6B8', text: '#E6F7FF' }
+}
+
+// Families the styles use, at the size against the kit's sans-serif they were fitted at; any other is set a little
+// smaller, so an unknown wide face still fits the boxes the kit measures.
+const KNOWN_FONTS: Record<string, number> = {
+  'Cinzel Decorative': 0.8, Cinzel: 0.85, Fredoka: 0.95, Orbitron: 0.78, Rajdhani: 1, 'Denk One': 0.95, Bangers: 1, Montserrat: 0.88
+}
+const UNKNOWN_FONT_SCALE = 0.85
+const FONT_NAME = /^[A-Za-z0-9][A-Za-z0-9 ]{0,39}$/
+const HEX = /^#[\da-f]{6}$/i
+const DRAWING_ID = /^[\da-f]{8}$/
+
+/** The default recipe: Cozy's own. */
+export function defaultRecipe(shape: UiStyleShape = 'Cozy'): UiStyleRecipe {
+  const art = STYLE_ART[shape]
+  return { shape, ...UI_STYLE_SHAPE_COLORS[shape], titleFont: art.fonts.title.src, bodyFont: art.fonts.body.src, heading: 'As the shape' }
+}
+
+/** A recipe with every field in range: an unknown shape is Cozy, a field that is not a colour, a family name or a
+ *  heading is the shape's own, and a title too close to the panel to read is pushed toward black or white. */
+export function normalRecipe(value: unknown): UiStyleRecipe {
+  const raw = typeof value === 'object' && value !== null ? value as Record<string, unknown> : {}
+  const shape = UI_STYLE_SHAPES.find((s) => s === raw.shape) ?? 'Cozy'
+  const base = defaultRecipe(shape)
+  const color = (key: 'panel' | 'button' | 'rim' | 'text') => {
+    const v = raw[key]
+    return typeof v === 'string' && HEX.test(v) ? v.toUpperCase() : base[key]
+  }
+  const family = (key: 'titleFont' | 'bodyFont') => {
+    const v = typeof raw[key] === 'string' ? (raw[key] as string).trim().replace(/\s+/g, ' ') : ''
+    return FONT_NAME.test(v) ? v : base[key]
+  }
+  const recipe: UiStyleRecipe = {
+    shape, panel: color('panel'), button: color('button'), rim: color('rim'), text: color('text'),
+    titleFont: family('titleFont'), bodyFont: family('bodyFont'), heading: UI_STYLE_HEADINGS.find((h) => h === raw.heading) ?? base.heading,
+    ...(typeof raw.drawing === 'string' && DRAWING_ID.test(raw.drawing) ? { drawing: raw.drawing } : {})
+  }
+  const panel = hexColor(recipe.panel)
+  let text = hexColor(recipe.text)
+  const away = hexColor(luminance(panel) > 0.179 ? '#000000' : '#FFFFFF')
+  for (let i = 0; i < 10 && contrastOf(text, panel) < 4.5; i++) text = mix(text, away, 0.25)
+  recipe.text = hexOf(text)
+  return recipe
+}
+
+/** A short name for a recipe's pictures: the same recipe always bakes to the same files. */
+export function recipeId(recipe: UiStyleRecipe): string {
+  const key = [recipe.shape, recipe.panel, recipe.button, recipe.rim, recipe.text, recipe.heading].join('|')
+  let hash = 0x811c9dc5
+  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193) >>> 0
+  return hash.toString(16).padStart(8, '0')
+}
+
+function recipeFont(src: string): StyleFont {
+  return font(src, KNOWN_FONTS[src] ?? UNKNOWN_FONT_SCALE)
+}
+
+const HEADINGS: Record<Exclude<UiStyleRecipe['heading'], 'As the shape'>, StyleArt['heading']> = {
+  Ribbon: 'ribbon', Rule: 'rule', Stripe: 'stripe', Band: 'band', None: 'none'
+}
+
+/** A drawn style's pictures: a title banner and an emblem always, and text that was checked against each piece. */
+function drawnArt(recipe: UiStyleRecipe, drawing: string): StyleArt {
+  const text = hexColor(recipe.text)
+  const panel = hexColor(recipe.panel)
+  const button = hexColor(recipe.button)
+  const dark = hexColor('#111111')
+  const onButton = contrastOf(dark, button) >= contrastOf(hexColor('#FFFFFF'), button) ? '#111111' : '#FFFFFF'
+  const edge = luminance(text) > 0.4 ? { outline: hexOf(mix(panel, hexColor('#000000'), 0.7)) } : {}
+  return {
+    name: `drawn-${drawing}`,
+    fonts: { title: recipeFont(recipe.titleFont), body: recipeFont(recipe.bodyFont), button: recipeFont(recipe.titleFont) },
+    title: { text: recipe.text, ...edge }, body: { text: recipe.text }, button: { text: onButton }, secondary: { text: recipe.text, ...edge },
+    scale: { title: 1.6, body: 1.35, button: 1.5 }, upper: { title: false, button: false }, align: 'center', heading: 'ribbon', mark: recipe.button,
+    ornament: false, emblem: true
+  }
+}
+
+/** An Own style's pictures, fonts and text: the shape's layout in the recipe's colours. */
+export function recipeArt(recipe: UiStyleRecipe): StyleArt {
+  if (recipe.drawing !== undefined) return drawnArt(recipe, recipe.drawing)
+  const shape = STYLE_ART[recipe.shape]
+  const text = hexColor(recipe.text)
+  const panel = hexColor(recipe.panel)
+  const button = hexColor(recipe.button)
+  // a shadow lifts text off what is behind it: dark under text on a dark ground, light under text on a pale one
+  const shadowOn = (ground: UiColor) => luminance(ground) > 0.4 ? '#FFFFFF' : '#000000'
+  const ink = (base: StyleInk, color: string, rimOf: UiColor, ground: UiColor): StyleInk => ({
+    text: color,
+    ...(base.shadow !== undefined ? { shadow: shadowOn(ground) } : {}),
+    ...(base.outline !== undefined ? { outline: hexOf(mix(rimOf, hexColor('#000000'), 0.7)), ...(base.rim !== undefined ? { rim: base.rim } : {}) } : {})
+  })
+  const onButton = hexOf(hexColor(luminance(button) > 0.4 ? '#111111' : '#FFFFFF'))
+  const heading = recipe.heading === 'As the shape' ? shape.heading : HEADINGS[recipe.heading]
+  // a ribbon or a band sits behind the title in the button's colour, so the title reads against that, not the panel
+  const titleText = (heading === 'ribbon' || heading === 'band') && contrastOf(text, button) < 3 ? onButton : recipe.text
+  return {
+    ...shape,
+    name: `own-${recipeId(recipe)}`,
+    fonts: { title: recipeFont(recipe.titleFont), body: recipeFont(recipe.bodyFont), button: recipeFont(recipe.titleFont) },
+    title: ink(shape.title, titleText, button, titleText === onButton ? button : panel),
+    body: { text: hexOf(mix(text, panel, 0.18)), ...(shape.body.shadow !== undefined ? { shadow: shadowOn(panel) } : {}) },
+    button: ink(shape.button, onButton, button, button),
+    secondary: ink(shape.secondary, recipe.text, panel, panel),
+    heading,
+    mark: recipe.button
+  }
+}
+
+/** A style's pictures and fonts; Custom draws with colours alone, Own with its recipe's. */
+export function styleArt(style: UiStyle, recipe?: UiStyleRecipe): StyleArt | undefined {
+  if (style === 'Custom') return undefined
+  if (style === 'Own') return recipeArt(recipe ?? defaultRecipe())
+  return STYLE_ART[style]
+}
+
+/** The pieces a style's pictures hold: a ribbon title only where it is drawn, an ornament only for Fantasy's shape, an
+ *  emblem only for a drawn style. */
+export function stylePieces(art: StyleArt): UiStylePiece[] {
+  return [...UI_STYLE_PIECES, ...(art.heading === 'ribbon' ? ['title' as const] : []), ...(art.ornament ? ['ornament' as const] : []), ...(art.emblem === true ? ['emblem' as const] : [])]
+}
+
+function recipeLook(recipe: UiStyleRecipe): StyleLook {
+  const panel = hexColor(recipe.panel)
+  const text = hexColor(recipe.text)
+  const shape = recipe.shape === 'Decentraland' ? { corner: 1, outline: 0, speed: 1 } : STYLE_LOOKS[recipe.shape]
+  const light = luminance(panel) > 0.4
+  return {
+    accent: recipe.button, panel: recipe.panel, surface: hexOf(mix(panel, text, 0.08)), hover: hexOf(mix(panel, text, 0.16)),
+    text: recipe.text, muted: hexOf(mix(text, panel, 0.35)), border: recipe.rim,
+    success: light ? '#197044' : '#4ADE80', danger: light ? '#B4262F' : '#FF6B6B',
+    corner: shape.corner, outline: shape.outline, speed: shape.speed, ...(light ? { light: true } : {})
+  }
 }
 
 /** The scene path of a style's piece. */
@@ -122,8 +294,7 @@ export function uiStylePicture(art: StyleArt, piece: UiStylePiece): string {
 
 /** Every picture the styles draw with, as scene paths. */
 export function uiStylePictures(): string[] {
-  return Object.values(STYLE_ART).flatMap((art) => [...UI_STYLE_PIECES, ...(art.heading === 'ribbon' ? ['title' as const] : []),
-    ...(art.ornament ? ['ornament' as const] : [])].map((piece) => uiStylePicture(art, piece)))
+  return Object.values(STYLE_ART).flatMap((art) => stylePieces(art).map((piece) => uiStylePicture(art, piece)))
 }
 
 export function uiStyle(value: unknown): UiStyle {
@@ -152,11 +323,22 @@ function mix(a: UiColor, b: UiColor, weight: number): UiColor {
   return { r: a.r + (b.r - a.r) * weight, g: a.g + (b.g - a.g) * weight, b: a.b + (b.b - a.b) * weight, a: 1 }
 }
 
+export function contrastOf(a: UiColor, b: UiColor): number {
+  return (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05)
+}
+
+export function hexOf(color: UiColor): string {
+  const part = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')
+  return `#${part(color.r)}${part(color.g)}${part(color.b)}`.toUpperCase()
+}
+
 const opaque = (color: UiColor): UiColor => ({ ...color, a: 1 })
 const WHITE: UiColor = { r: 1, g: 1, b: 1, a: 1 }
 
-export function createUiTheme(accentHex = '#FF2D55', appearance: UiAppearance = 'Dark', fallbackAccent = accentHex, style: UiStyle = 'Custom') {
-  const look = style === 'Custom' || style === 'Decentraland' ? undefined : STYLE_LOOKS[style]
+export function createUiTheme(accentHex = '#FF2D55', appearance: UiAppearance = 'Dark', fallbackAccent = accentHex, style: UiStyle = 'Custom',
+  recipe?: UiStyleRecipe) {
+  const own = style === 'Own' ? recipe ?? defaultRecipe() : undefined
+  const look = own !== undefined ? recipeLook(own) : style === 'Custom' || style === 'Decentraland' || style === 'Own' ? undefined : STYLE_LOOKS[style]
   if (style === 'Decentraland') {
     appearance = 'Brand'
     accentHex = '#FF2D55'
@@ -168,7 +350,7 @@ export function createUiTheme(accentHex = '#FF2D55', appearance: UiAppearance = 
   const panel = look !== undefined ? hexColor(look.panel) : brand ? opaque(dclColor.bg.surfaceBrand) : hexColor(dark ? '#16161E' : '#F7F7FA')
   const tint = mix(panel, accent, dark ? 0.16 : 0.1)
   const text = look !== undefined ? hexColor(look.text) : brand ? opaque(dclColor.text.primary) : hexColor(dark ? '#FFFFFF' : '#191922')
-  const contrast = (a: UiColor, b: UiColor) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05)
+  const contrast = contrastOf
   // Decentraland's buttons put white on its pink (a large-text contrast); any other accent keeps the 4.5 rule
   const onAccent = brand && contrast(WHITE, accent) >= 3 ? { ...WHITE } : hexColor(luminance(accent) > 0.179 ? '#000000' : '#FFFFFF')
   // A creator can choose any accent; small text still needs contrast on the panel.
@@ -191,7 +373,7 @@ export function createUiTheme(accentHex = '#FF2D55', appearance: UiAppearance = 
     outline: look?.outline ?? 0,
     speed: look?.speed ?? 1,
     /** The style's pictures and fonts, or undefined for Custom. */
-    art: styleArt(style)
+    art: styleArt(style, own)
   }
   for (const key of Object.keys(theme)) {
     if (key === 'radius' || key === 'gap' || key === 'corner' || key === 'outline' || key === 'speed' || key === 'art') continue
