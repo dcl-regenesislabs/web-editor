@@ -12,6 +12,17 @@ Read [`ARCHITECTURE.md`](./ARCHITECTURE.md) first for the architecture. This fil
 two connect, local development without Docker, how a change reaches players, the deployed service,
 and what we ran into. Read it before touching `packages/web`, `packages/service` or the host contract.
 
+**The product is Simple mode** (decided 2026-12-22, until this note is changed). The web editor has
+two modes: Simple (`entryMode()` in `packages/ui/src/features/editor/entry-mode.ts`) is the chat, the scene and a
+top bar; Advanced is the whole editor, with the hierarchy, the Inspector and the toolbar. Advanced is in
+maintenance: no feature or change is being asked for it.
+
+- Read every request as one for Simple mode, even when it does not name a mode.
+- Do not design, extend or restyle Advanced. Put a change of behavior or look behind `entryMode()`, so Advanced
+  stays as it is.
+- Advanced must keep working: do not remove or break it, and keep its tests passing. A bug fix in code both modes
+  share may reach it; say so in the PR.
+
 ---
 
 ## The loop
