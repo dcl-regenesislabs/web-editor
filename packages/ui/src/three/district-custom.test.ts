@@ -106,6 +106,24 @@ it('keeps lamps, crowns and undergrowth out of angled lanes and away from each o
   for (let i = 0; i < p.count; i += 5) expect(clearance(p.getX(i), p.getZ(i))).toBeGreaterThan(0.3)
 })
 
+it.each([[0, 1], [1, 0]])('keeps the opening camera clear of scattered scenery when facing %i,%i', (dx, dz) => {
+  const spawn = [32 - 25 * dx, 32 - 25 * dz]
+  const face = [spawn[0] + dx * 5, spawn[1] + dz * 5]
+  const areas = [{ name: 'Cart', x: spawn[0] + dx * 3, z: spawn[1] + dz * 3, radius: 5, height: 0 }]
+  const map = { areas, spawn, face }
+  const input = { seed: 1382507232, width: 64, depth: 64, setting: 'landscape', custom, map, canopy: 24 }
+  const root = new T.Group()
+  const copies = strew(root, [new T.Mesh(new T.CircleGeometry(0.1, 3), paint())], input, { count: 600 })
+  expect(copies).toBe(600)
+  const p = (root.children[0] as T.Mesh).geometry.getAttribute('position')
+  function clearance(x: number, z: number) {
+    const behind = (spawn[0] - x) * dx + (spawn[1] - z) * dz
+    return behind > 0 && behind <= 4.5 ? Math.abs((x - spawn[0]) * dz - (z - spawn[1]) * dx) : Infinity
+  }
+  for (let i = 0; i < p.count; i += 5) expect(clearance(p.getX(i), p.getZ(i))).toBeGreaterThan(1)
+  for (const [x, , z] of ground(input).trees) expect(clearance(x, z)).toBeGreaterThan(2.5)
+})
+
 it('rejects an underwater game plan before changing the scene', () => {
   const isle = { name: 'Isle', x: 8, z: 8, radius: 4, height: 1 }
   const map = { edge: 'sea', areas: [isle] }

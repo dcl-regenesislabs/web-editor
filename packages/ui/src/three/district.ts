@@ -225,12 +225,19 @@ function openGround(plan: DistrictPlan, height: Terrain['heightAt'], seed: numbe
   const { spec, route, pathWidth, lots, pond, arrival } = plan
   const random = seededRandom(spec.seed ^ seed)
   const field = spec.map && (terrain ?? terrainField(districtOptions(plan)))
+  const back = new T.Vector2(arrival.x - plan.cameraTarget.x, arrival.z - plan.cameraTarget.z).normalize()
   const target = route[route.length - 1]
   const lamps = districtLamps(plan)
   const free = (x: number, z: number, room: number) => {
     if (Math.min(x, z, spec.width - x, spec.depth - z) <= room) return false
-    if (field) return field.areas.every(a => field.distance(a, x, z) > room) &&
-      field.segments.every(s => field.along(x, z, s).d > s.w / 2 + 0.75 + room) && (field.edgeKind !== 'sea' || height(x, z) > field.seaLevel + room)
+    if (field) {
+      // Bevy's third-person camera can sit 4.5 m behind the avatar, offset over either shoulder.
+      const dx = x - arrival.x, dz = z - arrival.z
+      const behind = Math.min(4.5, Math.max(0, dx * back.x + dz * back.y))
+      if (Math.hypot(dx - behind * back.x, dz - behind * back.y) <= 1 + room) return false
+      return field.areas.every(a => field.distance(a, x, z) > room) &&
+        field.segments.every(s => field.along(x, z, s).d > s.w / 2 + 0.75 + room) && (field.edgeKind !== 'sea' || height(x, z) > field.seaLevel + room)
+    }
     return Math.hypot(x - target.x, z - target.z) > target.radius + room &&
       laneDistance(route, x, z) > pathWidth / 2 + room &&
       lamps.every(l => Math.hypot(x - l.x, z - l.z) > room + 0.4) &&

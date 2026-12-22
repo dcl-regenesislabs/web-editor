@@ -440,7 +440,8 @@ The plan supplies
 ready script and art jobs together and explains each missing job in `defer`.
 Model writers share the opening view (`firstTenSeconds`), camera (`place`)
 and finishes (`look`). In the same order, `site: "trees"` and `site: "cover"`
-place custom scenery clear of playable areas and paths. Mark hand-placed
+place custom scenery clear of playable areas, paths and the space behind the
+player for the opening third-person camera. Mark hand-placed
 scenery with `surroundings: true` or explain existing coverage in `defer.surroundings`.
 New game plans choose how the player moves for each action. Work Station and
 Resource Node can play bundled motions. For other physical actions the editor
