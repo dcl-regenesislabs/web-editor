@@ -82,6 +82,8 @@ describe('avatar motion', () => {
     ['pose(0,{});pose(0,{})', /increase/],
     ['pose(0,{});pose(10,{})', /300 keys/],
     ['pose(0,{});pose(1,{RightReach:{at:[2,2,2]}})', /wrist out of reach/],
+    ['pose(0,{});pose(.4,{RightReach:{at:[2,2,2]}});pose(1,{})', /wrist out of reach at 0.40/],
+    ['pose(0,{});pose(.41,{RightReach:{at:[2,2,2]}});pose(1,{})', /wrist out of reach at 0.41/],
     ['pose(0,{LeftReach:{at:[0,0,0]},LeftArm:[0,0,0]})', /controls the arm/],
     ['pose(0,{Elbow:[1,2,3]})', /Unknown avatar bone/],
     ['pose(0,{Head:[1,2,NaN]})', /finite/],

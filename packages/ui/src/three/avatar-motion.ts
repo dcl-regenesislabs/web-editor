@@ -137,13 +137,7 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
     return { at: at.clone().applyQuaternion(deltas[anchor]).add(points[anchor]), turn: deltas[anchor].clone().multiply(turn) }
   }
 
-  let key = 0
-  for (let frame = 0; frame < count; frame++) {
-    const time = seconds * (frame / (count - 1))
-    while (key < keys.length - 2 && time > keys[key + 1].time) key++
-    const start = keys[key], end = keys[key + 1]
-    const u = (time - start.time) / (end.time - start.time)
-    const mix = u * u * (3 - 2 * u)
+  function applyPose(start: Pose, end: Pose, mix: number) {
     const hip = start.offset.clone().lerp(end.offset, mix).add(origin[hips])
     function apply(i: number) {
       const parent = parents[i]
@@ -153,6 +147,27 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
       rig[i].children?.forEach(apply)
     }
     apply(hips)
+    return { hip, apply }
+  }
+
+  // A single contact between exported frames never reaches full IK weight in the samples.
+  for (const key of keys) {
+    if (!key.reaches.size) continue
+    applyPose(key, key, 0)
+    for (const arm of arms) {
+      const reach = key.reaches.get(arm.side)
+      if (reach) arm.solve(resolve(reach), 1, key.time)
+    }
+  }
+
+  let key = 0
+  for (let frame = 0; frame < count; frame++) {
+    const time = seconds * (frame / (count - 1))
+    while (key < keys.length - 2 && time > keys[key + 1].time) key++
+    const start = keys[key], end = keys[key + 1]
+    const u = (time - start.time) / (end.time - start.time)
+    const mix = u * u * (3 - 2 * u)
+    const { hip, apply } = applyPose(start, end, mix)
     if (legs.length === 2) {
       const [left, right] = legs
       const axis = points[left.top].clone().sub(points[right.top])
