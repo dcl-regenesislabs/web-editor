@@ -29,9 +29,21 @@ export interface AssistantMemoryRef {
   id: string
   key: string
 }
+
+/** How the editor's window drew while a tool ran. One covered by another window can still count as visible to the
+ *  browser and draw once a second, and the engine and its tools slow down with it. */
+export interface WindowSample {
+  visibility: 'visible' | 'hidden' | 'mixed'
+  focus: 'focused' | 'unfocused' | 'mixed'
+  ms: number
+  frames: number
+  /** The longest the window went without drawing. */
+  maxGapMs: number
+}
+
 export type AssistantClientMessage =
   | { kind: 'prompt'; turnId: string; projectId: string; params: AiSendParams; memory?: AssistantMemoryRef }
-  | { kind: 'result'; turnId: string; callId: string; ok: boolean; text: string }
+  | { kind: 'result'; turnId: string; callId: string; ok: boolean; text: string; window?: WindowSample }
   | { kind: 'stop'; turnId: string }
   | { kind: 'reset' }
   | { kind: 'forget'; id: string }

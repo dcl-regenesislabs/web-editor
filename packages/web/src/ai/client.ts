@@ -4,6 +4,7 @@ import { trackCreator } from '@ui/analytics'
 import type { HostFetchInit } from '@ui/engine/hosted'
 import { createBrowserTools } from './tools'
 import { withDeadline } from './deadline'
+import { watchWindow } from './window-sample'
 import type { FileReads } from '@ui/ai/file-tools'
 import type { BrowserProject } from './tools'
 
@@ -107,6 +108,7 @@ export function createBrowserAssistant(options: {
     let ok = false
     let text = ''
     let shown = false
+    const watched = watchWindow()
     try {
       if (options.wallet() !== turn.wallet || options.project().id !== turn.projectId) throw new Error('The open project or account changed.')
       // a labelled step shows while it runs, not once it is over
@@ -126,7 +128,10 @@ export function createBrowserAssistant(options: {
       // the engine console rejects with its own reply as a plain string
       text = error instanceof Error ? error.message : typeof error === 'string' && error !== '' ? error : 'The browser tool failed.'
     }
-    if (active === turn && !turn.controller.signal.aborted) send({ kind: 'result', turnId: turn.id, callId: call.callId, ok, text })
+    const sample = watched()
+    if (active === turn && !turn.controller.signal.aborted) {
+      send({ kind: 'result', turnId: turn.id, callId: call.callId, ok, text, ...(sample === undefined ? {} : { window: sample }) })
+    }
   }
 
   function receive(raw: string): void {
