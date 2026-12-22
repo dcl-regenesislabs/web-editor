@@ -88,6 +88,20 @@ it('keeps dependencies separate and out of the reusable design', () => {
   expect(designOf(jobs)?.revision).toBe(designOf(island)?.revision)
 })
 
+it('assigns surroundings to a real model or keeps a deliberate existing setting', () => {
+  const prop = { into: 'Compass', brief: 'Brass dial' }
+  const draft = { ...island, models: [prop], defer: { modules: 'Kit behavior' } }
+  expect(() => checkAssignments(draft)).toThrow('surroundings')
+  expect(() => checkAssignments({ ...draft, defer: { ...draft.defer, surroundings: 'Existing harbor' } })).not.toThrow()
+
+  const quay = { into: 'Quay', brief: 'Stepped quayside', surroundings: true }
+  const plan = { ...draft, models: [prop, quay] }
+  expect(() => checkAssignments(plan)).not.toThrow()
+  const design = designOf(plan)
+  expect(modelAssignment(quay, design).brief).toContain('Frame the play space')
+  expect(modelAssignment(prop, design).brief).toBe(prop.brief)
+})
+
 it('reports actual route distance independently of surrounding scenery', () => {
   const areas = [{ name: 'Trailhead', x: 5, z: 5, height: 0 }, { name: 'Falls', x: 35, z: 45, height: 0 }]
   const clearing = { ...island, areas: [{ ...areas[0], x: 40, z: 40, radius: 19 }] }

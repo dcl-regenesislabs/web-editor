@@ -399,6 +399,10 @@ the opening strategy, what rewards adapting, the payoff and the responsible
 action in `playthrough`. This design step leaves Play closed.
 With Scene Kit, the plan supplies
 ready script and art jobs together and explains each missing job in `defer`.
+Model writers share the opening view (`firstTenSeconds`), camera (`place`)
+and finishes (`look`). New Scene Kit games that order models in the plan
+mark scenery jobs with `surroundings: true` or explain existing coverage in
+`defer.surroundings`. Only scenery writers get the extra composition guidance.
 The assistant designs the world before choosing its footprint. Area distances and
 shortcut estimates guide the design. With ready Scene Kit jobs the editor fits
 the land before dispatch for recognized new games. Set `footprint.fit` explicitly
