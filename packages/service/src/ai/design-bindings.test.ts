@@ -57,6 +57,8 @@ it('separates the player from equipment and leaves unbound art and existing acti
   const gear = modelAssignment({ into: 'Wood', brief: 'Equipment' }, design)
   expect(gear.brief).toContain('without a body')
   expect(gear.brief).not.toContain('_emote.glb')
+  expect(modelAssignment({ into: 'Vein', brief: 'Vein' }, design).brief).not.toContain('without a body')
+  expect(modelAssignment({ into: 'Iron', brief: 'Upgrade' }, design).brief).toContain('without a body')
   expect(modelAssignment({ into: 'Market', brief: 'Stand' }, design).brief).not.toContain('without a body')
   expect(design.text).toContain('triggerSceneEmote')
   expect(design.text).toContain('AvatarMask.AM_UPPER_BODY')

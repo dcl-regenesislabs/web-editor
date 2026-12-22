@@ -21,6 +21,19 @@ it('requires a decision on every build action before dispatch without changing p
   expect(() => checkMotions({ ...script, avatarMotions: [{ ...clip, playback: 'movement', upperBody: true }] })).toThrow('upperBody')
   expect(() => checkMotions({ bindings: { actions: [prep] } })).not.toThrow()
   expect(() => checkMotions({ ...build, bindings: { actions: [{ id: 'boil', avatar: 'native' }] } })).not.toThrow()
+  const other = { ...prep, id: 'dice', avatar: undefined }
+  expect(() => checkMotions({ ...build, bindings: { actions: [prep, other] } })).toThrow('dice needs an explicit avatar')
+  expect(() => checkMotions({ ...build, bindings: { actions: [prep, { ...other, avatar: 'stir' }] } })).toThrow('different built-in')
+})
+
+it('rejects clip actions without a resolved motion even on design-only edits', () => {
+  const { bindings } = script
+  expect(() => checkMotions({ bindings })).toThrow('avatarMotions')
+  const previous = [{ action: 'slice', path: 'animations/Chop_emote.glb' }]
+  expect(() => checkMotions({ bindings, revise: 'v1' }, false, [{ action: 'old' }])).toThrow('full plan')
+  expect(() => checkMotions({ bindings }, true, previous)).toThrow('avatarMotions')
+  expect(checkMotions({ bindings, revise: 'v1' }, false, previous).avatarClips).toEqual(previous)
+  expect(checkMotions({ bindings, avatarMotions: [clip] }, false, previous)).not.toHaveProperty('avatarClips')
 })
 
 it('binds built-in work and contact without another animation order, including model placements and copies', () => {

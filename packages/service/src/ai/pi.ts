@@ -376,12 +376,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const grow = object(args.footprint) ? args.footprint.fit : undefined
           const fit = (grow === undefined ? awaitingDesign : grow === true) && (jobs !== undefined || models !== undefined)
           let checks: string
+          let resolvedPlan: Record<string, unknown>
           try {
             checks = checkDesign(args, planned, awaitingDesign && !args.revise)
             if (awaitingDesign) checkAssignments(args)
             if (jobs !== undefined) modules.check(jobs)
-            checkMotions(args, awaitingDesign)
+            resolvedPlan = checkMotions(args, awaitingDesign, design?.source?.avatarClips)
           } catch (error) {
+            if (args.revise) throw error
             draft.reject(args)
             throw Error((error instanceof Error ? error.message : 'Invalid design.') +
               ' Retry plan_game with retry:true and corrected fields only. Nothing started.')
@@ -408,10 +410,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 (error instanceof Error ? error.message : String(error)))
             }
           }
-          let resolvedPlan = args
           if (args.avatarMotions) {
             try {
-              resolvedPlan = await bakeMotions(args, observedCall, signal)
+              resolvedPlan = await bakeMotions(resolvedPlan, observedCall, signal)
             } catch (error) {
               if (signal?.aborted || error instanceof ToolRefused) throw error
               draft.reject(args)

@@ -6,7 +6,7 @@ For sustained manual work, coordinate the worker's body, tool and contact with t
 the knife at the board, or the hammer meets the workpiece. An idle worker beside a moving tool is an
 unfinished action. Automatic processes instead animate their mechanism or material, such as a cooker
 simmering without a nearby worker. Read animations-tweens for prop motion.
-Use the [game design action choices](../game-design/SKILL.md#player-body).
+Use the [game design action choices](../game-design/SKILL.md#avatar).
 Work Station and Resource Node already play their selected animations.
 For a custom controller choose an importable clip by description, checking
 facing, distance, hand height and tool motion. If the pose differs,

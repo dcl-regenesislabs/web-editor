@@ -27,7 +27,8 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
   const play = design?.source?.playthrough
   const cue = object(play) && actions.some(a => a.id === play.action) ? '\nMake this decision readable: ' + String(play.change) : ''
   const avatar = design?.source?.avatarClips
-  const equipment = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a => a.id === c.action))
+  const equipment = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a =>
+    a.id === c.action && (a.tool === spec.into || a.id === upgradedWork)))
     ? '\nThe player wears their own avatar. Model the equipment alone without a body or rider.' : ''
   const brief = spec.brief + equipment + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
   return {
@@ -191,7 +192,8 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     if (plan.avatarClips.some(c => object(c) && c.playback === 'emote')) {
       sections.push('Import playAction and stopAction from ./runtime/avatarAction. For each local action call ' +
         'playAction("action ID","exact path",loop,upperBody) with literal strings and booleans on entry. ' +
-        'Call stopAction("action ID") on release, cancellation, completion and reset. The helper owns triggerSceneEmote ' +
+        'Call stopAction("action ID") on release, cancellation, completion and reset. If the explorer interrupted a held loop, ' +
+        'pass true as the fifth playAction argument once on re-entry. The helper owns triggerSceneEmote ' +
         'and sets AvatarMask.AM_UPPER_BODY for upperBody:true. Coordinate contact, tool, sound and result from gameplay state.')
     }
   }

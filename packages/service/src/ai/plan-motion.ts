@@ -13,16 +13,18 @@ export const avatarMotions = Type.Optional(Type.Array(Type.Object({
   code: Type.Optional(Type.String({ pattern: '\\S', maxLength: 60_000, description: 'Otherwise write a pose script from game-feel/avatar-motion.md.' }))
 }, { additionalProperties: false }), {
   minItems: 1,
-  description: 'Resolve exact library matches or bake custom poses before dispatch. Use movement for locomotion and emote for actions. Omit jobs for planning only.'
+  description: 'Resolve exact library matches or bake custom poses before dispatch. Use movement for locomotion and emote for actions. For planning only, omit jobs and leave new avatar choices unset.'
 }))
 
 type Motion = Static<typeof avatarMotions>[number]
 
-export function checkMotions(plan: Record<string, unknown>, newGame = false) {
+export function checkMotions(plan: Record<string, unknown>, newGame = false, previous?: unknown): Record<string, unknown> {
   const jobs = plan.avatarMotions as Motion[] | undefined
   if (plan.revise && jobs) throw Error('Send design edits without avatar motion jobs.')
-  if (plan.revise || (!newGame && !plan.models && !plan.modules && !plan.defer && !jobs)) return
   const actions = (plan.bindings as Bindings).actions
+  const building = !plan.revise && (newGame || plan.models || plan.modules || plan.defer || jobs)
+  const retained = !newGame && Array.isArray(previous) ? previous.filter(c => object(c) &&
+    actions.some(a => a.avatar === 'clip' && a.id === c.action) && !jobs?.some(job => job.action === c.action)) : []
   const names = new Set<string>()
   for (const motion of jobs ?? []) {
     const slug = modelSlug(motion.name)
@@ -33,11 +35,16 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false) {
     if (motion.ref?.startsWith('builtin:')) throw Error('Choose an importable clip or write a pose. Built-in social emotes have no clip file.')
     if (motion.upperBody && motion.playback !== 'emote') throw Error('Only emotes support upperBody.')
   }
+  const undecided = actions.find(a => !a.avatar)
+  if (building && undecided) throw Error(undecided.id + ' needs an explicit avatar choice. Use native for ordinary travel, UI or automatic processes.')
   for (const a of actions) {
-    const clips = jobs?.filter(m => m.action === a.id) ?? []
-    if (!a.avatar) throw Error(a.id + ' needs an explicit avatar choice. Use native for ordinary travel, UI or automatic processes.')
-    if (a.avatar === 'clip' && !clips.length) throw Error(a.id + ' needs avatarMotions with an exact catalog ref or custom pose code.')
-    if (a.avatar !== 'clip' && clips.length) throw Error(a.id + ' has conflicting playback. Use avatar:clip for avatarMotions.')
+    const ordered = jobs?.some(m => m.action === a.id)
+    if (a.avatar === 'clip' && !ordered && !retained.some(c => c.action === a.id)) {
+      if (plan.revise) throw Error(a.id + ' has no recorded motion. Send a full plan with avatarMotions and omit revise.')
+      throw Error(a.id + ' needs avatarMotions with an exact catalog ref or custom pose code.')
+    }
+    if (!building) continue
+    if (a.avatar !== 'clip' && ordered) throw Error(a.id + ' has conflicting playback. Use avatar:clip for avatarMotions.')
     if (a.avatar === 'native') {
       if (a.tool || a.motion || a.contact) throw Error(a.id + ' describes physical work. Bind a matching prefab motion or avatar:clip.')
       continue
@@ -51,11 +58,14 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false) {
     if (actions.some(other => other.target === a.target && (other.via === via || other.via === 'builtin:' + via) && other.avatar !== 'native' && other.avatar !== a.avatar))
       throw Error(a.target + ' cannot play different built-in work motions. Use separate stations or a custom controller.')
   }
+  if (!retained.length && plan.avatarClips === undefined) return plan
+  const { avatarClips: _old, ...rest } = plan
+  return retained.length ? { ...rest, avatarClips: retained } : rest
 }
 
 export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCall, signal?: AbortSignal) {
   if (!Array.isArray(plan.avatarMotions)) return plan
-  const avatarClips = []
+  const avatarClips = Array.isArray(plan.avatarClips) ? [...plan.avatarClips] : []
   for (const { action, playback, name, loop, code, ref, upperBody } of plan.avatarMotions as Motion[]) {
     signal?.throwIfAborted()
     const result: unknown = JSON.parse(ref

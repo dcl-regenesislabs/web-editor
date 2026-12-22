@@ -817,6 +817,19 @@ it('resolves a catalog action before script writing', async () => {
   expect(turn.moduleBriefs[0]).toContain(path)
   expect(turn.moduleBriefs[0]).toContain('avatarAction.ts')
   expect(recordedDesign(turn.snapshot)?.text).toContain(path)
+  const edit = { ...DESIGN, bindings: plan.bindings, look: 'Enamel' }
+  const revised = await gameTurn([...asks([['plan_game', edit], ['build', {}]]), fauxAssistantMessage('Updated.')], (tool, args) => {
+    if (tool === 'build') expect(args.plannedAvatarClips).toMatchObject([{ action: 'chop', path }])
+    return answered(tool, args)
+  }, turn.snapshot)
+  expect(revised.errors).toEqual([])
+  const design = recordedDesign(revised.snapshot)!
+  expect(design.source?.avatarClips).toEqual(recordedDesign(turn.snapshot)?.source?.avatarClips)
+  const removed = await gameTurn([...asks([
+    ['plan_game', { revise: design.revision!, bindings: DESIGN.bindings }]
+  ]), fauxAssistantMessage('Revised.')], answered, revised.snapshot)
+  expect(removed.errors).toEqual([])
+  expect(recordedDesign(removed.snapshot)?.source).not.toHaveProperty('avatarClips')
 })
 
 it('waits for real avatar clips before dispatch and restores paths without the pose programs', async () => {
