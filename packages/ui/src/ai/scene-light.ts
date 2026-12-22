@@ -1,4 +1,4 @@
-import { object, type SceneLight } from '@dcl-editor/contract'
+import { object, sceneLight, type SceneLight } from '@dcl-editor/contract'
 import { SCRIPT_COMPONENT } from '@scene/allowed-components'
 import { componentKey, state } from '@scene/state'
 import { uiSetComponentValue } from '../actions/components'
@@ -19,18 +19,24 @@ export function currentLight(): SceneLight {
   }
 }
 
-export async function lightScene({ hour, ambient, brightness }: SceneLight): Promise<SceneLight> {
+export async function lightScene(input: Partial<Record<keyof SceneLight, unknown>>): Promise<SceneLight> {
   const sky = Object.keys(state.snapshot).find((id) => /custom\/sky(_\d+)?\/scripts\/sky\.ts/.test(JSON.stringify(state.snapshot[id][SCRIPT_COMPONENT] ?? '')))
   if (sky !== undefined) throw new Error(`The Sky prefab (entity ${sky}) already lights Play. Change it with setParams, or delete it first.`)
-  const n = parseInt(ambient.slice(1), 16)
-  const values = {
-    SkyboxTime: { fixedTime: Math.round((hour % 24) * 3600) },
-    GlobalLight: { ambientColor: { r: (n >> 16) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 }, ambientBrightness: brightness }
-  }
-  for (const [name, value] of Object.entries(values)) {
+  const light = sceneLight(input, currentLight())
+  async function patch(name: 'SkyboxTime' | 'GlobalLight', fields: Record<string, unknown>) {
+    const current = state.snapshot['0']?.[name]
+    const value = object(current) ? { ...current, ...fields } : fields
     const key = componentKey('0', name)
     await uiSetComponentValue(key, '0', name, await engineJson(key, name, value))
     if (state.editStatus.get(key) !== '✓ set') throw new Error('The editor could not light the scene.')
   }
-  return { hour, ambient, brightness }
+  if (input.hour !== undefined) await patch('SkyboxTime', { fixedTime: Math.round((light.hour % 24) * 3600) })
+  const fields: Record<string, unknown> = {}
+  if (input.ambient !== undefined) {
+    const n = parseInt(light.ambient.slice(1), 16)
+    fields.ambientColor = { r: (n >> 16) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 }
+  }
+  if (input.brightness !== undefined) fields.ambientBrightness = light.brightness
+  if (Object.keys(fields).length) await patch('GlobalLight', fields)
+  return light
 }

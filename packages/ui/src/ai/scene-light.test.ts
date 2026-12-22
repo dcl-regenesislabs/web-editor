@@ -1,5 +1,4 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { sceneLight } from '@dcl-editor/contract'
 import { state } from '@scene/state'
 import { uiSetComponentValue } from '../actions/components'
 import { currentLight, lightScene } from './scene-light'
@@ -20,15 +19,15 @@ beforeEach(() => {
 })
 
 it('keeps the mood of a scene when only its hour changes', async () => {
-  await lightScene(sceneLight({ hour: 13, ambient: '#8090c0', brightness: 0.6 }, currentLight()))
-  await lightScene(sceneLight({ hour: 14 }, currentLight()))
+  await lightScene({ hour: 13, ambient: '#8090c0', brightness: 0.6 })
+  await lightScene({ hour: 14 })
   expect(currentLight()).toEqual({ hour: 14, ambient: '#8090c0', brightness: 0.6 })
 })
 
 it('leaves the light to a placed Sky prefab, not to a script that shares its name', async () => {
   const script = (path: string) => ({ 'asset-packs::Script': { value: [{ path }] } })
   state.snapshot['512'] = script('src/scripts/sky.ts')
-  await expect(lightScene(sceneLight({}))).resolves.toBeDefined()
+  await expect(lightScene({ hour: 9 })).resolves.toBeDefined()
   state.snapshot['513'] = script('custom/sky_2/scripts/sky.ts')
-  await expect(lightScene(sceneLight({}))).rejects.toThrow('entity 513')
+  await expect(lightScene({ hour: 9 })).rejects.toThrow('entity 513')
 })

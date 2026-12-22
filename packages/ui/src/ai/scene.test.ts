@@ -45,7 +45,7 @@ vi.mock('@scene/state', () => ({
 vi.mock('@scene/custom-components', () => ({ entityName: (snapshot: typeof state.snapshot, id: string) => (snapshot[id]?.['core::Name'] as { value?: string })?.value ?? 'Box',
   nameKey: (name: string) => name.trim().toLowerCase(), NAME_COMPONENT: 'core::Name' }))
 vi.mock('../engine/cmd', () => ({ cmd: { componentSchema: () => Promise.reject(new Error('no engine')) } }))
-vi.mock('@scene/allowed-components', () => ({ isAllowedComponent: () => true }))
+vi.mock('@scene/allowed-components', () => ({ isAllowedComponent: () => true, SCRIPT_COMPONENT: 'asset-packs::Script' }))
 vi.mock('../actions/entities', () => ({ uiAddEntity: vi.fn(), uiAddEntities: vi.fn() }))
 vi.mock('../actions/components', () => ({ uiSetComponentValue: setValue, uiDeleteComponent: deleteValue, uiSetEntityFlag: vi.fn() }))
 vi.mock('../assets', () => ({ importCatalogFile: vi.fn(), loadModelCatalog: vi.fn(async () => []), modelById: vi.fn(() => undefined), ensureContentMapped: vi.fn(async () => true) }))
@@ -588,6 +588,21 @@ describe('assistant scene requests', () => {
     expect(worldTransformOf(state.snapshot, '513')).toEqual(attached)
     expect(state.snapshot['512'].GltfContainer).toMatchObject({ visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
     expect(state.snapshot['511'].MeshCollider).toEqual({ mesh: { box: {} } })
+  })
+
+  it('leaves a running clock and the sun direction alone when editing brightness', async () => {
+    const direction = { x: 0, y: -1, z: 0 }
+    const ambientColor = { r: 0.25, g: 0.5, b: 0.75 }
+    editing({ '0': { GlobalLight: { direction, ambientColor } } })
+    await browserSceneRequest({ type: 'sceneLight', brightness: 0.8 }, new AbortController().signal)
+    expect(state.snapshot['0']).toEqual({ GlobalLight: { direction, ambientColor, ambientBrightness: 0.8 } })
+  })
+
+  it('preserves the clock transition and exact lighting when changing just the hour', async () => {
+    const light = { direction: { x: 0, y: -1, z: 0 }, ambientColor: { r: 0.5, g: 0.5, b: 0.5 } }
+    editing({ '0': { SkyboxTime: { fixedTime: 24000, transitionMode: 1 }, GlobalLight: light } })
+    await browserSceneRequest({ type: 'sceneLight', hour: 14 }, new AbortController().signal)
+    expect(state.snapshot['0']).toEqual({ SkyboxTime: { fixedTime: 50400, transitionMode: 1 }, GlobalLight: light })
   })
 
   it('lets players walk through a sky and its mist', async () => {

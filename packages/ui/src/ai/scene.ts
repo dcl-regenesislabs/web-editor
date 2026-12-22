@@ -3,14 +3,14 @@ import { rememberBounds } from './model-framing'
 import { buildDistrict } from './district'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import { attachScript } from '../script/attach'
-import { isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, sceneLight, type ModelCopy } from '@dcl-editor/contract'
+import { isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
 import { entityName, nameKey, NAME_COMPONENT } from '@scene/custom-components'
 import { isAllowedComponent } from '@scene/allowed-components'
 import { uiAddEntity, uiDeleteEntityRecursive } from '../actions/entities'
-import { currentLight, lightScene } from './scene-light'
+import { lightScene } from './scene-light'
 import { merged } from './merge-patch'
 import { uiDeleteComponent, uiSetComponentValue, uiSetEntityFlag } from '../actions/components'
 import { SPAWNABLES_PATH } from '../prefabs/codegen'
@@ -336,7 +336,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const cost = await catalogTextureCost(info)
     return { ...placed, size: info?.bounds?.size ?? sizeOf(asset), bounds: info?.bounds ?? null, ...cost }
   }
-  if (request.type === 'sceneLight') return lightScene(sceneLight(request, currentLight()))
+  if (request.type === 'sceneLight') return lightScene(request)
   if (request.type === 'optimizeModel') return optimizePlacedModel(request, signal, { entity, needEditMode, setComponent })
   if (request.type === 'buildModel' && request.avatar !== undefined) {
     return buildAvatar(request, signal, needEditMode)
