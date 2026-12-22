@@ -23,7 +23,7 @@ export function buildViewNote(view: EditorView): string {
     return '[Editor view] Failed build: the scene\'s first build failed, and until a build succeeds the creator ' +
       'sees only this chat: no scene, panels, Play, Phone or Publish. Fix what stops the build. ' + NO_DETOURS
   }
-  const hidden = 'no hierarchy, Inspector, Prefabs, Assets, code or settings panel'
+  const hidden = 'no hierarchy, Inspector, Prefabs, Assets or code panel'
   const panels = view.advanced === true
     ? `${hidden} (the Advanced button at the top right shows them).`
     : view.advanced === false ? `${hidden}, and this page cannot show them.` : `${hidden}.`
@@ -32,7 +32,7 @@ export function buildViewNote(view: EditorView): string {
     : view.advanced === false
       ? 'say this page cannot import files.'
       : 'say it needs Import files in the Assets panel, which this view does not show.'
-  return `[Editor view] Simple: the creator sees this chat, the scene and its top bar (Play, and Phone and Publish where offered), and ${panels} ` +
+  return `[Editor view] Simple: the creator sees this chat, the scene and its top bar (Play, the settings gear, and Phone and Publish where offered), and ${panels} ` +
     `${NO_DETOURS} When only their own file will do (a logo, a photo), ${ownFile} ${OWN_IMAGE} ` +
-    'The scene\'s thumbnail can also be chosen in the scenes list: the scene\'s menu, then Scene settings.'
+    'The settings gear at the top right opens Scene settings, where the creator can also rename the scene and choose its thumbnail.'
 }

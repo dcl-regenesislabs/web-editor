@@ -17,6 +17,10 @@ describe('buildViewNote', () => {
     expect(buildViewNote({ screen: 'simple', advanced: false })).toContain('never draw something meant to look like their logo')
   })
 
+  it('names the settings gear, the way to rename the scene in this view', () => {
+    expect(buildViewNote({ screen: 'simple', advanced: false })).toContain('settings gear at the top right opens Scene settings')
+  })
+
   it('points to the Advanced button only where the page offers it', () => {
     expect(buildViewNote({ screen: 'simple', advanced: true })).toContain('Advanced button at the top right, then Import files')
     const closed = buildViewNote({ screen: 'simple', advanced: false })

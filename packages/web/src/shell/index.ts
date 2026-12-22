@@ -195,6 +195,8 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
           const before = layout(parseSceneJson(await readFile(open.id, 'scene.json')))
           await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings, open.files))
           const raw = parseSceneJson(await readFile(open.id, 'scene.json'))
+          // state.scene is what the engine loaded: patch the new name so the top bar shows it now
+          if (state.scene !== undefined && raw?.display?.title !== undefined && raw.display.title !== state.scene.title) state.scene = { ...state.scene, title: raw.display.title }
           const moved = layout(raw) !== before
           const parcels = raw?.scene?.parcels ?? []
           const previewParcels = parcels.map(p => p.split(',').map(Number).join(','))
@@ -215,7 +217,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
             }
           }
           return {
-            requiredPermissions: raw?.requiredPermissions ?? [], spawnPoints: raw?.spawnPoints ?? [],
+            title: raw?.display?.title ?? '', requiredPermissions: raw?.requiredPermissions ?? [], spawnPoints: raw?.spawnPoints ?? [],
             parcels, base: raw?.scene?.base ?? null, previewReady: true
           }
         }),
