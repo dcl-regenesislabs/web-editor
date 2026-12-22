@@ -17,6 +17,10 @@ export const GAME_WORLD = Type.Union([
     }, { ...options, description: 'Only for realistic scanned finishes. Omit for painted, soft or bright worlds.' })),
     sky: Type.Object({
       zenith: shade, horizon: shade, mist: unit, mistColor: Type.Optional(shade), stars: Type.Optional(unit),
+      sun: Type.Optional(Type.Object({
+        color: Type.Optional(shade), intensity: Type.Optional(Type.Number({ minimum: 0, maximum: 65504 })),
+        visible: Type.Optional(Type.Boolean())
+      }, { ...options, description: 'Tint direct light, scale it from the time of day (1 is normal), or hide the disc and flare.' })),
       hour: Type.Number({ minimum: 0, maximum: 24 }), ambient: shade, brightness: Type.Number({ minimum: 0.2, maximum: 2 })
     }, options),
     land: Type.Optional(Type.Union(['flat', 'hills', 'dunes', 'ridges', 'terraces'].map(v => Type.Literal(v)))),

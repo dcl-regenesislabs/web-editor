@@ -135,13 +135,13 @@ tall pieces, up to 30. These jobs share the first art order with the playable
 pieces. Use `world: "existing"` to keep authored land or `world: "interior"`
 for an enclosed setting. Saved scripts from earlier versions still run.
 
-The game sky covers the rectangular footprint, including its corners. The
-terrain carries an invisible perimeter just inside the four edges, even when
-the scene has extra parcels. Players can walk through the mist. Set `rim: 0`
+The terrain carries an invisible perimeter just inside the four edges, even when
+the scene has extra parcels. Fog has no effect on movement. Set `rim: 0`
 for a flat edge or `edge: "open"` to allow travel onto adjoining land.
+Closed maps also set `landscapeTerrain: false` in `scene.json` so a single-scene
+Bevy realm hides its surrounding terrain. Multi-scene realms keep their landscape.
 For an older game with a saved district map, rebuild `models/src/terrain.js`
-and set `rectangular: true` in `addons.atmosphere` when rebuilding
-`models/src/atmosphere.js`. Existing exported models stay as saved.
+to add the perimeter. Existing exported models stay as saved.
 
 For a standalone scenery request the assistant can use a generated district
 layout with one landmark.
@@ -168,18 +168,21 @@ Pieces that share a site split its spots. Each kind of piece gets a share of the
 the same whether the kit is ordered in one call or several. A site takes one set of pieces:
 refine them through their saved scripts, or place more with `at`.
 
-The Bevy explorer supports `Skybox`, `Sun` and `EnvironmentFog` on the scene root.
-The editor's pinned scene SDK omits those components. The editor uses `SkyboxTime`
-for the hour and `GlobalLight` for ambient lighting. A request such as
-`{type:"sceneLight", hour, ambient, brightness}` changes only the supplied fields.
+The editor applies `world.sky` on the scene root. In Bevy, `SkyboxTime` sets the
+hour, `Skybox` colors the sky and the light reflected onto surfaces, and
+`GlobalLight` tints and scales that ambient light. The optional `sun` object
+controls `Sun`. Its `color` tints the direct light, `intensity` scales it
+relative to the hour, and `visible: false` hides the disc and flare while
+keeping the light. Stars appear at night.
 
-For the custom sky and mist, the editor saves a locked, collision-free `Atmosphere`
-model. Its dome covers the explorer's sky, so a dark `zenith` at noon can keep the
-ground bright. Mist uses six rings of overlapping translucent panels with soft ends.
-The rings stay fixed as the camera moves, so their shape can show at the edges or
-from above. The mobile client has not been checked yet.
+`EnvironmentFog` fades objects with distance from the camera. Set `mist` from
+0 (clear) to 1 (dense fog). The fog takes its color from `mistColor` or the
+horizon. Players can disable fog in graphics settings. Mobile rendering is
+unverified. To adjust an existing scene, send `{type:"sceneLight", hour:18}`
+to change only its hour, or include the `sky` object to replace its sky and fog.
 
-Any model script can call
+Older scenes can still have a saved `Atmosphere` model that covers the native sky.
+Its model script can call
 `addons.atmosphere(root, { size, rectangular, zenith, horizon, mist, mistColor, stars, paint })`.
 Use `rectangular: true` to cover the corners of a game map and `paint(ctx, width, height)`
 to draw a moon, clouds or light shafts over the gradient. Models that use this

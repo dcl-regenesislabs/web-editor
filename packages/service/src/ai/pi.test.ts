@@ -1812,7 +1812,7 @@ it('keeps playable work and reports just the failed sky when a small map has no 
   const turn = await gameTurn([...asks([['plan_game', plan], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Stopped.')], (tool, args) => {
     if (tool === 'scene_request' && object(args.request) && args.request.district) {
       return JSON.stringify({ art: args.request.district, sites: { trees: 0 }, spawnApplied: true,
-        error: 'Sky export interrupted', pending: ['Atmosphere'], retry: [{ type: 'buildModel', name: 'Atmosphere' }] })
+        error: 'Sky update interrupted', pending: ['Scene light'], retry: [{ type: 'sceneLight', sky: world.sky }] })
     }
     if (args.label === 'Placing model targets') return JSON.stringify({ results: [{ ok: true, result: { id: '512' } }] })
     return answered(tool, args)
@@ -1820,5 +1820,5 @@ it('keeps playable work and reports just the failed sky when a small map has no 
   expect(turn.errors).toEqual([])
   expect(turn.writers).toBe(1)
   expect(turn.briefs[0]).toContain('Bent iron')
-  expect(JSON.stringify(turn.snapshot)).toContain('Sky export interrupted')
+  expect(JSON.stringify(turn.snapshot)).toContain('Sky update interrupted')
 })

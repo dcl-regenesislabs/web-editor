@@ -115,6 +115,7 @@ const describe = (a: ModelAsset) => ({
 
 // what the assistant may change in scene.json; the host that owns scene.json validates and applies it
 export interface AssistantSceneSettings {
+  landscapeTerrain?: unknown
   permissions?: unknown
   spawnPoints?: unknown
   parcels?: unknown
@@ -201,7 +202,10 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
   }
   if (request.type === 'sceneSettings') {
     if (settings === undefined) throw new Error('Scene settings cannot be changed here.')
-    return settings({ permissions: request.permissions, spawnPoints: request.spawnPoints, parcels: request.parcels, base: request.base, fitArea: request.fitArea, title: request.title })
+    return settings({
+      permissions: request.permissions, spawnPoints: request.spawnPoints, landscapeTerrain: request.landscapeTerrain,
+      parcels: request.parcels, base: request.base, fitArea: request.fitArea, title: request.title
+    })
   }
   if (isPictureRequest(request.type)) return pictureRequest(request, signal, settings)
   if (request.type === 'outline') {

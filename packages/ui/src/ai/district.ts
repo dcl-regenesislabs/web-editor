@@ -1,4 +1,4 @@
-import { object, modelSlug, districtLamps, planDistrict, type DistrictLayer, type DistrictSpec, type SceneLight } from '@dcl-editor/contract'
+import { object, modelSlug, districtLamps, planDistrict, type DistrictLayer, type DistrictSpec, type SceneLight, type SceneSky } from '@dcl-editor/contract'
 import { cardTerrain, cardTerrainModel, TERRAIN_SCRIPT } from '../actions/terrain-ground'
 import { dataLayerListFiles, dataLayerReadFileBytes } from '../engine/datalayer'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
@@ -14,7 +14,7 @@ export function districtParts(input: unknown) {
   const { spec, lots, route, pond, pathWidth, arrival, cameraTarget, entry } = layout
   const layers: Array<[string, DistrictLayer]> = [['Terrain', 'ground']]
   if (!spec.custom) layers.push(['District streets', 'street'])
-  const parts: Array<{ name: string; layer: DistrictLayer | 'sky'; code: string }> = layers.map(([name, layer]) => ({
+  const parts = layers.map(([name, layer]) => ({
     name,
     layer,
     code:
@@ -26,14 +26,6 @@ export function districtParts(input: unknown) {
           'for (const kind in spots) for (let i = 0; i < spots[kind].length; i += 10) addons.note({ [kind]: spots[kind].slice(i, i + 10) })'
         : '\naddons.note(addons.district(root, clips, district, ' + JSON.stringify(layer) + '))')
   }))
-  if (spec.custom) {
-    const { zenith, horizon, mist, mistColor, stars } = spec.custom.sky
-    const sky = {
-      size: [spec.width, spec.depth], zenith, horizon, mist, mistColor, stars, seed: spec.seed,
-      ...(spec.map ? { rectangular: true } : {})
-    }
-    parts.push({ name: 'Atmosphere', layer: 'sky', code: 'addons.atmosphere(root, ' + JSON.stringify(sky) + ')' })
-  }
   const a = arrival,
     b = route[route.length - 1]
   return {
@@ -79,7 +71,7 @@ interface DistrictHost {
   occupied: (name: string) => boolean
   editing: () => boolean
   build: (request: Record<string, unknown>) => Promise<Record<string, unknown>>
-  light: (light: SceneLight) => Promise<unknown>
+  light: (light: SceneLight & { sky: SceneSky }) => Promise<unknown>
   weather: (spec: DistrictSpec) => Promise<{ id: string; script: string; texture: string }>
   settings?: SceneSettingsEditor
 }
@@ -130,7 +122,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
       type: 'buildModel',
       ...(layer === 'ground' ? { into: name } : { name }),
       code,
-      position: layer === 'sky' ? { x: plan.art.width / 2, y: 0, z: plan.art.depth / 2 } : { x: 0, y: 0, z: 0 },
+      position: { x: 0, y: 0, z: 0 },
       collisions: layer === 'ground' ? 'model' : 'none'
     }
     try {
@@ -174,17 +166,18 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
   }
   signal.throwIfAborted()
   if (plan.art.custom) {
-    const { hour, ambient, brightness } = plan.art.custom.sky
+    const { hour, ambient, brightness, ...sky } = plan.art.custom.sky
+    const light = { hour, ambient, brightness, sky }
     try {
       if (!host.editing()) throw Error(PLAYING)
-      await host.light({ hour, ambient, brightness })
+      await host.light(light)
     } catch (error) {
       signal.throwIfAborted()
       decoration = {
         failed: decoration?.failed ?? 'Scene light',
         error: [decoration?.error, String(error)].filter(Boolean).join(' / '),
         pending: [...(decoration?.pending ?? []), 'Scene light'],
-        retry: [...(decoration?.retry ?? []), { type: 'sceneLight', hour, ambient, brightness }]
+        retry: [...(decoration?.retry ?? []), { type: 'sceneLight', ...light }]
       }
     }
   }
@@ -217,19 +210,24 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     }
   }
   signal.throwIfAborted()
+  const settings = {
+    spawnPoints: [plan.spawn],
+    ...(plan.art.map && plan.art.map.edge !== 'open' ? { landscapeTerrain: false } : {})
+  }
+  const retrySettings = [...(decoration?.retry ?? []), { type: 'sceneSettings', ...settings }]
   if (!host.editing()) {
     return {
-      ...plan, ...land(), layers, ...decoration, retry: [...(decoration?.retry ?? []), { type: 'sceneSettings', spawnPoints: [plan.spawn] }],
+      ...plan, ...land(), layers, ...decoration, retry: retrySettings,
       error: [decoration?.error, 'Play started before the spawn was set. Stop it, then send retry.'].filter(Boolean).join(' / '),
       spawnApplied: false
     }
   }
   try {
-    await host.settings({ spawnPoints: [plan.spawn] })
+    await host.settings(settings)
   } catch (error) {
     signal.throwIfAborted()
     return {
-      ...plan, ...land(), layers, ...decoration, retry: [...(decoration?.retry ?? []), { type: 'sceneSettings', spawnPoints: [plan.spawn] }],
+      ...plan, ...land(), layers, ...decoration, retry: retrySettings,
       error: [decoration?.error, String(error)].filter(Boolean).join(' / '), spawnApplied: false
     }
   }

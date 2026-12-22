@@ -243,6 +243,10 @@ function point(v: unknown): { x: number; y: number; z: number } | null {
 // Adds permissions, replaces the title, the spawn points, the parcels and the thumbnail; throws on anything it would not write.
 export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSettings, files?: ReadonlyMap<string, Uint8Array>): RawSceneJson {
   const next: RawSceneJson = { ...raw }
+  if (s.landscapeTerrain !== undefined) {
+    if (typeof s.landscapeTerrain !== 'boolean') throw new Error('landscapeTerrain must be a boolean')
+    next.landscapeTerrain = s.landscapeTerrain
+  }
   if (s.title !== undefined) {
     // the service refuses control characters and bidi controls in a name
     const title = typeof s.title === 'string' ? s.title.replace(/[\x00-\x1f\x7f]/g, '').replace(new RegExp(BIDI.source, 'g'), '').trim() : ''

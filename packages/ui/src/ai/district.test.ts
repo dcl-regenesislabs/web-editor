@@ -31,7 +31,7 @@ it('exports separate, reproducible scripts and uses the matching arrival only af
   const { parts } = districtParts(input)
   expect(result.spawnApplied).toBe(true)
   expect(host.build.mock.calls.map((c) => c[0].code)).toEqual(parts.map((p) => p.code))
-  expect(host.build.mock.calls.at(-1)?.[0]).toMatchObject({ collisions: 'none', name: 'Atmosphere', position: { x: 32, y: 0, z: 32 } })
+  expect(host.build).toHaveBeenCalledOnce()
   expect(host.light).toHaveBeenCalledWith(expect.objectContaining({ hour: 20, ambient: '#8090c0', brightness: 0.6 }))
   expect(host.weather).toHaveBeenCalledWith(result.art)
   expect(result.layers.at(-1)).toMatchObject({ name: 'District weather', script: 'src/scripts/DistrictWeather.ts' })
@@ -151,7 +151,7 @@ it('builds only the land of a custom world and hands back its free spots', async
   const host = fixture()
   host.build.mockResolvedValue({ id: '512', model: 'Terrain', notes: ['{"trees":[[1,0,2],[3,0,4]]}', '{"trees":[[5,1,6]]}', 'cut {"tre'] } as never)
   const result = await buildDistrict({ seed: 7, custom }, host, signal)
-  expect(host.build.mock.calls.map(([r]) => r.into ?? r.name)).toEqual(['Terrain', 'Atmosphere'])
+  expect(host.build.mock.calls.map(([r]) => r.into ?? r.name)).toEqual(['Terrain'])
   expect(result).toMatchObject({ spawnApplied: true, trees: [[1, 0, 2], [3, 0, 4], [5, 1, 6]] })
   expect(result).toMatchObject({ sites: { trees: 3, cover: 1, lots: expect.any(Number) } })
   expect(host.settings).toHaveBeenCalledWith({ spawnPoints: [result.spawn] })
@@ -162,17 +162,11 @@ it('keeps the free spots of a custom world, and what to send again, when its lig
   host.light.mockRejectedValueOnce(Error('a Sky prefab lights this scene'))
   host.weather.mockRejectedValueOnce(Error('attachment failed'))
   const result = await buildDistrict({ seed: 7, weather: 'rain', custom }, host, signal)
-  expect(result.layers.map((l) => l.name)).toEqual(['Terrain', 'Atmosphere'])
+  expect(result.layers.map((l) => l.name)).toEqual(['Terrain'])
   expect(result).toMatchObject({
     spawnApplied: false, trees: [[1, 0, 2]], sites: { trees: 1 }, pending: ['Scene light', 'District weather'],
-    retry: [{ type: 'sceneLight', hour: 20, ambient: '#8090c0', brightness: 0.6 }]
+    retry: [{ type: 'sceneLight', hour: 20, ambient: '#8090c0', brightness: 0.6, sky: { horizon: '#c05020' } }]
   })
-  const skyless = fixture()
-  skyless.build.mockResolvedValueOnce({ id: '512', model: 'Terrain' }).mockRejectedValueOnce(Error('no canvas'))
-  const missing = await buildDistrict({ seed: 7, custom }, skyless, signal)
-  expect(missing).toMatchObject({ failed: 'Atmosphere', pending: ['Atmosphere'], spawnApplied: true })
-  expect(missing).toMatchObject({ retry: [{ type: 'buildModel', name: 'Atmosphere', code: expect.stringContaining('#c05020'), position: { x: 32, z: 32 }, collisions: 'none' }] })
-  expect(skyless.light).toHaveBeenCalledOnce()
   const broken = fixture()
   broken.build.mockRejectedValueOnce(Error('save failed'))
   expect(await buildDistrict({ seed: 7, custom }, broken, signal)).not.toHaveProperty('sites')
@@ -182,11 +176,11 @@ it.each(['village', 'city'])('asks for a design before building any %s', async (
   await expect(buildDistrict({ setting, theme: 'spooky' }, host, signal)).rejects.toThrow('custom:{ground,path,sky')
   expect(host.build).not.toHaveBeenCalled()
 })
-it('hands back the sky and the light, in order, when Play starts after the land is built', async () => {
+it('retries sky and lighting together when Play starts after the land is built', async () => {
   const host = fixture()
   host.editing.mockReturnValueOnce(true).mockReturnValue(false)
   const result = await buildDistrict({ seed: 7, custom }, host, signal)
-  expect(result).toMatchObject({ retry: [{ type: 'buildModel', name: 'Atmosphere' }, { type: 'sceneLight' }, { type: 'sceneSettings' }] })
+  expect(result).toMatchObject({ retry: [{ type: 'sceneLight', sky: { zenith: '#101828' } }, { type: 'sceneSettings' }] })
 })
 it('asks only for the kinds of piece an invented wilderness has room for', async () => {
   const host = fixture()
@@ -196,7 +190,7 @@ it('asks only for the kinds of piece an invented wilderness has room for', async
   expect(result).toMatchObject({ next: expect.not.stringContaining('lots') })
 })
 
-it('applies a small game map, its non-solid sky, lighting and weather without a second landmark', async () => {
+it('builds one terrain and applies the game sky and fog through scene lighting', async () => {
   const host = fixture()
   const areas = [{ name: 'Wick', x: 16, z: 12, radius: 6, height: 2 }]
   const map = { areas, spawn: [16, 9], face: [17, 12] }
@@ -204,15 +198,19 @@ it('applies a small game map, its non-solid sky, lighting and weather without a 
   expect(result.route).toEqual(areas)
   expect(result.art.map?.paths).toEqual([])
   expect(host.build.mock.calls.map(([r]) => r)).toMatchObject([
-    { into: 'Terrain', collisions: 'model', code: expect.stringContaining('"name":"Wick"') },
-    { name: 'Atmosphere', collisions: 'none', position: { x: 16, y: 0, z: 12 }, code: expect.stringContaining('"rectangular":true') }
+    { into: 'Terrain', collisions: 'model', code: expect.stringContaining('"name":"Wick"') }
   ])
-  expect(host.build.mock.calls[1][0].code).toContain('"horizon":"#c05020"')
-  expect(host.light).toHaveBeenCalledWith({ hour: 20, ambient: '#8090c0', brightness: 0.6 })
+  expect(host.light).toHaveBeenCalledWith({
+    hour: 20, ambient: '#8090c0', brightness: 0.6,
+    sky: { zenith: '#101828', horizon: '#c05020', mist: 0.3, stars: 0 }
+  })
   expect(host.weather).toHaveBeenCalledOnce()
-  expect(host.settings).toHaveBeenCalledWith({ spawnPoints: [expect.objectContaining({
+  expect(host.settings).toHaveBeenCalledWith({ landscapeTerrain: false, spawnPoints: [expect.objectContaining({
     position: { x: 16, y: 2, z: 9 }, cameraTarget: { x: 17, y: 3.25, z: 12 }
   })] })
+  const open = fixture()
+  await buildDistrict({ width: 32, depth: 24, setting: 'landscape', custom, map: { ...map, edge: 'open' } }, open, signal)
+  expect(open.settings).toHaveBeenCalledWith({ spawnPoints: [result.spawn] })
 })
 
 it('rejects a malformed map before replacing the starter ground', async () => {

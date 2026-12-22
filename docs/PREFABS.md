@@ -820,9 +820,9 @@ folder there with a `data.json`). To add one, follow the
   writes `SkyboxTime` and `GlobalLight` (ambient colour and brightness, and the
   sun's direction when `sunFrom` is set) on the scene root, on clients only.
   `hour`, `ambient`, `brightness` and `sunFrom` override the mood. Phones
-  follow `SkyboxTime` only. The scene SDK build has no `Skybox`, `Sun` or
-  `EnvironmentFog`, so sky colours and fog wait for a build that has them. No
-  permissions.
+  follow `SkyboxTime` only. New outdoor games use [scene lighting](SCENE-GENERATION.md#worlds-with-their-own-look)
+  directly. Avoid placing this prefab over an authored sky, since it resets
+  the hour and ambient settings in Play. No permissions.
 - **cattails**, **seagull** (group Landscape) — animated decor from the
   fishing-islands scene: reeds swaying in their own clip, and a gull flapping
   its `fly` clip; a game circles the gulls itself.

@@ -366,8 +366,8 @@ across ramp openings. Scene inspection warns when a model's bounds surround the 
 A failed decorative street layer is reported separately so weather and spawn can still be applied.
 Choose city or village streets independently of the avenue, switchback
 or crescent route. Buildings have level foundations. Mix
-terrain, elevation, pond and weather settings. The district saves editable model scripts for the ground,
-and for the paths of a landscape or the sky of a designed world.
+terrain, elevation, pond and weather settings. The district saves editable model scripts for the ground
+and paths. Designed worlds save their sky, fog and lighting on the scene root.
 Villages, cities and invented worlds are designed for each request: `custom` colors build the land, paths, sky,
 mist and weather, and the assistant then designs every building, tree, lamp and plant for that world and names a `site` for each in `build_models`. The editor
 places the copies and divides the scene's triangles between them ([how it works](docs/SCENE-GENERATION.md#worlds-with-their-own-look)).
@@ -379,8 +379,10 @@ source records the seed used for that layout.
 
 For new outdoor games, `plan_game.world` builds terrain, paths, a custom sky,
 lighting, weather and spawn on untouched starter land. It uses the game's footprint,
-area heights and routes, including forks and loops. The sky reaches the corners.
-Players can cross the mist and turn back at the terrain edge. Use `world.edge: "open"`
+area heights and routes, including forks and loops. Bevy renders fog by distance
+when the player has fog enabled. A separate perimeter keeps the player on the terrain.
+Single-scene Bevy realms hide the surrounding landscape for these closed maps.
+Use `world.edge: "open"`
 when the game leads onto adjoining land. The same design supplies
 the palette and camera to the art writers. Choose `world: "interior"` for
 enclosed play or `world: "existing"` to keep authored land. Planning without

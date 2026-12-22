@@ -38,19 +38,36 @@ function color(value: unknown, fallback: string) {
 
 const LANDS = ['hills', 'flat', 'dunes', 'ridges', 'terraces'] as const
 
-function customSky(value: unknown) {
+function sunlight(value: unknown) {
+  if (typeof value !== 'object' || !value || Array.isArray(value)) throw Error('sky.sun needs light settings')
+  const sun: Record<string, unknown> = { ...value }
+  if (sun.visible !== undefined && typeof sun.visible !== 'boolean') throw Error('sky.sun.visible must be a boolean')
+  return {
+    ...(sun.visible === undefined ? {} : { visible: sun.visible }),
+    ...(sun.color === undefined ? {} : { color: color(sun.color, '') }),
+    ...(sun.intensity === undefined ? {} : { intensity: field(sun.intensity, 1, 0, 65504, 'sky.sun.intensity') })
+  }
+}
+
+function skyFields(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw Error('custom needs sky with zenith and horizon colors')
-  const o: Record<string, unknown> = { ...value }
+  return { ...value }
+}
+
+export function sceneSky(value: unknown) {
+  const o = skyFields(value)
   if (o.zenith === undefined || o.horizon === undefined) throw Error('custom.sky needs zenith and horizon colors')
   return {
     zenith: color(o.zenith, ''),
     horizon: color(o.horizon, ''),
     mist: field(o.mist, 0.3, 0, 1, 'custom.sky.mist'),
     ...(o.mistColor === undefined ? {} : { mistColor: color(o.mistColor, '') }),
-    stars: field(o.stars, 0, 0, 1, 'custom.sky.stars'),
-    ...sceneLight(o)
+    ...(o.sun === undefined ? {} : { sun: sunlight(o.sun) }),
+    stars: field(o.stars, 0, 0, 1, 'custom.sky.stars')
   }
 }
+
+export type SceneSky = ReturnType<typeof sceneSky>
 
 export interface SceneLight { hour: number; ambient: string; brightness: number }
 
@@ -85,7 +102,7 @@ function customLand(value: unknown) {
     ...(o.rock === undefined ? {} : { rock: color(o.rock, '') }),
     water: color(o.water, '#5fb0c8'),
     textures,
-    sky: customSky(o.sky)
+    sky: { ...sceneSky(o.sky), ...sceneLight(skyFields(o.sky)) }
   }
 }
 
