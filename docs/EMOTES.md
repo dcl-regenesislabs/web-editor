@@ -18,7 +18,7 @@ and a `<Name>_Prop` clip of the same length (≤3k triangles, 2 materials, 2 tex
 
 ## Actions in generated games
 
-The [game design skill](../packages/service/skills/game-design/SKILL.md#player-body)
+The [game design skill](../packages/service/skills/game-design/SKILL.md#avatar)
 defines the choices. A held chopping action names its Work Station in the
 plan. Placement sets its work animation and the station plays it while the
 player works. A timed cooker can run without an avatar.
@@ -27,6 +27,9 @@ For a custom action such as pulling a lever, the assistant supplies an importabl
 catalog reference or writes a pose script. The planner resolves the GLB before
 script generation. The client calls `playAction` on entry and `stopAction` on
 completion or interruption. The shared helper handles rapid transitions.
+After a failed stop, the same action can retry cleanup. If the explorer
+interrupts a held loop, pass `true` as the fifth argument to `playAction`
+once on re-entry.
 The build checks the action ID, clip file, loop, upper-body mask and emote
 permission. These checks cannot tell whether the action is reachable or
 whether the hand actually touches the lever.
@@ -36,14 +39,16 @@ whether the hand actually touches the lever.
 Ask the assistant to create an emote, for example “Make a looping bow with a short pause at the bottom.”
 It writes [pose keyframes](../packages/service/skills/game-feel/avatar-motion.md) using the avatar mode of
 `buildModel`. The existing model worker interpolates turns and can keep feet planted
-or guide a wrist to a target relative to the ground, hips or head.
+or guide a wrist to a target relative to the ground, hips or head. It checks
+reachability at every requested contact time, including between samples.
 The editor checks sample counts, rotations, hip positions and loop closure. It reuses the verified Chop file's
 rig and replaces all of its animation tracks. There is no separate motion service or Blender step.
 
 The project gets a versioned clip in `animations/` and unpublished JavaScript in `models/src/`.
 Editing and rebuilding a script can produce a new path. Bind that path to the action. For moving stances
 the Bevy player controller can set `AvatarMovement.animation.src`. This requires a scene that controls
-movement. For rigid equipment under the feet, the assistant can import
+movement. Use literal paths or local variables and call `AvatarMovement.deleteFrom(engine.PlayerEntity)`
+when releasing control. The build checks both operations statically. For rigid equipment under the feet, the assistant can import
 [`ride`](../packages/kit/runtime-modules/ride.ts) from `./runtime/ride`. It mounts a visual once on
 the player and converts scene headings and lean to Bevy angles. Model the gear with +Z forward
 and match the sole offset and foot positions to the bindings across all clips.

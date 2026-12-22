@@ -1,8 +1,10 @@
 import ts from 'typescript'
 import { actionChecks } from './action-checks'
+import { movementBindings } from './movement-bindings'
 import { object } from '@dcl-editor/contract'
 import { inspectModel } from '@ui/model-info'
 import { PLAY_EMOTE_PERMISSION } from '@ui/avatar-animations'
+import { runtimeModuleOf } from '@ui/prefabs/vendoring'
 
 function booleanLiteral(node: ts.Node) {
   return node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword
@@ -10,13 +12,16 @@ function booleanLiteral(node: ts.Node) {
 
 type MotionRefs = Record<'starts' | 'stops' | 'paths' | 'identifiers', Set<string>>
 
-function collectMotion(path: string, source: string, { starts, stops, paths, identifiers }: MotionRefs) {
-  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
+function collectMotion(file: ts.SourceFile, { starts, stops, paths, identifiers }: MotionRefs) {
   const imports = new Map<string, string>()
+  const namespaces = new Set<string>()
   for (const statement of file.statements) {
     if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) ||
-        statement.importClause?.isTypeOnly || !['./runtime/avatarAction', './scripts/runtime/avatarAction', '~runtime/avatarAction'].includes(statement.moduleSpecifier.text)) continue
+        statement.importClause?.isTypeOnly) continue
+    const spec = statement.moduleSpecifier.text
+    if (spec !== '~runtime/avatarAction' && runtimeModuleOf(spec, file.fileName) !== 'avatarAction.ts') continue
     const names = statement.importClause?.namedBindings
+    if (names && ts.isNamespaceImport(names)) namespaces.add(names.name.text)
     if (names && ts.isNamedImports(names)) {
       for (const spec of names.elements) if (!spec.isTypeOnly) imports.set(spec.name.text, spec.propertyName?.text ?? spec.name.text)
     }
@@ -24,11 +29,14 @@ function collectMotion(path: string, source: string, { starts, stops, paths, ide
   function visit(node: ts.Node) {
     if (ts.isStringLiteralLike(node)) paths.add(node.text)
     if (ts.isIdentifier(node)) identifiers.add(node.text)
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && imports.has(node.expression.text)) {
+    if (ts.isCallExpression(node)) {
+      const fn = node.expression
+      const name = ts.isIdentifier(fn) ? imports.get(fn.text)
+        : ts.isPropertyAccessExpression(fn) && ts.isIdentifier(fn.expression) && namespaces.has(fn.expression.text) ? fn.name.text : undefined
       const [id, src, loop, upper] = node.arguments
-      if (id && ts.isStringLiteralLike(id)) {
-        if (imports.get(node.expression.text) === 'stopAction') stops.add(id.text)
-        if (imports.get(node.expression.text) === 'playAction' && src && ts.isStringLiteralLike(src) && loop && booleanLiteral(loop) &&
+      if (name && id && ts.isStringLiteralLike(id)) {
+        if (name === 'stopAction') stops.add(id.text)
+        if (name === 'playAction' && src && ts.isStringLiteralLike(src) && loop && booleanLiteral(loop) &&
             (!upper || booleanLiteral(upper))) {
           starts.add(JSON.stringify([id.text, src.text, loop.kind === ts.SyntaxKind.TrueKeyword, upper?.kind === ts.SyntaxKind.TrueKeyword]))
         }
@@ -58,7 +66,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
   let imported = 0
   const aimedActions: string[] = []
   let directPlayback = false
-  let movement = false
+  const scripts = new Map<string, ts.SourceFile>()
   let stop = false
   const issues: string[] = []
   const blockers: string[] = []
@@ -73,17 +81,21 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
     if (/^animations\/.+_emote\.glb$/i.test(path)) imported++
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     const source = decode.decode(bytes)
-    if (clips.length || (bound.length && source.includes('avatarAction')) ||
+    if (clips.length || source.includes('AvatarMovement') || (bound.length && source.includes('avatarAction')) ||
         (plannedActions && source.includes('AMT_HIDE_AVATARS'))) {
-      collectMotion(path, source, { starts, stops, paths, identifiers })
+      const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
+      scripts.set(path, file)
+      collectMotion(file, { starts, stops, paths, identifiers })
     }
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
         !/\b(?:addInteractions|inputSystem\.(?:isTriggered|isPressed))\s*\(/.test(source)) aimedActions.push(path)
     directPlayback ||= /\btrigger(?:Scene)?Emote\s*\(/.test(source)
-    movement ||= /\bAvatarMovement\.(?:create|createOrReplace|getMutable)\s*\(/.test(source) && /\banimation\s*[:=]/.test(source)
     stop ||= /\bstopEmote\s*\(/.test(source)
   }
-  const usesPlayer = identifiers.has('PlayerEntity')
+  const { assigned: movement, paths: movementPaths, released } = movementBindings(scripts)
+  if (!released && clips.some(c => c.playback === 'movement' && bound.some(a => a.id === c.action))) {
+    blockers.push('Release movement with AvatarMovement.deleteFrom(engine.PlayerEntity) on exit and reset.')
+  }
   for (const action of bound) {
     const matches = clips.filter(c => c.action === action.id)
     if (!matches.length) blockers.push(action.id + ' needs a planned avatar clip.')
@@ -99,8 +111,8 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
         }
       }
       if (clip.playback === 'movement') {
-        if (!movement || !usesPlayer || typeof clip.path !== 'string' || !paths.has(clip.path))
-          blockers.push(action.id + ' needs AvatarMovement on the player with ' + clip.path)
+        if (typeof clip.path !== 'string' || !movementPaths.has(clip.path))
+          blockers.push(action.id + ' needs AvatarMovement on the player with ' + clip.path + '. Use a literal path or local constant for animation.src.')
         continue
       }
       const args = JSON.stringify([action.id, clip.path, clip.loop, clip.upperBody === true])
@@ -116,7 +128,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
       if (!files.has(clip.path)) issues.push('Missing avatar file ' + clip.path)
       else if (!paths.has(clip.path)) issues.push('No script reference found for ' + clip.path + '. Check the action controller.')
     }
-    if (plannedClips.some(c => object(c) && c.playback === 'movement') && (!movement || !usesPlayer)) {
+    if (plannedClips.some(c => object(c) && c.playback === 'movement') && !movement) {
       issues.push('No player movement animation found. Bind the moving clips on engine.PlayerEntity via AvatarMovement.')
     }
     if (plannedClips.some(c => object(c) && c.playback === 'emote') && ((!identifiers.has('triggerSceneEmote') && !starts.size) || !permission)) {

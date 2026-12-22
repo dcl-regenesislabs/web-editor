@@ -272,6 +272,59 @@ it('requires a real moving clip and matching action, loop, mask and cleanup call
   expect(build()).toMatchObject({ blockers: [], issues: [], stop: true, directPlayback: true })
 })
 
+it('traces movement clips to the player and checks release even in a separate cleanup function', () => {
+  const files = scene()
+  const path = 'animations/Chop_emote.glb'
+  files.set(path, readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  const encoder = new TextEncoder()
+  const start = 'AvatarMovement.createOrReplace(engine.PlayerEntity, { animation: { src } })'
+  const end = 'AvatarMovement.deleteFrom(engine.PlayerEntity)'
+  const check = (code: string, cleanup = end) => {
+    files.set('src/scripts/Ride.ts', encoder.encode(`const src = '${path}'\n${code}`))
+    files.set('src/scripts/Reset.ts', encoder.encode('export function reset() { ' + cleanup + '\n}'))
+    return motionEvidence(files, [{ id: 'ride', avatar: 'clip' }], [{ action: 'ride', path, playback: 'movement' }]).blockers
+  }
+  expect(check('// ' + start)).toEqual([expect.stringContaining('AvatarMovement')])
+  expect(check(start.replace('engine.PlayerEntity', 'npc'))).toHaveLength(1)
+  expect(check(start.replace('src }', 'src: "other.glb" }'))).toHaveLength(1)
+  expect(check(start, '// ' + end)).toEqual([expect.stringContaining('deleteFrom')])
+  expect(check(start, 'AvatarMovement.deleteFrom(npc)')).toHaveLength(1)
+  expect(check(start)).toEqual([])
+  expect(check('const player = engine.PlayerEntity; AvatarMovement.getMutable(player).animation = { src }')).toEqual([])
+  const table = 'const clips = { air: src, idle: "other.glb" } as const\n'
+  expect(check(table + start.replace('{ src }', '{ src: clips.air }'))).toEqual([])
+  expect(check(table + start.replace('{ src }', '{ src: clips.idle }'))).toHaveLength(1)
+  expect(check(table + start.replace('{ src }', '{ src: clips["air"] }'))).toEqual([])
+  expect(check('const choose = () => src\n' + start.replace('{ src }', '{ src: choose() }'))).toEqual([])
+  expect(check(`
+    class Rider {
+      drive(src: string) { ${start} }
+      tick(air: boolean) {
+        let pose = 'other.glb'
+        if (air) pose = src
+        this.drive(pose)
+      }
+    }`)).toEqual([])
+  expect(check('function ride() { const src = "other.glb"; ' + start + ' }')).toHaveLength(1)
+})
+
+it('resolves nested namespace imports of the shared action helper only', () => {
+  const files = scene()
+  const path = 'animations/Chop_emote.glb'
+  files.set(path, readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  const encoder = new TextEncoder()
+  files.set('scene.json', encoder.encode('{"requiredPermissions":["ALLOW_TO_TRIGGER_AVATAR_EMOTE"]}'))
+  const check = (from: string) => {
+    files.set('src/scripts/game/Work.ts', encoder.encode(`
+      import * as motion from '${from}'
+      motion.playAction('cut', '${path}', true)
+      motion.stopAction('cut')`))
+    return motionEvidence(files, [{ id: 'cut', avatar: 'clip' }], [{ action: 'cut', path, playback: 'emote', loop: true }]).blockers
+  }
+  expect(check('../runtime/avatarAction')).toEqual([])
+  expect(check('./runtime/avatarAction')).toHaveLength(2)
+})
+
 it('finds clip references after interpolated strings in the action controller', () => {
   const files = scene()
   const path = 'animations/Chop_emote.glb'
