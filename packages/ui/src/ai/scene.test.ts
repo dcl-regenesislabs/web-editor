@@ -605,28 +605,21 @@ describe('assistant scene requests', () => {
     expect(state.snapshot['0']).toEqual({ SkyboxTime: { fixedTime: 50400, transitionMode: 1 }, GlobalLight: light })
   })
 
-  it('lets players walk through a sky and its mist', async () => {
+  it.each([
+    { code: 'addons.atmosphere (root, {})', atmosphere: true, mask: 0 },
+    { code: '// addons.atmosphere(root, {})\nroot', atmosphere: false, mask: 3 }
+  ])('sets collisions on the model and its copies from the built atmosphere ($atmosphere)', async ({ code, atmosphere, mask }) => {
+    editing({ '512': { Transform: {} }, '513': { Transform: {} } })
     const budget = await sceneBudget()
-    const snapshot = state.snapshot
-    const set = setValue.getMockImplementation()
-    onTestFinished(() => { state.snapshot = snapshot; setValue.mockImplementation(set!) })
-    setValue.mockImplementation(async (key: string, ...args: unknown[]) => {
-      const [id, component, json] = args as string[]
-      state.snapshot[id][component] = JSON.parse(json)
-      status.set(key, '✓ set')
-    })
-    const placed = async (code: string) => {
-      state.snapshot = { '512': { Transform: {} } }
-      vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
-      vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
-      vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
-        sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
-      vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('models/src/\n'))
-      await browserSceneRequest({ type: 'buildModel', into: '512', code }, new AbortController().signal)
-      return state.snapshot['512'].GltfContainer
+    vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [], atmosphere })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
+      sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    await browserSceneRequest({ type: 'buildModel', into: '512', also: ['513'], code }, new AbortController().signal)
+    for (const id of ['512', '513']) {
+      expect(state.snapshot[id].GltfContainer).toMatchObject({ visibleMeshesCollisionMask: mask })
+      if (atmosphere) expect(state.snapshot[id].GltfContainer).toMatchObject({ invisibleMeshesCollisionMask: 0 })
     }
-    expect(await placed('addons.atmosphere(root, {})')).toMatchObject({ visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
-    expect(await placed('root')).toMatchObject({ visibleMeshesCollisionMask: 3 })
   })
 
   it('refuses implicit rescaling of a primitive with attached gameplay entities before building or downloading', async () => {

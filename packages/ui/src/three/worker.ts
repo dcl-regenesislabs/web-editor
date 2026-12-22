@@ -1,5 +1,5 @@
 import { sampleAvatar } from './avatar-motion'
-import { atmosphere } from './atmosphere'
+import { atmosphere, isAtmosphereLayer } from './atmosphere'
 import { generateDistrict, strew, type Looks } from './district'
 import { architecture } from './district-architecture'
 import type { DistrictLayer } from '@dcl-editor/contract'
@@ -250,8 +250,10 @@ async function build({ code, name: model, surface, detail, avatar }: Extract<Thr
   const warnings = stripVertexColors(root)
   singleSided(root)
   const project = libraryProjection()
+  let surrounds = false
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return
+    if (isAtmosphereLayer(node)) surrounds = true
     const name = libraryOf(node)
     if (name !== undefined) node.geometry = project(node.geometry, node.matrixWorld, metresPerTile(name))
   })
@@ -267,7 +269,7 @@ async function build({ code, name: model, surface, detail, avatar }: Extract<Thr
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
   const { glb, used } = externalizeLibraryImages(exported)
   const times = { geometry: Math.max(0, Math.round(ready - started - surfaces)), surfaces: Math.round(surfaces), glb: Math.round(now() - ready) }
-  reply({ kind: 'built', glb, times, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])
+  reply({ kind: 'built', glb, times, atmosphere: surrounds, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])
 }
 
 function externalUris(glb: ArrayBuffer, given: Record<string, ArrayBuffer>): boolean {

@@ -1,6 +1,6 @@
 import { Box3, FrontSide, Mesh, type MeshStandardMaterial, Group, Raycaster, Vector3 } from 'three'
 import { beforeAll, expect, it, vi } from 'vitest'
-import { atmosphere } from './atmosphere'
+import { atmosphere, isAtmosphereLayer } from './atmosphere'
 
 beforeAll(() => {
   const ctx = new Proxy({}, { get: (_, key) => (key === 'canvas' ? { width: 4, height: 4 } : () => ({ addColorStop() {} })), set: () => true })
@@ -31,6 +31,17 @@ it('leaves the air clear without mist and refuses values it cannot draw', () => 
   expect(built({ mist: 0 }).children.map((c) => c.name)).toEqual(['Sky'])
   expect(() => built({ mist: 2 })).toThrow('mist')
   expect(() => built({ zenith: 'red' })).toThrow('#rrggbb')
+})
+
+it('identifies sky and mist meshes even if a model renames them', () => {
+  const sky = built({ mist: 0.5 })
+  for (const layer of sky.children) {
+    layer.name = ''
+    expect(isAtmosphereLayer(layer)).toBe(true)
+  }
+  const prop = new Mesh()
+  prop.name = 'Sky'
+  expect(isAtmosphereLayer(prop)).toBe(false)
 })
 
 it('never cuts a layer of mist off in a hard line, also for a player outside it', () => {

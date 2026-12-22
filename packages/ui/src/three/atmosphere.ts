@@ -21,6 +21,8 @@ const RINGS = 10
 const PANELS = 16
 // how far out each veil of mist stands: several faint ones read as depth, one strong one reads as a wall
 const VEILS = [0.5, 0.6, 0.7, 0.79, 0.88, 0.96]
+const layers = new WeakSet<T.Object3D>()
+export const isAtmosphereLayer = (node: T.Object3D) => layers.has(node)
 
 function number(value: unknown, fallback: number, low: number, high: number, key: string): number {
   if (value === undefined) return fallback
@@ -131,6 +133,7 @@ export function atmosphere(root: T.Object3D, o: Atmosphere): void {
   })
   const above = new T.Mesh(dome(width * 0.985, depth * 0.985, height), glow(sky, false))
   above.name = 'Sky'
+  layers.add(above)
   root.add(above)
   if (mist === 0) return
   const alpha = 1 - (1 - 0.97 * mist ** 0.7) ** (1 / VEILS.length)
@@ -155,6 +158,7 @@ export function atmosphere(root: T.Object3D, o: Atmosphere): void {
   VEILS.forEach((reach, i) => {
     const mesh = new T.Mesh(veil(width * reach, depth * reach, height * (0.3 + 0.06 * i)), haze)
     mesh.name = 'Mist ' + (i + 1)
+    layers.add(mesh)
     root.add(mesh)
   })
 }

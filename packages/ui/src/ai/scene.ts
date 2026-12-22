@@ -614,7 +614,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const detail = request.detail
   if (detail !== undefined && detail !== 'high') throw new Error('buildModel detail must be "high" or omitted.')
   const buildStarted = performance.now()
-  const { bytes: raw, library, warnings, notes, times } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail)
+  const { bytes: raw, library, warnings, notes, times, atmosphere } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail)
   const { bytes, info, sourceTextures } = await prepareModelTextures(raw, detail, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
   if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')
@@ -650,7 +650,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     warnings.push('The model or its shared textures will appear after the next scene build.')
   }
   const into = request.into === undefined ? undefined : entity(request.into)
-  const earlier = earlierCopies(into, slug, rel, request.collisions)
+  const collisions = request.collisions ?? (atmosphere ? 'none' : undefined)
+  const earlier = earlierCopies(into, slug, rel, collisions)
   // the old build stays: undo can still point the entity back at it, and Assets can delete it
   const before = await sceneBudget()
   let display
@@ -668,10 +669,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const displayScale = display?.scale?.x
   // a build takes seconds to minutes: placed after Play started, the model would be runtime-only and gone on Stop
   if (!state.frozen) throw new Error(`Play started while ${name} was building. Its files are saved; stop Play, then build it again from its script.`)
-  // it surrounds the scene: solid, its mist would wall players in, and a click must reach what stands around it
-  const surrounds = /\batmosphere\(/.test(code)
-  const placed = await placeGltf({ ...request, ...(surrounds ? { collisions: request.collisions ?? 'none' } : {}), ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds)
-  const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, request.collisions, held, info.bounds)
+  const placed = await placeGltf({ ...request, collisions, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds)
+  const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, collisions, held, info.bounds)
   if (info.animations?.length && request.autoplay !== false) {
     const states = info.animations.map((clip, i) => ({ clip, playing: i === 0, loop: true, speed: 1, weight: 1 }))
     for (const { id } of [placed, ...also]) {
@@ -713,7 +712,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const overMaterials = materialsGrowthWarning(before, scene)
   if (overMaterials !== null) advice.push(overMaterials)
   warnings.push(...advice)
-  if (typeof placed.id === 'string' && surrounds && request.script === undefined) await uiSetEntityFlag(placed.id, 'inspector::Lock', true)
+  if (typeof placed.id === 'string' && atmosphere && request.script === undefined) await uiSetEntityFlag(placed.id, 'inspector::Lock', true)
   return { ...placed, ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: modelLimits(detail), kb: Math.round(bytes.length / 1024), scene }
 }
 
