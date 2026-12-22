@@ -1349,3 +1349,63 @@ A policy change, recorded here without a benchmark: no before and after runs wer
 - The land grows to the planned footprint before any writer starts, up to 1024 parcels, unless the creator fixed it. An
   area above the published build limit for that footprint is refused.
 - A planned clip whose model is still building is reported as pending, not as a mismatch to resolve.
+
+## 2026-12-22: a restart that does not count the last pickup again (#244)
+
+The defect of the 2026-12-15 entry, seen from the client: a button's `onPress` clears the run and calls `movePlayerTo`,
+and the script's `update` still finds the player on the last pickup. The scripted play that caught it no longer runs
+(#226), so the fix is a runtime module, `localRestart`, that holds scoring until the player is seen at the start.
+
+One turn per request, local editor, Opus 5.5, `DCL_SCENE_KIT=1`, a fresh scene each. No request named the module. Each
+game was then played and restarted by hand-driven `playtest` calls.
+
+| Request | Prompt | Restart written | Counter after a restart |
+| --- | --- | --- | --- |
+| Volcano, step on 3 runes | names the module; "Respawn" still says `movePlayerTo` | `movePlayerTo` | 1/3 in 3 of 3 |
+| Volcano, same request | "Respawn" describes the module | `LocalRestart` | 0/3 in 3 of 3 |
+| Collect 5 coins | same | `LocalRestart` | 0/5 in 4 of 4 |
+| Walk through 4 gates | same | `LocalRestart` | 0/4 in 4 of 4 |
+| Shared: 6 crystals, the server keeps the count | same | server resets, `LocalRestart` moves the player | 0/6 in 2 of 2 |
+
+The prompt entry decided it, not the module: with two entries for one job, the turn followed the API list. One run per
+row, so this shows the wording can work, not how often. The module writer's text was not exercised.
+
+In a hand-written control scene, a start outside the scene left the player where they were: scoring stayed off, `failed`
+came on at 5 s, and walking 3 m away turned scoring back on.
+
+## 2026-12-22: one assistant, without switches (#238)
+
+`DCL_SCENE_KIT`, `DCL_MODEL_STUDIO`, `DCL_FAST_MODELS` and `DCL_FAST_COORDINATOR` are gone, so the tables above that
+name them describe setups that no longer exist. Scene Kit and Model Studio are always on. The assistant, its writers and
+its reviewers run at medium effort. Only the short patch tried before a model rewrite runs at low (#232).
+
+The deployed service (v0.3.32) ran with the first three set, the "Scene Kit" rows of the 2026-12-17 entry. Against it:
+
+- A first text-only model draft goes from low effort to medium.
+- The assistant no longer writes the first draft of a simple prop itself: a model writer does, one more model call.
+- The review of such a prop goes from low effort to medium.
+
+So production loses Fast Models. Measured on main at `8cbba42d` with Opus 5.5, by changing only that flag's effort: eight
+fixed briefs (spyglass, alarm clock, dog, tower, gear engine, telescope, console, street lamp), three models per brief and
+arm, through the real writer, repair, review and exporter in a browser without the engine. Both arms were reviewed at medium.
+
+| Same brief, 24 models per arm | First draft at low | First draft at medium |
+| --- | --- | --- |
+| Median time per model | 25.6 s | 63.3 s |
+| Mean cost per model | $0.11 | $0.20 |
+| Exported at the first try | 21 | 18 |
+| Mean score, 1 to 5 | 2.98 | 4.06 |
+| Scores of 2 or less | 11 of 48 | 0 of 48 |
+| Kept by both judges | 2 | 21 |
+
+Two Claude judges scored each pair from its studio pictures, without labels and in opposite orders. They split on one
+pair. The low drafts had parts that do not meet: a lens outside its tube, a console panel propped on its cabinet, clock
+hands in pieces. The review at medium did not repair them. The dog is the exception: both arms scored 4.0, and low won
+two of its three pairs.
+
+Whole turns in the editor, one or two pairs per request, are too few to compare times: spyglass 33 and 36 s with Fast
+Models against 45 and 39 s, clock 55 against 120 s, dog 61 against 38 s. Both judges preferred the medium model in the
+three pairs where the assistant had written the draft itself. One observatory pair took 416 s and $2.60 with Fast Models;
+without it the turn was cut at the 480 s limit of the test, at $3.36.
+
+Not measured: whole games, a person's judgement, and the medium review of a simple prop on its own.

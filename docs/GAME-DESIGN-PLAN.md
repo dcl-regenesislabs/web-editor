@@ -30,7 +30,7 @@ through their centres and the direct gap from arrival to the farthest area.
 For one area the estimate only measures its diameter. These estimates assume
 10 m/s on foot and cannot establish which shortcuts are passable. The creator and the game determine the shape, scale and pacing.
 
-With ready Scene Kit jobs, `footprint.fit` asks the editor to grow the land
+With ready jobs, `footprint.fit` asks the editor to grow the land
 using `sceneSettings.fitArea` before dispatch. It defaults on for recognized
 new game requests. Set it to false for creator-fixed land. A fit stops
 at 1024 parcels (512 × 512 m). A design with an area above the published build limit,
@@ -230,7 +230,7 @@ Use the [pinned upstream SDK skills](../packages/service/skills/README.md) for A
 
 | Keep from main | Change deliberately |
 |---|---|
-| [Game plan](../packages/service/src/ai/game-plan.ts) and [Scene Kit plan](../packages/service/src/ai/prefab-plan.ts) | Normalize accepted plans once. Keep the old format readable. Remove duplicate descriptions as fields migrate. |
+| [Game plan](../packages/service/src/ai/game-plan.ts) and [its parts and jobs](../packages/service/src/ai/prefab-plan.ts) | Normalize accepted plans once. Keep the old format readable. Remove duplicate descriptions as fields migrate. |
 | [Script writer](../packages/service/src/ai/module-writer.ts) and [model queue](../packages/service/src/ai/model-builds.ts) | Give each writer a small view of one plan revision. Reject stale results before applying them. |
 | [Resource Node](../packages/kit/prefabs/resource-node/ai.md), [Sell Point](../packages/kit/prefabs/sell-point/ai.md), [Shop](../packages/kit/prefabs/shop/ai.md), [Shove](../packages/kit/runtime-modules/shove.ts) | Check each behavior against the design. Resource Node supplies a swing while gathering. It still needs an idle equipment binding. Shop upgrades persist across visits. Resolve race-local ownership before selecting the implementation. |
 | [Editor animation library](../packages/ui/src/avatar-animations/library.json) and [built-ins](../packages/ui/src/avatar-animations/builtin.json) | Prefer the gathering swing or a verified mining clip and a compatible tool. The built-in push fits a shove. Social gestures belong to celebrations. |

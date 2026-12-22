@@ -47,17 +47,14 @@ for (const name of ['worker', 'optimizer']) {
   integrity[file] = sri(fs.readFileSync(path.join(dist, file)))
 }
 
-let recipes = []
-if (process.env.DCL_SCENE_KIT === '1') {
-  const file = 'three/prefab-models.js'
-  recipes = JSON.parse(fs.readFileSync(path.join(repo, 'packages/kit/model-recipes.json'), 'utf8'))
-  await bundle({
-    entryPoints: [path.join(repo, 'packages/ui/src/three/recipes/worker.js')], outfile: path.join(dist, file),
-    bundle: true, minify: true, format: 'iife', target: 'es2022', legalComments: 'none',
-    define: { process: 'undefined' }, alias: { three: path.join(repo, 'node_modules/three') }
-  })
-  integrity[file] = sri(fs.readFileSync(path.join(dist, file)))
-}
+const recipesFile = 'three/prefab-models.js'
+const recipes = JSON.parse(fs.readFileSync(path.join(repo, 'packages/kit/model-recipes.json'), 'utf8'))
+await bundle({
+  entryPoints: [path.join(repo, 'packages/ui/src/three/recipes/worker.js')], outfile: path.join(dist, recipesFile),
+  bundle: true, minify: true, format: 'iife', target: 'es2022', legalComments: 'none',
+  define: { process: 'undefined' }, alias: { three: path.join(repo, 'node_modules/three') }
+})
+integrity[recipesFile] = sri(fs.readFileSync(path.join(dist, recipesFile)))
 
 const catalog = writePrefabCatalog(path.join(repo, 'packages/kit/prefabs'), dist, recipes)
 integrity[catalog.file] = catalog.integrity

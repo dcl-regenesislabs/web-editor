@@ -41,10 +41,7 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - run: npm ci
       - run: npm run export-static -w @dcl-editor/scene
-      # the deployed service runs DCL_SCENE_KIT=1, whose prefab catalog the bundle must carry
       - run: npm run build -w @dcl-editor/web
-        env:
-          DCL_SCENE_KIT: '1'
       - run: node packages/web/scripts/package-dist.mjs
       # oddish publishes a vX.Y.Z tag as tag-vX.Y.Z and never on latest
       - name: Publish the release on latest
