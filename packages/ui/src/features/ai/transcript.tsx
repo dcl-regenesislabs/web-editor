@@ -37,7 +37,7 @@ export function AiSetup(props: {
           <div key={p.id} className="eui-ai-setup-row">
             <span className="pl">{p.label}</span>
             {p.available ? (
-              <span className="ready"><DclCheckmark size={16} /> Ready</span>
+              <span className="ready"><DclCheckmark size="sm" /> Ready</span>
             ) : (
               <span className="cmds">{p.reason ?? 'Unavailable'}</span>
             )}
@@ -124,7 +124,7 @@ export function MessageList(props: {
                     <ActivityGroup key={j} items={g} running={inProgress} />
                   ) : (
                     <span key={j} className={`eui-ai-tool ${MUTATION_TOOLS.has(g.t.tool) ? 'edit' : ''}`}>
-                      <span className="ti">{inProgress ? <Spinner size="xs" /> : <DclCheckmark size={16} />}</span>
+                      <span className="ti">{inProgress ? <Spinner size="xs" /> : <DclCheckmark size="sm" />}</span>
                       {toolLabel(g.t, inProgress)}
                       {g.n > 1 && <span className="n">×{g.n}</span>}
                     </span>

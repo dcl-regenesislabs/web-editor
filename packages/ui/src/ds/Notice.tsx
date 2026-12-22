@@ -26,7 +26,7 @@ export function Notice(props: {
       <div className="body">{props.children}</div>
       {props.onDismiss !== undefined && (
         <button className="x" {...labelTip(props.dismissTip ?? 'Dismiss')} onClick={props.onDismiss}>
-          <DclClose size={14} />
+          <DclClose size="sm" />
         </button>
       )}
     </div>

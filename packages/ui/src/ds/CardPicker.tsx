@@ -38,7 +38,7 @@ export function CardPicker(props: {
         const body = (
           <>
             {image === null ? (
-              <span className="ph"><DclItem size={18} /></span>
+              <span className="ph"><DclItem size="md" /></span>
             ) : (
               <img src={image} alt="" crossOrigin="anonymous" loading="lazy" />
             )}

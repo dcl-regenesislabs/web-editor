@@ -80,7 +80,7 @@ export function SceneLoader(props: { project: string }): JSX.Element {
   return (
     <div className="eui-loading">
       <div className="eui-loading-card">
-        {error === null ? <Spinner size="xl" /> : <div className="eui-loading-x"><DclAlert size={40} /></div>}
+        {error === null ? <Spinner size="xl" /> : <div className="eui-loading-x"><DclAlert size="xl" /></div>}
         <div className="eui-loading-title">
           {error === null
             ? `Starting ${title ?? 'your scene'}…`

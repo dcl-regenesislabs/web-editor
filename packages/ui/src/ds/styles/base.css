@@ -199,7 +199,7 @@
 .eui-tool-group .eui-btn.icon { width: 30px; height: var(--control-h-dense); border-radius: var(--r-control); }
 .eui-tool-group .eui-btn.icon.active {
   background: var(--primary-selected);
-  color: var(--error-text);
+  color: var(--text);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent), 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 .eui-toolbar .eui-btn.icon.closed { color: var(--text-3); }
@@ -981,6 +981,13 @@
 .eui-ds-spinner.md { width: var(--icon-md); height: var(--icon-md); }
 .eui-ds-spinner.lg { width: var(--icon-lg); height: var(--icon-lg); }
 .eui-ds-spinner.xl { width: var(--icon-xl); height: var(--icon-xl); }
+/* the design system's icons (dcl-icons.tsx), on the same ladder */
+.eui-dcl-icon { flex: none; }
+.eui-dcl-icon.xs { width: var(--icon-xs); height: var(--icon-xs); }
+.eui-dcl-icon.sm { width: var(--icon-sm); height: var(--icon-sm); }
+.eui-dcl-icon.md { width: var(--icon-md); height: var(--icon-md); }
+.eui-dcl-icon.lg { width: var(--icon-lg); height: var(--icon-lg); }
+.eui-dcl-icon.xl { width: var(--icon-xl); height: var(--icon-xl); }
 .eui-ds-spinner svg { width: 100%; height: 100%; animation: eui-ds-spin 0.9s linear infinite; }
 .eui-ds-spinner .track { stroke: var(--fill-5); }
 .eui-ds-spinner .arc { stroke: var(--spinner-arc, var(--brand)); }

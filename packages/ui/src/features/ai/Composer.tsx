@@ -54,7 +54,7 @@ export function Composer(props: {
         {entities.length > 0 ? (
           entities.map((e) => (
             <span key={e.id} className="eui-ai-ctx on" data-tip="The assistant sees this entity and its components">
-              <DclItem size={14} />
+              <DclItem size="sm" />
               <span className="nm">{e.name}</span>
               {entities.length === 1 && (
                 <span className="ct">
@@ -62,13 +62,13 @@ export function Composer(props: {
                 </span>
               )}
               <button className="x" onClick={() => props.onUnselectEntity(e.id)} aria-label={`Unselect ${e.name}`}>
-                <DclClose size={14} />
+                <DclClose size="sm" />
               </button>
             </span>
           ))
         ) : (
           <span className="eui-ai-ctx empty" data-tip="Select an entity to scope edits to it">
-            <DclItem size={14} />
+            <DclItem size="sm" />
             <span className="ct">Whole scene</span>
           </span>
         )}
@@ -80,7 +80,7 @@ export function Composer(props: {
               L{selection.startLine}–{selection.endLine}
             </span>
             <button className="x" onClick={props.onClearSelection} aria-label="Remove code">
-              <DclClose size={14} />
+              <DclClose size="sm" />
             </button>
           </span>
         )}
@@ -102,7 +102,7 @@ export function Composer(props: {
             <span key={i} className="eui-ai-attachment" title={img.name}>
               <img src={img.dataUrl} alt={img.name} />
               <button className="rm" aria-label={`Remove ${img.name}`} onClick={() => props.onRemoveImage(i)}>
-                <DclClose size={12} />
+                <DclClose size="xs" />
               </button>
             </span>
           ))}

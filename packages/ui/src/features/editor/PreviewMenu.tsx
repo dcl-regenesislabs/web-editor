@@ -31,7 +31,7 @@ export function PreviewMenu(props: { trigger: ReactNode; tip?: string; onPhoneLi
         }}
       >
         {props.trigger}
-        <DclChevronDown size={16} />
+        <DclChevronDown size="sm" />
       </button>
       {open && (
         <>

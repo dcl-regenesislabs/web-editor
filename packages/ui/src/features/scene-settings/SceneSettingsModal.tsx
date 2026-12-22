@@ -71,7 +71,7 @@ export function SceneSettingsModal(props: {
       scrimClose={!busy}
       footer={
         <>
-          {err !== null && <span className="eui-ss-err"><DclAlert size={16} />{err}</span>}
+          {err !== null && <span className="eui-ss-err"><DclAlert size="sm" />{err}</span>}
           <Button onClick={props.onClose}>Cancel</Button>
           <Button variant="primary" disabled={s === null || busy} onClick={() => void save()}>
             {busy ? 'Saving…' : 'Save'}
@@ -216,7 +216,7 @@ function SpawnRow(props: {
                   onChange={(e) => cam(k, Number(e.target.value))} />
               </label>
             ))}
-            <button className="eui-link" aria-label="Clear the camera target" onClick={() => props.onChange({ ...sp, cameraTarget: undefined })}><DclClose size={14} /></button>
+            <button className="eui-link" aria-label="Clear the camera target" onClick={() => props.onChange({ ...sp, cameraTarget: undefined })}><DclClose size="sm" /></button>
           </>
         ) : (
           <button className="eui-link" onClick={() => props.onChange({ ...sp, cameraTarget: { x: sp.position.x, y: sp.position.y, z: sp.position.z + 1 } })}>

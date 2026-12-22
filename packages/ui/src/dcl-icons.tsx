@@ -3,10 +3,14 @@
 // shadow root. Take a new one from there under its own name; icons.tsx (lucide) covers the panels.
 import type { ReactNode } from 'react'
 
+// a step of the --icon-* ladder, sized in CSS as Spinner is: never a number (R13)
+export const DCL_ICON_SIZES = ['xs', 'sm', 'md', 'lg', 'xl'] as const
+export type DclIconSize = (typeof DCL_ICON_SIZES)[number]
+
 // `box` crops a drawing that fills only part of its 24px box, so it sits at the size of its neighbours.
 const dcl = (drawing: ReactNode, box = '0 0 24 24') => {
-  const Icon = (props: { size?: number }): JSX.Element => (
-    <svg width={props.size ?? 20} height={props.size ?? 20} viewBox={box} fill="none" aria-hidden="true">
+  const Icon = (props: { size?: DclIconSize }): JSX.Element => (
+    <svg className={`eui-dcl-icon ${props.size ?? 'md'}`} viewBox={box} fill="none" aria-hidden="true">
       {drawing}
     </svg>
   )

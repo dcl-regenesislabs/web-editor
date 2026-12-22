@@ -317,7 +317,7 @@ function SceneCodeErrorOverlay(props: { health: SceneHealth; project: string | n
   return (
     <div className="eui-loading">
       <div className="eui-loading-card">
-        <div className="eui-loading-x"><DclAlert size={40} /></div>
+        <div className="eui-loading-x"><DclAlert size="xl" /></div>
         <div className="eui-loading-title">
           {props.health.kind === 'build' ? 'Your scene has a code error' : 'Your scene’s code crashed'}
         </div>
@@ -367,7 +367,7 @@ function SceneHealthBanner(props: { health: SceneHealth; onLogs: () => void }): 
         </LinkButton>
       )}
       <LinkButton className="act" onClick={props.onLogs}>View logs</LinkButton>
-      <button className="eui-stall-x" onClick={() => setDismissed(props.health)} {...labelTip('Dismiss')}><DclClose size={16} /></button>
+      <button className="eui-stall-x" onClick={() => setDismissed(props.health)} {...labelTip('Dismiss')}><DclClose size="sm" /></button>
     </div>
   )
 }
@@ -386,7 +386,7 @@ function InspectorStallNotice(props: { onLogs: () => void }): JSX.Element {
       </div>
       <LinkButton className="act" onClick={reloadEditor}>Reload editor</LinkButton>
       <LinkButton className="act" onClick={props.onLogs}>View logs</LinkButton>
-      <button className="eui-stall-x" onClick={() => setDismissed(true)} {...labelTip('Dismiss')}><DclClose size={16} /></button>
+      <button className="eui-stall-x" onClick={() => setDismissed(true)} {...labelTip('Dismiss')}><DclClose size="sm" /></button>
     </div>
   )
 }

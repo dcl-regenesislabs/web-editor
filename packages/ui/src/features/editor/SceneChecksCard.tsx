@@ -141,7 +141,7 @@ export function SceneChecksCard(): JSX.Element | null {
           </span>
           <b>{summary.text}</b>
           <span className={open ? 'caret open' : 'caret'} aria-hidden="true">
-            <DclChevronDown size={16} />
+            <DclChevronDown size="sm" />
           </span>
         </button>
         {fixable.length > 0 && (
@@ -172,7 +172,7 @@ export function SceneChecksCard(): JSX.Element | null {
           data-tip="Dismiss until this changes"
           onClick={() => setDismissed(signature)}
         >
-          <DclClose size={16} />
+          <DclClose size="sm" />
         </button>
       </div>
       {open && (

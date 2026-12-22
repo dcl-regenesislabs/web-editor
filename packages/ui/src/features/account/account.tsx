@@ -15,7 +15,7 @@ function Avatar(props: { face: string | null; size: number }): JSX.Element {
     <img className="eui-avatar" src={props.face} crossOrigin="anonymous" alt="" style={style} onError={() => setMissing(props.face)} />
   ) : (
     <span className="eui-avatar fallback" style={style}>
-      <DclPerson size={Math.round(props.size * 0.6)} />
+      <DclPerson />
     </span>
   )
 }
@@ -86,7 +86,7 @@ export function AccountBadge(props: { size?: 'sm' | 'lg'; onAccount?: () => void
 
   return (
     <span className={`eui-topbar-signin ${size}`} data-tip="Not signed in. Sign in to Decentraland to publish.">
-      <DclPerson size={16} />
+      <DclPerson size="sm" />
       <span>Signed out</span>
     </span>
   )

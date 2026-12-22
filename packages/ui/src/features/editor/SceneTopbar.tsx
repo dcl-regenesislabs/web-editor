@@ -107,7 +107,7 @@ export function SceneTopbar(props: {
           the click, or the first jump (Space) would stop the game */}
       {entry && canPlay && (
         <button key="play" className="eui-topbar-btn wide eui-topbar-play" data-tip="Play the scene as a player" onClick={() => void uiPlay()}>
-          <DclPlay size={16} /> Play
+          <DclPlay size="sm" /> Play
         </button>
       )}
       {entry && props.playing === true && (
@@ -118,7 +118,7 @@ export function SceneTopbar(props: {
           // the second click of a double click on Play lands here
           onClick={(e) => { if (e.detail < 2) void uiStop() }}
         >
-          <DclStop size={16} /> Stop
+          <DclStop size="sm" /> Stop
         </button>
       )}
       {entry ? modeSwitch : null}

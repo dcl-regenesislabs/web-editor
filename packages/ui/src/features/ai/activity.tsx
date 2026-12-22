@@ -107,11 +107,11 @@ export function ActivityGroup(props: { items: ToolUse[]; running: boolean }): JS
   return (
     <div className={`eui-ai-activity ${open ? 'open' : ''}`}>
       <button className="eui-ai-activity-head" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        <span className="ti">{props.running ? <Spinner size="xs" /> : <DclCheckmark size={16} />}</span>
+        <span className="ti">{props.running ? <Spinner size="xs" /> : <DclCheckmark size="sm" />}</span>
         <span className="lbl">{label}</span>
         {props.items.length > 1 && <span className="ct">{props.items.length} steps</span>}
         <span className="chev">
-          <DclChevronDown size={16} />
+          <DclChevronDown size="sm" />
         </span>
       </button>
       {open && (

@@ -186,7 +186,7 @@ export function LogsDrawer(props: {
           </>
         )}
         <button onClick={onClose} {...labelTip('Hide logs')}>
-          <DclClose size={16} />
+          <DclClose size="sm" />
         </button>
       </div>
       {tab === 'storage' && realm !== null ? (
