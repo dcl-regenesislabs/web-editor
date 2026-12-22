@@ -87,15 +87,6 @@ export const DclAssistant = dcl(
   <path fill="currentColor" d="M17.951 16.507a.503.503 0 0 1 .915 0l.616 1.357c.05.11.14.198.25.249l1.356.616a.503.503 0 0 1 0 .915l-1.357.616a.5.5 0 0 0-.249.25l-.616 1.355a.503.503 0 0 1-.915 0l-.616-1.355a.5.5 0 0 0-.25-.25l-1.356-.616a.503.503 0 0 1 0-.915l1.356-.616c.11-.05.2-.139.25-.25zM7.854 6.102a.8.8 0 0 1 1.456 0l1.403 3.086a.8.8 0 0 0 .396.397l3.086 1.403a.8.8 0 0 1 0 1.455l-3.086 1.403a.8.8 0 0 0-.396.396L9.31 17.329a.8.8 0 0 1-1.456 0l-1.403-3.085a.8.8 0 0 0-.396-.397l-3.086-1.403a.8.8 0 0 1 0-1.455l3.086-1.403a.8.8 0 0 0 .396-.397zm10.1-4.308a.503.503 0 0 1 .914 0l.616 1.357c.05.11.14.198.25.249l1.356.616a.503.503 0 0 1 0 .915l-1.357.616a.5.5 0 0 0-.249.25l-.616 1.356a.503.503 0 0 1-.915 0l-.616-1.356a.5.5 0 0 0-.25-.25l-1.356-.616a.503.503 0 0 1 0-.915l1.356-.616c.11-.05.2-.139.25-.25z" />
 )
 
-// GeneralNewChat
-export const DclNewChat = dcl(
-  <>
-    <path stroke="currentColor" strokeLinecap="round" strokeWidth="2" d="M9.84 5.158h-4a2 2 0 0 0-2 2v10.4a2 2 0 0 0 2 2h10.4a2 2 0 0 0 2-2v-4.24" />
-    <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" d="M19.697 8.42V3.767h-4.654m4.654 0-7.188 7.188" />
-    <path stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M15.043 3.767h4.654V8.42" />
-  </>
-)
-
 // GeneralImage
 export const DclImage = dcl(
   <>
