@@ -48,17 +48,25 @@ it('keeps players on a raised game map on all four sides and at the corners, inc
   for (const x of [0, 32, 64]) for (const z of [0, 24, 48]) {
     if (x === 32 && z === 24) continue
     const direction = new T.Vector3(x - 32, 0, z - 24)
-    const distance = direction.length()
     for (const y of [0.5, field.heightAt(x, z) + 6]) {
       const ray = new T.Raycaster(new T.Vector3(32, y, 24), direction.normalize())
-      const hit = ray.intersectObject(boundary!)[0]
-      expect(hit.distance).toBeLessThanOrEqual(distance + 0.001)
-      expect(hit.distance).toBeGreaterThan(distance - 0.5)
+      const { point } = ray.intersectObject(boundary!)[0]
+      expect(Math.min(point.x, point.z, 64 - point.x, 48 - point.z)).toBeCloseTo(1.25)
     }
   }
   expect(new T.Raycaster(new T.Vector3(32, 10, 24), new T.Vector3(0, -1, 0)).intersectObject(boundary!)).toEqual([])
   expect(ground({ ...input, map: { areas, edge: 'open' } }).root.getObjectByName('Perimeter_collider')).toBeUndefined()
   expect(ground({ custom }).root.getObjectByName('Perimeter_collider')).toBeUndefined()
+})
+
+it('keeps edge clearings and the spawn inside the perimeter even on small maps', () => {
+  const areas = [{ name: 'Camp', x: 3, z: 3, height: 0, radius: 2.5 }]
+  const map = { areas, spawn: [0.5, 3] }
+  const { root } = ground({ width: 16, depth: 16, setting: 'landscape', custom: { ...custom, rim: 0 }, map })
+  const box = new T.Box3().setFromObject(root.getObjectByName('Perimeter_collider')!)
+  expect(box.min.x).toBeCloseTo(0.15)
+  expect(box.min.z).toBeCloseTo(0.5)
+  expect(box.max.x).toBeCloseTo(14.75)
 })
 
 it.each(['avenue', 'switchback', 'crescent'])('leaves the %s approach, lots and landmark view clear for the pieces designed for them', (layout) => {
