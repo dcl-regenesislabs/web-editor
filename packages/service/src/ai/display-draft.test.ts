@@ -2,6 +2,7 @@ import { validateToolArguments } from '@earendil-works/pi-ai'
 import { expect, it, vi } from 'vitest'
 import { createModelBuilds, MODEL_WRITER_PROMPT, type ModelWriter, type WriterTurn } from './model-builds.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
+import { createSkillsComponent } from '../adapters/skills.ts'
 
 const usage = { cost: 0, input: 7, output: 4, cacheRead: 0, cacheWrite: 0 }
 const preview = { mimeType: 'image/jpeg', width: 40, height: 40, image: 'AAAA' }
@@ -61,8 +62,10 @@ it.each([false, true])('keeps inline props on the reviewed export path, refusal 
   expect(builds.takeReport()?.text).toContain('visual review: Small lip (edited)')
 })
 
-it('defaults the coordinator and model writer to Decentraland texture sizes even in high detail', () => {
-  for (const prompt of [WEB_ASSISTANT_PROMPT, MODEL_WRITER_PROMPT]) {
+it('defaults the coordinator and model writer to Decentraland texture sizes even in high detail', async () => {
+  // the coordinator reads the script rules on demand, before writing model code itself
+  expect(WEB_ASSISTANT_PROMPT).toContain('read model-building/script.md')
+  for (const prompt of [(await createSkillsComponent()).read('model-building/script.md'), MODEL_WRITER_PROMPT]) {
     expect(prompt).toContain('power-of-two textures up to 1024 px per side, even for AAA models')
     expect(prompt).toContain('Reserve larger high-detail canvases (up to 4096 px) for deliberate downsampling')
   }

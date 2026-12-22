@@ -204,7 +204,11 @@ function rigClaims(): RigClaims<Entity> {
 
 function applyClaims(claims: RigClaims<Entity>): void {
   const wanted = cameraOnTop(claims)
-  if (wanted === claims.applied) return
+  if (wanted === claims.applied) {
+    // The host can clear MainCamera after startup. Repair a lost binding,
+    // but leave an explicit replacement (e.g. a cutscene) in control.
+    if (wanted === null || MainCamera.getOrNull(engine.CameraEntity)?.virtualCameraEntity != null) return
+  }
   if (wanted !== null) {
     MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: wanted })
   } else if (MainCamera.getOrNull(engine.CameraEntity)?.virtualCameraEntity === claims.applied) {

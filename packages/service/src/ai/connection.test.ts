@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AssistantServerMessage } from '../../../contract/src/assistant.ts'
 import type { AiSendParams } from '../../../contract/src/shell.ts'
 import { createConnection, mobileTiming, modelTiming, parsePrompt, sceneTiming, toolTimeout } from './connection.ts'
-import { editorToolDeadlineMs } from '../../../contract/src/editor-tools.ts'
+import { editorToolDeadlineMs, editorToolTimeoutMessage } from '../../../contract/src/editor-tools.ts'
 import { createAssistantMemory } from './memory.ts'
 import { createSessionLog, type TurnRecord } from './session-log.ts'
 import { createUsageMeter } from './usage.ts'
@@ -188,6 +188,34 @@ describe('assistant tool bridge', () => {
     expect(events.filter((event) => event.kind === 'call')).toHaveLength(1)
     expect(JSON.stringify(events)).not.toContain('credential must not appear')
     connection.close()
+  })
+
+  it('pauses a stalled model export before a queued rewrite can run', async () => {
+    const events: AssistantServerMessage[] = []
+    const connection = createConnection({
+      logger: { error: vi.fn(), info: vi.fn() }, send: event => events.push(event), allowTurn: () => true,
+      factory: {
+        providers: async () => [],
+        create: async (_params, call) => ({
+          async prompt() {
+            await call('scene_request', { request: { type: 'buildModel' } }).catch(() => {})
+            await call('write_file', { path: 'models/src/prop.js' })
+          },
+          abort: async () => {}, dispose: () => {}, snapshot: () => [], takeUsage: () => ({ cost: 0 })
+        })
+      }
+    })
+    try {
+      connection.receive({ kind: 'prompt', turnId: 'one', projectId: 'scene', params })
+      await vi.waitFor(() => expect(events.some(e => e.kind === 'call')).toBe(true))
+      const call = events.find(e => e.kind === 'call')
+      if (!call) throw Error('Expected a browser call.')
+      connection.receive({ kind: 'result', turnId: 'one', callId: call.callId, ok: false,
+        text: editorToolTimeoutMessage('scene_request', 240_000, 'the editor tab is in the background') })
+      await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: { kind: 'done', turnId: 'one', ok: false } }))
+      expect(events.filter(e => e.kind === 'call')).toHaveLength(1)
+      expect(events).toContainEqual({ kind: 'event', event: expect.objectContaining({ kind: 'error', resumable: true }) })
+    } finally { await connection.close() }
   })
 
   it.each(['build', 'scene_request', 'playtest'] as const)('answers a %s that timed out with an error the model can act on, and the turn goes on', async (tool) => {
@@ -462,15 +490,17 @@ describe('assistant tool bridge', () => {
     }
     const log = createSessionLog(dir)
     const events: AssistantServerMessage[] = []
+    const info = vi.fn()
     const connection = createConnection({
-      factory, logger: { error: vi.fn(), info: vi.fn() }, send: (e) => events.push(e), allowTurn: () => true, sessions: log.forWallet(wallet)
+      factory, logger: { error: vi.fn(), info }, send: (e) => events.push(e), allowTurn: () => true, sessions: log.forWallet(wallet)
     })
     try {
       connection.receive({ kind: 'prompt', turnId: 'one', projectId: 'kitchen', params, memory: { id: memoryId, key: Buffer.alloc(32, 2).toString('base64url') } })
       await vi.waitFor(() => expect(events.some((e) => e.kind === 'call')).toBe(true))
       const call = events.find((e) => e.kind === 'call')
       if (call?.kind !== 'call') throw new Error('No call')
-      connection.receive({ kind: 'result', turnId: 'one', callId: call.callId, ok: false, text: 'Build failed' })
+      const window = { visibility: 'visible', focus: 'unfocused', ms: 35_000, frames: 35, maxGapMs: 1001 }
+      connection.receive({ kind: 'result', turnId: 'one', callId: call.callId, ok: false, text: 'Build failed', window: { ...window, title: 'not kept' } })
       await vi.waitFor(() => expect(events.some((e) => e.kind === 'event' && e.event.kind === 'done')).toBe(true))
       expect(events.at(-1)).toEqual({
         kind: 'event', event: { kind: 'done', turnId: 'one', ok: true, usage: { input: 1, output: 200, cacheRead: 3000, cacheWrite: 40, cost: 0.25, calls: 2 } }
@@ -481,10 +511,13 @@ describe('assistant tool bridge', () => {
         turnId: 'one', projectId: 'kitchen', conversation: memoryId, outcome: 'completed', prompt: 'Edit the door', model: 'test',
         toolCalls: 1, failedToolCalls: 1, builds: 1, failedBuilds: 1, usage: { cost: 0.25, calls: 2 },
         steps: [
-          { n: 1, tool: 'build', ok: false, chars: 'Build failed'.length },
+          { n: 1, tool: 'build', ok: false, chars: 'Build failed'.length, window },
           { n: 2, tool: 'compaction', toolMs: 40, ok: true, chars: 900, tokensBefore: 121_000, tokensAfter: 64_000 }
         ]
       })
+      expect(turn.steps[0].window).toEqual(window)
+      expect(info).toHaveBeenCalledWith(expect.stringMatching(/^assistant step .* tool=build .* window=visible\/unfocused frames=35 max_gap_ms=1001$/))
+      expect(info).toHaveBeenCalledWith(expect.stringMatching(/^assistant turn=one .* window_slow_ms=35000 window_watched_ms=35000$/))
       expect(await log.transcript(wallet, memoryId)).toContain('"text":"built"')
     } finally {
       await connection.close()

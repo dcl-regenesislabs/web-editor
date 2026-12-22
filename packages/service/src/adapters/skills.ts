@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { posix } from 'node:path'
 import { object } from '../../../contract/src/assistant.ts'
+import { MODEL_SCRIPT_RULES } from '../../../contract/src/assistant-prompt.ts'
 
 const PAGE_SIZE = 16_000
 const SKILLS_DIR = new URL('../../skills/', import.meta.url)
@@ -10,6 +11,7 @@ const SUPERSEDED = new Set(['build-ui'])
 
 export interface SkillsComponent {
   catalog: string
+  gameDesign?: string
   read(path: string, offset?: number, query?: string): string
 }
 
@@ -52,11 +54,13 @@ export async function createSkillsComponent(): Promise<SkillsComponent> {
   const editor = await readEditorSkills()
   for (const name of SUPERSEDED) files.delete(`${name}/SKILL.md`)
   for (const [path, content] of editor.files) files.set(path, content)
+  files.set('model-building/script.md', MODEL_SCRIPT_RULES)
   const editorNames = new Set(editor.catalog.map((skill) => skill.name))
   const catalog = [...editor.catalog, ...sdkCatalog.filter((skill) => !SUPERSEDED.has(skill.name) && !editorNames.has(skill.name))]
     .map((skill) => `- ${skill.name}/SKILL.md: ${skill.description}`).join('\n')
   return {
     catalog,
+    gameDesign: editor.files.get('game-design/SKILL.md')?.replace(/^---[\s\S]*?\n---\s*/, ''),
     read(path, offset = 0, query) {
       // Lookups use only this packaged map; model-supplied paths never reach the filesystem.
       if (path.length > 512 || path.startsWith('/') || path.includes('\\') || path.includes('\0')) throw new Error('Unknown SDK skill document')

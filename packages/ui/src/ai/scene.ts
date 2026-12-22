@@ -51,7 +51,7 @@ import { ICON_SIZES, iconPng } from './icon-png'
 import { uiResyncScene } from '../actions/assets'
 import { runRequestText, type PlacementRun } from './requests'
 import { batchAnswer, type BatchAnswer, type BatchOutcome } from './batch-answer'
-import { createInOnePass, createsInOnePass, engineJson, ownRun, type CreateRequest } from './batch-runs'
+import { createInOnePass, creationRun, engineJson, ownRun } from './batch-runs'
 import { playChangeSettled } from './play-change'
 import { resolveEntityRef } from './request-format'
 import { sceneOutline } from './roster'
@@ -183,19 +183,17 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
         if (signal.aborted) return stopped()
         continue
       }
-      if (createsInOnePass(item)) {
-        const run: CreateRequest[] = [item]
-        for (let next = items[i + 1]; createsInOnePass(next); next = items[i + 1]) {
-          run.push(next)
-          i++
-        }
+      if (type === 'createEntity') {
+        const run = creationRun(items, i)
         if (run.length > 1) {
-          await playChangeSettled(signal)
-          if (signal.aborted) return stopped()
-          // the one pass writes to the engine itself: while the scene plays each goes the single way, which refuses it
-          const outcomes = state.frozen ? await createInOnePass(run, outcomeOf) : await Promise.all(run.map(entry => outcomeOf(entry)))
-          for (const outcome of outcomes) results.push({ type, outcome })
-          continue
+          const outcomes = await createInOnePass(run, signal, outcomeOf)
+          if (signal.aborted && outcomes === null) return stopped()
+          // null: the scene plays or a parent changed meanwhile, so each goes the single way, which says why
+          if (outcomes !== null) {
+            for (const outcome of outcomes) results.push({ type, outcome })
+            i += run.length - 1
+            continue
+          }
         }
       }
       const together = ownRun(items, i)

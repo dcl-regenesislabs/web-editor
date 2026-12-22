@@ -276,3 +276,31 @@ describe("Creator Hub's Admin Tools script (creator-hub#1748)", () => {
     view.unmount()
   })
 })
+
+describe('a default the script computes', () => {
+  const computed = { computedDefault: true, value: undefined }
+
+  it('says so on a slider and a switch instead of showing a value the script does not have', () => {
+    let writes = 0
+    const view = mount(<>
+      <ParamField name="speed" param={{ type: 'slider', min: 2, max: 10, step: 1, ...computed }} onChange={() => { writes++ }} />
+      <ParamField name="open" param={{ type: 'boolean', ...computed }} onChange={() => { writes++ }} />
+    </>)
+    expect(view.text().match(/Script default/g)).toHaveLength(2)
+    expect(view.all('[aria-label^="reset"]')).toHaveLength(0)
+    expect(writes).toBe(0)
+    view.unmount()
+  })
+
+  it('goes back to it from an override, but offers that only where the script computes one', () => {
+    const picked: unknown[] = []
+    const view = mount(<>
+      <ParamField name="gold" param={{ type: 'number', computedDefault: true, value: 9 }} onChange={(v) => { picked.push(v) }} />
+      <ParamField name="goal" param={{ type: 'number', value: 50 }} onChange={(v) => { picked.push(v) }} />
+    </>)
+    expect(view.all('[aria-label^="reset"]')).toHaveLength(1)
+    view.click(view.find('[aria-label="reset gold"]'))
+    expect(picked).toEqual([undefined])
+    view.unmount()
+  })
+})

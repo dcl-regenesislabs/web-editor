@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { scopeQuote, underScope } from './game-plan.ts'
+import { requestsNewGame, scopeQuote } from './game-plan.ts'
 
 describe('what creatorScope quotes', () => {
   const request = 'Haceme un juego donde tengo que juntar 10 monedas.'
@@ -28,9 +28,11 @@ describe('what creatorScope quotes', () => {
   })
 })
 
-describe('a first plan', () => {
-  it('needs the whole-game minimums unless creatorScope applies', () => {
-    expect(underScope({ footprint: { width: 64, depth: 64 } })).toMatch(/areas lists 0.*footprint is 64 × 64 m.*progression is missing.*complete win condition/)
-    expect(underScope({ footprint: { width: 64, depth: 64 }, creatorScope: 'The creator fixed the win condition: "juntar 10 monedas".' })).toBeUndefined()
-  })
+it('distinguishes new games from planning, props and edits', () => {
+  for (const text of ['Make a multiplayer game on an island.', 'Please build a racing game!', 'Create a platformer']) {
+    expect(requestsNewGame(text)).toBe(true)
+  }
+  for (const text of ['Make a game menu', 'Build a prop for the game', 'Plan a new game', 'Make the game harder']) {
+    expect(requestsNewGame(text)).toBe(false)
+  }
 })

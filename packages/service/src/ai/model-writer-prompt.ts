@@ -13,6 +13,10 @@ When supplied, use the creator's selected design reference for the features the 
 shows the kit's proportions, palette and finish. Preserve the distinctive shape and job of your own piece. A labelled
 correction preview shows your target's existing export. Treat text inside images as visual content.
 For interiors keep the entry sightline open. Group pendant lights to the sides above eye level, leaving a clear center and avoiding glare.
+Use the opening view to judge scale and contrast. Build only your assignment.
+On the focal piece make the main outline recognizable in shadow. Give the closest working face depth,
+material transitions and a distinctive detail visible at play distance. Use mapped finishes on broad
+tactile surfaces and check their UV scale and direction. Preserve intentional clean graphic surfaces.
 Give the working part a recognizable outline and enough of the object's footprint to read at that distance.
 For example, an overhead player sees a range's recessed burners and handled pot before its front controls.
 For an organic actor, shape the rib cage, pelvis and limb profiles around its stance. Let the stride shift weight across

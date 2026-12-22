@@ -42,10 +42,7 @@ after a gameplay event, explicitly restore that value through the owner.
 
 ## Judge the cause before changing the asset
 
-A game turn's two pictures are the comparison: the same game under the intended
-light on desktop and in the actual mobile preview. A successful component write
-does not establish the requested appearance, and a phone-shaped desktop view does
-not show mobile lighting.
+An editor view can show lighting issues. Mobile appearance remains unverified.
 
 A dark surface can be caused by environment light, material response, normals or
 missing textures. Name the one cause the pictures and the model's own data point
