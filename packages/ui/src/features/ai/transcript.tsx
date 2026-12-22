@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { AiProviderInfo } from '@dcl-editor/contract'
-import { Spinner } from '../../ds'
+import { Button, Spinner } from '../../ds'
 import { IconBot } from '../../icons'
+import { DclAlert, DclCheckmark } from '../../dcl-icons'
 import { ActivityGroup, groupTools, MUTATION_TOOLS, toolLabel, type ToolUse } from './activity'
 import { MarkdownText } from './markdown'
 import { BuiltModelCard } from './BuiltModelCard'
 import type { BuiltModel } from './built-models'
 import { ThumbnailCard } from './ThumbnailCard'
 import type { BuiltThumbnail } from './built-thumbnails'
-import { CheckIcon } from './icons'
 import { clockTime, EXAMPLES, formatDuration } from './chat-helpers'
 
 export type ChatMsg =
@@ -37,16 +37,16 @@ export function AiSetup(props: {
           <div key={p.id} className="eui-ai-setup-row">
             <span className="pl">{p.label}</span>
             {p.available ? (
-              <span className="ready">✓ ready</span>
+              <span className="ready"><DclCheckmark size="sm" /> Ready</span>
             ) : (
               <span className="cmds">{p.reason ?? 'Unavailable'}</span>
             )}
           </div>
         ))}
       </div>
-      <button className="eui-ai-recheck" onClick={props.onRecheck} disabled={props.rechecking}>
-        {props.rechecking ? 'Looking for it…' : '↻ Recheck'}
-      </button>
+      <Button variant="secondary" onClick={props.onRecheck} disabled={props.rechecking}>
+        {props.rechecking ? 'Looking for it…' : 'Recheck'}
+      </Button>
     </div>
   )
 }
@@ -124,7 +124,7 @@ export function MessageList(props: {
                     <ActivityGroup key={j} items={g} running={inProgress} />
                   ) : (
                     <span key={j} className={`eui-ai-tool ${MUTATION_TOOLS.has(g.t.tool) ? 'edit' : ''}`}>
-                      <span className="ti">{inProgress ? <Spinner size="xs" /> : <CheckIcon />}</span>
+                      <span className="ti">{inProgress ? <Spinner size="xs" /> : <DclCheckmark size="sm" />}</span>
                       {toolLabel(g.t, inProgress)}
                       {g.n > 1 && <span className="n">×{g.n}</span>}
                     </span>
@@ -147,26 +147,27 @@ export function MessageList(props: {
             {m.paused !== undefined && (
               <div className="eui-ai-paused">
                 <span className="msg">Paused — {m.paused}</span>
-                <span style={{ flex: 1 }} />
                 {i === props.messages.length - 1 && props.onContinue !== undefined && (
-                  <button className="eui-ai-retry ghost" onClick={props.onContinue}>
+                  <Button variant="secondary" onClick={props.onContinue}>
                     Continue
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
             {m.error !== undefined && (
               <div className="eui-ai-err">
+                <DclAlert />
                 <span className="msg">{m.error}</span>
-                <span style={{ flex: 1 }} />
-                <button className="eui-ai-retry ghost" onClick={() => props.onShowDetail(m.error ?? '')}>
-                  See details
-                </button>
-                {props.onRetry !== undefined && (
-                  <button className="eui-ai-retry" onClick={props.onRetry}>
-                    Retry
-                  </button>
-                )}
+                <span className="acts">
+                  <Button variant="ghost" onClick={() => props.onShowDetail(m.error ?? '')}>
+                    See details
+                  </Button>
+                  {props.onRetry !== undefined && (
+                    <Button variant="secondary" onClick={props.onRetry}>
+                      Retry
+                    </Button>
+                  )}
+                </span>
               </div>
             )}
             {m.startedAt !== undefined && <TurnTime startedAt={m.startedAt} endedAt={m.endedAt} />}

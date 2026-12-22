@@ -56,7 +56,7 @@ async function pause(): Promise<void> {
 }
 
 // Stop: the game starts over, its Multiplayer Server included, and the editor is
-// left as Pause leaves it. The toolbar's Stop, the play bar's and F5 all come here.
+// left as Pause leaves it. The toolbar's Stop, the top bar's, the play bar's and F5 all come here.
 // A Stop takes over a hung Play as Pause does; a second press while one is under way waits for it.
 let stopping: Promise<void> | null = null
 export const uiStop = (): Promise<void> => {

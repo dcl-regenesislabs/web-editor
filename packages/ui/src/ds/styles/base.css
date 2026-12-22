@@ -35,7 +35,7 @@
   height: var(--head-h); padding: 0 10px 0 14px; flex: none;
   border-bottom: 1px solid var(--divider);
 }
-/* the violet live edge: a hairline that bleeds out of the header */
+/* the brand live edge: a hairline that bleeds out of the header */
 .eui-panel-head::after {
   content: ''; position: absolute; left: 14px; bottom: -1px; height: 1px; width: 56px;
   background: linear-gradient(90deg, var(--primary), transparent);
@@ -67,10 +67,10 @@
 }
 .eui-btn:hover { background: var(--hover); }
 .eui-btn.active { background: var(--primary-selected); }
-/* primary CTA — flat brand fill, uppercase, weight 800; same r-control shape as secondaries */
+/* primary CTA — flat brand fill, uppercase, weight 700; same r-control shape as secondaries */
 .eui-btn.primary {
   background: var(--brand); color: #fff;
-  font-size: var(--label-sm); font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase;
+  font-size: var(--label-sm); font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase;
   padding: 0 16px;
   transition: background-color var(--dur-fast) ease, transform var(--dur-fast) ease;
 }
@@ -83,7 +83,7 @@
 .eui-btn.icon:hover { color: var(--text); }
 .eui-btn.icon.active {
   color: var(--primary); background: var(--primary-selected);
-  box-shadow: inset 0 0 0 1px rgba(152, 45, 226, 0.25);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 25%, transparent);
 }
 .eui-btn svg { width: 15px; height: 15px; flex: none; }
 
@@ -99,7 +99,7 @@
    them takes, so a field and its action line up. */
 .eui-input.md { height: var(--control-h-md); padding: 0 var(--space-3); font-size: var(--fs-md); }
 .eui-input.lg { height: var(--control-h-lg); padding: 0 var(--space-3); font-size: var(--fs-md); }
-.eui-input:focus { border-color: var(--primary-border); box-shadow: inset 0 1px 2px rgba(0,0,0,0.35), 0 0 0 2px rgba(152, 45, 226, 0.18); }
+.eui-input:focus { border-color: var(--focus-border); box-shadow: inset 0 1px 2px rgba(0,0,0,0.35), var(--focus-ring); }
 .eui-input::placeholder { color: var(--text-3); }
 
 .eui-num {
@@ -109,11 +109,11 @@
   color: var(--text); font-family: var(--font-mono); font-size: 11px; outline: none;
   transition: border-color 0.12s, box-shadow 0.12s;
 }
-.eui-num:focus { border-color: var(--primary-border); box-shadow: inset 0 1px 2px rgba(0,0,0,0.3), 0 0 0 2px rgba(152, 45, 226, 0.16); }
-.eui-num.dirty { border-color: var(--primary-border); }
+.eui-num:focus { border-color: var(--focus-border); box-shadow: inset 0 1px 2px rgba(0,0,0,0.3), var(--focus-ring); }
+.eui-num.dirty { border-color: color-mix(in srgb, var(--warning) 60%, transparent); }
 /* a field the caller marked aria-invalid looks invalid wherever it is mounted */
 .eui-input[aria-invalid='true'],
-.eui-num[aria-invalid='true'] { box-shadow: inset 0 0 0 1px var(--error); color: var(--error-text); }
+.eui-num[aria-invalid='true'] { border-color: var(--error-line); box-shadow: inset 0 0 0 1px var(--error-line); color: var(--error-text); }
 
 .eui-select {
   width: 100%; height: var(--control-h-dense); padding: 0 6px; border-radius: var(--r-control);
@@ -121,7 +121,7 @@
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
   color: var(--text); font: inherit; font-size: 11px; outline: none; cursor: pointer;
 }
-.eui-select:focus { border-color: var(--primary-border); }
+.eui-select:focus { border-color: var(--focus-border); }
 
 .eui-color-swatch {
   width: 26px; height: var(--control-h-dense); border-radius: var(--r-control); border: 1px solid var(--divider);
@@ -137,10 +137,10 @@
   color: var(--text-2); font-family: var(--font-mono);
   font-size: 11px; padding: 8px; outline: none;
 }
-.eui-raw:focus { border-color: var(--primary-border); }
+.eui-raw:focus { border-color: var(--focus-border); }
 .eui-link {
   background: none; border: none; padding: 0; color: var(--text-3);
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em;
+  font: 600 var(--label-xs)/1.4 var(--font-family); letter-spacing: 0.5px;
   text-transform: uppercase; cursor: pointer;
 }
 .eui-link:hover { color: var(--text); }
@@ -198,9 +198,9 @@
 }
 .eui-tool-group .eui-btn.icon { width: 30px; height: var(--control-h-dense); border-radius: var(--r-control); }
 .eui-tool-group .eui-btn.icon.active {
-  background: linear-gradient(180deg, rgba(152, 45, 226, 0.24), rgba(152, 45, 226, 0.14));
-  color: #d9b3f2;
-  box-shadow: inset 0 0 0 1px rgba(152, 45, 226, 0.35), 0 1px 3px rgba(0, 0, 0, 0.35);
+  background: var(--primary-selected);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent), 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 .eui-toolbar .eui-btn.icon.closed { color: var(--text-3); }
 /* composed, not restated: the tool-group well beside it is a --control-h-dense
@@ -217,8 +217,7 @@
 .eui-autosave {
   display: inline-flex; align-items: center; gap: 6px; height: var(--control-h);
   padding: 0 12px; border-radius: var(--r-control);
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em;
-  text-transform: uppercase; color: var(--text-2);
+  font-size: var(--fs-xs); font-weight: 600; color: var(--text-2);
   background: var(--input); box-shadow: inset 0 0 0 1px var(--divider-soft);
   white-space: nowrap;
 }
@@ -248,12 +247,16 @@
 .eui-menu-item {
   display: flex; align-items: center; gap: 9px; width: 100%; height: var(--control-h);
   padding: 0 9px; border-radius: var(--r-control); border: none; background: none;
-  color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left;
+  color: var(--text); font: inherit; cursor: pointer; text-align: left;
   /* the row height is fixed, so a wrapping label spills out of its own item */
   white-space: nowrap;
 }
 .eui-menu-item > :not(svg) { overflow: hidden; text-overflow: ellipsis; }
 .eui-menu-item:hover { background: var(--hover); }
+/* the top bar's short menus, at the design system's row; the panels' long ones keep
+   the panel scale, or a full entity menu runs off a small window */
+.eui-ctx.roomy { padding: var(--space-2); }
+.eui-ctx.roomy .eui-menu-item { height: var(--control-h-md); padding: 0 var(--space-3); font-size: var(--fs-body); font-weight: 600; }
 /* disabled stays visible and keeps its tooltip: "why is this greyed out" is more
    useful than an item that silently vanishes. pointer-events must stay on, or the
    tooltip never fires. */
@@ -292,7 +295,7 @@
 .eui-row:hover { background: var(--hover); }
 .eui-row.selected { background: var(--primary-selected); box-shadow: inset 2px 0 0 var(--primary); }
 .eui-row:focus, [role='tree']:focus { outline: none; }
-.eui-row:focus-visible, [role='tree']:focus-visible { outline: 1px solid var(--primary); outline-offset: -1px; }
+.eui-row:focus-visible, [role='tree']:focus-visible { outline: 1px solid var(--focus-border); outline-offset: -1px; }
 .eui-row.drop-into { background: var(--primary-selected); box-shadow: inset 0 0 0 1px var(--primary); }
 .eui-row[draggable='true'] { cursor: grab; }
 /* a quiet nudge in the marks column: bare glyph, flag-toned, never a chip */
@@ -339,8 +342,8 @@
 .eui-row .row-flags .flag.on { color: var(--primary); }
 .eui-row .rename {
   flex: 1; min-width: 0; height: var(--control-h-xs); padding: 0 6px; border-radius: 5px;
-  background: var(--input); border: 1px solid var(--primary-border);
-  box-shadow: 0 0 0 2px rgba(152, 45, 226, 0.16);
+  background: var(--input); border: 1px solid var(--focus-border);
+  box-shadow: var(--focus-ring);
   color: var(--text); font: inherit; font-size: 13px; outline: none;
 }
 .eui-empty {
@@ -395,7 +398,7 @@
   transition: background 0.12s, border-color 0.12s;
 }
 .eui-name-input:hover { background: var(--input); }
-.eui-name-input:focus { background: var(--input); border-color: var(--primary-border); }
+.eui-name-input:focus { background: var(--input); border-color: var(--focus-border); }
 .eui-id-badge {
   flex: none; padding: 2px 7px; border-radius: 999px;
   font-family: var(--font-mono); font-size: 10px;
@@ -461,7 +464,7 @@
   padding-left: 8px;
 }
 .eui-axis[data-axis] .eui-num:focus {
-  box-shadow: inset 2px 0 0 var(--axis-color), inset 0 1px 2px rgba(0, 0, 0, 0.3), 0 0 0 2px rgba(152, 45, 226, 0.16);
+  box-shadow: inset 2px 0 0 var(--axis-color), inset 0 1px 2px rgba(0, 0, 0, 0.3), var(--focus-ring);
 }
 .eui-axis[data-axis='x'] { --axis-color: var(--axis-x); }
 .eui-axis[data-axis='y'] { --axis-color: var(--axis-y); }
@@ -479,13 +482,30 @@
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
 .eui-modal-backdrop {
-  position: fixed; inset: 0; background: rgba(10, 9, 12, 0.6); pointer-events: auto;
+  position: fixed; inset: 0; background: var(--dcl-bg-backdrop, rgba(0, 0, 0, 0.6)); pointer-events: auto;
   backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
   /* 82: a modal dims the whole editor, the free-floating toolbar (81) included */
   display: flex; align-items: center; justify-content: center; z-index: 82;
 }
+/* The design system's titled dialog: brand violet under two pink glows, a title bar
+   with the close at its end, and actions that share the width. It is the surface of
+   the host's own dialogs, which publishing opens right after this one. */
 .eui-modal {
-  background: var(--surface); border: 1px solid var(--divider); border-radius: var(--r-panel);
+  /* what panel greys, the error red and ruby text become on violet: each of them
+     measures under 4.6:1 there. Every name here is one a dialog's content reads. */
+  --text-2: var(--dcl-text-secondary-on-brand, #cfcdd4);
+  --text-3: var(--dcl-text-secondary-on-brand, #cfcdd4);
+  --error: var(--error-text);
+  --input: var(--dcl-transparencies-black-40, rgba(0, 0, 0, 0.4));
+  --paper: var(--dcl-transparencies-black-20, rgba(0, 0, 0, 0.2));
+  --paper-hi: var(--dcl-transparencies-white-10, rgba(255, 255, 255, 0.1));
+  --divider: var(--dcl-transparencies-white-20, rgba(255, 255, 255, 0.2));
+  --divider-soft: var(--dcl-transparencies-white-10, rgba(255, 255, 255, 0.1));
+  background:
+    radial-gradient(62% 45% at 92% -12%, color-mix(in srgb, var(--glow) 30%, transparent) 0%, transparent 100%),
+    radial-gradient(85% 30% at 50% 112%, color-mix(in srgb, var(--glow) 42%, transparent) 0%, transparent 100%),
+    var(--surface-brand);
+  border: 0; border-top: 1px solid var(--white-10); border-radius: var(--r-panel);
   min-width: 380px; max-width: 680px; max-height: 78vh; display: flex; flex-direction: column;
   box-shadow: var(--shadow-float);
   animation: eui-pop 0.18s cubic-bezier(0.2, 0.9, 0.3, 1) both;
@@ -497,25 +517,35 @@
 .eui-modal.lg { max-width: var(--modal-w-lg); }
 .eui-modal.xl { max-width: var(--modal-w-xl); }
 /* the widest dialog is the one with a form column in it: its fields need a step
-   more air than a 480px confirmation does, and its first field label sits closer
-   to the title than a prose body. That belongs to the size, not to the one
-   feature that asks for the size. */
-.eui-modal.xl .eui-modal-body { gap: var(--space-5); padding-top: var(--space-1); }
+   more air than a 480px confirmation does. That belongs to the size, not to the
+   one feature that asks for the size. */
+.eui-modal.xl .eui-modal-body { gap: var(--space-5); }
 /* A dialog title is content — a prefab's name goes in it verbatim, and a long
    one used to run out past the 680px box because a flex item will not shrink
    below its content unless it is told to. */
 .eui-modal-head {
-  display: flex; align-items: center; gap: 8px; padding: 20px 20px 10px;
-  font-weight: 700; font-size: var(--fs-lg); letter-spacing: -0.01em;
+  display: flex; align-items: center; gap: var(--space-2); flex: none;
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
+  border-bottom: 2px solid var(--white-10);
+  font-weight: 700; font-size: var(--fs-lg);
   min-width: 0; overflow-wrap: anywhere;
 }
-.eui-modal-body { padding: 10px 20px 20px; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 10px; }
+.eui-modal-body { padding: var(--space-5) var(--space-5) var(--space-3); overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 10px; }
 /* three actions (the drift dialog's compare/keep/replace) do not fit a 380px
    dialog on one line — wrapping keeps the destructive one reachable */
 .eui-modal-foot {
-  padding: 14px 20px; border-top: 1px solid var(--divider-soft);
-  display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center;
+  padding: var(--space-3) var(--space-5) var(--space-5); flex: none;
+  display: flex; flex-wrap: wrap; gap: var(--space-3); justify-content: flex-end; align-items: center;
 }
+/* A dialog's actions are its decision, so they share the width at one size, whatever
+   size the caller's Button would have on a panel. */
+.eui-modal-foot > button { flex: 1 1 0; }
+.eui-root .eui-modal-foot :is(.eui-btn, .eui-ds-btn) {
+  height: var(--control-h-lg); padding: 0 var(--space-4); border-radius: var(--r-control-lg);
+  font-size: var(--label-lg); font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase;
+}
+.eui-modal-foot .eui-btn:not(.primary) { background: var(--input); }
+.eui-modal-foot .eui-btn:not(.primary):hover:not(:disabled) { background: var(--dcl-transparencies-black-60, rgba(0, 0, 0, 0.6)); }
 
 /* play-mode tint: a framed border + badge while the scene is running, so it's
    obvious edits are runtime-only (Unity's playmode-tint idea) */
@@ -569,14 +599,16 @@
   background: rgba(22, 21, 24, 0.92);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
   border: 1px solid var(--divider);
-  box-shadow: var(--shadow-float), inset 2px 0 0 var(--primary);
-  color: var(--text); font-size: 15px; max-width: 60vw;
+  box-shadow: var(--shadow-float);
+  color: var(--text); font-size: var(--fs-body); max-width: 60vw;
   /* a fixed-height pill with no clamp let one long status spill across the whole
      viewport — a toast is a headline, never a list */
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   animation: eui-toast 0.22s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
-.eui-toast.err { box-shadow: var(--shadow-float), inset 2px 0 0 var(--error); }
+/* a failure is read whole: it wraps where a status would be cut */
+.eui-toast.err { border-color: var(--error); height: auto; min-height: 46px; max-height: 96px; padding-block: var(--space-2); white-space: normal; line-height: 1.4; }
+.eui-toast.err > svg { flex: none; margin-right: -8px; color: var(--error); }
 /* The boot pill is the same wait as the full-window overlays, one step later. It
    is control-shaped but passive, so it takes a control rung rather than a bigger
    one — at 49.4px it was taller than any control the ds permits. */
@@ -660,7 +692,7 @@
 .eui-seg-btn:hover { color: var(--text); }
 .eui-seg-btn.active { background: var(--primary); color: #fff; }
 /* the control is reachable by keyboard, so it has to be visible there too */
-.eui-seg-btn:focus-visible { outline: 2px solid var(--primary-border); outline-offset: -2px; }
+.eui-seg-btn:focus-visible { outline: 2px solid var(--focus-border); outline-offset: -2px; }
 /* read-only (a write is in flight): the active segment still states the value */
 .eui-seg.off { opacity: 0.5; }
 .eui-seg.off .eui-seg-btn { cursor: default; }
@@ -720,35 +752,38 @@
    flattened to plain classes because CSS Modules can't reach the shadow root.
    ================================================================ */
 
-/* Button — pill CTA (primary / secondary / ghost · sm / md / lg).
+/* Button — uppercase CTA (primary / secondary / ghost · xs to xl).
    Prefixed with .eui-root so uppercase survives the form-control reset above. */
 .eui-root .eui-ds-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   border: none; cursor: pointer; pointer-events: auto;
-  font-family: inherit; font-weight: 800; letter-spacing: 0.04em;
-  border-radius: var(--r-pill); text-transform: uppercase; white-space: nowrap;
+  font-family: inherit; font-weight: 700; letter-spacing: 0.5px;
+  border-radius: var(--r-control); text-transform: uppercase; white-space: nowrap;
   color: var(--text); text-decoration: none;
   transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease,
     opacity var(--dur-fast) ease, transform var(--dur-fast) ease;
 }
 .eui-ds-btn:active:not(:disabled) { transform: translateY(1px); }
-.eui-ds-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.eui-ds-btn.danger { background: none; border: 1px solid var(--divider); color: var(--error); }
-.eui-ds-btn.danger:hover:not(:disabled) { border-color: var(--error); background: var(--error-hover); }
+.eui-ds-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.eui-ds-btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.eui-ds-btn.danger { background: none; border: 1.5px solid var(--error-line); color: var(--error); }
+.eui-ds-btn.danger:hover:not(:disabled) { background: var(--error-hover); }
 /* One declared height scale — implicit padding-derived heights are how the
    topbar ended up overriding .eui-ds-btn from a feature stylesheet. The label is
-   UPPERCASE at weight 800, so its type comes off the --label-* axis, fixed by the
-   rung (tokens.css). */
+   UPPERCASE at weight 700, so its type and its corner come off the rung
+   (tokens.css). */
 .eui-ds-btn.xs { font-size: var(--label-xs); height: var(--control-h-xs); padding: 0 var(--space-3); }
 .eui-ds-btn.sm { font-size: var(--label-sm); height: var(--control-h); padding: 0 var(--space-4); }
+.eui-root .eui-ds-btn:is(.md, .lg) { border-radius: var(--r-control-lg); }
+.eui-root .eui-ds-btn.xl { border-radius: var(--r-panel); }
 .eui-ds-btn.md { font-size: var(--label-md); height: var(--control-h-md); padding: 0 var(--space-5); }
-.eui-ds-btn.lg { font-size: var(--label-md); height: var(--control-h-lg); padding: 0 var(--space-5); }
+.eui-ds-btn.lg { font-size: var(--label-lg); height: var(--control-h-lg); padding: 0 var(--space-5); }
 .eui-ds-btn.xl { font-size: var(--label-xl); height: var(--control-h-xl); padding: 0 var(--space-6); }
 .eui-ds-btn.primary { background: var(--brand); }
 .eui-ds-btn.primary:hover:not(:disabled) { background: var(--brand-hover); }
 .eui-ds-btn.secondary { background: var(--fill-4); }
 .eui-ds-btn.secondary:hover:not(:disabled) { background: var(--fill-5); }
-.eui-ds-btn.ghost { background: transparent; border: 1.5px solid var(--ink-6); color: var(--ink-85); }
+.eui-ds-btn.ghost { background: transparent; border: 1.5px solid var(--ink-45); color: var(--text); }
 .eui-ds-btn.ghost:hover:not(:disabled) { background: var(--fill-4); border-color: var(--text); color: var(--text); }
 
 /* ControlButton — small icon control (ghost/solid · square/circle/pill · sm/md) */
@@ -814,7 +849,7 @@
 .eui-ds-select-field .chev { flex: none; width: var(--icon-xs); height: var(--icon-xs); color: var(--ink-7); transition: transform var(--dur-fast) ease; }
 .eui-ds-select-field .chev.open { transform: rotate(180deg); }
 
-/* Slider — range input with violet fill + white knob (optional ‹ › steppers) */
+/* Slider — range input with a brand fill + white knob (optional ‹ › steppers) */
 .eui-ds-slider {
   -webkit-appearance: none; appearance: none; pointer-events: auto;
   width: 100%; height: 6px; border-radius: var(--r-pill);
@@ -841,7 +876,7 @@
 .eui-ds-slider-arrow:hover:not(:disabled) { background: rgba(0, 0, 0, 0.4); }
 .eui-ds-slider-arrow:disabled { opacity: 0.35; cursor: not-allowed; }
 
-/* Toggle — violet pill switch with a white knob */
+/* Toggle — brand pill switch with a white knob */
 .eui-ds-toggle {
   display: inline-flex; align-items: center; pointer-events: auto;
   width: 46px; height: 26px; padding: 3px;
@@ -916,7 +951,7 @@
   padding: 0 14px; height: var(--control-h-md); min-width: 0;
   transition: border-color var(--dur-fast) ease;
 }
-.eui-ds-search:focus-within { border-color: var(--brand); }
+.eui-ds-search:focus-within { border-color: var(--focus-border); }
 /* `.icon` is on the <svg> itself (ds/index.tsx SearchField), so the selector is
    svg.icon — `.icon svg` would need an svg inside an svg and matched nothing,
    which is why the pill grew and its magnifier never did. */
@@ -937,7 +972,7 @@
 }
 .eui-ds-search input::placeholder { color: var(--ink-7); }
 
-/* Spinner — violet arc on a faint track. The diameter is a closed set on the icon
+/* Spinner — brand arc on a faint track. The diameter is a closed set on the icon
    ladder (SPINNER_SIZES, asserted by R5d) and the component always writes the
    class; the <svg> fills its box, so no number reaches the markup. */
 .eui-ds-spinner { display: inline-flex; width: var(--icon-lg); height: var(--icon-lg); }
@@ -946,6 +981,15 @@
 .eui-ds-spinner.md { width: var(--icon-md); height: var(--icon-md); }
 .eui-ds-spinner.lg { width: var(--icon-lg); height: var(--icon-lg); }
 .eui-ds-spinner.xl { width: var(--icon-xl); height: var(--icon-xl); }
+/* the design system's icons (dcl-icons.tsx), on the same ladder. :where() keeps a step a
+   default: a container that sizes its svgs (a menu row, the play bar) outranks it, as it
+   does the lucide icons' width attribute beside them */
+.eui-dcl-icon { flex: none; }
+:where(.eui-dcl-icon.xs) { width: var(--icon-xs); height: var(--icon-xs); }
+:where(.eui-dcl-icon.sm) { width: var(--icon-sm); height: var(--icon-sm); }
+:where(.eui-dcl-icon.md) { width: var(--icon-md); height: var(--icon-md); }
+:where(.eui-dcl-icon.lg) { width: var(--icon-lg); height: var(--icon-lg); }
+:where(.eui-dcl-icon.xl) { width: var(--icon-xl); height: var(--icon-xl); }
 .eui-ds-spinner svg { width: 100%; height: 100%; animation: eui-ds-spin 0.9s linear infinite; }
 .eui-ds-spinner .track { stroke: var(--fill-5); }
 .eui-ds-spinner .arc { stroke: var(--spinner-arc, var(--brand)); }

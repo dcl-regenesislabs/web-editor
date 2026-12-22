@@ -3,6 +3,7 @@
 // optional header ✕ whose close is always allowed (hide ≠ cancel).
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 import css from './Modal.css?inline'
+import { DclClose } from '../dcl-icons'
 import { cx } from './cx'
 import { cycleFocus } from './focus'
 import { registerCss } from './styles/registry'
@@ -97,7 +98,7 @@ export function Modal(props: {
               <>
                 <span style={{ flex: 1 }} />
                 <button className="eui-modal-x" data-tip={props.closeTip} aria-label={props.closeTip ?? 'Close'} onClick={props.onClose}>
-                  ✕
+                  <DclClose />
                 </button>
               </>
             )}

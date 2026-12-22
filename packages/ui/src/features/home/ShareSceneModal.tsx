@@ -51,7 +51,6 @@ export function ShareSceneModal(props: { shell: EditorShell; dir: string; title:
           {link !== null && link !== undefined && (
             <Button variant="danger" size="md" disabled={busy} onClick={() => void set(false)}>Stop sharing</Button>
           )}
-          <span style={{ flex: 1 }} />
           {link === null && (
             <Button variant="primary" size="md" disabled={busy} onClick={() => void set(true)}>
               {busy ? 'Creating…' : 'Create link'}
