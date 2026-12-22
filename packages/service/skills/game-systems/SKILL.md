@@ -44,3 +44,15 @@ telegraph, keep distance and shoot, guard a spot.
 - `references/rounds.md`: lobby, countdown, timed or script-ended rounds, intermission and podium.
 - `references/enemies.md`: server-decided enemy movement, client copies, hits, defeats and live targets.
 - `references/health.md`: per-player health, damage, death, respawn delay and the HUD bar.
+
+## Shared mechanics
+
+- For a round-local resource economy use `via: "runtime:pure/roundTrade"`. The
+  server checks range, owns stock and commits gather, sell and buyLevel.
+  Reset with freshTrade. Balance races include this API automatically.
+- For player pushes use `via: "runtime:shove"`. Assign startShove once, input
+  to the client and consequences to the server. For equipment use the carry
+  module's setKindLook and equipItemDisplay. Replace the visible item on upgrade.
+- For timed runs confirm the player and start before releasing controls.
+  Allow delayed position samples, keep steering and retry available after
+  sync failures and keep unverified runs off the leaderboard.

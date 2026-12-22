@@ -158,9 +158,25 @@ components; see the [service README](../packages/service/README.md).
   policy that allows no network; the page checks the reply (size caps, known material
   names) and measures the exported GLB. The editor reports advisory thresholds (8,000 triangles,
   6 materials, 4 custom textures). Writers receive the visual brief. The browser applies the
-  coordinator’s optional triangle target after the master exports. Browser safeguards reject more than
-  100,000 triangles, 16 materials, 16 custom textures or a 20 MB GLB; custom maps must
-  be power-of-two images through 1024 px. It writes `models/<name>-<hash>.glb`, the script
+  coordinator’s optional triangle target after the master exports. Standard builds allow up to
+  100,000 triangles, 16 materials, 16 custom textures, 1024 px per side and a 20 MiB GLB.
+  The worker has 20 seconds for a build and counts up to one million vertices across geometry construction.
+  Explicit AAA or high-detail requests use `detail: "high"` on the relevant `build_models` item,
+  game plan model or direct `buildModel` request. Keep that field when rebuilding a saved script.
+  High detail allows 400,000 triangles, 32 materials, 24 custom textures, 50,000,000 GLB bytes,
+  four million constructed vertices and 45 seconds for the worker. Both modes keep the script limit
+  of 60,000 characters. Author power-of-two textures up to 1024 px per side in either mode.
+  For deliberate downsampling, high detail allows `addons.canvas` dimensions up to 4096 px per
+  side and 33,554,432 pixels across all canvases.
+  The worker scales oversized images proportionally to fit [Decentraland’s 1024 px limit](https://docs.decentraland.org/creator/scenes-sdk7/optimizing/scene-limitations)
+  before review. A 512 × 2048 source becomes 256 × 1024 in the GLB. The editor keeps the original
+  images it resizes in `models/src/` with the script. The assistant’s studio previews and the scene
+  use the exported textures. Check decals and fine lettering at the intended viewing distance.
+  A revision or repair at either detail level first asks for up to three unique, non-overlapping replacements.
+  The patch writer uses low reasoning effort. The full writer takes over for ambiguous or missing edits,
+  or if the last patch fails to build.
+  These limits apply to authoring. Preview, delivery and publication have their own checks.
+  The editor writes `models/<name>-<hash>.glb`, the script
   to `models/src/` (kept out of the published scene) and the shared materials it
   uses to `models/materials/T_<Name>_D.jpg` (colour, 1024 px) and `T_<Name>_N.jpg` (relief,
   512 px), plus `T_<Name>_RM.png` for packed roughness/metalness. These maps are
@@ -219,23 +235,9 @@ components; see the [service README](../packages/service/README.md).
   paginated Creator Hub avatar clips; import accepts an exact catalog ref, downloads its
   pinned bytes and writes a local `_emote.glb` without creating an entity. It refuses Play,
   changed content, arbitrary URLs and overwriting a different local file. Build before
-  playback and declare the returned permission. A requested playtest can check the pose from the gameplay camera.
-- `view`: capture the viewport, optionally framing an entity or setting the camera pose.
-  `target: 'mobile'` captures the open Godot mobile preview, including touch controls and scene UI,
-  in the editor or a separate tab. Mobile capture uses the player's current camera. With no
-  target or framing arguments, an embedded mobile preview is selected automatically;
-  `target: 'editor'` always selects the editor camera.
-  The turn context and build result include the current mobile preview mode and readiness.
-  A turn that builds or changes a game takes two pictures of the running game, once each:
-  `view({ target: 'editor' })` during a desktop playtest (the gameplay camera with its HUD) and
-  `view({ target: 'mobile', openIfClosed: true })`, which opens the preview if needed, waits
-  up to 60 seconds for readiness and, when it had to wait, 2 more for the runtime's loading screen to
-  fade. They are not taken again after the turn's fixes. Requested mobile inspection uses the same call.
-  Failed captures are reported as incomplete. These are assistant instructions, not a deterministic
-  visual test or a substitute for interaction testing.
-  Asking how mobile controls or UI look also uses this capture, without requiring a build.
-  A minimized preview briefly resumes for a fresh picture, then pauses again even if capture fails.
-  It keeps the same instance and camera; a creator's mode change during capture takes precedence.
+  playback and declare the returned permission.
+- `view` captures the editor viewport, optionally framing an entity or setting the camera pose.
+  The service explicitly selects the editor even when a mobile preview is already open.
 - `make_thumbnail` (runs on the service): paints the scene's key art with an image model. It takes
   2 `view` shots as references (the hero subject close, then the whole scene wide), with `avatars` adds a bundled
   line-up of Decentraland avatars (`src/ai/avatar-lineup.jpg`, so people look like avatars) and the
@@ -255,86 +257,18 @@ components; see the [service README](../packages/service/README.md).
   and without the session tells the creator it is unavailable. The assistant offers one after the
   first build of a new game, and Scene checks warns about a built scene without one.
   There is no shell, package installation, deletion or publishing tool.
-- `plan_game` records nine sections and the ground footprint in metres. The sections cover the game,
-  look, place, screen, loop, content, play structure, feedback and first ten seconds. The assistant
-  preserves the creator's stated decisions. In an exploration game the play structure can describe
-  how discoveries persist. A race can define its start trigger, recovery and scoring. Each narrative
-  field takes 40 to 1,000 characters. Older accepted plans with an `A ROUND` section can still be restored.
-  A first plan is refused unless it lists at least three areas, a ground of at least 96 × 64 m and a
-  `progression` (what play earns and buys, a second tool, a reward for playing well), so an open-ended request
-  ("a zombie wave killer") gets a whole game. `creatorScope` lifts that for a creator who fixed a room, a plot,
-  a size, the full rules or a complete win condition ("collect 10 coins", "survive five waves"; a genre, a
-  repeatable activity or a milestone on the way does not count), or for land that cannot grow; a revision of a
-  recorded design keeps its size. The service logs whether the words it quotes appear in the creator's message
-  of that turn, and refuses nothing on that ground.
-  The receipt returns the planned width and depth. When the current land is flexible and needs to grow,
-  `sceneSettings.fitArea` accepts those dimensions and optional local `x` and `z` offsets from the
-  base. It adds intersecting parcels while preserving the existing parcel list and base. The usual
-  connected-layout and 100-parcel checks apply.
-  The optional `reach` describes a paced round with `seconds`, `every`, `pays` and `top`. A solo game can
-  use a single object. A multiplayer game can give a list with the player count in each row. Each row
-  uses that team's combined opportunities and payouts. The planner reports all targets above
-  ceil(seconds ÷ every) × pays before recording the design. If scoring includes refills or other rewards
-  outside this formula, the assistant describes those rules in PLAY STRUCTURE. The rule in the system prompt
-  says this design is the brief the shared prompt asks for, written once as the tool's arguments.
-  THE PLACE traces one player trip, the objects used together and the space for an approach or handoff.
-  Every model writer receives ONE LOOK and THE PLACE from the latest accepted design, including the
-  gameplay camera and setting, followed by the `build_models` style. A conversation summary is followed by the whole
-  design word for word in a `<game-design>` block; a restored conversation recovers it from the saved
-  call whose answer was not an error. The description asks for the design again, with the new ONE LOOK,
-  when the creator changes a recorded game's colours or material, so a restyle replaces the look the
-  writers keep to; its answer asks a game already built to change only what the design changed.
-  It declares no checks and lists no models, and nothing waits for it.
-  A plan saved by an earlier service (five sentences, or with checks and model lists) still marks the
-  restored conversation as a game; nothing reads its fields, and its writers get no look.
-  **Validation, not play.** After the game-feel skill is read or a brief recorded, the runner tracks four
-  things in each turn that changes the game: a clean build since the last change; a phone layout check
-  that ran (`mobile_check` answered, pass or fail); a desktop picture of the running game (a `view` of the
-  editor during a desktop playtest, with no entity or camera pose, or the picture a desktop `playtest`
-  call returns); and a phone picture (a `view` of the mobile preview). A build is clean when it compiled,
-  ran without errors and its scene check found no blocker; warnings, or a check that could not run, never
-  count against it, except a check the playing scene kept from running: that one leaves the verdict of the
-  build before it. An edit clears only the clean build. So does a model landing: on a stand-in it takes
-  the collider with the renderer and resets the size, and the writers' last report says to build again if
-  the build was earlier. `Material`, `MeshRenderer` or `TextShape` set or removed on an entity clears
-  nothing: a build would run nothing new after it. The phone check and the two pictures stand for the
-  turn once taken, so they can predate its last fixes. A turn outside a game that changed screen UI or
-  player input is tracked for the phone layout check alone.
-  When the assistant replies while something is missing, the runner sends it back once, naming what is
-  missing and the call that gives it. After that the reply stands, and the runner appends one line,
-  `Not done this turn: …`. A phone picture the editor answered it cannot give this turn (the mobile
-  preview could not open, or the editor takes none) is not asked for again: the line names it with that
-  reason. No tool result carries a status, the runner asks for validation no second time (the model
-  writers' reports still arrive as their builds land) and for no review of the look.
-  This tracks that the validation ran, not that the game works. The one play the prompt asks of a turn
-  that creates a goal-based game, its LOOP CHECK (progress, the game's own restart, the run back at its start
-  values), is not tracked here: the reply says what it showed or why it did not apply.
-- `playtest`: start or stop Play, read the player's position, camera, HUD and runtime errors,
-  walk with the movement controller, hold W/A/S/D, Space, Shift, E/F or 1–4 keys, or click
-  a viewport position. Input holds and simple waits last at most five seconds. Steps can
-  chain up to 20 actions within three minutes, including state/HUD assertions.
-  Stop restores the authored scene; actions do not grant progress or teleport the player.
-  A playtest's Stop reloads the client only, which can retain multiplayer server progress: restart through the game's own
-  control before a fresh attempt. A turn that builds or changes a game starts and stops Play for
-  its two pictures, and a turn that creates a goal-based game runs its one LOOP CHECK script in that play;
-  otherwise the assistant plays when the creator asks for a test or reports a bug. The tool
-  takes no check name. A playtest image always captures its editor
-  viewport, even with a mobile preview open. `platform: 'mobile'` shapes that desktop
-  viewport like a phone; use `view` with `target: 'mobile'` for the actual mobile runtime.
-  Desktop playtests hold normal viewport activity for their duration, including failed or canceled
-  sequences, then restore the current preview policy. Actual mobile touch does not take that hold.
-  Standalone `action: 'input'` with `view: true` attempts two staggered captures during a hold of
-  at least 500 ms, plus a frame after release: three pictures fit one tool result (500,000 characters), four did not. `inputInterval` and each frame's `duringInput` distinguish
-  completed captures inside the key hold from later observations. Short holds return only the released
-  frame. Capture errors are reported without replaying input; cancellation releases keys and cancels
-  pending observations. A steps call's `view` remains the final gameplay image.
-  `action: 'touch'` sends one or two `touches` to the actual mobile canvas, with x/y
-  fractions, an optional `moveTo` point and a hold through `durationMs` (up to 5000).
-  Open and inspect the preview first. This action is separate from desktop steps and
-  state assertions. With `view: true`, longer holds attempt two staggered captures during the hold and
-  one after release; the result records capture intervals and whether each was inside
-  the touch interval. Inspect the visible response. Cancellation and preview lifecycle
-  changes request release. Browser touch testing does not establish physical-phone behavior.
+- `plan_game` records an editable design. The [game design skill](../packages/service/skills/game-design/SKILL.md)
+  guides the coordinator. Supply exact targets, actions, producers and outcomes in `bindings`.
+  The full design goes to script writers. The model writer receives the setting, look and the
+  physical actions involving its target. The receipt includes a revision ID. To change one
+  decision, supply that ID in `revise` with the changed fields. Lists replace in full. A rejected
+  draft can be repaired with `retry: true` during the same turn. A revision launches no jobs.
+  The accepted design follows the conversation and can be restored from successful calls.
+  A new chat starts from the project without the previous conversation's design.
+- **Completion** stays in edit mode. A changed game needs a clean build after behavior changes
+  and the scene check must have no blockers. Art-only edits can require an editor picture.
+  Missing checks get one follow-up. The assistant has no gameplay input or phone preview tools.
+  A model export timeout pauses the turn for reconciliation instead of resubmitting the script.
 - `read_skill`: server-side, read-only SDK guidance from the bundled library, with
   at most 16,000 characters per page or 20 search matches. This never requests a
   browser file and cannot read credentials or private project storage.

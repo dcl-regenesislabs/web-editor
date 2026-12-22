@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { editorResultTooLarge, editorToolContent, editorToolDeadlineMs, editorToolTimeoutMessage } from './editor-tools'
+import { editorResultTooLarge, editorToolContent, editorToolDeadlineMs, editorToolTimeoutMessage, isEditorToolTimeout } from './editor-tools'
 
 describe('model preview tool results', () => {
   const preview = { mimeType: 'image/jpeg', image: 'AAAA', width: 1152, height: 384 }
@@ -149,5 +149,12 @@ describe('editorToolDeadlineMs', () => {
   it('tells the model why a call ran out of time and what to do next', () => {
     expect(editorToolTimeoutMessage('build', 240_000, 'the engine is busy'))
       .toBe('The build did not answer within 240 s; the engine is busy. Try again once, or carry on and tell the creator what is left.')
+  })
+
+  it('recognises its own timeout text, for that tool only', () => {
+    const text = editorToolTimeoutMessage('scene_request', 240_000, 'the tab is in the background')
+    expect(isEditorToolTimeout('scene_request', text)).toBe(true)
+    expect(isEditorToolTimeout('build', text)).toBe(false)
+    expect(isEditorToolTimeout('scene_request', 'The model script failed: ' + text)).toBe(false)
   })
 })

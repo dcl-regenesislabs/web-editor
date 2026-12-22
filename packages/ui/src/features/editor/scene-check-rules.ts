@@ -48,6 +48,7 @@ import { UNCAPTURED_VISUAL_ID, uncapturedSpawnVisuals } from './scene-check-spaw
 import { UNCAPTURED_SCRIPT_ID, uncapturedSpawnScripts } from './scene-check-spawn-scripts'
 
 export const CHECK_IDS = {
+  scriptValue: 'invalid-script-value',
   shadowing: 'config-shadowing',
   serverPool: 'server-pool-multi-entity',
   bespokeScript: 'bespoke-script-on-kit-instance',
@@ -386,7 +387,27 @@ const prefabRuntimeImport: SceneCheck = (ctx) => {
   return out
 }
 
+const invalidScriptValues: SceneCheck = (ctx) => {
+  const findings: SceneFinding[] = []
+  for (const { path, entityId, folder, params } of allScriptRows(ctx)) {
+    const invalid = params.filter(({ type, value }) => {
+      if (value === undefined) return false
+      if (type === 'boolean') return typeof value !== 'boolean'
+      return (type === 'number' || type === 'slider') && !Number.isFinite(value)
+    })
+    if (!invalid.length) continue
+    findings.push({
+      id: CHECK_IDS.scriptValue, level: 'blocker', entityId, folder,
+      title: baseName(path) + ' has invalid settings',
+      detail: 'Refresh the script parameters or set valid values for ' +
+        invalid.map(p => p.name + ' (' + p.type + ')').join(', ') + '. Blank text overrides script defaults.'
+    })
+  }
+  return findings
+}
+
 export const BUILTIN_SCENE_CHECKS: ReadonlyArray<readonly [string, SceneCheck]> = [
+  [CHECK_IDS.scriptValue, invalidScriptValues],
   ['outside-scene-bounds', sceneBoundsCheck],
   [CHECK_IDS.shadowing, configShadowing],
   [CHECK_IDS.serverPool, serverPoolMultiEntity],

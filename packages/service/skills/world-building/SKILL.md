@@ -5,37 +5,20 @@ description: "Lay out the world a game moves through: distinct areas at their ow
 
 # World building: a place worth crossing
 
-A game is remembered by its places. A flat square with props on it reads as a test level, however good its
-models are. Design the world as a sequence of areas the player crosses, each one recognisable at a glance,
-then build the ground for exactly that layout.
+Use the layout and scope in the accepted design. The examples below explain terrain implementation.
 
-## 1. Design the route before the ground
-
-Write the areas down from the plan, in the order the player meets them. For each area decide:
-
-- **Name and identity**: what makes it different from the last one. A different height, enclosure, surface,
-  light, sound and landmark, not only more enemies.
-- **Height**: put areas on at least three height bands. Climbing to a new area is progress the player sees.
-- **What it asks**: the new threat, tool, puzzle or route it introduces. With levels, each level is an area.
-- **Landmark**: one tall, lit, distinct object visible from the previous area that pulls the player on.
-- **Gate**: what keeps it closed until it is earned (a barrier, a door, a bridge that rises) and the reveal
-  when it opens.
-
-Lay the route as a line with one loop or branch, not a hub with spokes. Alternate tight places (a gully, a
-ruin, a forest path) with open ones (a plateau, a clearing). The arrival area is small and calm, and
-looks out at the first landmark.
-
-A game played in one place (a kitchen, an arena, a shop) is one area: flat at its play height, with the
-building or floor on it, and the terrain still gives it a coast, hills or a forest edge around it. Fit at least
-48 m per side so that edge has room to read (a sea needs 12 m or more of water). Don't place a landscape
-prefab instead.
-
-Size: give each area 8–16 m of radius for play, and 10–25 m of path between areas. Three to five areas need
-64–128 m per side. Fit the land first with sceneSettings fitArea, then build.
+Use the route and dimensions from the World section of the game design. Transfer
+each area's name, centre, height, radius and approaches into the terrain settings.
+Reserve room outside the playable route for slopes, shore and scenery. For a
+single play surface keep its footprint flat. If plan_game has not confirmed land, check the parcel fit
+with sceneSettings before placing targets. If the fit changes, update the design coordinates first.
 
 ## 2. Build the ground with addons.terrain
 
-One buildModel script makes the ground for the whole scene: noise relief, an edge (hills, sea, a drop or open land) that
+For a continuous outdoor surface, one buildModel script can cover up to 512 m
+per side. The terrain helper supports up to 40 areas, radii from 1 to 200 m
+and heights from −2 to 60 m. Use separate pieces or custom geometry for other
+shapes and scales. The helper provides noise relief, an edge (hills, sea, a drop or open land) that
 frames the skyline, shaped landmarks, each area flattened at its height, graded ramps between them, rock on steep faces, gravel on paths,
 trees and boulders outside the play space. Coordinates are scene metres, so **place the model at
 {x:0,y:0,z:0}**.

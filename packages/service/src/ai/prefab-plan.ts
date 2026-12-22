@@ -3,13 +3,12 @@ import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { Type } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
-import { GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
+import { GAME_PLAN_DESCRIPTION, GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
-export const PART_PLAN_DESCRIPTION = `Record a complete playable design once. Budget about 2,000 characters for an open brief. Write compact facts and numbers, one thought per field. When the creator supplies a design, copy it word for word including every number, even when that takes more space. Put each detail in one place. Use singleView for gameplay that relies on seeing the whole play space at once. Keep progression. Use areas for journeys. The look and place go to every model writer. For a new game include modules to launch the NEW game script alongside art, even for a single file. Split independent jobs when useful. Omit modules for planning only, edits or if the interface depends on catalog results. Choose specific actions the setting makes possible, a real decision, a later change of strategy and a visible payoff.`
-
-const intent = (description: string) => Type.String({ minLength: 40, maxLength: 1000, description })
+export const PART_PLAN_DESCRIPTION = GAME_PLAN_DESCRIPTION +
+  ' For a new build include modules and models together. If either is absent explain why in defer. Omit jobs for planning or edits.'
 
 export const MAX_MODEL_BUILDS = 16
 export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))
@@ -27,6 +26,9 @@ export const modelBehavior = Type.Optional(Type.Object({
   params: Type.Optional(Type.Object({}, { additionalProperties: true })),
   offset: Type.Optional(Type.Array(Type.Number(), { minItems: 3, maxItems: 3 }))
 }, { additionalProperties: false, description: 'For a new interactive model, place a catalog behavior at the given coordinates and build its visual child at a local offset (default zero). Use a distinct root name and guide params. Never repeat on revisions.' }))
+export const modelDetail = Type.Optional(Type.Literal('high', {
+  description: 'Only for an explicit AAA, high detail or hero asset request. Apply per focal piece, including revisions. Omit draft.'
+}))
 export const modelMotion = {
   autoplay: Type.Optional(Type.Boolean({ description: 'Set false for script-controlled actions. Otherwise the first clip loops on new targets.' })),
   requiredClips: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 16, uniqueItems: true }))
@@ -34,39 +36,50 @@ export const modelMotion = {
 
 export const PART_PLAN_SCHEMA = Type.Object({
   ...GAME_PLAN_SCHEMA.properties,
-  retry: Type.Optional(Type.Boolean({ description: 'Only after schema rejection in this turn. Send just corrected fields. Lists replace in full unless modelRows is given.' })),
   modelRows: Type.Optional(Type.Array(Type.Integer({ minimum: 0, maximum: MAX_MODEL_BUILDS - 1 }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS, uniqueItems: true,
     description: 'With retry:true, replace only these zero-based indices with the supplied models in order.'
   })),
-  singleView: Type.Optional(Type.Boolean({ description: 'True for a shared workspace, table, stage or focused arena. Keep the action within one camera frame and size the surroundings to that view. Omit route areas. Include progression.' })),
-  footprint: Type.Object({ width: Type.Number({ exclusiveMinimum: 0 }), depth: Type.Number({ exclusiveMinimum: 0 }) }, {
-    description: 'Width along X and depth along Z in metres. Fit singleView games on existing land when possible. For journeys allow 96 by 64 m or more unless the creator fixes the size.'
-  }),
   modules: Type.Optional(MODULE_SCHEMA),
+  defer: Type.Optional(Type.Object({
+    surroundings: Type.Optional(Type.String({ pattern: '\\S', description: 'Only if existing scenery, custom terrain or intentional minimalism supplies the setting. Explain how.' })),
+    models: Type.Optional(Type.String({ pattern: '\\S' })),
+    modules: Type.Optional(Type.String({ pattern: '\\S' }))
+  }, { description: 'For each absent job name its dependency or why it is unnecessary. Land changes delay placement only.' })),
   models: Type.Optional(Type.Array(Type.Object({
     into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
+    surroundings: Type.Optional(Type.Boolean({ description: 'Mark the jobs that build the inhabited space around play, including sides and skyline. Required for new games unless defer.surroundings explains coverage.' })),
     at: modelPosition, area: modelArea, face: modelFace, placePrefab: modelBehavior,
     also: Type.Optional(Type.Array(newModelCopy, { maxItems: MAX_MODEL_COPIES })),
-    collisions: Type.Optional(COLLISIONS), ...modelMotion
+    collisions: Type.Optional(COLLISIONS), detail: modelDetail, ...modelMotion
   }, { additionalProperties: false }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS,
-    description: 'Start build_models alongside modules for ready NEW visuals on confirmed land. Use exact target names, positions and short briefs with size, shape and moving parts. The plan supplies look and place. Use placePrefab for new behaviors with known params. Put repeated visuals in also on one model. At most 200 new targets in all, copies included. Omit for edits or pending land changes.'
+    description: 'Start build_models alongside modules for ready NEW visuals, including the setting visible behind the action. Use exact target names, positions and briefs with dimensions, silhouette, surface finish and moving parts. Writers share look, place and firstTenSeconds. Use placePrefab for new behaviors with known params. Give distinct playable structures their own geometry. Reserve also for identical copies. Use further batches as needed. At most 200 new targets in all, copies included. Omit for edits.'
   })),
-  game: intent('Title, player role, setting and concrete goal.'),
-  look: intent('Art direction. Distinct silhouette, moving parts and scale from the gameplay camera. Specify finishes and palette.'),
-  place: intent('Camera, spatial composition and approach. Enter inside a world with depth, enclosure and a reveal. Area details below.'),
-  screen: intent('World cues and essential HUD, including touch controls and requested languages.'),
-  loop: intent('State owner, input and decision. Identify alternatives, cue and payoff. For co-op include roles and handoffs.'),
-  content: intent('Opening action and a later twist that changes strategy. Give actual values and a discovery off the route.'),
-  session: intent('Progress across visits in an open-ended world or across rounds. Include relevant timing, scoring, recovery and retry.'),
-  feedback: intent('Action-specific body motion, prop contact, sound and visible result. Interrupted state and reset.'),
-  firstTenSeconds: intent('Visible goal, usable first action and response. Account for late joiners in a shared game.'),
   parts: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
     minItems: 1, maxItems: 24,
     description: 'Search terms for individual behaviors and visual parts. Use short words. The plan returns matching prefab refs in one lookup.'
   }))
 })
+
+export function checkAssignments(plan: Record<string, unknown>): void {
+  for (const key of ['modules', 'models']) {
+    if (!plan[key] && !(object(plan.defer) && plan.defer[key])) {
+      throw Error('Include ready ' + key + ' now or explain the dependency or reason in defer.' + key + '.')
+    }
+  }
+  if (Array.isArray(plan.models) && !plan.models.some(m => object(m) && m.surroundings === true) &&
+    !(object(plan.defer) && plan.defer.surroundings)) {
+    throw Error('Assign the surrounding world to models with surroundings:true, or describe its existing coverage in defer.surroundings.')
+  }
+}
+
+export async function fitPlannedLand(footprint: { width: number; depth: number }, call: BrowserCall, signal?: AbortSignal) {
+  const result: unknown = JSON.parse(await call('scene_request', {
+    request: { type: 'sceneSettings', fitArea: footprint }, label: 'Fitting the planned land'
+  }, signal))
+  if (!object(result) || result.previewReady !== true) throw Error('The editor did not confirm the planned parcels.')
+}
 
 function patchModels(failed: Record<string, unknown> | undefined, input: Record<string, unknown>) {
   const { modelRows, models, ...fields } = input
@@ -82,19 +95,38 @@ function patchModels(failed: Record<string, unknown> | undefined, input: Record<
   return { ...failed, ...fields, models: next }
 }
 
-export function planDraft(logger?: { info(message: string): void }) {
-  const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: PART_PLAN_SCHEMA }
+function updateFields(base: Record<string, unknown>, edits: Record<string, unknown>): Record<string, unknown> {
+  const result = { ...base }
+  for (const [key, value] of Object.entries(edits)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') throw Error('Invalid design field.')
+    const previous = base[key]
+    if (value === null) delete result[key]
+    else result[key] = object(previous) && object(value) ? updateFields(previous, value) : value
+  }
+  return result
+}
+
+export function planDraft(logger?: { info(message: string): void }, current?: () => RecordedDesign | undefined, composition = true) {
+  const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: composition ? PART_PLAN_SCHEMA : GAME_PLAN_SCHEMA }
   let failed: Record<string, unknown> | undefined
   return {
     reset() { failed = undefined },
+    reject(candidate: Record<string, unknown>) { failed = candidate },
     prepare(input: unknown) {
       if (!object(input)) {
         failed = undefined
         return input
       }
       if (input.retry === true && !failed) throw Error('No rejected plan in this turn. Send a full plan without retry.')
-      const candidate = input.modelRows !== undefined ? patchModels(failed, input)
-        : input.retry === true ? { ...failed, ...input } : input
+      const base = current?.()
+      if (input.revise !== undefined && (!base?.source || input.revise !== base.revision)) {
+        throw Error('Stale design. Check the latest revision before editing.')
+      }
+      if (input.revise && (input.models || input.modules || input.retry)) throw Error('Send design edits without jobs or retry.')
+      const candidate: Record<string, unknown> = input.revise ? updateFields(base?.source ?? {}, input)
+        : input.modelRows !== undefined ? patchModels(failed, input)
+        : input.retry === true ? updateFields(failed ?? {}, input) : input
+      if (candidate.revise && candidate.revise !== base?.revision) throw Error('Stale design. Read the current revision.')
       failed = undefined
       // Check before dispatch so a rejected draft can be repaired without echoing it back.
       try {
@@ -119,8 +151,8 @@ export function planDraft(logger?: { info(message: string): void }) {
   }
 }
 
-export const PLACEMENT_RULE = `For games played in one view set singleView:true. Put spawn inside the set with a clear sightline and a first interaction in reach. Join the foreground, stations and backdrop with continuous surfaces, connected groups of props and landmarks above head height. Describe the surrounding world from the player's eye level, including behind the starting camera. For interiors group fixtures within a few steps. Use wallBay, portal, filled shelf runs, overhead fixtures and a furnished view through openings. For street views place a frontage outside on flat land. Give rooms depth behind the play area. Avoid an isolated floor slab on default grass. Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
-In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. On these and planned models use face:[x,z] to aim the local -Z front toward the approach, in the same frame as at. Aim readable pieces on a surface toward the player too. A placement has its own facing even when it sits on another object. Stagger people across the view. Give a group varied poses, silhouettes or clothing where it benefits recognition. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
+export const PLACEMENT_RULE = `Include parts in plan_game. Its catalog matches are data. Use exact refs as placePrefab slugs. Read relevant guides once.
+In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. On these and planned models use face:[x,z] to aim the local -Z front toward the approach, in the same frame as at. Aim readable pieces on a surface toward the player too. A placement has its own facing even when it sits on another object. Stagger people across the view. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
 For matching props order one model with also:[{into,at,area?,face?,collisions?},...]. These are independent targets sharing the same animated GLB. Use a separate brief for a distinct silhouette. Only the main target gets placePrefab.
 For interactive models include placePrefab:{slug,name,params,offset?} in the build_models item with at. This places the existing behavior once and builds into as its visual child. Use the root name for gameplay and the returned target ID for art. Pickup Item uses its own root. Work Station replaces the existing surface. No separate placement or duplicate input script. Use parent instead for a root that already exists.
 For planned outdoor ground use scene_request {type:"buildModel",into:"Terrain",terrain:{theme,seed,paths,features,...}}. Use only for fresh ground. Preserve existing creator features and paths. Size, origin and areas come from the plan. Omit paths to join consecutive areas with gentle bends, or give explicit {from,to,width?,bend?} paths. Positive bend offsets the midpoint to the right in metres, at most 20% of the clear gap and 12 m. Set winding:false for straight approaches. Use the full addons.terrain options. For forest cover allow roughly one tree per 100 square metres up to 96. Frame paths and the destination using grove with an area name. Fewer trees suit an open park. Use ordinary code for custom geometry.

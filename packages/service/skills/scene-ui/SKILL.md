@@ -56,7 +56,7 @@ One size set covers both, per surface and platform (`uiSizes(surface, { dense })
 | Window, desktop | 20 | 16 | 28 | 48 | 56 |
 | Window, desktop, dense | 18 | 16 | 24 | 48 | 48 |
 
-The phone floors, text 20 and presses 80 on the short side, are L3 and L4: `mobile_check` measures them.
+The phone floors are 20 for text and 80 on the short side for presses.
 
 ## The loop
 
@@ -69,23 +69,8 @@ The phone floors, text 20 and presses 80 on the short side, are L3 and L4: `mobi
    `elementId` in `uiTransform` (experimental SDKs; check its type before writing one, never guess), give
    every button, panel, dialog and text a unique one (`hud-score`, `shop-buy`): the explorer measures only
    named nodes. On an SDK without it, write none: it does not compile, and the layout is checked by hand.
-4. **Check the layout** (`references/layout-check.md`): rules L1–L8, for every screen the player can
-   reach — the HUD, each dialog and panel open, the end screen. When the explorer gives you a layout dump,
-   the check is mechanical: measure once after the turn's UI changes, fix every failure in the turn's one
-   batch of fixes (after its two pictures, when the turn builds a game), and measure once more after that
-   batch if a rule failed or the fixes changed the measured UI or input. In the Decentraland editor use `mobile_check`
-   on the phone canvas, where the rules bind: it opens every modal itself. The desktop canvas is not
-   measured there; a turn that builds a game sees it in its desktop picture, and no other turn takes one for
-   it. `ui_layout` is no part of this: it measures one screen the creator asks about. With another explorer,
-   measure both canvases. Without a dump, check the same rules against the numbers in the code and a
-   screenshot, and say which ones you could not measure. A dump that measured nothing is not a pass:
-   `ui_layout` answers `measured: false` with `why` and `instead` (and `mobile_check` a `setup` issue) when
-   the scene draws no UI, names no node, runs an SDK without `elementId` or an explorer that writes no
-   layout. Do what `instead` says; on an SDK without `elementId` the layout is checked by hand for the
-   whole session.
-5. **Review** C1–C8 against the code and D1–D6 against the design. Every button, dialog and game-flow
-   screen (start, result, time up) has its sound: the `game-sounds` skill has the library and the wiring.
-6. **Hand off** with the closing message below.
+4. **Check the layout** in code using the sample canvas in references/layout-check.md.
+   Include the longest labels, modal states, native button areas and touch zones.
 
 ## Rules at a glance
 
@@ -251,15 +236,10 @@ that shows the same icon in a HUD hint from `./runtime/actionIcons` (C2, C3 and 
 call `TouchScreenControls` yourself). Every other icon (inventory, HUD stats, menus, gamepad and keyboard prompts) comes
 from the editor's icon catalog: `references/icons.md`. A modal's render draws the dialog whenever it is
 called, and its panel carries a `uiTransform` `elementId`. Style panels with
-`sceneUiTheme` from `./runtime/uiTheme` and the components from `./runtime/uiComponents`. With no UI Theme
-placed, `sceneUiTheme`, the HUD kit, the windows and `DclModal` all share Decentraland's purple, so never hand-set
-colours to make one match another; a placed UI Theme restyles all of them. In the editor,
-`mobile_check` measures the HUD on a phone as it looks during play (every window closed, the declared touch
-buttons shown), then each modal open, and checks L1–L5, L8, H1–H4, W1, C1, C2 and C3 in code: run it once
-after the turn's UI and input changes, instead of judging a picture, fix its issues in the turn's one batch of
-fixes. Run it once more if the first check failed or the fixes changed the measured UI or input. It measures what is on screen when it
-runs: a list that grows during a round is measured at its starting length, so size it in code for its
-longest. `UiButton` is `uiSizes('window').button` tall (80 on a phone); give a window's main action
+`sceneUiTheme` from `./runtime/uiTheme` and components from `./runtime/uiComponents`.
+The HUD kit, windows and `DclModal` share Decentraland's purple by default. Place a UI Theme
+to restyle them together. Size lists for their longest state.
+`UiButton` is `uiSizes('window').button` tall (80 on a phone). Give a window's main action
 `uiTransform={{ height: uiSizes('window').primary }}`.
 
 ## The creator's images

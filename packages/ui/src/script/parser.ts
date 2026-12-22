@@ -23,9 +23,8 @@ type Comments = { type: string; value: string }[] | null | undefined
 
 export type ActionRef = { entity: number; action: string }
 
-// The plain JSON a layout hands the constructor, nested for object and array
-// params; an 'action' param's ActionRef is one of its objects.
-export type ScriptValue = number | boolean | string | ScriptValue[] | { [key: string]: ScriptValue }
+// A missing value is omitted from the JSON and reaches the constructor as undefined.
+export type ScriptValue = undefined | number | boolean | string | ScriptValue[] | { [key: string]: ScriptValue }
 
 export type ScriptParam = {
   type:
@@ -42,6 +41,8 @@ export type ScriptParam = {
     | 'array'
   value: ScriptValue
   optional?: boolean
+  // the script computes its default when it runs, so a missing `value` is that default and can be gone back to
+  computedDefault?: boolean
   control?: 'color' | 'entityName' | 'entityNames' | 'zone' | 'zones'
   // for 'enum': the string-literal union members, in declaration order
   options?: string[]
@@ -98,7 +99,7 @@ function isRecord(value: unknown): value is { [key: string]: ScriptValue } {
 
 // A default expression as the plain JSON it denotes; undefined for anything not
 // statically evaluable (a call, an identifier, a spread).
-function evaluateLiteral(expression: Expression): ScriptValue | undefined {
+function evaluateLiteral(expression: Expression): ScriptValue {
   switch (expression.type) {
     case 'NumericLiteral':
     case 'BooleanLiteral':
@@ -147,7 +148,7 @@ function isExpression(node: { type: string }): node is Expression {
 function inferParam(value: ScriptValue): ScriptParam {
   if (typeof value === 'number') return { type: 'number', value }
   if (typeof value === 'boolean') return { type: 'boolean', value }
-  if (typeof value === 'string') return { type: 'string', value }
+  if (value === undefined || typeof value === 'string') return { type: 'string', value }
   if (Array.isArray(value)) {
     return { type: 'array', value, item: value.length > 0 ? inferParam(value[0]) : { type: 'string', value: '' } }
   }
@@ -158,6 +159,10 @@ function inferParam(value: ScriptValue): ScriptParam {
 
 function getValueAndTypeFromExpression(expression: Expression): ScriptParam {
   const value = evaluateLiteral(expression)
+  if (value === undefined && expression.type === 'LogicalExpression' && expression.operator === '??') {
+    const fallback = evaluateLiteral(expression.right)
+    if (typeof fallback === 'number' || typeof fallback === 'boolean') return { ...inferParam(fallback), value }
+  }
   return value === undefined ? { type: 'string', value: '' } : inferParam(value)
 }
 
@@ -338,6 +343,8 @@ function withDefault(typed: ScriptParam, expression: Expression): ScriptParam {
   // a named type the parser can't resolve (`config: DoorConfig = { … }`) reads as a string;
   // its default says what it really is, and a string field would show "[object Object]"
   if (typed.type === 'string' && value !== undefined && typeof value !== 'string') return inferParam(value)
+  // Missing values let JavaScript evaluate the constructor default at runtime.
+  if (typed.type === 'number' || typed.type === 'slider' || typed.type === 'boolean') return { ...typed, value }
   return { ...typed, value: value ?? '' }
 }
 
@@ -353,7 +360,7 @@ function seedFields(param: ScriptParam, value: ScriptValue): ScriptParam {
 
 // keeps a slider's value inside its declared range, whatever the script's default says
 function clampSlider(param: ScriptParam): ScriptParam {
-  if (param.type !== 'slider' || param.min === undefined || param.max === undefined) return param
+  if (param.type !== 'slider' || param.value === undefined || param.min === undefined || param.max === undefined) return param
   const value = typeof param.value === 'number' && Number.isFinite(param.value) ? param.value : param.min
   return { ...param, value: Math.min(Math.max(value, param.min), param.max) }
 }
@@ -438,7 +445,7 @@ function extractParamsFromFunctionParams(
     }
 
     if (identifier === undefined) return
-    result[identifier.name] = { ...annotate(clampSlider(info), param.leadingComments), optional }
+    result[identifier.name] = { ...annotate(clampSlider(info), param.leadingComments), optional, ...(info.value === undefined ? { computedDefault: true } : {}) }
   })
 
   return result
@@ -561,7 +568,7 @@ const ENTITY_MARKER = /^\{entity:\d+\}$/
 // layout values positionally into the constructor and its defaults only cover
 // `undefined`, so a value that stopped fitting must fall back to the fresh
 // default here — it would otherwise reach the script as-is.
-function valueFits(param: ScriptParam, value: ScriptValue | undefined): boolean {
+function valueFits(param: ScriptParam, value: ScriptValue): boolean {
   switch (param.type) {
     case 'number':
     case 'slider':
@@ -594,7 +601,7 @@ function valueFits(param: ScriptParam, value: ScriptValue | undefined): boolean 
 // goes, a new one gets its default), arrays row by row against the fresh item,
 // a slider clamped to its fresh range, and any leaf that no longer fits falls
 // back to the fresh default.
-function reconcileValue(param: ScriptParam, stored: ScriptValue | undefined): ScriptValue {
+function reconcileValue(param: ScriptParam, stored: ScriptValue): ScriptValue {
   if (param.type === 'object' && param.fields !== undefined) {
     if (!isRecord(stored)) return param.value
     const result: { [key: string]: ScriptValue } = {}

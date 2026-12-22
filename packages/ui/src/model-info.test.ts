@@ -143,5 +143,40 @@ describe('embedded texture sizes', () => {
     expect(inspectModel(glb).largestImage).toBe(2048)
     glb.set([0x01, 0x00], 28 + jsonChunk.length + png.length + 15)
     expect(inspectModel(glb).textureProblems).toEqual(['256x2048 is over 1024'])
+    expect(inspectModel(glb, 'generated').textureProblems).toEqual(['256x2048 is over 1024'])
+  })
+
+  it('requires measurable generated exports while allowing references to shared maps', () => {
+    expect(inspectModel(model({ images: [{ uri: 'materials/T_Wood_N.jpg' }] }), 'generated').textureProblems).toEqual([])
+    expect(inspectModel(model({ images: [{ uri: 'data:image/png;base64,YQ==' }] }), 'generated').textureProblems)
+      .toContain('expected embedded PNG or JPEG images with readable dimensions')
+  })
+
+  it('rejects a shared URI that also claims an embedded image buffer', () => {
+    const png = new Uint8Array(24)
+    const header = new DataView(png.buffer)
+    header.setUint32(0, 0x89504e47)
+    header.setUint32(16, 1024)
+    header.setUint32(20, 1024)
+    const glb = encodeGlb({
+      asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [] }],
+      bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: png.length }],
+      images: [{ uri: 'materials/T_Wood_N.jpg', bufferView: 0 }, { bufferView: 42 }]
+    }, png)
+    expect(inspectModel(glb, 'generated').textureProblems).toContain('expected embedded PNG or JPEG images with readable dimensions')
+  })
+
+  it('measures the combined generated image size independently of what the script requested', () => {
+    const png = new Uint8Array(24)
+    const header = new DataView(png.buffer)
+    header.setUint32(0, 0x89504e47)
+    header.setUint32(16, 4096)
+    header.setUint32(20, 4096)
+    const glb = encodeGlb({
+      asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [] }],
+      bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: png.length }],
+      images: Array.from({ length: 3 }, () => ({ bufferView: 0, mimeType: 'image/png' }))
+    }, png)
+    expect(inspectModel(glb, 'generated').textureProblems).toContain('embedded images exceed 32 megapixels in total')
   })
 })

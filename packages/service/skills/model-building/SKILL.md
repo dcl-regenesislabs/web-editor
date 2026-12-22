@@ -5,7 +5,13 @@ description: Build and refine custom 3D models with the editor's buildModel tool
 
 # Build models in the editor
 
-Use `scene_request` with `type: "buildModel"`. The code receives `THREE`, `addons`,
+For an explicit AAA or high-detail request, use `build_models` even for one model and set
+`detail: "high"` on each requested focal model. Keep background props at standard detail.
+Use power-of-two textures up to 1024 px per side in both modes. Check lettering and thin
+edges in the exported studio views and at the closest intended gameplay distance.
+
+For a direct build use `scene_request` with `type: "buildModel"`. Keep `detail: "high"`
+on direct rebuilds of high-detail assets. The code receives `THREE`, `addons`,
 `root` and `clips`; it runs in the browser without imports, network or Blender.
 Create meshes and add them to `root`. A returned geometry is not a visible mesh.
 
@@ -45,8 +51,7 @@ the gameplay camera. If its proportions and finishes fit, use its name or entity
 `styleFrom` for related props. Each writer sees that export, including when the creator supplied only text.
 For example, dock hardware might share the crane's painted steel and thick brackets while the winch,
 bollards and beacon each keep a distinct silhouette. In an overhead kitchen, give each station a different top profile: a recessed basin
-and arched tap, a handled pot on a hob, or a cutting board with a knife. In the turn's two pictures
-of the finished game, check whether the player can recognize the next target with the HUD visible.
+and arched tap, a handled pot on a hob, or a cutting board with a knife.
 Choose the scene lighting before changing a model's colors to compensate for it.
 Read lighting-environment/SKILL.md when setting the atmosphere. For a fixed time on mobile,
 also set `SkyboxTime` on `engine.RootEntity`; scene metadata alone did not apply it in the tested runtime.
@@ -136,8 +141,8 @@ For a species the kinds do not cover, assemble tubes and foliage with its charac
 curved supports, RoundedBoxGeometry and boolean openings instead of inventing those
 algorithms. Name only animated or externally referenced parts so static parts merge.
 
-For repeated rails, planks and trim, start with
-`new addons.RoundedBoxGeometry(width,height,depth,1,radius)` (108 triangles).
+For distant runs of rails, planks and trim use a plain box (12 triangles).
+For visible rounded edges use `new addons.RoundedBoxGeometry(width,height,depth,1,radius)` (108 triangles).
 Two corner segments cost 300 triangles per box and three cost 588; reserve those
 for a visible rounded silhouette such as a cushion. Leave room for later details
 and spend more on close-up silhouettes when the scene can afford it.
@@ -194,8 +199,7 @@ then call `buildModel` with `script:"models/src/<name>.js"` and `into` instead o
 resending the whole script as `code`. Use exactly one of `script` and `code`.
 The saved script runs through the same sandbox, budget checks and previews.
 
-Use `view` once on a standalone model after placement. For a game, its desktop and phone pictures show
-the models at gameplay scale and under scene lighting. The studio has its own reflection environment.
+Use `view` in edit mode to inspect a standalone model at scene scale under scene lighting.
 If the preview fails, the model was still saved: do not create another copy to get one. State any view you did not take.
 
 For a whole scene, inspect each distinct asset, then reuse it. Do not spend a full
