@@ -106,8 +106,8 @@ function updateFields(base: Record<string, unknown>, edits: Record<string, unkno
   return result
 }
 
-export function planDraft(logger?: { info(message: string): void }, current?: () => RecordedDesign | undefined, composition = true) {
-  const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: composition ? PART_PLAN_SCHEMA : GAME_PLAN_SCHEMA }
+export function planDraft(logger?: { info(message: string): void }, current?: () => RecordedDesign | undefined) {
+  const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: PART_PLAN_SCHEMA }
   let failed: Record<string, unknown> | undefined
   return {
     reset() { failed = undefined },

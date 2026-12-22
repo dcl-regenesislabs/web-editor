@@ -781,7 +781,7 @@ async function checkGuestEditor() {
 
   // 11. a deleted scene goes to the trash and comes back from it
   await backToScenes()
-  const card = home.locator('.eui-create-card:not(.trashed)')
+  const card = home.locator('.eui-create-card:not(.trashed):not(.skeleton)')
   await card.click({ button: 'right' })
   await home.locator('.eui-create-card .eui-scene-menu').waitFor()
   await page.waitForTimeout(300)
