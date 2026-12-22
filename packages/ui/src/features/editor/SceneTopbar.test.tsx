@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { EditorShell } from '@dcl-editor/contract'
 import { state } from '@scene/state'
+import { chrome, setAssistantOpen } from '../../core/chrome'
+import { aiStore } from '../../panels/ai-store'
 import { mount, run } from '../../test/render'
 import { SceneTopbar } from './SceneTopbar'
 
@@ -15,6 +17,8 @@ afterEach(() => {
   run(() => {
     state.status = 'logging-in'
     state.frozen = false
+    aiStore.turnRunning = false
+    setAssistantOpen(true)
   })
   delete window.editorShell
   vi.clearAllMocks()
@@ -43,7 +47,7 @@ describe('the entry-mode top bar', () => {
     view.unmount()
   })
 
-  it('puts Stop where Play was, alone on the bar, while the scene plays', () => {
+  it('puts Stop where Play was while the scene plays', () => {
     run(() => {
       state.status = 'ready'
       state.frozen = true
@@ -77,13 +81,39 @@ describe('the entry-mode top bar', () => {
     view.unmount()
   })
 
-  it('leaves Play to the toolbar in the whole editor', () => {
+  it.each([{ playing: false }, { playing: true }])('hides the chat and brings it back (playing: $playing)', ({ playing }) => {
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing={playing} fullScreen={playing} />)
+    const toggle = view.find('.eui-topbar-assistant')
+    view.click(toggle)
+    expect(chrome.assistantOpen).toBe(false)
+    expect(toggle?.getAttribute('aria-label')).toBe('Show the assistant')
+    run(() => (aiStore.turnRunning = true))
+    expect(toggle?.getAttribute('aria-label')).toBe('The assistant is working. Show it')
+    view.click(toggle)
+    expect(chrome.assistantOpen).toBe(true)
+    expect(toggle?.getAttribute('aria-label')).toBe('Hide the assistant')
+    view.unmount()
+  })
+
+  it('does not keep the focus of a mouse press on the chat toggle, for a jump (Space) to press again', () => {
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing fullScreen />)
+    const toggle = view.find('.eui-topbar-assistant')
+    toggle?.focus()
+    run(() => {
+      toggle?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    })
+    expect(document.activeElement).not.toBe(toggle)
+    view.unmount()
+  })
+
+  it('leaves Play and the chat to the toolbar in the whole editor', () => {
     run(() => {
       state.status = 'ready'
       state.frozen = true
     })
     const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} />)
     expect(view.byText('Play', 'button')).toBeNull()
+    expect(view.find('.eui-topbar-assistant')).toBeNull()
     view.render(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} playing />)
     expect(view.byText('Stop', 'button')).toBeNull()
     view.unmount()

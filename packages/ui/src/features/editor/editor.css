@@ -109,8 +109,8 @@
    where the one that ends it will be */
 .eui-topbar-play { min-width: 86px; }
 .eui-topbar-play.stop svg { color: var(--warning); }
-/* the rest keeps its room so Stop does not move, and leaves the screen to the game */
-.eui-topbar.stop-only > :not(.eui-topbar-play) { visibility: hidden; }
+/* the rest keeps its room so Stop and the chat's toggle do not move, and leaves the screen to the game */
+.eui-topbar.stop-only > :not(.eui-topbar-play, .eui-topbar-assistant) { visibility: hidden; }
 /* a guest's Publish is the secondary Button, a white wash that reads as nothing over
    the world: it takes the row's own ground */
 .eui-topbar button.eui-topbar-publish.secondary { background: var(--paper); box-shadow: inset 0 0 0 1px var(--divider); }

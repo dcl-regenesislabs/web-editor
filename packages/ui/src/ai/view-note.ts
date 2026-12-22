@@ -51,7 +51,7 @@ export function buildViewNote(view: EditorView): string {
     : view.advanced === false
       ? 'say this page cannot import files.'
       : 'say it needs Import files in the Assets panel, which this view does not show.'
-  const note = `[Editor view] Simple: the creator sees this chat, the scene and its top bar (Play, the settings gear, and Phone and Publish where offered), and ${panels} ` +
+  const note = `[Editor view] Simple: the creator sees this chat, the scene and its top bar (Play, a button that hides and shows this chat, the settings gear, and Phone and Publish where offered), and ${panels} ` +
     `${CHECKS} ${NO_DETOURS} When only their own file will do (a logo, a photo), ${ownFile} ${OWN_IMAGE} ` +
     'The settings gear at the top right opens Scene settings, where the creator can also rename the scene and choose its thumbnail.'
   return view.buildError === undefined ? note : `${note}\n\n${brokenBuild(view.buildError)}`

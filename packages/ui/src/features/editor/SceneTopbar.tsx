@@ -13,13 +13,13 @@ import { PhoneLinkModal } from '../preview/PhoneLinkModal'
 import { BACK_LABEL, backToProjects, reloadEditor, useLeaving } from './nav'
 import { openCodeEditor } from '../../panels/ai-store'
 import { IconCode } from '../../icons'
-import { DclBack, DclPhone, DclPlay, DclSettings, DclStop } from '../../dcl-icons'
+import { DclAssistant, DclBack, DclPhone, DclPlay, DclSettings, DclStop } from '../../dcl-icons'
 import { uiPlay, uiStop } from '../../actions/playback'
 import { SyncChip } from '../sync/SyncChip'
 import { getHost } from '../../engine/hosted'
 import { useRevealNearPointer } from './topbar-reveal'
-import { setAdvanced } from '../../core/chrome'
-import { canAskAssistant, prefillAssistant } from '../../panels/ai-store'
+import { chrome, setAdvanced, setAssistantOpen } from '../../core/chrome'
+import { aiStore, canAskAssistant, prefillAssistant } from '../../panels/ai-store'
 import { advancedOffered } from './entry-mode'
 import { PreviewMenu } from './PreviewMenu'
 
@@ -31,12 +31,31 @@ const TerminalIcon = (): JSX.Element => (
   </svg>
 )
 
+// Entry mode's way to hide the chat and bring it back, in one place whatever the scene or the assistant is doing.
+function AssistantToggle(): JSX.Element {
+  const open = useStore(() => chrome.assistantOpen)
+  const working = useStore(() => aiStore.turnRunning) && !open
+  return (
+    <button
+      className={cx('eui-topbar-btn eui-topbar-assistant', open && 'on')}
+      {...labelTip(open ? 'Hide the assistant' : working ? 'The assistant is working. Show it' : 'Show the assistant')}
+      onClick={(e) => {
+        // a mouse press would leave the focus here, and the next jump (Space) in the game would press it again
+        if (e.detail > 0) e.currentTarget.blur()
+        setAssistantOpen(!open)
+      }}
+    >
+      {working ? <Spinner size="xs" /> : <DclAssistant />}
+    </button>
+  )
+}
+
 // Slim top bar over the viewport: scene name on the left, settings + back-to-
 // home on the right. Replaces the old floating ⌂ button. In entry mode it keeps only what a
-// creator building by asking needs: back, Publish, the phone preview, the settings menu (the
-// only way to rename there) and the way to the whole editor, always shown and with no band of
+// creator building by asking needs: back, Publish, the phone preview, the chat's toggle, the settings
+// menu (the only way to rename there) and the way to the whole editor, always shown and with no band of
 // its own over the world.
-// While its scene plays full screen, entry mode's bar is Stop alone, in Play's place.
+// While its scene plays full screen, entry mode's bar is Stop, in Play's place, and the chat's toggle.
 export function SceneTopbar(props: {
   logsOpen: boolean
   onToggleLogs: () => void
@@ -143,6 +162,7 @@ export function SceneTopbar(props: {
       >
         <TerminalIcon />
       </button>}
+      {entry && <AssistantToggle />}
       {window.editorShell !== undefined && (
         <div className="eui-topbar-menu-wrap">
           <button className="eui-topbar-btn" {...labelTip('Settings')} onClick={() => setMenuOpen((v) => !v)}>

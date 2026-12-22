@@ -264,6 +264,9 @@ behind Cloudflare. It stores projects and runs the assistant on the team's Claud
 - **The creator and the assistant share one running scene.** In Simple mode an assistant edit that needs
   edit mode stops a game the creator started, as their Stop would (`takeScene` in `ai/edit-mode.ts`, `playback.by`),
   and the play bar says so while a turn runs. Its own playtest it has to stop itself.
+- **Simple mode's chat is only the creator's to hide.** The top bar's assistant button does it at any time, playing
+  included, and is remembered (`chrome.assistantOpen`); Play, Stop and a turn leave it as it is. What hands the
+  assistant a request ("Ask the assistant") opens it. The whole editor's dock still gives way to a game.
 - **A broken build is the assistant's in Simple mode.** The scene keeps running the last build that
   worked and no banner says otherwise; a turn that ended early leaves the error to the next message's
   context (`brokenBuild` in `ai/view-note.ts`). A scene that never built still shows its own screen, with the chat.

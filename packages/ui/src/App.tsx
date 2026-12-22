@@ -108,9 +108,11 @@ export function App(props: { playing?: boolean }): JSX.Element {
   const [rightWidth, setRightWidth] = usePersistentNum('right-w', 340)
   const [aiHeight, setAiHeight] = usePersistentNum('ai-h', 520)
   const [inspectorMin, setInspectorMin] = usePersistentFlag('right-min', false)
-  // entry mode is the assistant alone, whatever the dock's flags say for the whole editor
+  // entry mode is the assistant alone, with a flag of its own whatever the dock's say for the whole editor
   const entry = useStore(entryMode)
-  const rightOpen = useStore(() => chrome.rightOpen) || entry
+  const dockOpen = useStore(() => chrome.rightOpen)
+  const assistantOpen = useStore(() => chrome.assistantOpen)
+  const rightOpen = entry ? assistantOpen : dockOpen
   const aiMin = useStore(() => aiStore.collapsed)
   const aiMode = useStore(() => aiStore.mode)
   const aiHere = useStore(canAskAssistant)
@@ -125,6 +127,8 @@ export function App(props: { playing?: boolean }): JSX.Element {
     else if (turnRunning) setAssistantPlay(true)
   }, [playing, turnRunning])
   const dockInPlay = aiMode === 'studio' || assistantPlay || turnRunning
+  // the whole editor's dock gives way to a game; entry mode's chat is only the creator's to hide
+  const dockHere = entry || !playing || dockInPlay
   // over a full-screen game there is nothing to edit, so a write then is not the creator's
   const editWarnHere = !playing || dockInPlay
   useEffect(() => {
@@ -157,7 +161,7 @@ export function App(props: { playing?: boolean }): JSX.Element {
         ref={setColEl}
         className="eui-right-col"
         style={{ width: rightWidth }}
-        hidden={(!rightOpen && aiMode !== 'studio') || (!ready && !studioHere) || (playing && !dockInPlay)}
+        hidden={(!rightOpen && aiMode !== 'studio') || (!ready && !studioHere) || !dockHere}
       >
         {ready && rightOpen && !entry && <InspectorPanel min={inspectorMin} onToggleMin={() => setInspectorMin(!inspectorMin)} />}
         {ready && rightOpen && splitShown && (
@@ -170,7 +174,7 @@ export function App(props: { playing?: boolean }): JSX.Element {
           </Panel>
         )}
       </div>
-      {rightOpen && (!playing || dockInPlay) && (ready || studioHere) && <RightResize width={rightWidth} onResize={setRightWidth} />}
+      {rightOpen && dockHere && (ready || studioHere) && <RightResize width={rightWidth} onResize={setRightWidth} />}
     </>
   )
   const showPrefabs = (): void => {
