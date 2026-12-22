@@ -213,9 +213,11 @@ function hudTexts(snapshot: Record<string, Record<string, unknown>>): string[] {
 }
 
 // a press that must land inside a short window (a bite, a prompt): it waits for the text itself
-async function untilText(text: string, signal: AbortSignal, ms = WAIT_FOR_TEXT_MS): Promise<void> {
+async function untilText(text: string, signal: AbortSignal, ms = WAIT_FOR_TEXT_MS, kitLabel = false): Promise<void> {
   const until = Date.now() + ms
-  while (!hudTexts(await cmd.crdtSnapshot()).some((value) => value.includes(text))) {
+  // DclButton draws its whole label in capitals: only a complete label matches that way, never part of one
+  const drawn = kitLabel ? text.toUpperCase() : text
+  while (!hudTexts(await cmd.crdtSnapshot()).some((value) => value.includes(text) || value === drawn)) {
     if (Date.now() > until) throw new Error(`"${text}" did not appear on the HUD within ${ms / 1000} s.`)
     await wait(30, signal)
   }
@@ -457,8 +459,8 @@ export function stopPlay(): Promise<void> {
 interface Steps {
   /** the game's answer the next step's changes are measured from */
   last: ProbeAnswer | null
-  /** what a wait for a change compares with: `last`, or right after a press what `last` was before it, so a change
-   * the press made at once, already reported by its own step, still counts */
+  /** what a wait for a change compares with: `last`, or right after a press or a walk what `last` was before it, so a
+   * change that step made, already reported by it, still counts */
   from: ProbeAnswer | null
   /** an answer a step read itself, which stands for the read after it */
   fresh: ProbeAnswer | null
@@ -531,7 +533,7 @@ function waitForStep(raw: Record<string, unknown>, observe: boolean, signal: Abo
       run: async (steps) => {
         needPlay()
         const started = Date.now()
-        await untilText(hud, signal, Math.min(timeout, steps.deadline - started))
+        await untilText(hud, signal, Math.min(timeout, steps.deadline - started), true)
         return { hud, waitedMs: Date.now() - started }
       }
     }
@@ -626,13 +628,13 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
   }
   const outcomes: Array<Record<string, unknown>> = []
   let failed: { step: number; error: string } | null = null
-  let pressed = false
-  let beforePress: ProbeAnswer | null = null
+  let acted = false
+  let beforeAction: ProbeAnswer | null = null
   for (const [i, current] of chain.entries()) {
     const started = Date.now()
-    steps.from = pressed ? beforePress : steps.last
-    pressed = current.action === 'input' || current.action === 'click'
-    if (pressed) beforePress = steps.last
+    steps.from = acted ? beforeAction : steps.last
+    acted = current.action === 'input' || current.action === 'click' || current.action === 'walk'
+    if (acted) beforeAction = steps.last
     const outcome: Record<string, unknown> = { step: i + 1, action: current.action }
     outcomes.push(outcome)
     try {
