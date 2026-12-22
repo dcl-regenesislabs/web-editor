@@ -80,19 +80,23 @@ export async function pauseScene(): Promise<boolean> {
   }
 }
 
-export async function playScene(): Promise<void> {
+// A scene that already runs is what Play is after: a reload's fresh instance runs until something freezes it.
+async function unfreeze(): Promise<void> {
   try {
     await cmd.unfreezeScene()
+  } catch (e) {
+    if (!String(e).includes('not frozen')) throw e
+  }
+}
+
+export async function playScene(): Promise<void> {
+  try {
+    await unfreeze()
     setFrozen(false)
     pinTimeOfDay(true)
     await restoreGameView()
   } catch (e) {
     const msg = String(e)
-    if (msg.includes('not frozen')) {
-      setFrozen(false)
-      await restoreGameView()
-      return
-    }
     // Stale pin: the inspected scene entity changed (e.g. after a Stop/reload),
     // so /unfreeze_scene can't resolve it and Play silently no-ops. Re-pin the
     // scene by hash and retry once.
@@ -100,7 +104,7 @@ export async function playScene(): Promise<void> {
     if (msg.includes('no longer exists') && hash !== undefined) {
       try {
         await cmd.setScene(hash)
-        await cmd.unfreezeScene()
+        await unfreeze()
         setFrozen(false)
         pinTimeOfDay(true)
         await restoreGameView()
