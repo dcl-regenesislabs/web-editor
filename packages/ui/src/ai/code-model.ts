@@ -43,7 +43,7 @@ export function modelBudgetWarnings(stats: ModelStats): string[] {
 
 type ModelOperation = Extract<ThreeRequest, { kind: 'build' | 'optimize' }>
 
-async function runModelWorker(request: ModelOperation, signal: AbortSignal): Promise<ThreeReply> {
+export async function runModelWorker(request: ModelOperation, signal: AbortSignal): Promise<ThreeReply> {
   const timeout = modelBuildTimeout(request.detail === 'high')
   const worker = await startThreeWorker(request.kind, signal)
   let timer: ReturnType<typeof setTimeout> | undefined

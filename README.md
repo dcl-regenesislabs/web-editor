@@ -211,7 +211,8 @@ Each reply shows when it started and how long it took, counting up while it runs
 Usage and context meters are hidden; hosting limits are documented in the service guide.
 The assistant can import library prefabs, read their code, and place them as they are or copy that code into the game's own scripts and change it. It can also search 45 Creator Hub avatar animation clips. Animation imports
 download only a selected catalog entry, verify its content hash and preserve existing project files. They
-return a local `_emote.glb` path; the assistant still needs to wire playback and inspect motion in the game.
+return a local `_emote.glb` path. For [custom avatar motion](docs/EMOTES.md) the assistant writes editable
+pose scripts and the browser bakes a new clip using the editor's rig. Playback requires separate scene code.
 It can inspect model bounds and animation names, and use viewport images
 and runtime diagnostics to refine the result. It can attach prefabs to existing scene objects so visuals
 and trigger areas follow their movement. Redone creations remain authored and survive later saves,
@@ -418,6 +419,17 @@ Model writers share the opening view (`firstTenSeconds`), camera (`place`)
 and finishes (`look`). New games that order models in the plan
 mark scenery jobs with `surroundings: true` or explain existing coverage in
 `defer.surroundings`. Only scenery writers get the extra composition guidance.
+New game plans choose how the player moves for each action. Work Station and
+Resource Node can play bundled motions. For other physical actions the editor
+imports a matching catalog clip or [builds a custom pose](docs/EMOTES.md)
+on the player's rig in the browser. Writers receive the actual clip paths,
+equipment contacts and feedback cues. Edits reuse resolved clips for unchanged
+action IDs. A new clip action requires a full plan with `avatarMotions`.
+Static checks look for playback, permissions and cleanup, including the clip
+assigned to the player and release of `AvatarMovement`. They cannot verify
+that a controller runs or that the avatar touches a moving prop.
+On mobile, actions and Work Stations can stop a loop even when Godot
+omits the emote reply. Moving poses still depend on Bevy’s `AvatarMovement`.
 The assistant designs the world before choosing its footprint. Area distances and
 shortcut estimates guide the design. With ready jobs the editor fits
 the land before dispatch for recognized new games. Set `footprint.fit` explicitly

@@ -40,6 +40,25 @@ describe('the open project\'s preview', () => {
     vi.mocked(compiler.publishPreview).mockReset()
   })
 
+  it('makes imported runtime helpers available on the first build and respects a creator copy', async () => {
+    const publish = vi.mocked(compiler.publishPreview).mockResolvedValue(served)
+    const preview = open()
+    const script = 'src/scripts/game/Rider.ts'
+    const ride = 'src/scripts/runtime/ride.ts'
+    const local = new TextEncoder().encode('export const custom = 1')
+    preview.files.set(script, new TextEncoder().encode("import { rideFrame } from '../runtime/ride'"))
+    await preview.start()
+    expect(new TextDecoder().decode(publish.mock.calls[0][0].files.get(ride))).toContain('function rideFrame')
+    expect(preview.files.has(ride)).toBe(false)
+    preview.files.set(ride, local)
+    preview.files.set(script, new TextEncoder().encode("import '../runtime/ride'\nimport '../runtime/avatarAction'"))
+    preview.changed(script)
+    await preview.flush()
+    const next = publish.mock.calls[1][0].files
+    expect(next.get(ride)).toBe(local)
+    expect(next.has('src/scripts/runtime/avatarAction.ts')).toBe(true)
+  })
+
   it('forgets edited buffers while retaining unrelated asset versions in this project only', async () => {
     const publish = vi.mocked(compiler.publishPreview).mockResolvedValue(served)
     const preview = open(undefined, ['sail.glb', 'rope.glb'])
