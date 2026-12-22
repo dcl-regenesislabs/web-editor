@@ -99,3 +99,20 @@ it('warns when a transformed model spans the player start even without a camera 
   expect(warnings(height + 1.4)).toHaveLength(2)
   expect(warnings(height + 4)).toHaveLength(0)
 })
+
+it.each(['addons.atmosphere(root, {})', 'addons.strew(root, variants, district)'])('does not measure a piece that spans the land: %s', (script) => {
+  const files = sample()
+  const rows = JSON.parse(new TextDecoder().decode(files.get('assets/scene/main.composite')))
+  const src = 'models/around-1a2b3c4d.glb'
+  rows.components[0].data[513].json.src = src
+  files.set('assets/scene/main.composite', bytes(rows))
+  files.set(src, model)
+  const hints = () => {
+    const result = sceneInspection(files)
+    if (!('hints' in result)) throw Error('Expected inspection')
+    return result.hints.filter((h) => h.includes('overlap'))
+  }
+  expect(hints()).toHaveLength(1)
+  files.set('models/src/around.js', new TextEncoder().encode(script))
+  expect(hints()).toHaveLength(0)
+})

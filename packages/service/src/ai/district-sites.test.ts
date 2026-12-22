@@ -57,3 +57,17 @@ it('offers the sites of a world whose weather failed, and none when its ground d
   expect(districtDirection(JSON.stringify({ ...failed, trees, sites: { trees: 3 } }))?.sites?.spots.trees).toHaveLength(3)
   expect(districtDirection(JSON.stringify(failed))).toBeUndefined()
 })
+
+it('spends the same budget whether the kit comes in one call or several', () => {
+  const district = sites()!
+  const spent = (models: typeof kit) => siteModels(models, district).placements.reduce((sum, p) => sum + (p ? p.triangles * (1 + (p.also?.length ?? 0)) : 0), 0)
+  const apart = [kit.slice(0, 2), kit.slice(2, 3), kit.slice(3, 4), kit.slice(4, 5)].reduce((sum, part) => sum + spent(part), 0)
+  expect(apart).toBe(spent(kit))
+  expect(apart).toBeLessThanOrEqual(district.budget * 1.01)
+})
+
+it('stands lamps on the ground the editor measured', () => {
+  const plan = planDistrict(input)
+  const spots = districtSites(plan, { trees, lamps: [[0, 1.37, 0]] })!.spots.lamps
+  expect(spots[0].at[1]).toBe(1.37)
+})

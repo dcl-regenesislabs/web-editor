@@ -54,12 +54,12 @@ function customSky(value: unknown) {
 
 export interface SceneLight { hour: number; ambient: string; brightness: number }
 
-/** The hour that places the sun, and the light in the shadows. */
-export function sceneLight(input: Record<string, unknown>): SceneLight {
+/** The hour that places the sun, and the light in the shadows. What the input leaves out stays as it is in `current`. */
+export function sceneLight(input: Record<string, unknown>, current: SceneLight = { hour: 12, ambient: '#ffffff', brightness: 1 }): SceneLight {
   return {
-    hour: field(input.hour, 12, 0, 24, 'hour'),
-    ambient: color(input.ambient, '#ffffff'),
-    brightness: field(input.brightness, 1, 0.2, 2, 'brightness')
+    hour: field(input.hour, current.hour, 0, 24, 'hour'),
+    ambient: color(input.ambient, current.ambient),
+    brightness: field(input.brightness, current.brightness, 0.2, 2, 'brightness')
   }
 }
 

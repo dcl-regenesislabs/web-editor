@@ -69,7 +69,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
   }
 }
 
-export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
+export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; copies?: string[]; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
 type ModelSpec = TargetSpec & { brief: string; site?: Site; detail?: 'high'; actionClip?: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | CopyTarget> }
 
@@ -185,7 +185,7 @@ export function createModelBuilds(options: {
   const building = new Set<string>()
   let creatorImages: ImageContent[] = []
   const stations = stationArt()
-  const rejectedSources = new Map<string, { code: string; reason: string; detail?: 'high' }>()
+  const rejectedSources = new Map<string, { code: string; reason: string; detail?: 'high'; placedBrief?: string }>()
   const previews = new Map<string, FocalExport & { id: string; script: string; ready: boolean }>()
 
   function remember(into: string, parsed: unknown, ready = true): ModelPreview | undefined {
@@ -271,7 +271,7 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, detail: level, placePrefab, actionClip, draft, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
+  async function build({ into, brief, detail: level, placePrefab, actionClip, draft, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [], site }: ModelSpec, style: string,
     design: Pick<RecordedDesign, 'look' | 'place' | 'source'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
@@ -282,10 +282,13 @@ export function createModelBuilds(options: {
     const high = level === 'high'
     const quality = high ? { detail: level } : {}
     const instructions = high ? `\n\n${HIGH_DETAIL_PROMPT}` : ''
+    const retry = !script && !draft && into === target ? rejectedSources.get(target) : undefined
+    // a correction cannot name its site again: the spots are taken, so the footprint and triangles come from the first order
+    const placedBrief = site ? brief : retry?.placedBrief
+    if (retry?.placedBrief) brief += `\n\nThe first order, whose size and triangle limits still hold:\n${retry.placedBrief}`
     const turns: WriterTurn[] = [imageTurn(`${art}Style and materials, shared by every piece: ${style}\n\nBuild: ${into}. ${brief}${motion}${instructions}`, images)]
     let revision: string | undefined
     let original: string | undefined
-    const retry = !script && !draft && into === target ? rejectedSources.get(target) : undefined
     rejectedSources.delete(target)
     if (retry) options.logger?.info('assistant model retry from rejected source')
     let rejectedDraft = retry?.code
@@ -457,7 +460,7 @@ export function createModelBuilds(options: {
       /^[1-9]\d*$/.test(target) && detail.includes('The model script failed:')) {
       const oldest = rejectedSources.keys().next()
       if (rejectedSources.size >= MAX_MODEL_BUILDS && !oldest.done) rejectedSources.delete(oldest.value)
-      rejectedSources.set(target, { code: rejectedDraft, reason: detail, ...quality })
+      rejectedSources.set(target, { code: rejectedDraft, reason: detail, ...quality, ...(placedBrief ? { placedBrief } : {}) })
       return finish({ into, ok: false, detail: 'the editor refused its script: ' + detail, retryTarget: target,
         ms: Date.now() - started, attempts })
     }
@@ -645,7 +648,7 @@ export function createModelBuilds(options: {
           try {
             const result = await build(order, style + (layout.get(spec.into) ?? ''), design, signal, images, ids.get(spec.into))
             options.logger?.info(`assistant model build into=${JSON.stringify(spec.into)} ok=${result.ok} attempts=${result.attempts} ms=${result.ms}`)
-            finished.push(result)
+            finished.push(result.ok ? result : { ...result, copies: modelCopies(order.also)?.map((copy) => copy.into) })
           } finally {
             if (!signal.aborted) for (const target of targets) building.delete(target)
           }
@@ -702,11 +705,12 @@ export function createModelBuilds(options: {
               { type: 'image', mimeType: 'image/jpeg', data: result.preview.image })
           } else detail += `; ${MODEL_PREVIEW_OMITTED}`
         }
+        const also = result.copies?.length ? `also:${JSON.stringify(result.copies)}` : ''
         return result.ok ? `- "${result.into}": ${detail}`
           : result.retryTarget && rejectedSources.has(result.retryTarget)
-            ? `- "${result.into}": NOT built, ${detail}. For a correction repeat build_models with into "${result.retryTarget}", ${rejectedSources.get(result.retryTarget)?.detail === 'high' ? 'detail:"high", ' : ''}the brief and any copies but no placement or script. This turn can still patch the rejected draft.`
+            ? `- "${result.into}": NOT built, ${detail}. For a correction repeat build_models with into "${result.retryTarget}", ${rejectedSources.get(result.retryTarget)?.detail === 'high' ? 'detail:"high", ' : ''}the brief${also && `, ${also}`} but no site, placement or script. This turn can still patch the rejected draft.`
           : result.placed ? `- "${result.into}": NOT ready, ${detail}. A model was placed; inspect and repair its saved script before using it.`
-          : `- "${result.into}": NOT built, ${detail}. Inspect the target and repair it with buildModel.`
+          : `- "${result.into}": NOT built, ${detail}. Inspect the target and repair it with buildModel${also && ` and ${also}`}.`
       })
       for (const result of results) {
         if (result.preview && result.masterPreview && accept(result.masterPreview)) {

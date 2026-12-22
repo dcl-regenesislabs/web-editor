@@ -146,7 +146,8 @@ things go:
 | `cover` | all open ground, as one merged model through `addons.strew` | triangles |
 
 Pieces that share a site split its spots. Each kind of piece gets a share of the scene's triangle budget
-(10,000 per parcel) after the ground; `triangles` on a model overrides it. A site takes one set of pieces:
+(10,000 per parcel) after the ground; `triangles` on a model overrides it. The shares are
+the same whether the kit is ordered in one call or several. A site takes one set of pieces:
 refine them through their saved scripts, or place more with `at`.
 
 `sky` is a dome with layered mist inside the scene, saved as the locked `Atmosphere` entity, plus the hour and
@@ -155,7 +156,7 @@ ambient light on the scene root. It is ordinary geometry because the pinned SDK 
 the dome hides the real sky: a night with a readable ground is a dark `zenith` at noon. Any model script can call
 `addons.atmosphere(root, { size, zenith, horizon, mist, mistColor, stars, paint })`, where `paint(ctx, width, height)`
 draws a moon, clouds or light shafts over the gradient. `{type:"sceneLight", hour, ambient, brightness}` sets the
-light alone.
+light alone; what it leaves out stays as it is. A model whose script calls `atmosphere` is placed without collisions.
 
 To redraw the ground itself, pass materials as the last argument in `models/src/terrain.js`:
 `addons.district(root, clips, district, 'ground', { ground, path, rock, shore })`.

@@ -91,6 +91,11 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>) {
   const active = records('Animator')
   const cache = new Map<string, ReturnType<typeof inspectModel>>()
   const ground = pads(files)
+  // a sky dome or a merged ground dressing spans the land, so its box says nothing about placement
+  const scenery = (src: string) => {
+    const script = files.get(src.replace(/^models\/(.+)-[0-9a-f]{8}\.glb$/i, 'models/src/$1.js'))
+    return script !== undefined && /\b(atmosphere|strew)\(/.test(new TextDecoder().decode(script))
+  }
   const sightline = playerSightline(files)
   let checked = 0,
     animated = 0,
@@ -131,7 +136,7 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>) {
       states.some((s) => object(s) && typeof s.clip === 'string' && !info.animations.includes(s.clip))
     )
       hints.push('#' + id + ' references an unknown clip')
-    if (!info.bounds) continue
+    if (!info.bounds || scenery(src)) continue
     const m = world(id)
     if (!m) continue
     const min = Vector3.create(Infinity, Infinity, Infinity),

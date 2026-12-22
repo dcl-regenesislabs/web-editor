@@ -17,8 +17,10 @@ const round = (n: number) => Math.round(n * 100) / 100
 export function districtSites(plan: DistrictPlan, result: Record<string, unknown>): DistrictSites | undefined {
   const { spec, lots } = plan
   if (!spec.custom) return
-  const trees = (Array.isArray(result.trees) ? result.trees : []).filter((p): p is number[] =>
+  const points = (value: unknown) => (Array.isArray(value) ? value : []).filter((p): p is number[] =>
     Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
+  const trees = points(result.trees)
+  const lamps = points(result.lamps)
   const layers: unknown[] = Array.isArray(result.layers) ? result.layers : []
   const ground = layers.reduce<number>((sum, layer) =>
     sum + (object(layer) && object(layer.stats) && typeof layer.stats.triangles === 'number' ? layer.stats.triangles : 0), 0)
@@ -30,7 +32,8 @@ export function districtSites(plan: DistrictPlan, result: Record<string, unknown
         at: [round(x), round(height), round(z)], face: [round(x - Math.sin(yaw)), round(z - Math.cos(yaw))], width, depth
       })),
       trees: trees.map(([x, y, z], i) => ({ at: [x, y - 0.05, z], face: [round(x + Math.cos(i * 2.4)), round(z + Math.sin(i * 2.4))] })),
-      lamps: districtLamps(plan).map(({ x, y, z, faceX }) => ({ at: [round(x), round(y), round(z)], face: [round(faceX), round(z)] }))
+      // a world built before the ground reported them has only the path's heights
+      lamps: districtLamps(plan).map(({ x, y, z, faceX }, i) => ({ at: [round(x), lamps[i]?.[1] ?? round(y), round(z)], face: [round(faceX), round(z)] }))
     }
   }
 }
@@ -49,7 +52,8 @@ export function siteModels(models: SitedModel[], sites: DistrictSites | undefine
   const wanted = [...new Set(models.flatMap((m) => m.site ?? []))]
   if (!wanted.length) return { placements: [], taken: [] }
   if (!sites) throw Error('site needs a custom district. Build its ground first, or give at.')
-  const total = wanted.reduce((sum, site) => sum + SHARE[site], 0)
+  // over every kind this land has, so a kit sent in several calls costs no more than one
+  const total = SITES.reduce((sum, site) => sum + (site === 'cover' || sites.spots[site].length ? SHARE[site] : 0), 0)
   const placements = models.map((model): Placement | undefined => {
     const { site } = model
     if (!site) return
@@ -58,7 +62,7 @@ export function siteModels(models: SitedModel[], sites: DistrictSites | undefine
     }
     if (sites.used.has(site)) throw Error(`The ${site} already have their pieces. Refine those by script, or place more with at.`)
     const peers = models.filter((m) => m.site === site)
-    const share = sites.budget * (SHARE[site] / Math.max(total, 0.6))
+    const share = sites.budget * (SHARE[site] / total)
     if (site === 'cover') {
       const triangles = Math.min(STREW_TRIANGLES, model.triangles ?? Math.round(share / peers.length))
       return {

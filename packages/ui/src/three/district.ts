@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { districtSample, planDistrict, type DistrictPlan, type DistrictLayer } from '@dcl-editor/contract'
+import { districtLamps, districtSample, planDistrict, type DistrictPlan, type DistrictLayer } from '@dcl-editor/contract'
 import { STREW_TRIANGLES } from '../../../contract/src/model-budget'
 import { craft } from './craft'
 import { architecture, type Surface } from './district-architecture'
@@ -358,7 +358,11 @@ function ownGround(root: T.Group, plan: DistrictPlan, make: Ground, surface: Sur
   })
   root.add(land.group)
   const trees = openGround(plan, land.heightAt, 2203)(Math.min(30, plan.spec.canopy || 16), 1.6, 3.6, 0.7)
-  return { trees: trees.map((at) => at.map((n) => Math.round(n * 10) / 10)) }
+  return {
+    trees: trees.map((at) => at.map((n) => Math.round(n * 10) / 10)),
+    // the ground beside a sloping path is not at the path's height
+    lamps: districtLamps(plan).map(({ x, z }) => [x, land.heightAt(x, z), z].map((n) => Math.round(n * 100) / 100))
+  }
 }
 
 export function generateDistrict(

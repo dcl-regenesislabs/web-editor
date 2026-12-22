@@ -17,3 +17,8 @@ it('builds a script that forgot to unpack part of the toolkit, without keeping i
   expect(run(unpacked)).toEqual({ restarts: 0, heights: [2] })
   expect(() => run("nothing(root)")).toThrow('nothing is not defined')
 })
+
+it('recognizes a missing toolkit name in the words Safari uses', () => {
+  const safari = "if (typeof oval === 'undefined') throw new ReferenceError(\"Can't find variable: oval\"); oval(root, '#ffffff', [0, 2, 0], 1)"
+  expect(run(safari)).toEqual({ restarts: 1, heights: [2] })
+})

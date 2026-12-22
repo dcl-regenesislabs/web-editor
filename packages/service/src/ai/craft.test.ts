@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest'
+import { planDistrict } from '../../../contract/src/district.ts'
 import { applyReview } from './craft.ts'
+import { districtSites } from './district-sites.ts'
 import { createModelBuilds, type ModelWriter, type WriterTurn } from './model-builds.ts'
 
 it('requires exact unambiguous disjoint corrections and applies them against the original', () => {
@@ -242,4 +244,29 @@ it.each(['standard', 'high', 'rewrite'])('tries a focused correction before a fu
   expect(write).toHaveBeenCalledTimes(mode === 'rewrite' ? 2 : 1)
   expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { code: mode === 'rewrite' ? 'make(2)' : 'make(3)' } })
   expect(builds.takeReport()?.text).toContain('built')
+})
+
+it('names the copies of a refused building and keeps its lot size and triangles for the correction', async () => {
+  const plan = planDistrict({ seed: 7, alignedEntry: true, custom: { ground: '#8ac0a0', path: '#e0c8a0', sky: { zenith: '#101828', horizon: '#c05020' } } })
+  const sites = districtSites(plan, {})
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make(0)', usage }))
+  const revise = vi.fn<ModelWriter>(async () => ({ text: JSON.stringify({ finding: 'Range', edits: [] }), usage }))
+  const call = vi.fn(async (_tool: string, _args: Record<string, unknown>) => JSON.stringify({ id: '700', model: 'models/hut.glb', clips: [] }))
+    .mockResolvedValueOnce(JSON.stringify({ results: plan.lots.map((_, i) => ({ ok: true, result: { id: String(700 + i) } })) }))
+    .mockRejectedValueOnce(Error('The model script failed: too small'))
+    .mockRejectedValueOnce(Error('The model script failed: too small'))
+    .mockRejectedValueOnce(Error('The model script failed: too small'))
+  const builds = createModelBuilds({ call, write, revise, composition: true, sites: () => sites })
+  async function order(model: Record<string, unknown>) {
+    await builds.tool.execute('order', { style: 'paint', models: [model] } as never, undefined, undefined, {} as never)
+    await builds.settled()
+    return builds.takeReport()?.text
+  }
+  const others = plan.lots.slice(1).map((_, i) => String(701 + i))
+  expect(others.length).toBeGreaterThan(1)
+  expect(await order({ into: 'Hut', brief: 'A round hut', site: 'lots' })).toContain(`also:${JSON.stringify(others)}`)
+  await order({ into: '700', brief: 'A round hut', also: others })
+  const correction = revise.mock.calls.at(-1)![0][0].text
+  expect(correction).toMatch(/Keep its walls within .* build it in at most \d+ triangles/s)
+  expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { into: '700', also: others } })
 })

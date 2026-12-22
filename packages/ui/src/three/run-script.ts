@@ -6,7 +6,8 @@ export function runScript(code: string, addons: Record<string, unknown>, root: T
   try {
     new Function('THREE', 'addons', 'root', 'clips', code)(THREE, addons, root, clips)
   } catch (error) {
-    const missing = error instanceof ReferenceError ? /^(\w+) is not defined/.exec(error.message)?.[1] : undefined
+    // Safari words it differently
+    const missing = error instanceof ReferenceError ? /^(?:Can't find variable: )?(\w+)(?: is not defined|$)/.exec(error.message)?.[1] : undefined
     if (missing === undefined) throw error
     root.clear()
     clips.length = 0

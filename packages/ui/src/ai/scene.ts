@@ -10,7 +10,7 @@ import { cmd } from '../engine/cmd'
 import { entityName, nameKey, NAME_COMPONENT } from '@scene/custom-components'
 import { isAllowedComponent } from '@scene/allowed-components'
 import { uiAddEntity, uiDeleteEntityRecursive } from '../actions/entities'
-import { lightScene } from './scene-light'
+import { currentLight, lightScene } from './scene-light'
 import { merged } from './merge-patch'
 import { uiDeleteComponent, uiSetComponentValue, uiSetEntityFlag } from '../actions/components'
 import { SPAWNABLES_PATH } from '../prefabs/codegen'
@@ -360,7 +360,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const cost = await catalogTextureCost(info)
     return { ...placed, size: info?.bounds?.size ?? sizeOf(asset), bounds: info?.bounds ?? null, ...cost }
   }
-  if (request.type === 'sceneLight') return lightScene(sceneLight(request))
+  if (request.type === 'sceneLight') return lightScene(sceneLight(request, currentLight()))
   if (request.type === 'optimizeModel') return optimizePlacedModel(request, signal, { entity, needEditMode, setComponent })
   if (request.type === 'buildModel' && request.district !== undefined) {
     if (request.into !== 'Terrain' || Object.keys(request).some(key => !['type', 'into', 'district'].includes(key)))
@@ -696,7 +696,9 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const displayScale = display?.scale?.x
   // a build takes seconds to minutes: placed after Play started, the model would be runtime-only and gone on Stop
   if (!state.frozen) throw new Error(`Play started while ${name} was building. Its files are saved; stop Play, then build it again from its script.`)
-  const placed = await placeGltf({ ...request, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds)
+  // it surrounds the scene: solid, its mist would wall players in, and a click must reach what stands around it
+  const surrounds = /\batmosphere\(/.test(code)
+  const placed = await placeGltf({ ...request, ...(surrounds ? { collisions: request.collisions ?? 'none' } : {}), ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds)
   const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, request.collisions, held, info.bounds)
   if (info.animations?.length && request.autoplay !== false) {
     const states = info.animations.map((clip, i) => ({ clip, playing: i === 0, loop: true, speed: 1, weight: 1 }))
@@ -740,8 +742,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   if (overMaterials !== null) advice.push(overMaterials)
   const budgetOnly = !warnings.length && advice.length > 0
   warnings.push(...advice)
-  // it surrounds the scene, so a click must reach what stands in front of or behind it
-  if (typeof placed.id === 'string' && /addons\.atmosphere\(/.test(String(request.code ?? ''))) await uiSetEntityFlag(placed.id, 'inspector::Lock', true)
+  if (typeof placed.id === 'string' && surrounds && request.script === undefined) await uiSetEntityFlag(placed.id, 'inspector::Lock', true)
   return { ...placed, ...(budgetOnly ? { budgetOnly } : {}), ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: modelLimits(detail), kb: Math.round(bytes.length / 1024), scene }
 }
 

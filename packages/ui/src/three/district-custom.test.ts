@@ -33,7 +33,7 @@ function ground(input: unknown, looks = {}) {
   }), named, looks)
   const materials = new Set<T.Material>()
   root.traverse((node) => { if (node instanceof T.Mesh) materials.add(node.material) })
-  return { trees: (result as { trees: number[][] }).trees, used, asked, materials }
+  return { ...(result as { trees: number[][]; lamps: number[][] }), used, asked, materials }
 }
 
 it.each(['avenue', 'switchback', 'crescent'])('leaves the %s approach, lots and landmark view clear for the pieces designed for them', (layout) => {
@@ -99,4 +99,12 @@ it('merges strewn pieces into one mesh per material on open ground within the tr
     expect(Math.abs(y - height(x, z))).toBeLessThan(0.8)
     if (z < plan.route[3].z - 8) expect(Math.abs(x - districtSample(plan.route, z).x)).toBeGreaterThan(plan.pathWidth / 2)
   }
+})
+
+it('reports lamp spots at the height of the ground beside a steep path', () => {
+  const input = { seed: 3, rise: 4, custom: { ...custom, land: 'hills', relief: 4 } }
+  const height = terrainField(districtOptions(planDistrict(input))).heightAt
+  const { lamps } = ground(input)
+  expect(lamps.length).toBeGreaterThan(3)
+  for (const [x, y, z] of lamps) expect(Math.abs(y - height(x, z))).toBeLessThan(0.02)
 })
