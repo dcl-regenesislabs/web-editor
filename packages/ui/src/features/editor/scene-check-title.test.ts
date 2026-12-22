@@ -14,6 +14,11 @@ it('warns of a scene with content still under the new-scene name, and says the c
   expect(run(context({ snapshot: built, title: '  ' })).map((f) => f.title)).toEqual(['The scene has no name'])
 })
 
+it('knows the numbered name a second new scene gets, and leaves a longer name alone', () => {
+  expect(run(context({ snapshot: built, title: 'My Scene 5' })).map((f) => f.title)).toEqual(['The scene is still called "My Scene 5"'])
+  expect(run(context({ snapshot: built, title: 'My Scene 5 Stars' }))).toEqual([])
+})
+
 it('leaves alone a named scene, an empty one and one whose scene.json was not read', () => {
   expect(run(context({ snapshot: built, title: 'Rooftop Rush' }))).toEqual([])
   expect(run(context({ snapshot: { '0': {} }, title: 'My Scene' }))).toEqual([])

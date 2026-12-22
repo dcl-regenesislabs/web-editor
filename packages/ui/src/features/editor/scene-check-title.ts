@@ -3,13 +3,18 @@ import type { SceneCheck } from './scene-checks'
 
 export const TITLE_CHECK_ID = 'scene-title-unset'
 
-// what the new-scene dialog calls a scene until it is renamed
-const DEFAULT_TITLE = 'my scene'
+// what New scene calls one until it is renamed, numbered from the second on (CreateHome.tsx)
+const DEFAULT_TITLE = /^my scene( \d+)?$/
+
+export function titleUnset(title: string): boolean {
+  const name = title.trim().toLowerCase()
+  return name === '' || DEFAULT_TITLE.test(name)
+}
 
 export const sceneTitleCheck: SceneCheck = ({ title, snapshot }) => {
   if (title === undefined || !Object.keys(snapshot).some((id) => !isReservedEntity(id))) return []
+  if (!titleUnset(title)) return []
   const name = title.trim()
-  if (name !== '' && name.toLowerCase() !== DEFAULT_TITLE) return []
   return [{
     id: TITLE_CHECK_ID,
     level: 'warning',
