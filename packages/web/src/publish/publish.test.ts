@@ -196,7 +196,7 @@ describe('publishing to a shared world', () => {
     expect(() => placeInZone(text(JSON.stringify(scene)), lease)).toThrow(/fits in 10×10 parcels, and this one spans 11×1/)
   })
 
-  it('has the pool sign the entity, uploads it as any publish, and tells the pool it landed', async () => {
+  it('has the pool sign a guest\'s entity, uploads it as any publish, and tells the pool it landed', async () => {
     const pool = await signer()
     const creator = await signer()
     serveWith(createFakeWorlds({ worlds: { [POOL_WORLD]: { owner: '0x1111111111111111111111111111111111111111', deployers: [pool.address] } } }))
@@ -213,7 +213,7 @@ describe('publishing to a shared world', () => {
     const host = {
       services: { worldsContent: SERVER, projects: null },
       pageDir: 'https://decentraland.zone/bevy-web/',
-      identity: () => ({ address: creator.address, isGuest: false }),
+      identity: () => ({ address: creator.address, isGuest: true }),
       signDeployment: async () => { throw new Error('the creator signs nothing') }
     } as unknown as Parameters<typeof createPublisher>[0]['host']
     let setWorld = 0

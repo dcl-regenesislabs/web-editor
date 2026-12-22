@@ -34,10 +34,11 @@ uses WebGPU).
    your own cross-scene library, or shipped with the editor.
 3. Press **▶** to run the scene and walk around in it; **⏹** stops it and puts
    everything back the way you authored it.
-4. Your scene is a normal Decentraland scene project. Signed in, it syncs to
-   your account; as a guest it stays in this browser. Export it as a `.zip` to
-   open it in other Decentraland tools. Export, Duplicate and enabling a share
-   link wait for the open scene's pending edits to save.
+4. Your scene is a normal Decentraland scene project. Signed in, a Decentraland
+   guest included, it syncs to your account; signed out, it stays in this
+   browser. Export it as a `.zip` to open it in other Decentraland tools.
+   Export, Duplicate and enabling a share link wait for the open scene's
+   pending edits to save.
 
 ## Editing a scene
 

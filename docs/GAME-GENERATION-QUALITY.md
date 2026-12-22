@@ -1313,3 +1313,24 @@ followed by an edit to the game's code before the next one, so it finds real def
 Not established: a general speedup at these sample sizes (blocks in sequence, wide run-to-run variance), equal
 game quality, or Scene Kit's catalog against Model Studio and Fast Models: Scene Kit alone cost like the
 conventional flow on zombies, so most of the saving comes from those two on these runs.
+
+## 2026-12-18: screen UI from the kit, never by hand (#230)
+
+Before #230 the base prompt described screen UI as `addHudItem` "with UiEntity and Label from
+'@dcl/sdk/react-ecs'", and the `scene-ui` guide opened on a raw React-ECS root with its own renderer, so a turn
+could mix hand-drawn panels with the kit's in one game. #230 names a kit module for each job in the prompt, marks the
+raw example "outside a Studio project", and adds the `ui-drawn-by-hand` scene check (a warning on a build).
+
+Three prompts, one turn each, local editor on this branch, Opus 5.5, a fresh scene per prompt, signed in (a guest
+gets no assistant). The UI each turn wrote, read from the synced project:
+
+| Prompt | UI the turn wrote | Bare pieces |
+| --- | --- | --- |
+| Tropical island: mine gold, sell it, buy a better pickaxe, first to 50 coins wins | `mountCompactHud`, `HudChip`, `HudIconButton`, a shop and a confirm as `DclModal` in `mountWindow`, `UiChoiceGrid` | 0 |
+| Obstacle race: a timer, three checkpoints, a results screen with the time and the best time | none of its own: Run Progress's HUD and a UI Theme it placed | 0 |
+| Quiz: a host asks five questions, three answers each, a score, a settings menu for the music | 4 × `DclModal`, `DclSwitch`, `UiChoiceGrid`, `HudIconButton`, `mountCompactHud` | 0 |
+
+Turns took 745 s (102 steps), 582 s (52) and 378 s (52). The check never fired, since nothing was drawn by hand:
+its finding reaching a turn and being acted on in the same batch is not observed yet, only unit-tested. Seen along
+the way: the race turn placed a UI Theme, whose default Dark look made that game black rather than the brand purple,
+and ended without a phone check or a playtest.

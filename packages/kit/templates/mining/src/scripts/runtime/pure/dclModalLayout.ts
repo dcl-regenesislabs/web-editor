@@ -61,9 +61,14 @@ export const BODY_LINE = 1.2
 export const LABEL_SPACE = 14
 const TITLE_LINES = 2
 
+// Lines past the first of a wrapped label sit further apart than one line is tall: about 1.42 font sizes, measured
+// on a five-line dialog in the 1600x720 phone preview, whose last line a 1.2 pitch cut in half.
+export const WRAPPED_LINE = 1.45
+
 /** The height a label needs to draw this many lines whole. */
 export function labelHeight(lines: number, fontSize: number, lineHeight: number): number {
-  return lines <= 0 ? 0 : Math.ceil(lines * fontSize * lineHeight + LABEL_SPACE)
+  if (lines <= 0) return 0
+  return Math.ceil(fontSize * lineHeight + (lines - 1) * fontSize * Math.max(lineHeight, WRAPPED_LINE) + LABEL_SPACE)
 }
 
 /** The average glyph width of the sans-serif font, in ems: every width and wrap in the kit is estimated with it. A
@@ -183,6 +188,8 @@ function wrapUncached(text: string, width: number, fontSize: number): string[] {
     for (let narrower = perLine - 1; first.length > 1 && narrower >= 8; narrower--) {
       const tried = wrapParagraph(words, narrower, fits)
       if (tried.length > first.length) break
+      // balancing never buys an even block by cutting a word that fit whole ("ENTRENAD / ORA RAYO")
+      if (cutWords(tried, words) > cutWords(first, words)) continue
       if (cleanBreaks(tried) >= cleanBreaks(best)) best = tried
     }
     lines.push(...best.map((line, i) => i < best.length - 1 ? line.replace(SEPARATOR_END, '') : line))
@@ -194,6 +201,11 @@ function wrapUncached(text: string, width: number, fontSize: number): string[] {
 // the end of a line is dropped.
 const SEPARATOR_END = /\s+[·•|/–—-]$/
 const BREAK_AFTER = /([·•|/–—-]|[,.;:!?])$/
+
+// each word split across a line end shows up as one more space-separated piece than the paragraph had words
+function cutWords(lines: string[], words: string[]): number {
+  return lines.join(' ').split(' ').length - words.length
+}
 
 function cleanBreaks(lines: string[]): number {
   return lines.slice(0, -1).filter((line) => BREAK_AFTER.test(line)).length

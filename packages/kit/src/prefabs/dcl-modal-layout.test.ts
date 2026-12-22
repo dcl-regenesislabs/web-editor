@@ -86,6 +86,8 @@ describe('the wrap estimate', () => {
     // a run of wide glyphs is cut by their advances, not by a character count
     expect(wrapText('M'.repeat(30), 544, 24).every((line) => sansTextWidth(line, 24) <= 544)).toBe(true)
     expect(wrapText('M'.repeat(30), 544, 24).join('')).toBe('M'.repeat(30))
+    // a two-line title is balanced by whole words, never by cutting one that fits ("ENTRENAD / ORA RAYO")
+    expect(wrapText('ENTRENADORA RAYO', 430, 44)).toEqual(['ENTRENADORA', 'RAYO'])
     expect(fitText('short', 400, 20, 3)).toEqual({ text: 'short', lines: 1 })
     expect(fitText('', 400, 20, 3)).toEqual({ text: '', lines: 0 })
   })

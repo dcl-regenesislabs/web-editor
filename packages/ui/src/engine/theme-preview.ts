@@ -1,13 +1,13 @@
 import { state, setSnapshotComponents, type Snapshot } from '@scene/state'
 import { subscribe } from '@scene/reactive'
-import { createUiTheme, type UiAppearance, type UiColorToken } from '../../../kit/runtime-modules/pure/uiTheme'
+import { createUiTheme, uiStyle, type UiAppearance, type UiColorToken, type UiStyle } from '../../../kit/runtime-modules/pure/uiTheme'
 import { scriptsOn } from '../script/references'
 import { parseLayout } from '../script/parser'
 import { isRecord } from '../prefabs/format'
 import { cmd } from './cmd'
 import { log } from '../log'
 
-interface ThemeSettings { accent: string; appearance: UiAppearance }
+interface ThemeSettings { accent: string; appearance: UiAppearance; style: UiStyle }
 interface ThemePatch { id: string; name: string; value: Record<string, unknown> }
 
 function themeSettings(snapshot: Snapshot): ThemeSettings | undefined {
@@ -17,7 +17,8 @@ function themeSettings(snapshot: Snapshot): ThemeSettings | undefined {
     const params = parseLayout(script.layout)?.params
     return {
       accent: typeof params?.accentColor?.value === 'string' ? params.accentColor.value : '#FF2D55',
-      appearance: params?.appearance?.value === 'Light' ? 'Light' : 'Dark'
+      appearance: params?.appearance?.value === 'Light' ? 'Light' : 'Dark',
+      style: uiStyle(params?.style?.value)
     }
   }
 }
@@ -40,8 +41,8 @@ function themePreviewPatches(snapshot: Snapshot): ThemePatch[] {
     if (!isRecord(bindings)) continue
     for (const [role, binding] of Object.entries(bindings)) {
       if (!isRecord(binding) || typeof binding.token !== 'string' || typeof binding.fallbackAccent !== 'string') continue
-      const theme = createUiTheme(settings?.accent ?? binding.fallbackAccent, settings?.appearance ?? 'Brand')
-      if (!Object.prototype.hasOwnProperty.call(theme, binding.token) || binding.token === 'radius' || binding.token === 'gap') continue
+      const theme = createUiTheme(settings?.accent ?? binding.fallbackAccent, settings?.appearance ?? 'Brand', binding.fallbackAccent, settings?.style)
+      if (!Object.prototype.hasOwnProperty.call(theme, binding.token) || ['radius', 'gap', 'corner', 'outline', 'speed'].includes(binding.token)) continue
       const color = theme[binding.token as UiColorToken]
       const name = role === 'text' ? 'UiText' : role === 'background' ? 'UiBackground' : role === 'border' ? 'UiTransform' : undefined
       const before = name === undefined ? undefined : components[name]
