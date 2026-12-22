@@ -172,6 +172,29 @@ it('gives up on a scene request the editor never finishes, says why, and runs th
   } finally { vi.useRealTimers(); warn.mockRestore(); assistant.dispose() }
 })
 
+it('sends how the window drew with the result of a call that took a while, and nothing with a quick one', async () => {
+  const { assistant, scene } = setup()
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible', hasFocus: () => false }))
+  vi.stubGlobal('window', new EventTarget())
+  vi.stubGlobal('requestAnimationFrame', (draw: () => void) => setTimeout(draw, 1000))
+  vi.stubGlobal('cancelAnimationFrame', (request: ReturnType<typeof setTimeout>) => clearTimeout(request))
+  scene.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve({ id: '512' }), 3500)))
+  try {
+    const { turnId } = await assistant.shell.aiSend({ provider: 'claude', text: 'Make a door' })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const ws = Socket.instances[0]
+    const call = { kind: 'call', turnId, tool: 'scene_request', args: { request: { type: 'createEntity', name: 'Door' } } }
+    ws.receive({ ...call, callId: 'covered' })
+    ws.receive({ ...call, callId: 'quick' })
+    await vi.advanceTimersByTimeAsync(3500)
+    const results = ws.sent.filter((message) => message.kind === 'result')
+    expect(results).toMatchObject([{ callId: 'covered', ok: true }, { callId: 'quick', ok: true }])
+    expect(results[0].window).toEqual({ visibility: 'visible', focus: 'unfocused', ms: 3500, frames: 3, maxGapMs: 1000 })
+    expect(results[1]).not.toHaveProperty('window')
+    expect(vi.getTimerCount()).toBe(0)
+  } finally { vi.useRealTimers(); assistant.dispose() }
+})
+
 it('cancels queued tools, drains an in-flight action, and ignores messages from the old connection', async () => {
   const { assistant, scene, events } = setup()
   const action = deferred<void>()

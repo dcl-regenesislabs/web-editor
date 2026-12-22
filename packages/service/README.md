@@ -562,7 +562,12 @@ sessions/<wallet>/<conversation>/turns.jsonl    one line per turn: prompt, outco
                                                 think time leaves out: thinking ends when the call is made,
                                                 not when the page takes it. One the code review made has
                                                 by: reviewer for its reads, apply for an edit apply_review
-                                                sent. `review` is the turn's code review
+                                                sent. `window` says how the editor's window drew while a
+                                                tool of 500 ms or more ran: visibility, focus, frames and
+                                                the longest gap between them. A window covered by another
+                                                slows the engine, so read a slow step with it. The turn's
+                                                log line adds up the time under 10 frames a second as
+                                                window_slow_ms. `review` is the turn's code review
                                                 (docs/ASSISTANT-BENCHMARK.md, "The code reviewer").
                                                 `timing` splits the turn by phase (turn-timing.ts): each
                                                 coordinator call's phase, time and tokens, the first clean

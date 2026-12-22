@@ -70,8 +70,7 @@ export function createPublisher(source: PublishSource): Publisher {
 
   // null: a NAME's world, signed by the creator in the hosting page
   async function run(id: string, target: string | null, say: (progress: PublishProgress) => void, signal: AbortSignal, failure: Failure): Promise<ScenePublishResult> {
-    const { address, isGuest } = host.identity()
-    if (isGuest || address === null) return NOT_SIGNED_IN
+    if (host.identity().address === null) return NOT_SIGNED_IN
     let lease: SharedLease | null = null
     if (target === null && pool !== undefined) {
       say({ step: 'building', line: 'Finding you a place in a shared world…' })

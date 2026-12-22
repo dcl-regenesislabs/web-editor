@@ -5,7 +5,13 @@ description: Build and refine custom 3D models with the editor's buildModel tool
 
 # Build models in the editor
 
-Use `scene_request` with `type: "buildModel"`. The code receives `THREE`, `addons`,
+For an explicit AAA or high-detail request, use `build_models` even for one model and set
+`detail: "high"` on each requested focal model. Keep background props at standard detail.
+Use power-of-two textures up to 1024 px per side in both modes. Check lettering and thin
+edges in the exported studio views and at the closest intended gameplay distance.
+
+For a direct build use `scene_request` with `type: "buildModel"`. Keep `detail: "high"`
+on direct rebuilds of high-detail assets. The code receives `THREE`, `addons`,
 `root` and `clips`; it runs in the browser without imports, network or Blender.
 Create meshes and add them to `root`. A returned geometry is not a visible mesh.
 

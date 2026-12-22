@@ -109,7 +109,7 @@ it('corrects individual model rows without dropping their siblings or dispatchin
   const fields = ['game', 'look', 'place', 'screen', 'loop', 'content', 'session', 'feedback', 'firstTenSeconds']
   const bindings = { owner: 'local', targets: ['Stage'], actions: [{ id: 'light', input: 'tap', target: 'Stage', via: 'script', result: 'dawn' }] }
   const design = { bindings, ...Object.fromEntries(fields.map(field => [field, prose])), footprint: { width: 24, depth: 24 } }
-  const models = Array.from({ length: 12 }, (_, i) => ({ into: 'Panel ' + i, brief: prose, at: [i, 0, 8] }))
+  const models = Array.from({ length: 12 }, (_, i) => ({ into: 'Panel ' + i, brief: prose, at: [i, 0, 8], ...(i === 2 ? { detail: 'high' } : {}) }))
   const broken = models.map((model, i) => i === 2 || i === 9 ? { ...model, at: [i] } : model)
   expect(() => draft.prepare({ ...design, models: broken })).toThrow('modelRows')
   const patch = (modelRows: number[]) => draft.prepare({ retry: true, modelRows, models: [models[2]] })

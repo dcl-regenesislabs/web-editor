@@ -9,7 +9,7 @@
     "isometric",
     "view"
   ],
-  "version": "1.0.2",
+  "version": "1.0.3",
   "changelog": [
     {
       "version": "1.0.0",
@@ -22,6 +22,10 @@
     {
       "version": "1.0.2",
       "notes": "The camera also takes over from where the player stands, so a phone that misses the area's trigger events still gets the game camera."
+    },
+    {
+      "version": "1.0.3",
+      "notes": "An active rig restores its view if the camera binding is cleared during startup. A cutscene can still take over."
     }
   ],
   "origin": {

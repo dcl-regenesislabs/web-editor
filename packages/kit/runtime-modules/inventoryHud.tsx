@@ -17,7 +17,7 @@ import { addHudItem, declareTouchButtons } from './hudLayout'
 import { sayNotice } from './interactPrompt'
 import { askInventory, bagOf, myWallet, onInventory, roomFor, type InventoryAct } from './inventory'
 import { bagTotal, bagWindowLayout } from './pure/inventoryRules'
-import { DclButton, DclModal, DclText, dclButtonWidth, dclKitPalette, dclKitSizes, dclModalSize, dclModalSizes, dclTextWidth } from './dclKit'
+import { DclButton, DclModal, DclText, dclButtonWidth, dclKitPalette, dclKitSizes, dclModalSize, dclModalSizes, dclRowText, dclTextWidth } from './dclKit'
 import { fitText } from './pure/dclModalLayout'
 import { mountWindow } from './uiWindow'
 
@@ -99,13 +99,13 @@ function windowLayout(rows: number, page: number) {
 
 function BagRow(props: { id: string; kind: string; count: number; verb: string; disabled: boolean; height: number; width: number; onPress(): void }) {
   const palette = dclKitPalette()
-  const font = dclModalSizes().body
+  const { size: font, face } = dclRowText(dclModalSizes().body)
   const button = Math.min(dclButtonWidth(props.verb), Math.round(props.width * 0.42))
   const countWidth = dclTextWidth('×00000', font)
   const nameWidth = props.width - button - countWidth - 16
   return <UiEntity uiTransform={{ elementId: props.id, width: props.width, height: props.height, flexShrink: 0, flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
-    <DclText id={`${props.id}-kind`} value={fitText(props.kind, nameWidth, font, 1).text} size={font} color={palette.title} width={nameWidth} height={props.height} align="middle-left" />
-    <DclText id={`${props.id}-count`} value={`×${props.count}`} size={font} color={palette.text} width={countWidth} height={props.height} align="middle-right" />
+    <DclText id={`${props.id}-kind`} value={fitText(props.kind, nameWidth, font, 1).text} size={font} font={face} color={palette.title} width={nameWidth} height={props.height} align="middle-left" />
+    <DclText id={`${props.id}-count`} value={`×${props.count}`} size={font} font={face} color={palette.text} width={countWidth} height={props.height} align="middle-right" />
     <UiEntity uiTransform={{ width: button, height: props.height, flexShrink: 0, margin: { left: 16 }, pointerFilter: 'none' }}>
       <DclButton id={`${props.id}-take`} label={props.verb} variant="secondary" width={button} height={props.height} disabled={props.disabled} onPress={props.onPress} />
     </UiEntity>
@@ -119,7 +119,7 @@ function BagPager(props: { page: number; pages: number; height: number; gap: num
   return <UiEntity uiTransform={{ width: props.width, height: props.height, flexShrink: 0, flexDirection: 'row', alignItems: 'center',
     margin: { top: props.gap }, pointerFilter: 'none' }}>
     <DclButton id="inventory-prev" label="<" variant="secondary" width={arrow} height={props.height} disabled={props.page === 0} onPress={() => turn(props.page - 1)} />
-    <DclText id="inventory-page" value={`${props.page + 1} / ${props.pages}`} size={dclModalSizes().body} color={palette.text}
+    <DclText id="inventory-page" value={`${props.page + 1} / ${props.pages}`} size={dclRowText(dclModalSizes().body).size} font={dclRowText(dclModalSizes().body).face} color={palette.text}
       width={props.width - 2 * arrow} height={props.height} />
     <DclButton id="inventory-next" label=">" variant="secondary" width={arrow} height={props.height} disabled={props.page >= props.pages - 1} onPress={() => turn(props.page + 1)} />
   </UiEntity>
@@ -137,7 +137,8 @@ function BagWindow(props: { text: InventoryHudText; state: HudState }) {
   return <DclModal id="inventory" title={props.text.title} size="medium" onClose={() => closeBag(props.state)} contentHeight={layout.content}>
     <UiEntity uiTransform={{ elementId: 'inventory-list', width: inner, height: layout.list, flexShrink: 0, flexDirection: 'column', pointerFilter: 'none' }}>
       {bag.length === 0
-        ? <DclText id="inventory-empty" value={props.text.emptyText} size={layout.sizes.body} color={palette.text} width={inner} height={layout.row} />
+        ? <DclText id="inventory-empty" value={props.text.emptyText} size={dclRowText(layout.sizes.body).size} font={dclRowText(layout.sizes.body).face}
+          color={palette.text} width={inner} height={layout.row} />
         : bag.slice(layout.first, layout.first + layout.shown).map((entry, i) => <UiEntity key={entry.kind} uiTransform={{ width: inner,
           height: layout.row, flexShrink: 0, margin: { top: i === 0 ? 0 : layout.gap }, pointerFilter: 'none' }}>
           <BagRow id={`inventory-item-${layout.first + i}`} kind={entry.kind} count={entry.count} verb={props.text.takeVerb} height={layout.row} width={inner}

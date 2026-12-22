@@ -310,3 +310,32 @@ it('accepts a new wrist-targeted gesture baked on the real avatar rig', () => {
   expect(motionEvidence(files, [{ id: 'press', avatar: 'clip' }],
     [{ action: 'press', path, playback: 'emote', loop: false }]).blockers).toEqual([])
 })
+
+it('keeps avatar checks active while the matching station model is still building', () => {
+  const files = scene({ kind: 'work-station', name: 'Board', mode: 'hold to work', workAnimation: 'chop', workClip: 'Slice' })
+  files.set('scene.json', new TextEncoder().encode('{"requiredPermissions":["ALLOW_TO_TRIGGER_AVATAR_EMOTE"]}'))
+  const planned = [{ id: 'cut', target: 'Board', avatar: 'chop', clip: 'Slice' }]
+  const check = (building: string[]) => motionEvidence(files, planned, undefined, { building })
+  expect(check(['Board']).blockers).toEqual([expect.stringContaining('chop avatar motion')])
+  files.set('custom/part/emotes/Chop_emote.glb', readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  expect(check(['Board'])).toMatchObject({ blockers: [], actions: { issueCount: 0, planned: [{ animated: 'pending' }] } })
+  expect(check([]).blockers).toEqual([expect.stringContaining('workClip Slice')])
+})
+
+it('reports a planned clip as pending while its model, or the model on its child, is still building', () => {
+  const composite = {
+    version: 1, components: [
+      { name: 'core-schema::Name', data: { 512: { json: { value: 'Mill' } }, 513: { json: { value: 'Mill visual' } } } },
+      { name: 'core::Transform', data: { 512: { json: { parent: 0 } }, 513: { json: { parent: 512 } } } }
+    ]
+  }
+  const files = new Map([['assets/scene/main.composite', new TextEncoder().encode(JSON.stringify(composite))]])
+  const check = (building: string[]) =>
+    actionChecks(files, null, false, [{ id: 'grind', target: 'Mill', clip: 'Turn' }], { started: true, building })
+  for (const name of ['Mill', 'mill visual', '513']) {
+    expect(check([name])).toMatchObject({ issueCount: 0, planned: [{ action: 'grind', animated: 'pending' }] })
+  }
+  for (const building of [[], ['Stove']]) {
+    expect(check(building)).toMatchObject({ issues: [expect.stringContaining('needs the moving clip Turn')], planned: [{ animated: false }] })
+  }
+})

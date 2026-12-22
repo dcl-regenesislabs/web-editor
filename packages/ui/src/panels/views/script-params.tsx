@@ -11,6 +11,7 @@ import { entityName } from '@scene/custom-components'
 import { useStore } from '../../core/store'
 import type { ScriptParam, ScriptValue } from '../../script/parser'
 import { IconButton, MultiSelect, Select, Slider, TextInput, Toggle, type SelectOption } from '../../ds'
+import { IconUndo } from '../../icons'
 import { prettyLabel } from '../fields'
 import { prefabStore, refreshPrefabs } from '../prefab-store'
 import { NO_SPAWNABLES_YET } from '../../prefabs/copy'
@@ -27,6 +28,9 @@ function parseNumeric(raw: string): number | null {
   const v = parseFloat(raw.trim().replace(',', '.'))
   return Number.isFinite(v) ? v : null
 }
+
+// what a field shows while the script computes the value itself
+const SCRIPT_DEFAULT = 'Script default'
 
 const isRecord = (value: ScriptValue | undefined): value is { [key: string]: ScriptValue } =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -63,11 +67,13 @@ export function ParamField(props: {
               inputMode="decimal"
               spellCheck={false}
               defaultValue={String(param.value ?? '')}
-              placeholder={param.value === undefined ? 'Script default' : undefined}
+              placeholder={param.value === undefined ? SCRIPT_DEFAULT : undefined}
               onFocus={(e) => e.target.select()}
               onBlur={(e) => {
                 const v = parseNumeric(e.target.value)
-                if (v !== null && v !== param.value) onChange(v)
+                if (e.target.value.trim() === '' && param.computedDefault === true) {
+                  if (param.value !== undefined) onChange(undefined)
+                } else if (v !== null && v !== param.value) onChange(v)
               }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
@@ -106,6 +112,7 @@ export function ParamField(props: {
           {param.type === 'boolean' && (
             <Toggle size="sm" checked={param.value === true} onChange={(v) => onChange(v)} />
           )}
+          {param.type === 'boolean' && param.value === undefined && <span className="eui-script-dim">{SCRIPT_DEFAULT}</span>}
           {param.type === 'enum' && (
             <Select
               compact
@@ -134,6 +141,11 @@ export function ParamField(props: {
           )}
           {param.type === 'object' && <span className="eui-script-dim">{Object.keys(param.fields ?? {}).length} settings</span>}
           {param.type === 'array' && <ListHeader name={name} param={param} onChange={onChange} />}
+          {param.computedDefault === true && param.value !== undefined && (
+            <IconButton tip="Use the script default" aria-label={`reset ${name}`} onClick={() => onChange(undefined)}>
+              <IconUndo />
+            </IconButton>
+          )}
           {props.trailing}
         </div>
       </div>
@@ -148,16 +160,16 @@ export function ParamField(props: {
 // write and an undo step.
 function SliderParam(props: { name: string; param: ScriptParam; onChange: (v: number) => void }): JSX.Element {
   const { param } = props
-  const committed = typeof param.value === 'number' ? param.value : (param.min ?? 0)
+  const committed = typeof param.value === 'number' ? param.value : undefined
   const [draft, setDraft] = useState(committed)
   useEffect(() => setDraft(committed), [committed])
   const commit = (): void => {
-    if (draft !== committed) props.onChange(draft)
+    if (draft !== undefined && draft !== committed) props.onChange(draft)
   }
   return (
     <span className="eui-script-slider" onPointerUp={commit} onKeyUp={commit} onBlur={commit}>
-      <Slider value={draft} min={param.min} max={param.max} step={param.step} onChange={setDraft} aria-label={props.name} />
-      <span className="eui-script-dim">{draft}</span>
+      <Slider value={draft ?? param.min ?? 0} min={param.min} max={param.max} step={param.step} onChange={setDraft} aria-label={props.name} />
+      <span className="eui-script-dim">{draft ?? SCRIPT_DEFAULT}</span>
     </span>
   )
 }

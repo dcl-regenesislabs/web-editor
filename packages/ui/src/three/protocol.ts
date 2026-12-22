@@ -1,6 +1,12 @@
 import type { ModelPreview } from '@dcl-editor/contract'
+import { HIGH_DETAIL_GLB_BYTES, HIGH_DETAIL_LIMITS, MODEL_GLB_BYTES, MODEL_LIMITS } from '../../../contract/src/model-budget'
 
-export { MODEL_BUDGET, MODEL_LIMITS } from '../../../contract/src/model-budget'
+export { MODEL_BUDGET, MODEL_LIMITS, HIGH_DETAIL_GLB_BYTES } from '../../../contract/src/model-budget'
+
+export type ModelDetail = 'high'
+export const modelLimits = (detail?: ModelDetail) => detail === 'high' ? HIGH_DETAIL_LIMITS : MODEL_LIMITS
+export const modelByteLimit = (detail?: ModelDetail) => detail === 'high' ? HIGH_DETAIL_GLB_BYTES : MODEL_GLB_BYTES
+export const HIGH_DETAIL_PIXELS = 32 * 1024 * 1024
 
 export interface WorkSurface {
   itemHeight: number
@@ -27,8 +33,8 @@ export interface RigNode {
 
 export type ThreeRequest =
   // name: the model's, which its unnamed parts are named after
-  | { kind: 'build'; code: string; name: string; surface?: WorkSurface; avatar?: RigNode[] }
-  | { kind: 'optimize'; bytes: ArrayBuffer; ratio: number }
+  | { kind: 'build'; code: string; name: string; surface?: WorkSurface; detail?: ModelDetail; avatar?: RigNode[] }
+  | { kind: 'optimize'; bytes: ArrayBuffer; ratio: number; detail?: ModelDetail }
   | { kind: 'preview'; bytes: ArrayBuffer; files: Record<string, ArrayBuffer> }
   // the preview: a canvas the worker draws on, and the model's bytes
   // files: what the model points at, by the uri it uses (a built model's shared materials)

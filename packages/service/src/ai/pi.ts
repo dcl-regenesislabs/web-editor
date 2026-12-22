@@ -134,7 +134,7 @@ export function exploring(name: string, args: Record<string, unknown>): boolean 
   return name === 'view' && args.target === undefined && (args.from !== undefined || args.lookAt !== undefined || args.entity !== undefined)
 }
 export const standInsNote = (building: string[]): string =>
-  `Still building, shown as stand-ins: ${building.join(', ')}. Their builds report when done; do not rebuild them for how they look here.`
+  `Still building, shown as stand-ins: ${building.join(', ')}. Use view with target:"editor" once to wait for completion. Do not poll or rebuild the stand-ins.`
 // reports the assistant may answer with more builds, before the turn ends anyway
 const MAX_BUILD_ROUNDS = 4
 
@@ -236,7 +236,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       let design = recordedDesign(restore ?? [])
       // the creator's message of the turn, for the log of what creatorScope quotes
       let request = ''
-      let waitingFor: 'new game' | 'first design' | undefined
+      // set by the creator's request alone: a plan the model records on its own never locks an edit or grows the land
+      let awaitingDesign = false
       const colors: SceneStyle = {}
       let district: ReturnType<typeof districtDirection>
       function applyDistrict(text: string) {
@@ -294,7 +295,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         write: sessionWriter(runtime, model, () => current, craftEnabled ? MODEL_WRITER_PROMPT + '\n\n' + CRAFT_API : MODEL_WRITER_PROMPT,
           craftEnabled && process.env.DCL_FAST_MODELS === '1' ? 'low' : ASSISTANT_EFFORT),
         ...(craftEnabled ? { review: sessionWriter(runtime, model, () => current, REVIEW_PROMPT) } : {}),
-        ...(craftEnabled && process.env.DCL_FAST_MODELS === '1' ? { revise: sessionWriter(runtime, model, () => current, REVISION_PROMPT) } : {}),
+        revise: sessionWriter(runtime, model, () => current, craftEnabled ? CRAFT_API + '\n\n' + REVISION_PROMPT : REVISION_PROMPT),
         call: observedCall, logger, canStart: () => acceptingBuilds,
         design: () => district ? {
           ...design,
@@ -361,10 +362,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       if (modules) tools.push(modules.tool)
       const draft = planDraft(logger, () => design, composition)
       tools.push({
-        prepareArguments: input => {
-          if (!design) waitingFor ??= 'first design'
-          return draft.prepare(input)
-        },
+        prepareArguments: input => draft.prepare(input),
         name: 'plan_game', label: 'Record game design', description: composition ? PART_PLAN_DESCRIPTION : GAME_PLAN_DESCRIPTION, parameters: composition ? PART_PLAN_SCHEMA : GAME_PLAN_SCHEMA,
         execute: async (id, args, signal, update, context) => {
           // a design copies the creator's own words: the log keeps its metadata, never those words
@@ -383,13 +381,13 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const jobs = composition && !args.revise ? args.modules : undefined
           const models = composition && !args.revise ? args.models : undefined
           const grow = object(args.footprint) ? args.footprint.fit : undefined
-          const fit = (grow === undefined ? waitingFor === 'new game' : grow === true) && (jobs !== undefined || models !== undefined)
+          const fit = (grow === undefined ? awaitingDesign : grow === true) && (jobs !== undefined || models !== undefined)
           let checks: string
           try {
-            checks = checkDesign(args, planned, waitingFor === 'new game' && !args.revise)
-            if (modules && waitingFor === 'new game') checkAssignments(args)
+            checks = checkDesign(args, planned, awaitingDesign && !args.revise)
+            if (modules && awaitingDesign) checkAssignments(args)
             if (modules && jobs !== undefined) modules.check(jobs)
-            checkMotions(args, waitingFor === 'new game')
+            checkMotions(args, awaitingDesign)
           } catch (error) {
             draft.reject(args)
             throw Error((error instanceof Error ? error.message : 'Invalid design.') +
@@ -431,7 +429,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           signal?.throwIfAborted()
           const resolved = resolvedPlan === args ? planned : designOf(resolvedPlan)!
           review.plan()
-          waitingFor = undefined
+          awaitingDesign = false
           design = matches ? { ...resolved, text: resolved.text + matches } : resolved
           let next = ''
           if (modules && jobs !== undefined) {
@@ -492,8 +490,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       // asked first, so a closing turn's tool neither waits for the model builds nor runs where it never reaches the browser
       const admitted: ToolDefinition[] = tools.map((tool) => ({ ...tool, execute: async (id, args, signal, onUpdate, context) => {
         turn?.admit(tool.name, asking)
-        if (waitingFor && object(args) && changesProject(tool.name, args)) {
-          throw Error('Record an accepted plan_game before changing the project. Include ready jobs in the plan.')
+        if (awaitingDesign && object(args) && changesProject(tool.name, args)) {
+          throw Error('Record an accepted plan_game before changing the project.' + (composition ? ' Include ready jobs in the plan.' : ''))
         }
         return tool.execute(id, args, signal, onUpdate, context)
       } }))
@@ -612,7 +610,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           blocked()
           turn = close
           request = next.text
-          waitingFor = requestsNewGame(request) ? 'new game' : undefined
+          awaitingDesign = requestsNewGame(request)
           emittedText = false
           separator = false
           draft.reset()

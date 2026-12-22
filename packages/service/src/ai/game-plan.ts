@@ -1,6 +1,7 @@
 import { avatarMotions, withWorkMotion } from './plan-motion.ts'
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
+import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
 import { createHash } from 'node:crypto'
 import { BINDINGS, bindingIssue, balanceNote, type Bindings } from './design-bindings.ts'
 
@@ -52,7 +53,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     name: Type.String({ minLength: 1, maxLength: 40 }),
     landmark: Type.String({ minLength: 3, maxLength: 200, description: 'Distinctive playable structure and silhouette on approach.' }),
     introduces: Type.String({ minLength: 3, maxLength: 200, description: 'What different skill or choice does this encounter demand? How does its geometry create that challenge?' }),
-    height: Type.Number({ description: 'Playable elevation in metres. For traversal design the vertical profile before placing art.' }),
+    height: Type.Number({ minimum: 0, description: 'Playable elevation in metres, under the build limit of 20 × log2(parcels + 1). For traversal design the vertical profile before placing art.' }),
     x: Type.Number(), z: Type.Number(), radius: positive,
     gate: Type.Optional(Type.String({ maxLength: 200, description: 'How access changes. Omit for open access.' })),
     mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' })
@@ -80,7 +81,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     fit: Type.Optional(Type.Boolean({
       description: 'Grow land to cover the design before starting jobs. Defaults on for new game builds. Set false for creator-fixed land.'
     }))
-  }, { description: 'Choose width and depth in metres from the experience, including approaches and scenery. The starter parcels can grow.' }),
+  }, { description: 'Choose width and depth in metres from the experience, including approaches and scenery. The starter parcels can grow to ' + MAX_FIT_PARCELS + ' (512 × 512 m).' }),
   progression: Type.Optional(Type.Object({
     earn: section('Rewards'), tool: section('New ability'), mastery: section('Mastery')
   })),
@@ -258,6 +259,10 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
   return recorded
 }
 
+// Decentraland cuts what a published scene draws above this height.
+const buildLimit = ({ width, depth }: { width: number; depth: number }): number =>
+  20 * Math.log2(Math.ceil(width / 16) * Math.ceil(depth / 16) + 1)
+
 // Called only after the tool schema has validated the entire candidate.
 export function checkDesign(plan: Record<string, unknown>, design: RecordedDesign, newGame = false): string {
   const bindings = plan.bindings as Bindings
@@ -276,6 +281,7 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
   const size = design.footprint
   const outside = (x: number, z: number, r = 0) =>
     size && (x - r < 0 || z - r < 0 || x + r > size.width || z + r > size.depth)
+  const ceiling = size ? buildLimit(size) : Infinity
   const distances: string[] = []
   let farthest = 0
   let metres = 0
@@ -283,6 +289,10 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
     if (names.has(area.name.trim().toLowerCase())) throw Error('Duplicate area ' + area.name)
     names.add(area.name.trim().toLowerCase())
     if (outside(area.x, area.z, area.radius)) throw Error(area.name + ' extends outside the planned ground.')
+    if (area.height > ceiling) {
+      throw Error(`${area.name} stands at ${figure(area.height)} m, over the ${figure(ceiling)} m a published scene of this footprint shows. ` +
+        'Lower it, or widen the footprint if the scene has more land.')
+    }
     const previous = areas[index - 1]
     if (!previous) continue
     const distance = Math.hypot(area.x - previous.x, area.z - previous.z)

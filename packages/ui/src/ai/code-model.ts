@@ -1,14 +1,14 @@
+import { modelBuildTimeout } from '../../../contract/src/model-budget'
 import { startThreeWorker } from '../three/client'
-import { MODEL_BUDGET, MODEL_LIMITS, type ModelStats, type ModelTimes, type ThreeReply, type ThreeRequest, type WorkSurface } from '../three/protocol'
+import { MODEL_BUDGET, HIGH_DETAIL_GLB_BYTES, modelByteLimit, modelLimits, type ModelDetail, type ModelStats, type ModelTimes, type ThreeReply, type ThreeRequest, type WorkSurface } from '../three/protocol'
 import { isLibraryName, LIBRARY, type LibraryName } from '../three/materials'
-
-export const MAX_GLB_BYTES = 20 * 1024 * 1024
 
 // The script ran before the worker answered, so it can forge the answer: nothing in it is trusted
 // beyond what is checked here, and the caller measures the model from the GLB itself.
-function checked(reply: Extract<ThreeReply, { kind: 'built' }>): { bytes: Uint8Array<ArrayBuffer>; clips: string[]; library: LibraryName[]; warnings: string[]; notes: string[]; times?: ModelTimes } {
+function checked(reply: Extract<ThreeReply, { kind: 'built' }>, detail?: ModelDetail): { bytes: Uint8Array<ArrayBuffer>; clips: string[]; library: LibraryName[]; warnings: string[]; notes: string[]; times?: ModelTimes } {
   const { glb, clips, library, warnings, notes } = reply
-  if (!(glb instanceof ArrayBuffer) || glb.byteLength === 0 || glb.byteLength > MAX_GLB_BYTES) throw new Error('The model is missing or over 20 MB.')
+  const limit = modelByteLimit(detail)
+  if (!(glb instanceof ArrayBuffer) || glb.byteLength === 0 || glb.byteLength > limit) throw new Error(`The model is missing or over ${detail === 'high' ? limit / 1_000_000 : limit / 1024 ** 2} MB.`)
   if (!Array.isArray(library) || library.length > LIBRARY.length) throw new Error('The model names too many shared materials.')
   const materials = [...new Set(library)].map((name) => {
     if (!isLibraryName(name)) throw new Error('The model names an unknown shared material.')
@@ -18,20 +18,20 @@ function checked(reply: Extract<ThreeReply, { kind: 'built' }>): { bytes: Uint8A
   const changed = Array.isArray(warnings) ? warnings.filter((w): w is string => typeof w === 'string').slice(0, 8).map((w) => w.slice(0, 300)) : []
   const reported = Array.isArray(notes) ? notes.filter((n): n is string => typeof n === 'string').slice(0, 20).map((n) => n.slice(0, 600)) : []
   const times = reply.times
-  const measured = times && [times.geometry, times.surfaces, times.glb].every(n => Number.isSafeInteger(n) && n >= 0 && n <= BUILD_TIMEOUT_MS)
+  const measured = times && [times.geometry, times.surfaces, times.glb].every(n => Number.isSafeInteger(n) && n >= 0 && n <= modelBuildTimeout(detail === 'high'))
     ? { times: { geometry: times.geometry, surfaces: times.surfaces, glb: times.glb } } : {}
   return { ...measured, bytes: new Uint8Array(glb), clips: names, library: materials, warnings: changed, notes: reported }
 }
 
-export { MODEL_BUDGET, MODEL_LIMITS } from '../three/protocol'
-const BUILD_TIMEOUT_MS = 20_000
+export { MODEL_BUDGET } from '../three/protocol'
 
-export function overBudget(stats: ModelStats, textureProblems: readonly string[] = []): string[] {
+export function overBudget(stats: ModelStats, textureProblems: readonly string[] = [], detail?: ModelDetail): string[] {
+  const limits = modelLimits(detail)
   return [
-    ...(Object.keys(MODEL_LIMITS) as (keyof ModelStats)[])
-      .filter((key) => stats[key] > MODEL_LIMITS[key])
-      .map((key) => `${key} ${stats[key]} > ${MODEL_LIMITS[key]}`),
-    ...textureProblems.map((problem) => `${problem}; use 64/128/256/512/1024`)
+    ...(Object.keys(limits) as (keyof ModelStats)[])
+      .filter((key) => stats[key] > limits[key])
+      .map((key) => `${key} ${stats[key]} > ${limits[key]}`),
+    ...textureProblems.map((problem) => detail === 'high' ? problem : `${problem}; use 64/128/256/512/1024`)
   ]
 }
 
@@ -44,13 +44,14 @@ export function modelBudgetWarnings(stats: ModelStats): string[] {
 type ModelOperation = Extract<ThreeRequest, { kind: 'build' | 'optimize' }>
 
 export async function runModelWorker(request: ModelOperation, signal: AbortSignal): Promise<ThreeReply> {
+  const timeout = modelBuildTimeout(request.detail === 'high')
   const worker = await startThreeWorker(request.kind, signal)
   let timer: ReturnType<typeof setTimeout> | undefined
   let abort = () => {}
   try {
     signal.throwIfAborted()
     return await new Promise<ThreeReply>((resolve, reject) => {
-      timer = setTimeout(() => reject(new Error(`Model ${request.kind} timed out after ${BUILD_TIMEOUT_MS / 1000} s.`)), BUILD_TIMEOUT_MS)
+      timer = setTimeout(() => reject(new Error(`Model ${request.kind} timed out after ${timeout / 1000} s.`)), timeout)
       abort = () => reject(signal.reason)
       signal.addEventListener('abort', abort, { once: true })
       worker.onmessage = (event: MessageEvent<ThreeReply>) => resolve(event.data)
@@ -63,17 +64,17 @@ export async function runModelWorker(request: ModelOperation, signal: AbortSigna
   }
 }
 
-export async function buildCodeModel(code: string, name: string, signal: AbortSignal, surface?: WorkSurface): Promise<ReturnType<typeof checked>> {
-  const reply = await runModelWorker({ kind: 'build', code, name, surface }, signal)
+export async function buildCodeModel(code: string, name: string, signal: AbortSignal, surface?: WorkSurface, detail?: ModelDetail): Promise<ReturnType<typeof checked>> {
+  const reply = await runModelWorker({ kind: 'build', code, name, surface, detail }, signal)
   if (reply.kind !== 'built') throw new Error(`The model script failed: ${reply.kind === 'failed' ? String(reply.error).slice(0, 2000) : 'no model'}`)
-  return checked(reply)
+  return checked(reply, detail)
 }
 
-export async function optimizeCodeModel(bytes: Uint8Array, ratio: number, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
+export async function optimizeCodeModel(bytes: Uint8Array, ratio: number, signal: AbortSignal, detail?: ModelDetail): Promise<Uint8Array<ArrayBuffer>> {
   signal.throwIfAborted()
-  if (bytes.byteLength > MAX_GLB_BYTES) throw new Error('The model exceeds 20 MB.')
-  const reply = await runModelWorker({ kind: 'optimize', bytes: bytes.slice().buffer, ratio }, signal)
+  if (bytes.byteLength > HIGH_DETAIL_GLB_BYTES) throw new Error(`The model exceeds ${HIGH_DETAIL_GLB_BYTES / 1_000_000} MB.`)
+  const reply = await runModelWorker({ kind: 'optimize', bytes: bytes.slice().buffer, ratio, detail }, signal)
   if (reply.kind !== 'optimized') throw new Error(reply.kind === 'failed' ? reply.error : 'No optimized model was returned.')
-  if (!(reply.glb instanceof ArrayBuffer) || reply.glb.byteLength === 0 || reply.glb.byteLength > MAX_GLB_BYTES) throw new Error('Invalid optimized model.')
+  if (!(reply.glb instanceof ArrayBuffer) || reply.glb.byteLength === 0 || reply.glb.byteLength > HIGH_DETAIL_GLB_BYTES) throw new Error('Invalid optimized model.')
   return new Uint8Array(reply.glb)
 }

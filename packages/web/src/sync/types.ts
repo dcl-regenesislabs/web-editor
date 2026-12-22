@@ -22,16 +22,19 @@ export interface SyncRecord {
   pending: string[]
   // the service has this project in its trash because it was deleted here
   remoteDeleted: boolean
+  // `wallet` was a guest's: the next account on this browser takes the scene over
+  guest?: boolean
 }
 
 export interface SyncSession {
   api: ProjectsApi
   wallet: string
+  guest?: boolean
 }
 
 export interface SyncEngineOptions {
   store: ProjectStore
-  // null: a guest, or a page with no project service
+  // null: signed out, or a page with no project service
   session: () => SyncSession | null
   // why there is no session
   account: () => SyncStatus['account']

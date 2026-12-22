@@ -26,6 +26,7 @@ import { autoSaveStatus } from './core/autosave'
 import { IconButton, Notice, Panel, Splitter, Toast as DsToast } from './ds'
 import { IconSidebarLeft, IconSidebarRight } from './icons'
 import { PhonePreviewPane } from './features/preview/PhonePreviewPane'
+import { useAuth } from './features/account/auth'
 import { entryMode, showAdvanced } from './features/editor/entry-mode'
 
 // Draggable right edge of the left dock.
@@ -113,6 +114,7 @@ export function App(props: { playing?: boolean }): JSX.Element {
   const aiMin = useStore(() => aiStore.collapsed)
   const aiMode = useStore(() => aiStore.mode)
   const aiHere = useStore(canAskAssistant)
+  const signedOut = useAuth().wallet === null
   const aiAnswered = useStore(() => window.editorShell?.aiAnswered?.() ?? true)
   // Play the assistant runs (its playtest) is not the creator's: its turn and its
   // stop control stay on screen until that Play ends.
@@ -164,7 +166,7 @@ export function App(props: { playing?: boolean }): JSX.Element {
         {studioHere && <AiPanel shown={rightOpen} fill={!ready || inspectorMin || entry} height={dockHeight} entry={entry} />}
         {ready && entry && !studioHere && aiAnswered && (
           <Panel title="Assistant">
-            <Notice>The assistant isn’t available to this account right now. Sign in with a wallet, or try again later.</Notice>
+            <Notice>{signedOut ? 'Sign in to Decentraland to use the assistant.' : 'The assistant isn’t available to this account right now. Try again later.'}</Notice>
           </Panel>
         )}
       </div>

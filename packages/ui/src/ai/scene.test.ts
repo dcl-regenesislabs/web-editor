@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { creationRun, createInOnePass } from './batch-runs'
 import { browserSceneRequest } from './scene'
 import { playChange } from './play-change'
 import { stationSurface } from './model-placement'
@@ -8,8 +9,9 @@ import { ensureContentMapped, importCatalogFile, loadModelCatalog, modelById, ty
 import { inspectModel } from '../model-info'
 import { sceneBudget, sceneTextures } from '../scene-budget'
 import { sampleAvatar } from '../three/avatar-motion'
-import { buildCodeModel, optimizeCodeModel, runModelWorker } from './code-model'
+import { buildCodeModel, optimizeCodeModel, overBudget, runModelWorker } from './code-model'
 import { encodeGlb } from '../three/encode-glb'
+import { repack, unpack } from '../three/glb-parts'
 import { sha256Hex } from '../prefabs/hashes'
 import { materialFile } from '../three/materials'
 import { dataLayerListFiles, dataLayerReadFile, dataLayerReadFileBytes, dataLayerSaveFile, dataLayerSaveFileBytes } from '../engine/datalayer'
@@ -40,7 +42,8 @@ vi.mock('@scene/state', () => ({
   componentKey: (id: string, name: string) => `${id}:${name}`,
   isUiEntity: () => false, isRuntimeEntity: () => false, provenanceBaseline: () => null
 }))
-vi.mock('@scene/custom-components', () => ({ entityName: () => 'Box', NAME_COMPONENT: 'core::Name' }))
+vi.mock('@scene/custom-components', () => ({ entityName: (snapshot: typeof state.snapshot, id: string) => (snapshot[id]?.['core::Name'] as { value?: string })?.value ?? 'Box',
+  nameKey: (name: string) => name.trim().toLowerCase(), NAME_COMPONENT: 'core::Name' }))
 vi.mock('../engine/cmd', () => ({ cmd: { componentSchema: () => Promise.reject(new Error('no engine')) } }))
 vi.mock('@scene/allowed-components', () => ({ isAllowedComponent: () => true }))
 vi.mock('../actions/entities', () => ({ uiAddEntity: vi.fn(), uiAddEntities: vi.fn() }))
@@ -52,7 +55,7 @@ vi.mock('../engine/datalayer', async (real) => ({ ...(await real<object>()), dat
 vi.mock('./library-bytes', () => ({ animationLibraryBytes: vi.fn(), materialBytes: vi.fn(), soundBytes: vi.fn(), iconIndexBytes: vi.fn(), iconBlockBytes: vi.fn() }))
 vi.mock('./icon-png', async (real) => ({ ...(await real<object>()), iconPng: vi.fn(async () => new Uint8Array(0)) }))
 vi.mock('../engine/bus', () => ({ sendToScene: vi.fn() }))
-vi.mock('./code-model', () => ({ runModelWorker: vi.fn(), buildCodeModel: vi.fn(async () => { throw new Error('built') }), optimizeCodeModel: vi.fn(), overBudget: () => [], modelBudgetWarnings: () => [], MAX_GLB_BYTES: 20 * 1024 * 1024, MODEL_BUDGET: {}, MODEL_LIMITS: {} }))
+vi.mock('./code-model', () => ({ runModelWorker: vi.fn(), buildCodeModel: vi.fn(async () => { throw new Error('built') }), optimizeCodeModel: vi.fn(), overBudget: vi.fn(() => []), modelBudgetWarnings: () => [], MODEL_BUDGET: {} }))
 vi.mock('./requests', () => ({ runRequestText: vi.fn() }))
 vi.mock('../prefabs/generate', () => ({ regenerateSpawnables: vi.fn() }))
 vi.mock('../actions/prefabs', () => ({ createPrefabFrom: vi.fn(async (_: string[], name: string) => ({ id: 'p-bot', folder: 'custom/bot', name, warnings: [], notes: [] })) }))
@@ -217,13 +220,34 @@ describe('optimizeModel', () => {
     return { source, master, script, files, gltf, run, location, controller }
   }
 
+  it('resizes an earlier high-detail master even when its geometry already fits', async () => {
+    function panel(height: number) {
+      const model = unpack(glb(100))
+      const image = new DataView(new ArrayBuffer(24))
+      image.setUint32(0, 0x89504e47)
+      image.setUint32(16, height / 4)
+      image.setUint32(20, height)
+      model.parts.push(new Uint8Array(image.buffer))
+      model.views.push({ buffer: 0, byteLength: image.byteLength })
+      model.json.images!.push({ bufferView: 1, mimeType: 'image/png' })
+      return repack(model)
+    }
+    const { master, source, files, run, controller } = await placed(panel(2048))
+    const resized = panel(1024)
+    vi.mocked(optimizeCodeModel).mockResolvedValue(resized)
+    await expect(run({ triangles: 110 })).resolves.toMatchObject({ stats: { triangles: 100, largestTexture: 1024 }, sourceStats: { largestTexture: 2048 } })
+    expect(optimizeCodeModel).toHaveBeenCalledWith(master, 1, controller.signal, 'high')
+    expect(files.get(source)).toEqual(master)
+    expect(previewCodeModel).toHaveBeenCalledWith(resized, [shared], controller.signal)
+  })
+
   it('places the measured derivative on one entity and reuses its file on another', async () => {
     const { source, master, script, files, gltf, run, controller } = await placed()
     const smaller = glb(45)
     vi.mocked(optimizeCodeModel).mockResolvedValue(smaller)
     const model = source.replace('.glb', `-optimized-${await sha256Hex(smaller)}.glb`)
     const result = await run()
-    expect(optimizeCodeModel).toHaveBeenCalledWith(master, 0.4, controller.signal)
+    expect(optimizeCodeModel).toHaveBeenCalledWith(master, 0.4, controller.signal, undefined)
     expect(result).toMatchObject({ id: '512', model, sourceModel: source, stats: { triangles: 45, materials: 1, textures: 0 },
       sourceStats: { triangles: 100 }, sourceKb: Math.round(master.length / 1024), kb: Math.round(smaller.length / 1024), clips: [], clipDetails: [],
       optimizeMs: expect.any(Number), previewMs: expect.any(Number) })
@@ -239,6 +263,15 @@ describe('optimizeModel', () => {
     await expect(run({ source: model })).rejects.toThrow(/master|original/i)
     await expect(run({ into: '513' })).resolves.toMatchObject({ model })
     expect(dataLayerSaveFileBytes).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts a delivery target above the standard triangle ceiling', async () => {
+    const { run } = await placed(glb(150_000))
+    vi.mocked(optimizeCodeModel).mockResolvedValue(glb(120_000))
+    await expect(run({ triangles: 120_000 })).resolves.toMatchObject({ stats: { triangles: 120_000 } })
+    const call = vi.mocked(optimizeCodeModel).mock.calls[0]
+    expect(call?.[1]).toBe(0.8)
+    expect(call?.[3]).toBe('high')
   })
 
   it('moves the also targets that show the master onto the derivative with it', async () => {
@@ -608,7 +641,7 @@ describe('assistant scene requests', () => {
     buildOnce(await sceneBudget(), 0)
     const signal = new AbortController().signal
     await browserSceneRequest({ type: 'buildModel', into: '611', code: 'root' }, signal)
-    expect(buildCodeModel).toHaveBeenLastCalledWith('root', expect.any(String), signal, { itemHeight: 1.15, workClip: 'Press' })
+    expect(buildCodeModel).toHaveBeenLastCalledWith('root', expect.any(String), signal, { itemHeight: 1.15, workClip: 'Press' }, undefined)
   })
 
   it('keeps the ground anchor under projecting trim without moving a small centered mesh', async () => {
@@ -767,12 +800,29 @@ describe('assistant scene requests', () => {
     expect(state.snapshot['512'].GltfContainer).toBeUndefined()
   })
 
+  it('passes only an explicit high detail request through generation and exported-file checks', async () => {
+    const signal = new AbortController().signal
+    const build = (detail: unknown) => browserSceneRequest({ type: 'buildModel', name: 'Boat', into: '512', code: 'root', detail }, signal)
+    editing({ '512': { Transform: {} } })
+    await expect(build(true)).rejects.toThrow('detail')
+    const budget = await sceneBudget()
+    buildOnce(budget)
+    await expect(build('high')).resolves.toMatchObject({ limits: { triangles: 400000, largestTexture: 1024 } })
+    expect(buildCodeModel).toHaveBeenLastCalledWith('root', 'Boat', signal, undefined, 'high')
+    expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
+    expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], 'high')
+    buildOnce(budget)
+    await expect(build(undefined)).resolves.toMatchObject({ limits: { triangles: 100000, largestTexture: 1024 } })
+    expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
+    expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], undefined)
+  })
+
   it('rebuilds the saved model script without resending its code', async () => {
     const code = 'root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));'
     const signal = new AbortController().signal
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode(code))
     await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', script: 'models/src/chair.js' }, signal)).rejects.toThrow('built')
-    expect(buildCodeModel).toHaveBeenLastCalledWith(code, 'Chair', signal, undefined)
+    expect(buildCodeModel).toHaveBeenLastCalledWith(code, 'Chair', signal, undefined, undefined)
     await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', code, script: 'models/src/chair.js' }, signal)).rejects.toThrow('not both')
     for (const script of ['src/index.ts', 'models/src/../chair.js', 'models/chair.js']) {
       await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', script }, signal)).rejects.toThrow('saved model script')
@@ -1000,7 +1050,81 @@ describe('a batch that creates a run of placed entities', () => {
     expect(uiAddEntities).not.toHaveBeenCalled()
   })
 
-  it('leaves an entity with a parent, or with no position, to the single way', async () => {
+  const child = (name: string, parent: string) => ({ ...box(name, 1), parent })
+
+  it('resolves each level after its parents exist, with local transforms, repeated parents and ordered results', async () => {
+    let next = 1000
+    const signal = new AbortController().signal
+    onTestFinished(() => { for (let id = 1000; id < next; id++) delete state.snapshot[String(id)] })
+    vi.mocked(uiAddEntities).mockReset().mockImplementation(async specs => specs.map(spec => {
+      const id = String(next++)
+      state.snapshot[id] = { ...spec.components, 'core::Name': { value: spec.name } }
+      return id
+    }))
+    const requests = [
+      box('A', 2), box('B', 4), child('C', ' a '), child('D', '1001'), child('E', 'A'),
+      child('F', 'C'), child('G', 'D')
+    ]
+    const result = await browserSceneRequest({ type: 'batch', requests }, signal)
+    expect(vi.mocked(uiAddEntities).mock.calls.map(([specs]) => specs.map(s => s.components.Transform))).toMatchObject(
+      [[0, 0], [1000, 1001, 1000], [1002, 1003]].map(parents => parents.map(parent => ({ parent }))))
+    expect(state.snapshot['1002'].Transform).toMatchObject({ position: { x: 1, y: 0.5, z: 4 } })
+    expect(result).toEqual({ results: requests.map((_, i) => ({ ok: true, result: { id: String(1000 + i) } })) })
+    expect(requests[2]).toEqual(child('C', ' a '))
+  })
+
+  it('splits at ambiguous, missing, reserved, conflicting and newly shadowed parent references', () => {
+    state.snapshot['1010'] = { 'core::Name': { value: 'Pole' } }
+    state.snapshot['1011'] = { 'core::Name': { value: ' pole ' } }
+    state.snapshot['1'] = {}
+    onTestFinished(() => { delete state.snapshot['1010']; delete state.snapshot['1011']; delete state.snapshot['1'] })
+    const valid = child('Branch', '1010')
+    for (const parent of ['Pole', 'Missing', '1', 1010, null]) {
+      expect(creationRun([valid, { ...child('Leaf', '1010'), parent }], 0)).toHaveLength(1)
+    }
+    expect(creationRun([valid, { ...valid, components: { Transform: { position: {}, parent: 1011 } } }], 0)).toHaveLength(1)
+    state.snapshot['1011'] = { 'core::Name': { value: 'Branch' } }
+    expect(creationRun([valid, child('Leaf', 'branch')], 0)).toHaveLength(1)
+  })
+
+  it('does not write a stale parent or a cancelled run after preparing components', async () => {
+    state.snapshot['1020'] = { 'core::Name': { value: 'Tree' } }
+    onTestFinished(() => { delete state.snapshot['1020'] })
+    vi.mocked(uiAddEntities).mockReset()
+    const run = creationRun([child('Left', 'Tree'), child('Right', 'Tree')], 0)
+    const controller = new AbortController()
+    const stale = createInOnePass(run, controller.signal, vi.fn())
+    state.snapshot['1020'] = {}
+    expect(await stale).toBeNull()
+    state.snapshot['1020'] = { 'core::Name': { value: 'Tree' } }
+    const cancelled = createInOnePass(run, controller.signal, vi.fn())
+    controller.abort()
+    expect(await cancelled).toBeNull()
+    expect(uiAddEntities).not.toHaveBeenCalled()
+  })
+
+  it('retries only an unallocated child with its original parent and reports a dropped component', async () => {
+    const signal = new AbortController().signal
+    state.snapshot['1030'] = {}
+    onTestFinished(() => { delete state.snapshot['1030']; delete state.snapshot['1031']; delete state.snapshot['1032'] })
+    vi.mocked(uiAddEntities).mockReset().mockImplementation(async specs => {
+      state.snapshot['1031'] = { Transform: specs[0].components.Transform }
+      return ['1031', null]
+    })
+    vi.mocked(uiAddEntity).mockReset().mockImplementation(async (_, parent) => {
+      state.snapshot['1032'] = { Transform: { parent } }
+      state.activeEntity = '1032'
+    })
+    const result = await browserSceneRequest({ type: 'batch', requests: [child('Left', '1030'), child('Right', '1030')] }, signal)
+    expect(uiAddEntity).toHaveBeenCalledTimes(1)
+    expect(uiAddEntity).toHaveBeenCalledWith('Right', 1030)
+    expect(result).toMatchObject({ results: [
+      { ok: true, result: { id: '1031', failed: [expect.stringContaining('MeshRenderer')] } },
+      { ok: true, result: { id: '1032' } }
+    ] })
+  })
+
+  it('keeps isolated creations and entities without a position on the single path', async () => {
     vi.mocked(uiAddEntities).mockReset()
     vi.mocked(uiAddEntity).mockReset().mockImplementation(async () => {
       const id = String(960 + vi.mocked(uiAddEntity).mock.calls.length)

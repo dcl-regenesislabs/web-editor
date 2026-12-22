@@ -1334,3 +1334,41 @@ Turns took 745 s (102 steps), 582 s (52) and 378 s (52). The check never fired, 
 its finding reaching a turn and being acted on in the same batch is not observed yet, only unit-tested. Seen along
 the way: the race turn placed a UI Theme, whose default Dark look made that game black rather than the brand purple,
 and ended without a phone check or a playtest.
+
+## 2026-12-22: one shared design, checked in edit mode (#226)
+
+A policy change, recorded here without a benchmark: no before and after runs were measured for it.
+
+- A request recognised as a new game stays read-only until `plan_game` accepts a design. Any other request is never
+  locked, even when a plan the assistant recorded on its own is refused.
+- `playtest`, `mobile_check` and `ui_layout` leave the assistant's tools. A game is checked by its build, the scene
+  checks and views in edit mode, so the scripted play (LOOP CHECK) no longer runs. The 2026-12-17 entry found that it
+  caught real defects: watch for those in later runs.
+- The whole-game floors (three areas, 96 m, progression) are gone. A new game instead names its shortcut, the change
+  that answers it and the payoff, and links the change to a planned action.
+- The land grows to the planned footprint before any writer starts, up to 1024 parcels, unless the creator fixed it. An
+  area above the published build limit for that footprint is refused.
+- A planned clip whose model is still building is reported as pending, not as a mismatch to resolve.
+
+## 2026-12-22: a restart that does not count the last pickup again (#244)
+
+The defect of the 2026-12-15 entry, seen from the client: a button's `onPress` clears the run and calls `movePlayerTo`,
+and the script's `update` still finds the player on the last pickup. The scripted play that caught it no longer runs
+(#226), so the fix is a runtime module, `localRestart`, that holds scoring until the player is seen at the start.
+
+One turn per request, local editor, Opus 5.5, `DCL_SCENE_KIT=1`, a fresh scene each. No request named the module. Each
+game was then played and restarted by hand-driven `playtest` calls.
+
+| Request | Prompt | Restart written | Counter after a restart |
+| --- | --- | --- | --- |
+| Volcano, step on 3 runes | names the module; "Respawn" still says `movePlayerTo` | `movePlayerTo` | 1/3 in 3 of 3 |
+| Volcano, same request | "Respawn" describes the module | `LocalRestart` | 0/3 in 3 of 3 |
+| Collect 5 coins | same | `LocalRestart` | 0/5 in 4 of 4 |
+| Walk through 4 gates | same | `LocalRestart` | 0/4 in 4 of 4 |
+| Shared: 6 crystals, the server keeps the count | same | server resets, `LocalRestart` moves the player | 0/6 in 2 of 2 |
+
+The prompt entry decided it, not the module: with two entries for one job, the turn followed the API list. One run per
+row, so this shows the wording can work, not how often. The module writer's text was not exercised.
+
+In a hand-written control scene, a start outside the scene left the player where they were: scoring stayed off, `failed`
+came on at 5 s, and walking 3 m away turned scoring back on.

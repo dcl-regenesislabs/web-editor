@@ -8,7 +8,7 @@ const host = vi.hoisted(() => ({
 }))
 vi.mock('@dcl/sdk/ecs', () => ({ engine: { addSystem: () => {}, removeSystem: () => {} } }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.mobile }))
-vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), hasSceneUiTheme: () => false, bindUiTheme: () => {} }))
+vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1 }), hasSceneUiTheme: () => false, bindUiTheme: () => {} }))
 vi.mock('~runtime/hudLayout', () => ({
   HUD_COLUMN_WIDTH: 360, HUD_NOTICE_WIDTH: 520, HUD_GAP: 12, controlsHint: () => 'Move with WASD', markFixedWidthWindow: () => {},
   addHudItem: (slot: string, render: () => unknown, options?: { open?: () => boolean }) => {

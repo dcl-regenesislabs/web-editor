@@ -1,15 +1,16 @@
 import { createToolQueue } from '../../../contract/src/assistant-queue.ts'
 import type { ILoggerComponent } from '@well-known-components/interfaces'
 import { ASSISTANT_ID, ASSISTANT_MAX_IMAGE_BYTES, isCatalogSearch, object } from '../../../contract/src/assistant.ts'
-import type { AssistantServerMessage, BrowserToolName } from '../../../contract/src/assistant.ts'
+import type { AssistantServerMessage, BrowserToolName, WindowSample } from '../../../contract/src/assistant.ts'
 import type { AiSendParams } from '../../../contract/src/shell.ts'
-import { editorToolContent, editorToolDeadlineMs, editorToolTimeoutMessage } from '../../../contract/src/editor-tools.ts'
+import { editorToolContent, editorToolDeadlineMs, editorToolTimeoutMessage, isEditorToolTimeout } from '../../../contract/src/editor-tools.ts'
 import type { EditorToolContent } from '../../../contract/src/editor-tools.ts'
 import { MEMORY_ID, MEMORY_KEY } from './memory.ts'
 import type { MemoryRef, MemorySaveResult, WalletMemory } from './memory.ts'
 import type { WalletUsage } from './usage.ts'
 import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
 import type { SessionOperations } from './operations.ts'
+import { slowWindow, windowNote, windowSample } from './editor-window.ts'
 import type { StepRecord, WalletSessionLog } from './session-log.ts'
 import { ProviderLimited, ProviderRateLimited, ToolRefused } from './types.ts'
 import { timingLine } from './turn-timing.ts'
@@ -129,7 +130,7 @@ interface Pending {
   writerOnly: boolean
   by?: BrowserCallOptions['by']
   /** counted: what a result the browser sent took of the turn's reading limit. */
-  finish(ok: boolean, text: string, counted?: number): void
+  finish(ok: boolean, text: string, counted?: number, window?: WindowSample): void
 }
 
 /** What a result's content counts against a turn's reading limit: its text in full, each picture a fixed amount plus its excess. */
@@ -331,18 +332,18 @@ export function createConnection(options: {
           // paused, not ended: the conversation keeps the failed call, so Continue picks up from it
           abort(`${label ?? TOOL_LABELS[tool]} timed out. Check the scene, then continue.`, true, 'timed_out')
         }, limit)
-        function finish(ok: boolean, text: string, counted?: number) {
+        function finish(ok: boolean, text: string, counted?: number, window?: WindowSample) {
           if (!pending.delete(callId)) return
           clearTimeout(timer)
           const toolMs = Date.now() - asked
           options.logger.info(`assistant step turn=${live.id} n=${step} tool=${tool}${by === undefined ? '' : ` by=${by}`} think=${thinking}ms ` +
             `tool_ms=${toolMs} ok=${ok} chars=${text.length}` + (counted === undefined ? '' : ` counted=${counted}`) +
             (tool === 'scene_request' ? ` operation=${sceneTiming(args.request)} queue_ms=${waitMs}` + modelTiming(args.request, ok, text) : '') +
-            (tool === 'mobile_check' ? mobileTiming(text) : ''))
+            (tool === 'mobile_check' ? mobileTiming(text) : '') + windowNote(window))
           if (live.stepLog.length < MAX_STEPS_LOGGED) {
             live.stepLog.push({
               n: step, tool, thinkMs: thinking, toolMs, ok, chars: text.length, ...counted === undefined ? {} : { counted },
-              ...by === undefined ? {} : { by }, ...waitMs > 0 ? { waitMs } : {}
+              ...by === undefined ? {} : { by }, ...waitMs > 0 ? { waitMs } : {}, ...window === undefined ? {} : { window }
             })
           }
           if (!reviewer) live.lastStepAt = Date.now()
@@ -352,7 +353,7 @@ export function createConnection(options: {
           else {
             reject(new Error(text))
             if (tool === 'scene_request' && object(args.request) && args.request.type === 'buildModel' &&
-                text.startsWith('The scene request did not answer within ')) {
+                isEditorToolTimeout(tool, text)) {
               options.logger.info('assistant model timeout background=' + text.includes('tab is in the background'))
               abort('The editor stopped responding during a model build. Continue to check what was saved before retrying.', true, 'timed_out')
             }
@@ -528,7 +529,7 @@ export function createConnection(options: {
       }
       // a slow turn shows where it went: no prompt or scene content, only shape and timing
       options.logger.info(`assistant turn=${turnId} model=${turnAgent?.model ?? params.model ?? 'unknown'} ms=${Date.now() - startedAt} ok=${ok} steps=${turn.steps}` +
-        (turn.limit === undefined ? '' : ` limit=${turn.limit}`) + (timing === undefined ? '' : ` ${timingLine(timing)}`))
+        (turn.limit === undefined ? '' : ` limit=${turn.limit}`) + (timing === undefined ? '' : ` ${timingLine(timing)}`) + slowWindow(turn.stepLog))
       if (tracked !== undefined) {
         options.operations?.turnFinished(tracked, { outcome, ...turn.tools, usage: spent })
       }
@@ -570,21 +571,22 @@ export function createConnection(options: {
             'Read the outcome with a smaller request instead of repeating the call.'
           : message.text
         const counted = resultChars(request.tool, ok, text, request.writerOnly)
+        const window = windowSample(message.window)
         // a read for the code review goes to the reviewer's own request, never into the assistant's context: the
         // reading limit is the assistant's, so the review's reads (bounded on their own) neither count nor close the turn
         if (request.by === 'reviewer') {
-          request.finish(ok, text, counted)
+          request.finish(ok, text, counted, window)
           return
         }
         active.chars += counted
         tally(active, request.tool, active.chars <= MAX_TURN_RESULT_CHARS && ok, text)
         if (active.chars > MAX_TURN_RESULT_CHARS) {
-          request.finish(false, closingNote('reading', true), counted)
+          request.finish(false, closingNote('reading', true), counted, window)
           if (!request.writerOnly) active.told ??= active.message
           close(active, 'reading')
           return
         }
-        request.finish(ok, text, counted)
+        request.finish(ok, text, counted, window)
         return
       }
       if (message.kind === 'stop' && message.turnId === active?.id) { abort(); return }

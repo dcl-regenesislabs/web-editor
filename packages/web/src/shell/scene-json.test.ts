@@ -32,6 +32,14 @@ it('expands a starter meadow to a 512 m world without losing its original parcel
   expect(world.scene?.parcels?.slice(0, 16)).toEqual(starter.scene?.parcels)
   expect(world.scene?.parcels).toContain('31,31')
   expect(world.scene?.base).toBe('0,0')
+  expect(() => applyAssistantSettings(starter, { fitArea: { width: 528, depth: 512 } })).toThrow('needs 1056 parcels')
+  expect(() => applyAssistantSettings(world, { fitArea: { width: 16, depth: 16, x: -16 } })).toThrow('needs 1025 parcels')
+})
+
+it('fits inside a layout that is already over the limit, without growing it', () => {
+  const parcels = Array.from({ length: 1056 }, (_, i) => `${i % 33},${Math.floor(i / 33)}`)
+  const start = { scene: { parcels, base: '0,0' } }
+  expect(applyAssistantSettings(start, { fitArea: { width: 528, depth: 512 } })).toBe(start)
 })
 
 it('includes just the cells touched by the half-open footprint, including fractional boundaries', () => {
@@ -56,8 +64,8 @@ it('rejects conflicting, disconnected, oversized and unrepresentable fits', () =
   expect(() => applyAssistantSettings(raw, { fitArea: area, parcels: ['0,0'] })).toThrow('separately')
   expect(() => applyAssistantSettings(raw, { fitArea: { ...area, x: 32 } })).toThrow('connected')
   expect(() => applyAssistantSettings(raw, { fitArea: { ...area, x: 1e60 } })).toThrow('representable')
-  expect(() => applyAssistantSettings(raw, { fitArea: { ...area, width: 1e14 } })).toThrow('scene.json')
-  expect(() => applyAssistantSettings(raw, { fitArea: { width: 3200, depth: 1600 } })).toThrow('scene.json')
+  expect(() => applyAssistantSettings(raw, { fitArea: { ...area, width: 1e14 } })).toThrow('over the 1024')
+  expect(() => applyAssistantSettings(raw, { fitArea: { width: 3200, depth: 1600 } })).toThrow('needs 20000 parcels')
   expect(() => applyAssistantSettings({ scene: { parcels: ['1,1'] } }, { fitArea: area })).toThrow('existing base')
   for (const fitArea of [null, [], { ...area, depth: 0 }, { ...area, x: null }, { ...area, x: NaN }, { ...area, z: Infinity }, { width: 5 }]) {
     expect(() => applyAssistantSettings(raw, { fitArea })).toThrow('fitArea')
@@ -81,4 +89,14 @@ it('fixes a composite holding the inspector default metadata from scene.json, no
   expect(await compositeFixes(scene, () => undefined)).toEqual([])
   // a project with its composite at a legacy path is fixed there
   expect((await compositeFixes(scene, at('main.composite', composite))).map(([path]) => path)).toEqual(['main.composite'])
+})
+
+it('renames the scene for the assistant, keeping the rest of display, and refuses an empty or overlong name', () => {
+  const raw = { display: { title: 'my scene', navmapThumbnail: 'assets/images/thumbnail-1.jpg' } }
+  expect(applyAssistantSettings(raw, { title: '  Rooftop Rush ' }).display).toEqual({ title: 'Rooftop Rush', navmapThumbnail: 'assets/images/thumbnail-1.jpg' })
+  expect(applyAssistantSettings(raw, { title: 'my scene' })).toBe(raw)
+  expect(applyAssistantSettings(raw, { title: 'Roof\u202eTop\n' }).display?.title).toBe('RoofTop')
+  expect(applyAssistantSettings(raw, { title: 'Rooftop Rush', thumbnailPath: 'assets/images/thumbnail-2.jpg' }).display)
+    .toEqual({ title: 'Rooftop Rush', navmapThumbnail: 'assets/images/thumbnail-2.jpg' })
+  for (const title of ['', '   ', 7, 'x'.repeat(101)]) expect(() => applyAssistantSettings(raw, { title })).toThrow('title')
 })

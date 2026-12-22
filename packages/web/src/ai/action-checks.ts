@@ -1,4 +1,5 @@
 import { object } from '@dcl-editor/contract'
+import { nameKey } from '@scene/custom-components'
 import { inspectModel } from '@ui/model-info'
 import { COMPOSITE_CANDIDATES, parseSceneJson } from '../shell/scene-json'
 
@@ -189,6 +190,7 @@ export function actionChecks(
   permission: boolean | null,
   canTurn = false,
   plannedActions?: unknown,
+  modelBuilds?: unknown,
   blockers: string[] = []
 ) {
   const work = Array.isArray(plannedActions) ? plannedActions.filter(object).filter(a =>
@@ -247,8 +249,13 @@ export function actionChecks(
   }
   const bound = new Map<string, string>()
   const equipment = new Map<string, string>()
+  const pendingClips = new Map<string, string>()
   const planned = []
   if (Array.isArray(plannedActions)) {
+    // the service names a build by its target's name or id; its stand-in has no clips yet
+    const building = new Set((object(modelBuilds) && Array.isArray(modelBuilds.building) ? modelBuilds.building : [])
+      .filter((name): name is string => typeof name === 'string').map(nameKey))
+    const pending = (id: string): boolean => building.has(nameKey(id)) || building.has(nameKey(labels.get(id) ?? ''))
     for (const action of plannedActions) {
       if (!object(action) || typeof action.target !== 'string' || typeof action.id !== 'string') continue
       const matches = [...labels].filter(([, name]) => name === action.target)
@@ -262,6 +269,11 @@ export function actionChecks(
       const own = sources.get(id)
       const paths = [...(own ? [own] : []), ...(models.get(id) ?? [])]
       const animated = paths.some((file) => moving(file).has(clip))
+      if (!animated && (pending(id) || [...parents].some(([child, parent]) => parent === id && pending(child)))) {
+        pendingClips.set(id, clip)
+        planned.push({ action: action.id, target, clip, animated: 'pending' })
+        continue
+      }
       if (!animated) issues.push(action.id + ' needs the moving clip ' + clip + ' on ' + action.target + ' or a direct child.')
       planned.push({ action: action.id, target, clip, animated })
     }
@@ -291,8 +303,9 @@ export function actionChecks(
           const children = models.get(id) ?? []
           if (action === 'workClip' && !['hold to work', 'timed'].includes(String(entry(params.mode))))
             issues.push('#' + id + ' needs held or timed work to trigger workClip.')
-          if (children.length !== 1) issues.push('#' + id + ' needs exactly one direct GLB child for ' + action + '.')
-          else if (!moving(children[0]).has(clip.trim()))
+          const waiting = children.length <= 1 && pendingClips.get(id) === clip.trim()
+          if (!waiting && children.length !== 1) issues.push('#' + id + ' needs exactly one direct GLB child for ' + action + '.')
+          else if (!waiting && !moving(children[0]).has(clip.trim()))
             issues.push('#' + id + ' needs a moving clip named ' + clip.trim() + ' in ' + children[0])
           else if (action === 'workClip') equipment.set(id, clip.trim())
         }

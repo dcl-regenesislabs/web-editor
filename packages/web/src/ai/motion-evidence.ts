@@ -40,7 +40,7 @@ function collectMotion(path: string, source: string, { starts, stops, paths, ide
 }
 
 // Static signals only. Neither an imported clip nor a call proves the hands meet the target in Play.
-export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedActions?: unknown, plannedClips?: unknown) {
+export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedActions?: unknown, plannedClips?: unknown, modelBuilds?: unknown) {
   const decode = new TextDecoder()
   let permission: boolean | null = null
   let canTurn = false
@@ -109,7 +109,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
       if (!permission) blockers.push(action.id + ' needs ALLOW_TO_TRIGGER_AVATAR_EMOTE.')
     }
   }
-  const actions = actionChecks(files, permission, canTurn, plannedActions, blockers)
+  const actions = actionChecks(files, permission, canTurn, plannedActions, modelBuilds, blockers)
   if (Array.isArray(plannedClips)) {
     for (const clip of plannedClips) {
       if (!object(clip) || typeof clip.path !== 'string') continue

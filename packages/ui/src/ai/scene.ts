@@ -31,7 +31,8 @@ import { checkExport, checkReviewedClips } from '../clip-motion'
 import { inspectModel } from '../model-info'
 import { announceBuiltModel } from '../features/ai/built-models'
 import { announceThumbnail, announceThumbnailUsed } from '../features/ai/built-thumbnails'
-import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET, MODEL_LIMITS } from './code-model'
+import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET } from './code-model'
+import { modelLimits } from '../three/protocol'
 import { modelStats, optimizePlacedModel } from './optimize-model'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
@@ -41,7 +42,7 @@ import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
 import { soundBytes } from './library-bytes'
-import { saveModelFiles } from './model-delivery'
+import { prepareModelTextures, saveModelFiles } from './model-delivery'
 import { SOUND_KINDS, findSounds, isSoundKind, isSoundName, soundInfo, soundProjectPath } from '../sounds'
 import { sceneBudget, sceneTextures, storedModelHeight } from '../scene-budget'
 import { isFlatModel, searchModels } from './model-search'
@@ -50,7 +51,7 @@ import { ICON_SIZES, iconPng } from './icon-png'
 import { uiResyncScene } from '../actions/assets'
 import { runRequestText, type PlacementRun } from './requests'
 import { batchAnswer, type BatchAnswer, type BatchOutcome } from './batch-answer'
-import { createInOnePass, createsInOnePass, engineJson, ownRun, type CreateRequest } from './batch-runs'
+import { createInOnePass, creationRun, engineJson, ownRun } from './batch-runs'
 import { playChangeSettled } from './play-change'
 import { resolveEntityRef } from './request-format'
 import { sceneOutline } from './roster'
@@ -127,6 +128,7 @@ export interface AssistantSceneSettings {
   base?: unknown
   fitArea?: unknown
   thumbnailPath?: unknown
+  title?: unknown
 }
 
 export type SceneSettingsEditor = (settings: AssistantSceneSettings) => Promise<unknown>
@@ -181,19 +183,17 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
         if (signal.aborted) return stopped()
         continue
       }
-      if (createsInOnePass(item)) {
-        const run: CreateRequest[] = [item]
-        for (let next = items[i + 1]; createsInOnePass(next); next = items[i + 1]) {
-          run.push(next)
-          i++
-        }
+      if (type === 'createEntity') {
+        const run = creationRun(items, i)
         if (run.length > 1) {
-          await playChangeSettled(signal)
-          if (signal.aborted) return stopped()
-          // the one pass writes to the engine itself: while the scene plays each goes the single way, which refuses it
-          const outcomes = state.frozen ? await createInOnePass(run, outcomeOf) : await Promise.all(run.map(entry => outcomeOf(entry)))
-          for (const outcome of outcomes) results.push({ type, outcome })
-          continue
+          const outcomes = await createInOnePass(run, signal, outcomeOf)
+          if (signal.aborted && outcomes === null) return stopped()
+          // null: the scene plays or a parent changed meanwhile, so each goes the single way, which says why
+          if (outcomes !== null) {
+            for (const outcome of outcomes) results.push({ type, outcome })
+            i += run.length - 1
+            continue
+          }
         }
       }
       const together = ownRun(items, i)
@@ -208,7 +208,7 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
   }
   if (request.type === 'sceneSettings') {
     if (settings === undefined) throw new Error('Scene settings cannot be changed here.')
-    return settings({ permissions: request.permissions, spawnPoints: request.spawnPoints, parcels: request.parcels, base: request.base, fitArea: request.fitArea })
+    return settings({ permissions: request.permissions, spawnPoints: request.spawnPoints, parcels: request.parcels, base: request.base, fitArea: request.fitArea, title: request.title })
   }
   if (request.type === 'saveThumbnail') {
     if (settings === undefined) throw new Error('The thumbnail cannot be saved here.')
@@ -639,18 +639,20 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   if (slug === '' || slug.length > 60) throw new Error('buildModel needs name (or into): 1–60 letters or digits.')
   const { code, script } = await modelSource(request)
   const scriptPath = script ?? `models/src/${slug}.js`
+  const detail = request.detail
+  if (detail !== undefined && detail !== 'high') throw new Error('buildModel detail must be "high" or omitted.')
   const buildStarted = performance.now()
-  const { bytes, library, warnings, notes, times } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target))
+  const { bytes: raw, library, warnings, notes, times } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail)
+  const { bytes, info, sourceTextures } = await prepareModelTextures(raw, detail, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
-  // counted from the exported file: the script ran in the worker, so nothing it reports is trusted
-  const info = inspectModel(bytes)
+  if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')
   checkExport(info.clipDetails ?? [], warnings)
   // the only files a built model may point at are the shared materials written beside it
   const allowed = new Map(library.flatMap((name) => MATERIAL_MAPS.map((map) => [materialFile(name, map), { name, map }] as const)))
   const outside = info.sharedImages.filter((uri) => !allowed.has(uri))
   if (info.externalResources.some((uri) => !info.sharedImages.includes(uri)) || outside.length > 0) throw new Error('The model refers to files outside the shared materials.')
   const stats = modelStats(info)
-  const over = overBudget(stats, info.textureProblems)
+  const over = overBudget(stats, info.textureProblems, detail)
   if (over.length > 0) throw new Error(`The model exceeds the authoring limits (${over.join(', ')}); simplify it and build again.`)
   const advice = modelBudgetWarnings(stats)
   // a rebuild gets a new path, so the engine loads it instead of a cached copy
@@ -670,7 +672,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     signal.throwIfAborted()
   }
   const { saveMs, mapMs, placeStarted, mapped } = await saveModelFiles({
-    rel, bytes, scriptPath, source: request.script === undefined ? source : undefined, images: info.sharedImages, allowed
+    rel, bytes, sourceTextures, scriptPath, source: request.script === undefined ? source : undefined, images: info.sharedImages, allowed
   })
   if (!mapped) {
     warnings.push('The model or its shared textures will appear after the next scene build.')
@@ -738,7 +740,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   if (overMaterials !== null) advice.push(overMaterials)
   const budgetOnly = !warnings.length && advice.length > 0
   warnings.push(...advice)
-  return { ...placed, ...(budgetOnly ? { budgetOnly } : {}), ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
+  return { ...placed, ...(budgetOnly ? { budgetOnly } : {}), ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: modelLimits(detail), kb: Math.round(bytes.length / 1024), scene }
 }
 
 // Puts a model file on a new entity, or turns the `into` stand-in into it in place.

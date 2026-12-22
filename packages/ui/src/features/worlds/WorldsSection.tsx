@@ -22,6 +22,7 @@ export function WorldsSection(props: {
   onPublishScene: (p: ProjectInfo, world: string) => void
 }): JSX.Element {
   const auth = useAuth()
+  const guest = getHost()?.identity().isGuest === true
   const { worlds, status, error } = useWorlds()
   const [selected, setSelected] = useState<string | null>(props.initialWorld ?? null)
   // ensureWorlds resets on sign-out/account-switch and fetches when stale
@@ -37,8 +38,7 @@ export function WorldsSection(props: {
             <div className="eui-account-empty-icon"><GlobeIcon size={22} /></div>
             <p className="t">Sign in to see your worlds</p>
             <p className="s">
-              You are in Decentraland as a guest. Your NAMEs are worlds you can publish to, and seeing them needs a
-              wallet: sign out from your profile in Decentraland, then sign in with a wallet.
+              Your NAMEs are worlds you can publish to, and seeing them needs you signed in to Decentraland.
             </p>
             {host !== null && (
               <Button variant="primary" size="md" onClick={() => host.exit()}>Back to Decentraland</Button>
@@ -86,9 +86,14 @@ export function WorldsSection(props: {
           <p className="t">No worlds yet</p>
           <p className="s">
             A Decentraland NAME gives you a world of your own — a place with its own URL where you can publish any scene.
+            {guest && ' It needs a wallet, and you are a guest: sign out from your profile in Decentraland, then sign in with a wallet.'}
           </p>
           <div className="eui-home-cta">
-            <Button variant="primary" size="md" onClick={() => openExternal(NAME_MARKETPLACE)}>Get a NAME</Button>
+            {guest ? (
+              <Button variant="primary" size="md" onClick={() => getHost()?.exit()}>Back to Decentraland</Button>
+            ) : (
+              <Button variant="primary" size="md" onClick={() => openExternal(NAME_MARKETPLACE)}>Get a NAME</Button>
+            )}
           </div>
         </div>
       )}

@@ -61,7 +61,7 @@ function AccountMenu(props: { auth: AuthState; onAccount?: () => void; onClose: 
 }
 
 // The persistent badge — the top-right corner of every screen (the round avatar
-// with its menu when signed in, a guest chip when out). `sm` is the
+// with its menu when signed in, a signed-out chip when not). `sm` is the
 // in-scene topbar, whose row of 38px controls it has to sit inside; `lg` is a
 // screen corner with no row to match, where the avatar is the account.
 const AVATAR_FACE = { sm: 34, lg: 42 }
@@ -89,9 +89,9 @@ export function AccountBadge(props: { size?: 'sm' | 'lg'; onAccount?: () => void
   }
 
   return (
-    <span className={`eui-topbar-signin ${size}`} data-tip="Editing as a guest. Sign in to Decentraland to publish.">
+    <span className={`eui-topbar-signin ${size}`} data-tip="Not signed in. Sign in to Decentraland to publish.">
       <PersonIcon />
-      <span>Guest</span>
+      <span>Signed out</span>
     </span>
   )
 }

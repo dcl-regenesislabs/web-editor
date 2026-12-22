@@ -46,6 +46,18 @@ describe('the entry-mode top bar', () => {
   })
 })
 
+// Scene settings is the only way to rename a scene from inside the editor, so Simple mode needs it too.
+describe.each([{ mode: 'entry', entry: true }, { mode: 'advanced', entry: false }])('the $mode settings menu', ({ entry }) => {
+  it('opens Scene settings', () => {
+    shell({ sceneSettings: vi.fn<NonNullable<EditorShell['sceneSettings']>>(() => new Promise(() => {})) })
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} project="p1" entry={entry} />)
+    view.click(document.querySelector('button[aria-label="Settings"]'))
+    view.click(view.byText('Scene settings…', 'button'))
+    expect(window.editorShell?.sceneSettings).toHaveBeenCalledWith('p1')
+    view.unmount()
+  })
+})
+
 // The same menu in both modes: the simulator in this tab, and the QR for the app when the
 // shell can tunnel the scene to a phone.
 describe.each([

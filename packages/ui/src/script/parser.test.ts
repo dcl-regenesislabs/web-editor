@@ -16,6 +16,7 @@ describe('getScriptParams', () => {
       enabled && gold > 0 && capacity > 0
     expect(Reflect.apply(canMine, undefined, args)).toBe(true)
     const fresh = parseLayout(layout)!
+    expect(Object.entries(fresh.params).filter(([, p]) => p.computedDefault).map(([name]) => name)).toEqual(['rockGold', 'bagSize', 'enabled'])
     const stored = parseLayout(layout)!
     stored.params.rockGold.value = ''
     stored.params.bagSize.value = 0

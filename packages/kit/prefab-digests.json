@@ -16,8 +16,8 @@
     "digest": "c6a0de6d1f7202514a74de93cc891b34c554d6f37d4241659b75329e09e385d3"
   },
   "camera-rig": {
-    "version": "1.0.2",
-    "digest": "a48b387c44744cbf703251df8674bc1a223098cddb93c414e4ec40e978adedf1"
+    "version": "1.0.3",
+    "digest": "e75d8aebf8ea601e0a870ef319d6f58eff88f56973181ab368e8b05b70d88506"
   },
   "cattails": {
     "version": "1.0.0",
@@ -232,8 +232,8 @@
     "digest": "1ee5d3205340d3b60b98597b86cb901df611cb3f6b2f22d0418c91902b3be502"
   },
   "ui-theme": {
-    "version": "1.3.2",
-    "digest": "7504a89eb806cb20543fa8fe76b091a44997faf46348ad4d432f83f26b33c8fd"
+    "version": "1.7.2",
+    "digest": "cc48b5baaa41a04d5b160d466644d3731416ed2bce6923f9d567128f1dc88140"
   },
   "video-screen": {
     "version": "1.0.0",

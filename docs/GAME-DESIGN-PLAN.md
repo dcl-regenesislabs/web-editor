@@ -32,8 +32,9 @@ For one area the estimate only measures its diameter. These estimates assume
 
 With ready Scene Kit jobs, `footprint.fit` asks the editor to grow the land
 using `sceneSettings.fitArea` before dispatch. It defaults on for recognized
-new game requests. Set it to false for creator-fixed land. The resulting
-scene.json must stay readable by the assistant. A failed fit leaves the plan
+new game requests. Set it to false for creator-fixed land. A fit stops
+at 1024 parcels (512 × 512 m). A design with an area above the published build limit,
+20 × log2(parcels + 1) metres, is refused before anything starts. A failed fit leaves the plan
 available for correction and starts no writers. A plan without jobs leaves
 the land alone. Change **World** in the guide to change the design guidance.
 

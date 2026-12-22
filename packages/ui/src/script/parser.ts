@@ -41,6 +41,8 @@ export type ScriptParam = {
     | 'array'
   value: ScriptValue
   optional?: boolean
+  // the script computes its default when it runs, so a missing `value` is that default and can be gone back to
+  computedDefault?: boolean
   control?: 'color' | 'entityName' | 'entityNames' | 'zone' | 'zones'
   // for 'enum': the string-literal union members, in declaration order
   options?: string[]
@@ -443,7 +445,7 @@ function extractParamsFromFunctionParams(
     }
 
     if (identifier === undefined) return
-    result[identifier.name] = { ...annotate(clampSlider(info), param.leadingComments), optional }
+    result[identifier.name] = { ...annotate(clampSlider(info), param.leadingComments), optional, ...(info.value === undefined ? { computedDefault: true } : {}) }
   })
 
   return result
