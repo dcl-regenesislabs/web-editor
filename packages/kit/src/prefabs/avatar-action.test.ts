@@ -42,3 +42,25 @@ it('serializes a late stop before a new upper-body gesture and skips cancelled s
   await stopAction('fish')
   expect(sdk.start).toHaveBeenCalledTimes(2)
 })
+
+it.each(['refused', 'rejected'])('can retry a %s stop without cancelling the next owner', async failure => {
+  sdk.stop.mockClear()
+  await playAction('cut', 'knife', true)
+  if (failure === 'refused') sdk.stop.mockResolvedValueOnce({ success: false })
+  else sdk.stop.mockRejectedValueOnce(Error('unavailable'))
+  await stopAction('cut')
+  await stopAction('cut')
+  expect(sdk.stop).toHaveBeenCalledTimes(2)
+  await playAction('stir', 'ladle', true)
+  await stopAction('cut')
+  expect(sdk.stop).toHaveBeenCalledTimes(2)
+  await stopAction('stir')
+})
+
+it('can restart the same held action after the explorer interrupted the emote', async () => {
+  sdk.start.mockClear()
+  await playAction('cut', 'knife', true)
+  await playAction('cut', 'knife', true, false, true)
+  expect(sdk.start).toHaveBeenCalledTimes(2)
+  await stopAction('cut')
+})

@@ -49,6 +49,7 @@ Rules for modules in this folder:
 
 | Module | What it owns |
 |---|---|
+| `avatarAction` | Start, resume and stop the local player’s action emotes in order |
 | `ride` | Convert scene heading and lean for Bevy AvatarMovement and mount rigid gear at the player’s feet |
 | `propMotion` | One-shot and looping motion on an interaction's direct model child |
 | `timeSync` | one clock: server time, offset, readiness |

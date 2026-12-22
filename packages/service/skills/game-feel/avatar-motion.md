@@ -63,7 +63,8 @@ arguments from the resolved plan so the build can check them. For example,
 with a one-shot reach at a counter, call
 `playAction("reach", "animations/Pickup_Table_emote.glb", false, false)` on
 entry and `stopAction("reach")` on completion, interruption and reset.
-The last two arguments are loop and upperBody. The helper serializes
+The third and fourth arguments are loop and upperBody. If movement interrupted a held
+loop, pass true as the fifth argument once when resuming. The helper serializes
 triggerSceneEmote and stopEmote. See [work animation](work-animation.md).
 
 Walking can interrupt full-body emotes. For a gesture during normal walking

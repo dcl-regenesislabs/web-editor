@@ -15,7 +15,7 @@ function request(clip?: Clip) {
     if (desired !== clip) return
     if (playing) {
       const result = await stopEmote({})
-      if (!result.success) console.log('[avatarAction] Could not stop ' + playing.action)
+      if (!result.success) throw Error('Could not stop ' + playing.action)
       playing = undefined
     }
     if (!clip || desired !== clip) return
@@ -33,14 +33,18 @@ function request(clip?: Clip) {
   return pending
 }
 
-/** Call on the local player's action entry. Repeat a one-shot only on a new input. */
-export function playAction(action: string, src: string, loop: boolean, upperBody = false) {
-  if (isServer() || (loop && desired?.action === action && desired.src === src && desired.loop && desired.upperBody === upperBody)) return pending
+/** Pass interrupted only on re-entry after the explorer cancelled a held loop. */
+export function playAction(action: string, src: string, loop: boolean, upperBody = false, interrupted = false) {
+  if (isServer()) return pending
+  if (loop && desired?.action === action && desired.src === src && desired.loop && desired.upperBody === upperBody) {
+    if (!interrupted || playing !== desired) return pending
+    playing = undefined
+  }
   return request({ action, src, loop, upperBody })
 }
 
 /** Call when the action ends, including interruption, reset and loss of ownership. */
 export function stopAction(action: string) {
-  if (isServer() || desired?.action !== action) return pending
+  if (isServer() || (desired ?? playing)?.action !== action) return pending
   return request()
 }
