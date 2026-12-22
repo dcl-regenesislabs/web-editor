@@ -5,7 +5,13 @@ import { districtLamps, type DistrictPlan } from '../../../contract/src/district
 export const SITES = ['lots', 'trees', 'lamps', 'cover'] as const
 export type Site = (typeof SITES)[number]
 interface Spot { at: number[]; face: number[]; width?: number; depth?: number }
-export interface DistrictSites { spots: Record<Exclude<Site, 'cover'>, Spot[]>; spec: DistrictPlan['spec']; budget: number; used: Set<Site> }
+export interface DistrictSites {
+  spots: Record<Exclude<Site, 'cover'>, Spot[]>
+  spec: DistrictPlan['spec']
+  budget: number
+  pending: Set<Site>
+  used: Set<Site>
+}
 
 // the ground and the placed pieces get this much of the scene's triangles; a landmark and a few characters need the rest
 const PLACED = 0.65
@@ -25,7 +31,7 @@ export function districtSites(plan: DistrictPlan, result: Record<string, unknown
   const ground = layers.reduce<number>((sum, layer) =>
     sum + (object(layer) && object(layer.stats) && typeof layer.stats.triangles === 'number' ? layer.stats.triangles : 0), 0)
   return {
-    spec, used: new Set(),
+    spec, pending: new Set(), used: new Set(),
     budget: Math.max(20_000, (spec.width / 16) * (spec.depth / 16) * PER_PARCEL * PLACED - ground),
     spots: {
       lots: lots.map(({ x, z, height, yaw, width, depth }) => ({
@@ -60,6 +66,7 @@ export function siteModels(models: SitedModel[], sites: DistrictSites | undefine
     if ([model.at, model.area, model.face, model.parent, model.nearSpawn, model.script, model.also, model.placePrefab].some((v) => v !== undefined) || /^\d+$/.test(model.into)) {
       throw Error(`site places "${model.into}" and its copies as new targets. Omit at, face, also, parent and script with it. Correct a built piece by its script without site.`)
     }
+    if (sites.pending.has(site)) throw Error(`Already placing the ${site}. Wait for that order to finish.`)
     if (sites.used.has(site)) throw Error(`The ${site} already have their pieces. Refine those by script, or place more with at.`)
     const peers = models.filter((m) => m.site === site)
     const share = sites.budget * (SHARE[site] / total)

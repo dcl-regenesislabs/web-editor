@@ -246,6 +246,49 @@ it.each(['standard', 'high', 'rewrite'])('tries a focused correction before a fu
   expect(builds.takeReport()?.text).toContain('built')
 })
 
+const village = () => districtSites(planDistrict({
+  seed: 7, alignedEntry: true, custom: { ground: '#8ac0a0', path: '#e0c8a0', sky: { zenith: '#101828', horizon: '#c05020' } }
+}), { trees: [[8, 0, 8]] })!
+
+it('reserves a district’s lots before concurrent orders can place a second set of houses', async () => {
+  const sites = village()
+  const batches: number[] = []
+  const builds = createModelBuilds({
+    sites: () => sites, write: async () => ({ text: 'make(0)', usage }),
+    call: async (_, args) => {
+      const request = args.request as { type: string; requests: unknown[] }
+      if (request.type !== 'batch') return JSON.stringify({ id: '700', model: 'models/hut.glb', clips: [] })
+      batches.push(request.requests.length)
+      return JSON.stringify({ results: request.requests.map((_, i) => ({ ok: true, result: { id: String(700 + i) } })) })
+    }
+  })
+  const order = (into: string) => builds.tool.execute(into, {
+    style: 'paint', models: [{ into, brief: 'a house', site: 'lots' }]
+  }, undefined, undefined, {} as never)
+  const first = order('Cottage')
+  await expect(order('Lodge')).rejects.toThrow(/lots/)
+  await first
+  await builds.settled()
+  expect(batches).toEqual([sites.spots.lots.length])
+})
+
+it('releases failed sites for another order and only records placed sites', async () => {
+  const sites = village()
+  const call = vi.fn(async () => JSON.stringify({ id: '700', model: 'models/tree.glb', clips: [] }))
+    .mockRejectedValueOnce(Error('offline'))
+    .mockResolvedValueOnce(JSON.stringify({ results: [
+      { ok: true, result: { id: '700' } }, ...sites.spots.lots.map(() => ({ ok: false, error: 'placement failed' }))
+    ] }))
+  const builds = createModelBuilds({ sites: () => sites, call, write: async () => ({ text: 'make(0)', usage }) })
+  const order = () => builds.tool.execute('kit', { style: 'paint', models: [
+    { into: 'Tree', brief: 'an oak', site: 'trees' }, { into: 'House', brief: 'a hut', site: 'lots' }
+  ] }, undefined, undefined, {} as never)
+  await expect(order()).rejects.toThrow('offline')
+  expect((await order()).details).toMatchObject({ sites: ['trees'] })
+  await builds.settled()
+  expect(sites.used.has('lots')).toBe(false)
+})
+
 it('names the copies of a refused building and keeps its lot size and triangles for the correction', async () => {
   const plan = planDistrict({ seed: 7, alignedEntry: true, custom: { ground: '#8ac0a0', path: '#e0c8a0', sky: { zenith: '#101828', horizon: '#c05020' } } })
   const sites = districtSites(plan, {})

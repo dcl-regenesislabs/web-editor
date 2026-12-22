@@ -565,6 +565,7 @@ export function createModelBuilds(options: {
       const targetsToPlace = placementTargets(models)
       const reserved = models.flatMap(targetsOf)
       for (const target of reserved) building.add(target)
+      for (const site of taken) sites?.pending.add(site)
       placing++
       let placements: Awaited<ReturnType<typeof createTargets>>
       try {
@@ -575,6 +576,8 @@ export function createModelBuilds(options: {
         placing--
         resolveIdle()
         throw error
+      } finally {
+        for (const site of taken) sites?.pending.delete(site)
       }
       placing--
       const { ids, failures } = placements
@@ -582,6 +585,7 @@ export function createModelBuilds(options: {
       let count = 0
       for (const { spec, images } of orders) {
         const targets = targetsOf(spec)
+        if (spec.site && targets.some(target => ids.has(target))) sites?.used.add(spec.site)
         if (failures.has(spec.into)) {
           for (const target of targets) building.delete(target)
           continue
@@ -602,7 +606,6 @@ export function createModelBuilds(options: {
         started = true
         if (palette) shared.palette = palette
         if (inherited) shared.direction = inherited
-        for (const site of taken) sites?.used.add(site)
         pump()
       }
       resolveIdle()
