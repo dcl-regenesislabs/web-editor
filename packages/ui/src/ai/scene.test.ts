@@ -10,6 +10,7 @@ import { inspectModel } from '../model-info'
 import { sceneBudget, sceneTextures } from '../scene-budget'
 import { sampleAvatar } from '../three/avatar-motion'
 import { buildCodeModel, optimizeCodeModel, overBudget, runModelWorker } from './code-model'
+import { prepareModelExport } from './model-delivery'
 import { encodeGlb } from '../three/encode-glb'
 import { repack, unpack } from '../three/glb-parts'
 import { sha256Hex } from '../prefabs/hashes'
@@ -177,6 +178,24 @@ describe('optimizeModel', () => {
       materials: [{ name: 'Stone' }], images: [{ uri: image }]
     }, bin)
   }
+  it('tries a local reduction before asking for a new static model and keeps the rejection if it cannot fit', async () => {
+    const signal = new AbortController().signal
+    const info = await vi.importActual<{ inspectModel: typeof inspectModel }>('../model-info')
+    const source = glb(139546), fit = glb(99998)
+    vi.mocked(inspectModel).mockImplementation(info.inspectModel)
+    vi.mocked(optimizeCodeModel).mockResolvedValueOnce(fit).mockResolvedValueOnce(glb(120000))
+    vi.mocked(overBudget).mockReturnValue(['triangles 139546 > 100000'])
+    onTestFinished(() => {
+      vi.mocked(inspectModel).mockReset()
+      vi.mocked(optimizeCodeModel).mockReset()
+      vi.mocked(overBudget).mockReturnValue([])
+    })
+    expect((await prepareModelExport(source, undefined, signal)).info.triangles).toBe(99998)
+    expect((await prepareModelExport(source, undefined, signal)).bytes).toBe(source)
+    expect((await prepareModelExport(source, 'high', signal)).bytes).toBe(source)
+    expect(optimizeCodeModel).toHaveBeenCalledTimes(2)
+  })
+
   async function placed(master = glb(100)) {
     const snapshot = state.snapshot
     const source = `models/panel-${(await sha256Hex(master)).slice(0, 8)}.glb`

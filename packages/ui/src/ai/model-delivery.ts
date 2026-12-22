@@ -3,14 +3,30 @@ import { dataLayerReadFileBytes, dataLayerSaveFileBytes } from '../engine/datala
 import { inspectModel } from '../model-info'
 import { sha256Hex } from '../prefabs/hashes'
 import { unpack } from '../three/glb-parts'
-import { MODEL_LIMITS, type ModelDetail } from '../three/protocol'
+import { modelByteLimit, modelLimits, MODEL_LIMITS, type ModelDetail } from '../three/protocol'
 import { texturePlan } from '../three/texture-delivery'
 import type { LibraryName, MaterialMap } from '../three/materials'
-import { optimizeCodeModel } from './code-model'
+import { optimizeCodeModel, overBudget } from './code-model'
+import { modelStats } from './optimize-model'
 import { materialBytes } from './library-bytes'
 
-export async function prepareModelTextures(bytes: Uint8Array<ArrayBuffer>, detail: ModelDetail | undefined, signal: AbortSignal) {
+export async function prepareModelExport(bytes: Uint8Array<ArrayBuffer>, detail: ModelDetail | undefined, signal: AbortSignal) {
   const info = inspectModel(bytes, 'generated')
+  if (!detail && info.triangles > MODEL_LIMITS.triangles && info.triangles <= modelLimits('high').triangles && info.primitives < MODEL_LIMITS.triangles &&
+      !info.animations.length && overBudget(modelStats(info), info.textureProblems).length === 1) {
+    // The simplifier rounds up per primitive and keeps collision geometry intact.
+    const target = MODEL_LIMITS.triangles - info.primitives
+    try {
+      const reduced = await optimizeCodeModel(bytes, target / info.triangles, signal)
+      const candidate = inspectModel(reduced, 'generated')
+      if (reduced.byteLength <= modelByteLimit() && candidate.triangles > 0 && candidate.triangles <= MODEL_LIMITS.triangles &&
+          candidate.primitives === info.primitives && candidate.externalResources.every(uri => info.externalResources.includes(uri))) {
+        return { bytes: reduced, info: candidate, sourceTextures: [], reducedFrom: info.triangles }
+      }
+    } catch {
+      signal.throwIfAborted()
+    }
+  }
   if (detail !== 'high' || info.largestImage <= MODEL_LIMITS.largestTexture) return { bytes, info, sourceTextures: [] }
   const sourceTextures = texturePlan(unpack(bytes)).map(texture => texture.bytes)
   const resized = await optimizeCodeModel(bytes, 1, signal, detail)

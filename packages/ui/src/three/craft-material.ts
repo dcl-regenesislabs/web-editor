@@ -20,7 +20,8 @@ const presets = {
   matte: [0.59, 0.02]
 } as const
 type Finish = keyof typeof presets
-const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accent: T.Color | undefined) {
+type Relief = Map<string, ReturnType<typeof reliefMaps>>
+const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accent: T.Color | undefined, cache: Relief) {
   const size = (kind === 'steel' || kind === 'brass') && !accent ? 128 : 256,
     tau = 2 * Math.PI,
     rng = seededRandom(8161)
@@ -89,7 +90,12 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
       }
     }
   }, true)
-  return heights.some((h) => h !== 0) ? { map, ...reliefMaps(heights, size) } : { map }
+  if (!heights.some(h => h !== 0)) return { map }
+  // Pigment changes the albedo only. The height field has a fixed seed.
+  const key = kind + size
+  const maps = cache.get(key) ?? reliefMaps(heights, size)
+  cache.set(key, maps)
+  return { map, ...maps }
 })
 
 const tiled = new WeakSet<T.Material>()
@@ -122,6 +128,7 @@ export function wrapFinish(geometry: T.BufferGeometry, material: T.Material, cir
 }
 
 export function finishes() {
+  const relief: Relief = new Map()
   const textures = new Map<string, ReturnType<typeof bakedSurface>>()
   const cache = new Map<string, T.MeshStandardMaterial>()
   return (color: T.ColorRepresentation, kind: Finish = 'enamel', accent?: T.ColorRepresentation) => {
@@ -147,8 +154,8 @@ export function finishes() {
       if (!maps) {
         maps =
           accent === undefined
-            ? bakedSurface(kind, new T.Color(0xffffff), undefined)
-            : bakedSurface(kind, material.color, new T.Color(accent))
+            ? bakedSurface(kind, new T.Color(0xffffff), undefined, relief)
+            : bakedSurface(kind, material.color, new T.Color(accent), relief)
         textures.set(surfaceKey, maps)
       }
       Object.assign(material, maps)

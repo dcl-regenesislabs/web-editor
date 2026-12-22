@@ -5,6 +5,7 @@ export { MODEL_BUDGET, MODEL_LIMITS, HIGH_DETAIL_GLB_BYTES } from '../../../cont
 
 export type ModelDetail = 'high'
 export const modelLimits = (detail?: ModelDetail) => detail === 'high' ? HIGH_DETAIL_LIMITS : MODEL_LIMITS
+export const modelVertexLimit = (detail?: ModelDetail) => detail === 'high' ? 4_000_000 : 1_000_000
 export const modelByteLimit = (detail?: ModelDetail) => detail === 'high' ? HIGH_DETAIL_GLB_BYTES : MODEL_GLB_BYTES
 export const HIGH_DETAIL_PIXELS = 32 * 1024 * 1024
 

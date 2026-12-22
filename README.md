@@ -256,6 +256,12 @@ material scale and both realistic and stylized art. Usual model budgets (8,000 t
 four custom textures) produce warnings. The default browser build accepts up to 100,000 triangles,
 16 materials, 16 custom textures, 1024 px per texture side and 20 MiB per GLB.
 
+When a model exceeds the material limit, the editor can combine compatible solid
+paints into one palette texture. Different colors of the same textured finish
+share their surface maps. If a static model exceeds only the default triangle
+limit, the editor tries local mesh reduction before requesting another draft.
+The saved script stays editable and the result must pass the same limits.
+
 Ask for an **AAA** or **high-detail** model to opt a focal piece into a larger browser build.
 For example, “Make a high-detail offshore pilot boat for inspection from one metre away, with a rotating radar.”
 The assistant can set `detail: "high"` per model, including revisions. This enables 400,000 triangles,

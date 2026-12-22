@@ -13,7 +13,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
-import type { ModelDetail, ThreeReply, ThreeRequest } from './protocol'
+import { modelVertexLimit, type ModelDetail, type ThreeReply, type ThreeRequest } from './protocol'
 import { scriptError } from './script-error'
 import { runScript } from './run-script'
 import { lockDown, refusedSyntax } from './sandbox'
@@ -28,7 +28,7 @@ import { terrain, type TerrainOptions } from './model-terrain'
 import { palette } from './model-palette'
 import { renderModelPreview } from './model-preview'
 import { modelStudio } from './model-studio'
-import { modelCanvas, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
+import { modelCanvas, mergeParts, mergeStatic, packPaint, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
 
 // white at the shore, broken into streaks and fading out to sea
 function foamMaterial(): THREE.MeshBasicMaterial {
@@ -215,7 +215,7 @@ const reply = (message: ThreeReply, transfer: Transferable[] = []): void => port
 // every geometry three makes, cut shapes included, goes through setAttribute: stopping there ends a
 // runaway script long before it can exhaust memory, well above anything the model budget allows
 function capGeometry(detail?: ModelDetail): void {
-  const maxVertices = detail === 'high' ? 4_000_000 : 1_000_000
+  const maxVertices = modelVertexLimit(detail)
   let vertices = 0
   const setAttribute = THREE.BufferGeometry.prototype.setAttribute
   THREE.BufferGeometry.prototype.setAttribute = function (this: THREE.BufferGeometry, name, attribute) {
@@ -261,6 +261,7 @@ async function build({ code, name: model, surface, detail, avatar }: Extract<Thr
   })
   warnings.push(...supplyMissingUVs(root))
   warnings.push(...geometryAudit(root, animations, surface))
+  packPaint(root, animations, detail)
   const output = prepareCraft(root, animations)
   mergeStatic(root, animations)
   supplySurfaceTangents(output, detail)

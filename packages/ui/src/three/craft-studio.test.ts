@@ -152,6 +152,12 @@ it('packs local occlusion and roughness, and shares the painted veins across bla
     const root = new T.Group(),
       kit = craft(root, [])
     const brass = kit.mat('#a27142', 'brass')
+    const oak = kit.mat('#ab5624', 'wood', '#fec081')
+    const cedar = kit.mat('#832208', 'wood', '#d65b44')
+    expect(cedar.map).not.toBe(oak.map)
+    expect(cedar.normalMap).toBe(oak.normalMap)
+    expect(cedar.roughnessMap).toBe(oak.roughnessMap)
+    expect(cedar.normalMap).not.toBe(brass.normalMap)
     const hardware = new T.Group()
     const hoop = kit.ring(hardware, brass, [0, 0, 0], 0.5, 0.01)
     const pole = kit.rod(hardware, brass, [0, 0, 0], [0, 3, 0], 0.01)
