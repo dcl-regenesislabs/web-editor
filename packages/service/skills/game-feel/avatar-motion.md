@@ -1,0 +1,98 @@
+# Create an avatar emote
+
+For a custom motion or a gap in the catalog, write the choreography yourself.
+For a new game, use `plan_game.avatarMotions` with one
+`{action, name, playback:"movement"|"emote", loop, code}` per clip. The editor
+bakes them before sending their paths to writers. For a matching importable
+catalog clip replace `code` with its exact `ref`. Do not generate them twice.
+For individual clips call `scene_request` with `{type:"buildModel", avatar:true, name:"Lookout", loop:true, code:"..."}`.
+This creates an animation for the player's existing body and wearables. No entity or model search.
+Use a separate call per clip. Save the returned path before writing playback code.
+
+## Pose script
+
+Plain synchronous JavaScript with Math, pose and plant. For example, a low bow with a pause:
+
+```js
+plant()
+function bow(t, depth, bend) {
+  pose(t, {offset:[0,-depth,0], Spine:[bend,0,0], Spine1:[bend/2,0,0], Head:[-bend/3,0,0]})
+}
+bow(0,.03,0)
+bow(.55,.13,24)
+bow(.85,.13,24)
+bow(1.6,.03,0)
+```
+
+- Start at 0 seconds. Give 2–300 increasing keys through 9.96 s. The browser eases between
+  poses at 30 fps. Repeat a pose to hold it. With loop:true end exactly where you started.
+  Include anticipation, contact and recovery. Use intermediate keys for turns over 180°.
+- Every pose is complete. Omitted joints are at rest with arms lowered
+  (LeftArm [0,0,-78], RightArm [0,0,78]). offset is hip displacement in metres.
+  +x is the avatar's left, +y up, +z forward. Rotations [x,y,z] are degrees in the
+  resting avatar axes, applied Z then X then Y, inherited from the parent.
+  Positive Spine x bows forward. Negative arm x raises a lowered arm forward.
+  [0,0,0] at the upper arm reaches sideways.
+- Use Hips, Spine, Spine1, Spine2, Neck, Head. Prefix the following with Left or Right:
+  Shoulder, Arm, ForeArm, Hand, UpLeg, Leg, Foot, ToeBase. Fingers use e.g. LeftHandIndex1
+  (Thumb, Index, Middle, Ring, Pinky, segments 1–4).
+- Optional plant() before the first pose holds both ankles in place and bends knees toward
+  the toes. For a custom stance pass two [x,z,yawDegrees] arrays, left then right,
+  e.g. plant([.2,.04,10],[-.2,-.04,-10]). With hip yaw +90°, left is at negative z.
+  At the first key the solver swaps reversed contacts to keep the legs uncrossed.
+  Keep those feet on their sides for the whole clip. Lower the hips for a wide stance. If a foot
+  is out of reach, reduce stance width or lower the hips at the reported time. Omit
+  plant for steps, free feet in the air or manual leg rotations. Keep plant through jumps if strapped in. Animate travel in gameplay.
+- For contact, use the built-in arm solver instead of calculating angles. Inside a pose use
+  `RightReach:{from:"Ground",at:[-.2,1.18,.36],turn:[0,90,0]}` or LeftReach. Target the wrist,
+  allowing another 9 cm to the knuckles. From Head or Hips, the offset in metres and turn
+  follow that joint. From Ground (default), use absolute avatar coordinates from between
+  the feet. The standing head pivot is about 1.735 m high and the hips 1 m. Arm reach
+  from the shoulder is 54 cm. Turn sets hand rotation in degrees from the sideways T pose,
+  default fingers forward. Omit Arm, ForeArm and Hand on that side. You can still curl
+  fingers. Keep the target on consecutive keys to hold contact, omit it to release.
+- Edit the returned models/src script and pass its path as script instead of code to rebuild.
+  Rebind the returned animations/*_emote.glb path when it changes. Keep existing clips in use.
+
+## Playback
+
+For file-only requests stop after generation. For an emote declare
+`ALLOW_TO_TRIGGER_AVATAR_EMOTE` in scene.json. In the local player's controller
+import `playAction` and `stopAction` from `./runtime/avatarAction`. Use literal
+arguments from the resolved plan so the build can check them. For example,
+with a one-shot reach at a counter, call
+`playAction("reach", "animations/Pickup_Table_emote.glb", false, false)` on
+entry and `stopAction("reach")` on completion, interruption and reset.
+The third and fourth arguments are loop and upperBody. If movement interrupted a held
+loop, pass true as the fifth argument once when resuming. The helper serializes
+triggerSceneEmote and stopEmote. See [work animation](work-animation.md).
+
+Walking can interrupt full-body emotes. For a gesture during normal walking
+in Bevy set `upperBody:true` in the job. The helper applies
+`AvatarMask.AM_UPPER_BODY`. Animate the spine and arms. The player keeps
+control of the hips and legs. A rig or prop animation alone does not move
+the player's collider.
+
+The web editor's Bevy runtime supports moving poses on AvatarMovement.animation.
+For other runtimes check support before relying on it.
+Only take over when the game controls movement. Import `rideFrame` from
+`./runtime/ride`. For forward travel use heading = Math.atan2(velocity.x, velocity.z) * 180 / Math.PI.
+Keep facing at rest. All angles are degrees, positive right, nose down, bank right.
+For a rigid platform under both feet use `const unmount = mountGear(visual, offset)`
+from the same module once on entry. Use a collider-free visual with +Z forward and
+offset its top surface to sole height. It inherits turns, lean and jumps. Never copy
+the player's world transform onto it. Call unmount() on exit.
+Update from the controller each tick:
+
+```ts
+AvatarMovement.createOrReplace(engine.PlayerEntity, {
+  velocity, ...rideFrame(heading, downhill, bank), groundDirection: { x: 0, y: -1, z: 0 },
+  animation: { src: path, idle: false, loop: true, speed: 1, transitionSeconds: .12, sounds: [] }
+})
+```
+
+Supply velocity in metres per second, gravity, jump and facing. Match the pose to speed
+and turn state. Keep equipment aligned to the player. On exit and reset stop writing
+and call AvatarMovement.deleteFrom(engine.PlayerEntity). Keep ordinary movement available
+for clients without this support. Check bindings in code. Generating a clip alone cannot
+establish hand contact, game playback or cross-client support.

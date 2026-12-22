@@ -4,6 +4,7 @@ import { validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { Type } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_DESCRIPTION, GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
+import { withWorkMotion } from './plan-motion.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
@@ -117,6 +118,7 @@ export function planDraft(logger?: { info(message: string): void }, current?: ()
         failed = undefined
         return input
       }
+      if (input.avatarClips !== undefined) throw Error('The editor supplies avatarClips. Submit pose scripts in avatarMotions.')
       if (input.retry === true && !failed) throw Error('No rejected plan in this turn. Send a full plan without retry.')
       const base = current?.()
       if (input.revise !== undefined && (!base?.source || input.revise !== base.revision)) {
@@ -213,7 +215,12 @@ export function expandLayout(request: unknown, design?: RecordedDesign): unknown
   if (request.type === 'buildModel' && request.terrain !== undefined) return plannedTerrain(request, design)
   const batch = request.type === 'batch' && Array.isArray(request.requests)
   const input: unknown[] = batch ? request.requests as unknown[] : [request]
-  if (!input.some(item => isLayout(item) || (object(item) && item.type === 'buildModel' && item.terrain !== undefined))) return request
+  const bind = (item: unknown) => object(item) && item.type === 'placePrefab' ? withWorkMotion(item, design?.source?.bindings) : item
+  if (!input.some(item => isLayout(item) || (object(item) && item.type === 'buildModel' && item.terrain !== undefined))) {
+    if (!batch) return bind(request)
+    const requests = input.map(bind)
+    return requests.some((item, i) => item !== input[i]) ? { ...request, requests } : request
+  }
   const requests: unknown[] = []
   const names = new Set<string>()
   function add(entry: Entry, depth = 0): void {
@@ -246,7 +253,7 @@ export function expandLayout(request: unknown, design?: RecordedDesign): unknown
       if (face !== undefined && transform.rotation !== undefined) throw Error('Choose either Transform.rotation or face.')
       base.components = { ...components, Transform: { ...transform, position: point, ...turn } }
     } else if (point) Object.assign(base, { position: point }, turn)
-    requests.push(base)
+    requests.push(bind(base))
     if (children === undefined) return
     if (entry.type !== 'placePrefab' || !name || !Array.isArray(children)) throw Error('Only a named prefab takes children.')
     for (const child of children) {
@@ -258,7 +265,7 @@ export function expandLayout(request: unknown, design?: RecordedDesign): unknown
   for (const item of input) {
     if (isLayout(item)) add(item)
     else if (object(item) && item.type === 'buildModel' && item.terrain !== undefined) requests.push(plannedTerrain(item, design))
-    else requests.push(item)
+    else requests.push(bind(item))
   }
   if (requests.length > 200) throw Error('Split this layout across smaller batches.')
   return { type: 'batch', requests }

@@ -1,6 +1,6 @@
 import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelDetail, modelFace, modelMotion, modelPosition, newModelCopy, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
-import { stationArt } from './station-art.ts'
+import { bindActionClip, stationArt } from './station-art.ts'
 import { placementTargets, resolvedCopies, type CopyTarget } from './model-copies.ts'
 import { siteModels, SITES, type DistrictSites, type Site } from './district-sites.ts'
 import { applyReview } from './craft.ts'
@@ -69,38 +69,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; copies?: string[]; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
-type ModelSpec = TargetSpec & { brief: string; site?: Site; detail?: 'high'; actionClip?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | CopyTarget> }
-
-function clipParam(prefab: TargetSpec['placePrefab']) {
-  if (prefab?.slug === 'builtin:task-point') return 'successClip'
-  if (prefab?.slug === 'builtin:work-station') return 'workClip'
-}
-
-function bindActionClip(spec: ModelSpec, prefab: TargetSpec['placePrefab']): ModelSpec {
-  const key = clipParam(prefab)
-  if (!key) return spec
-  const params = prefab?.params
-  if (key === 'workClip') {
-    const [x, y, z] = prefab?.offset ?? [0, 0, 0]
-    const height = typeof params?.itemHeight === 'number' ? params.itemHeight : 1.05
-    const contact = [-x, height - y, -z].map(n => Number(n.toFixed(4)))
-    const placement = ' Runtime places the changing item at local ' + JSON.stringify(contact) +
-      ' m. Keep that spot empty at rest, supported just below. Never bake the item into the fixture.' +
-      (params?.mode === 'hold to work' ? ' Aim the tool stroke at that point. Keep the front shallow and open for the worker.' : '')
-    spec = { ...spec, brief: spec.brief + placement }
-  }
-  const value = params?.[key]
-  if (value === undefined || value === '') return spec
-  if (typeof value !== 'string' || !value.trim() || value.length > 64) throw Error('Use an exact ' + key + ' name up to 64 characters.')
-  const clip = value.trim()
-  const requiredClips = [...new Set([...(spec.requiredClips ?? []), clip])]
-  if (requiredClips.length > 16) throw Error('Include ' + key + ' in the 16 required clips.')
-  const period = params?.workAnimation === 'chop' ? '0.6 s' : params?.workAnimation === 'stir' ? '1 s' : 'seamless'
-  const motion = key === 'workClip'
-    ? ' While working play ' + JSON.stringify(clip) + ' as a ' + period + ' loop, with visible contact and a return to rest.'
-    : ' On success play ' + JSON.stringify(clip) + ' once, moving visibly from the authored resting pose to a distinct final pose.'
-  return { ...spec, actionClip: clip, autoplay: false, requiredClips, brief: spec.brief + motion }
-}
+export type ModelSpec = TargetSpec & { brief: string; site?: Site; detail?: 'high'; actionClip?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | CopyTarget> }
 
 type FocalExport = { into: string; preview: ModelPreview }
 type WriterImages = { reference?: ImageContent; preview?: ModelPreview; focal?: FocalExport }
@@ -198,7 +167,7 @@ export function createModelBuilds(options: {
   }
 
   function recordScene(request: unknown, result: unknown): void {
-    if (!object(request) || !object(result)) return
+    if (!object(request) || !object(result) || (request.type === 'buildModel' && request.avatar === true)) return
     stations.observe(request, result)
     if (typeof result.id === 'string') rejectedSources.delete(result.id)
     if (request.type === 'buildModel') {
@@ -549,7 +518,11 @@ export function createModelBuilds(options: {
         `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}, or {into, at, area?, face?, collisions?} for a new copy.`)
       const sites = options.sites?.()
       const { placements: spots, taken } = siteModels(validated, sites)
-      const models = validated.map((spec, i) => bindActionClip({ ...spec, ...spots[i], actionClip: undefined }, stations.forModel(spec)))
+      const design = options.design?.()
+      const models = validated.map((item, i) => {
+        const spec = modelAssignment({ ...item, ...spots[i] }, design)
+        return bindActionClip({ ...spec, actionClip: undefined }, stations.forModel(spec))
+      })
       if (models.some(m => m.showcase !== undefined && (typeof m.showcase !== 'boolean' ||
         (m.showcase && (!m.nearSpawn || m.requiredClips?.length || m.also?.length || options.design?.()))))) {
         throw Error('Use showcase only for a standalone static nearSpawn prop.')
@@ -570,9 +543,8 @@ export function createModelBuilds(options: {
       const inherited = direction ?? (args.style.trim() ? { materials: args.style.trim().slice(0, 180) } : undefined)
       const style = artBrief(args.style, { palette, direction })
       const focal = args.styleFrom === undefined ? undefined : focalExport(args.styleFrom)
-      const design = options.design?.()
       const signal = controller.signal
-      const orders = models.map(item => modelAssignment(item, design)).map(spec => {
+      const orders = models.map(spec => {
         const reference = spec.referenceImage === undefined ? undefined : creatorImages[spec.referenceImage - 1]
         if (spec.referenceImage !== undefined && !reference) throw new Error(`referenceImage ${spec.referenceImage} is absent from the current creator message.`)
         let preview: ModelPreview | undefined

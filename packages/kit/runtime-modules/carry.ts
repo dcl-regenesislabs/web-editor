@@ -74,6 +74,7 @@ import {
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { movePlayerTo, stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
 import { isServer } from '@dcl/sdk/network'
+import { emoteAccepted } from './emoteResult'
 import { propMotion } from './propMotion'
 import { game, reportProblem, type Player } from './game'
 import { addInteractions, sayNotice, type PromptAction, type PromptCandidate } from './interactPrompt'
@@ -1004,7 +1005,7 @@ function updateWorkMotion(h: CarryHub, view: CarryState, now: number): void {
       }
     }
     const result = src ? await triggerSceneEmote({ src, loop: true }) : await stopEmote({})
-    if (result.success) h.playingWork = !!src
+    if (emoteAccepted(result)) h.playingWork = !!src
     else console.log('[carry] work animation unavailable')
   }).catch((error: unknown) => console.log(`[carry] work animation failed: ${String(error)}`))
 }
