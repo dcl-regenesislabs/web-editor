@@ -738,9 +738,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   }
   const overMaterials = materialsGrowthWarning(before, scene)
   if (overMaterials !== null) advice.push(overMaterials)
-  const budgetOnly = !warnings.length && advice.length > 0
   warnings.push(...advice)
-  return { ...placed, ...(budgetOnly ? { budgetOnly } : {}), ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: modelLimits(detail), kb: Math.round(bytes.length / 1024), scene }
+  return { ...placed, ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: modelLimits(detail), kb: Math.round(bytes.length / 1024), scene }
 }
 
 // Puts a model file on a new entity, or turns the `into` stand-in into it in place.

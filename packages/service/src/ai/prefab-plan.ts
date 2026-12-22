@@ -107,8 +107,8 @@ function updateFields(base: Record<string, unknown>, edits: Record<string, unkno
   return result
 }
 
-export function planDraft(logger?: { info(message: string): void }, current?: () => RecordedDesign | undefined, composition = true) {
-  const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: composition ? PART_PLAN_SCHEMA : GAME_PLAN_SCHEMA }
+export function planDraft(logger?: { info(message: string): void }, current?: () => RecordedDesign | undefined) {
+  const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: PART_PLAN_SCHEMA }
   let failed: Record<string, unknown> | undefined
   return {
     reset() { failed = undefined },
@@ -210,13 +210,13 @@ function orientation(at: unknown, face: unknown) {
   return { rotation: { x: 0, y: Math.sin(half), z: 0, w: Math.cos(half) } }
 }
 
-export function expandLayout(request: unknown, design?: RecordedDesign, composition = true): unknown {
+export function expandLayout(request: unknown, design?: RecordedDesign): unknown {
   if (!object(request)) return request
-  if (composition && request.type === 'buildModel' && request.terrain !== undefined) return plannedTerrain(request, design)
+  if (request.type === 'buildModel' && request.terrain !== undefined) return plannedTerrain(request, design)
   const batch = request.type === 'batch' && Array.isArray(request.requests)
   const input: unknown[] = batch ? request.requests as unknown[] : [request]
   const bind = (item: unknown) => object(item) && item.type === 'placePrefab' ? withWorkMotion(item, design?.source?.bindings) : item
-  if (!composition || !input.some(item => isLayout(item) || (object(item) && item.type === 'buildModel' && item.terrain !== undefined))) {
+  if (!input.some(item => isLayout(item) || (object(item) && item.type === 'buildModel' && item.terrain !== undefined))) {
     if (!batch) return bind(request)
     const requests = input.map(bind)
     return requests.some((item, i) => item !== input[i]) ? { ...request, requests } : request
