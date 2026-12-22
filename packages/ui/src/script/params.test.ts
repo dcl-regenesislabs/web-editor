@@ -57,6 +57,15 @@ afterEach(() => {
   state.snapshot = {} as Snapshot
 })
 
+it('does not turn blank text or a boolean into a numeric override', async () => {
+  for (const value of ['', '  ', false]) {
+    const problems: string[] = []
+    await setScriptParams('600', { atMostAtOnce: value }, [], problems)
+    expect(problems.join()).toContain('expects a number')
+  }
+  expect(writes).toHaveLength(0)
+})
+
 describe('writeScriptParamValues', () => {
   it('writes an entity param already resolved by an inspector gesture', async () => {
     const problems: string[] = []

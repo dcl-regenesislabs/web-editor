@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AssistantServerMessage } from '../../../contract/src/assistant.ts'
 import type { AiSendParams } from '../../../contract/src/shell.ts'
 import { createConnection, mobileTiming, modelTiming, parsePrompt, sceneTiming, toolTimeout } from './connection.ts'
-import { editorToolDeadlineMs } from '../../../contract/src/editor-tools.ts'
+import { editorToolDeadlineMs, editorToolTimeoutMessage } from '../../../contract/src/editor-tools.ts'
 import { createAssistantMemory } from './memory.ts'
 import { createSessionLog, type TurnRecord } from './session-log.ts'
 import { createUsageMeter } from './usage.ts'
@@ -188,6 +188,34 @@ describe('assistant tool bridge', () => {
     expect(events.filter((event) => event.kind === 'call')).toHaveLength(1)
     expect(JSON.stringify(events)).not.toContain('credential must not appear')
     connection.close()
+  })
+
+  it('pauses a stalled model export before a queued rewrite can run', async () => {
+    const events: AssistantServerMessage[] = []
+    const connection = createConnection({
+      logger: { error: vi.fn(), info: vi.fn() }, send: event => events.push(event), allowTurn: () => true,
+      factory: {
+        providers: async () => [],
+        create: async (_params, call) => ({
+          async prompt() {
+            await call('scene_request', { request: { type: 'buildModel' } }).catch(() => {})
+            await call('write_file', { path: 'models/src/prop.js' })
+          },
+          abort: async () => {}, dispose: () => {}, snapshot: () => [], takeUsage: () => ({ cost: 0 })
+        })
+      }
+    })
+    try {
+      connection.receive({ kind: 'prompt', turnId: 'one', projectId: 'scene', params })
+      await vi.waitFor(() => expect(events.some(e => e.kind === 'call')).toBe(true))
+      const call = events.find(e => e.kind === 'call')
+      if (!call) throw Error('Expected a browser call.')
+      connection.receive({ kind: 'result', turnId: 'one', callId: call.callId, ok: false,
+        text: editorToolTimeoutMessage('scene_request', 240_000, 'the editor tab is in the background') })
+      await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: { kind: 'done', turnId: 'one', ok: false } }))
+      expect(events.filter(e => e.kind === 'call')).toHaveLength(1)
+      expect(events).toContainEqual({ kind: 'event', event: expect.objectContaining({ kind: 'error', resumable: true }) })
+    } finally { await connection.close() }
   })
 
   it.each(['build', 'scene_request', 'playtest'] as const)('answers a %s that timed out with an error the model can act on, and the turn goes on', async (tool) => {

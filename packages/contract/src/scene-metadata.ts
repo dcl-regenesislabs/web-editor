@@ -4,6 +4,9 @@
 // is a one-parcel "Test Scene". These keep the copy in line with scene.json, never the other way
 // round, and recognise a scene.json write that carries that default.
 
+// how far the assistant may grow a scene's land: 512 x 512 m
+export const MAX_FIT_PARCELS = 1024
+
 export const INSPECTOR_DEFAULT_TITLE = 'Test Scene'
 const INSPECTOR_DEFAULT_BASE = '0,0'
 

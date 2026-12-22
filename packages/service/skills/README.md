@@ -32,21 +32,21 @@ Every folder here with a `SKILL.md` (including `scene-ui/`, `game-sounds/`, `gam
 repository. The service layers it over the bundle at startup. An editor skill can replace an SDK
 skill: `build-ui` loses its `SKILL.md` and keeps its references, which `scene-ui` links to.
 
-The shared assistant prompt includes the essential model helper signatures, surface
-names and finish rules. Common model builds do not depend on a separate skill lookup;
-`model-building/SKILL.md` supplies the full options and longer examples when needed.
+Model writers receive the browser API and finish rules directly. The coordinator
+can read the same rules through `model-building/script.md` for direct authoring.
+The service exposes this reference from `MODEL_SCRIPT_RULES`. Longer examples
+live in `model-building/SKILL.md`.
 
-The game prompt and `game-feel/SKILL.md` ask for the whole requested game, validated once in the turn that
-builds it: a clean build with its scene check, `mobile_check`, one desktop and one phone picture of the running
-game, and for a new goal-based game one LOOP CHECK script (progress, the game's own restart, the run back at its
-start) in that same play (the prompt's VALIDATE section). The skill's `cooking-review.md`
-gives an example request and what each moment of the loop has to show: active work, interruption,
-rejection and restart. A state transition and a passing layout check are separate from visible game
-quality. The web runner tracks that validation after the game-feel guide is read or a brief is recorded:
-a clean build since the last change, a phone layout check that ran, a desktop gameplay picture and a
-phone picture. It asks for what is missing once, then names it in the reply as not done. It does not track
-the LOOP CHECK. This is not an automated judgment of art, animation or fun, and apart from that one restart
-check it is no evidence that the game's rules work.
+## Updating game design
+
+Edit [game-design/SKILL.md](game-design/SKILL.md) in this folder and restart the service.
+Every new Assistant session receives that guide automatically. For example, to change
+what should happen after a first win, edit **Progression** and add an example request
+to the design tests. No bundle regeneration, tool edits or extra skill call is needed.
+Use game-feel for implementation recipes and world-building for terrain constraints.
+The service owns validation and tool access. Game generation ends with a clean build
+and scene checks in edit mode. Gameplay and mobile inspection remain manual.
+
 Parallel model briefs may name requiredClips; missing exports get a repair attempt and remain reported
 as incomplete. The coordinator still has to connect motion to gameplay.
 The browser's `search_animations`/`import_animation` tools expose the explorer's built-in emotes
@@ -54,8 +54,7 @@ The browser's `search_animations`/`import_animation` tools expose the explorer's
 (`packages/ui/src/avatar-animations/SOURCES.md`). Game-feel routes sustained avatar work through those tools,
 with local-worker ownership, prop contact and interruption handling. The catalog is asset
 discovery, not a certification that every clip fits every avatar or target runtime.
-Model-building's art-direction reference also covers what to look for in the assembled game's two
-pictures, adapted from the Texel Atlas inspection method to the editor's GLB authoring and DCL runtimes. Three.js renderer
+Model-building's art-direction reference also covers what to look for in the assembled editor view, adapted from the Texel Atlas inspection method to the editor's GLB authoring and DCL runtimes. Three.js renderer
 recipes and material extensions require compatibility evidence before they become generation advice.
 Game-feel's `lighting-review.md` routes fixed-time and changing-time scenes through the verified
 scene-root API, with explicit ownership and a comparison of the two runtimes' pictures. It documents the pinned mobile
@@ -69,11 +68,7 @@ narrows or retires a rule.
 
 ## Local edits to the bundle
 
-`sdk-skills.json` carries seven sentences changed in this repository. Upstream they send the reader into
-the running scene to test or walk what was just built; the web assistant validates a game with checks and two
-pictures, and plays only one restart script (the LOOP CHECK) for a new goal-based game
-(`docs/GAME-GENERATION-QUALITY.md`, 2026-12-02 and 2026-12-15), so each now states the same caution as a fact or a
-constraint.
+The bundled SDK guidance adapts seven upstream testing instructions for edit-mode generation.
 Regenerating the bundle restores the upstream wording: re-apply these as exact replacements in the JSON
 text, without re-serialising the file. The desktop app downloads the upstream skills and never sees them.
 

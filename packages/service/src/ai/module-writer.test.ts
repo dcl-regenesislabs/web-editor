@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { createModelBuilds, type ModelWriter } from './model-builds.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
+import type { RecordedDesign } from './game-plan.ts'
 import { backgroundModules, MODULE_PROMPT, moduleTool } from './module-writer.ts'
 
 it('defaults both the coordinator and script writer to native interaction feedback', () => {
@@ -19,7 +20,7 @@ const files = ['Rules', 'Effects', 'Screen'].map(name => ({
 const contract = 'One owner for each event'
 const design = () => ({ text: 'A festival controlled by the tides', look: 'brass', place: 'beach' })
 
-function setup(write: ModelWriter) {
+function setup(write: ModelWriter, plan: () => RecordedDesign = design) {
   const project = new Map([['src/scripts/Effects.ts', 'original']])
   const call = vi.fn(async (tool: string, args: Record<string, unknown>) => {
     if (tool === 'read_file') return JSON.stringify({ content: 'runtime source' })
@@ -29,7 +30,7 @@ function setup(write: ModelWriter) {
     return JSON.stringify({ created: true })
   })
   const builds = createModelBuilds({ write, call, atOnce: 2 })
-  const tool = moduleTool({ write, call, design, slot: builds.slot, charge: builds.charge })
+  const tool = moduleTool({ write, call, design: plan, slot: builds.slot, charge: builds.charge })
   const run = (entries: unknown[], signal?: AbortSignal) =>
     tool.execute('test', { contract, files: entries }, signal, undefined, {} as never)
   return { call, project, builds, run, tool }
@@ -100,7 +101,7 @@ it('overlaps layout with script generation and joins it before attachment or val
   expect(done).toBeDefined()
   expect(jobs.before('read_file', { path: files[0].path })).toBe(done)
   expect(jobs.before('scene_request', { request: { type: 'batch', requests: [{ type: 'attachScript' }] } })).toBe(done)
-  for (const name of ['build', 'playtest', 'mobile_check']) expect(jobs.before(name, {})).toBe(done)
+  expect(jobs.before('build', {})).toBe(done)
   expect(project.size).toBe(1)
   latch.resolve()
   await done
@@ -156,4 +157,17 @@ it('keeps a writer running when an optional runtime reference does not exist', a
   call.mockResolvedValueOnce(JSON.stringify({ content: null, revision: null }))
   await run([files[0]])
   expect(project.get(files[0].path)).toContain('start')
+})
+
+it('gives writers the shared mechanics once per file and reads each reference once per batch', async () => {
+  const bindings = { race: {}, actions: [{ via: 'runtime:shove' }, { via: 'runtime:../bad' }, { via: 'Rules.ts' }] }
+  const prompts: string[][] = []
+  const { run, call } = setup(async turns => {
+    const input = JSON.parse(turns[0].text) as { runtime: { name: string }[] }
+    prompts.push(input.runtime.map(r => r.name).sort())
+    return { text: 'export function go() {}', usage }
+  }, () => ({ ...design(), source: { bindings } }))
+  await run(files.map(file => ({ ...file, runtime: ['shove.ts'] })))
+  expect(prompts).toEqual(files.map(() => ['pure/roundTrade.ts', 'shove.ts']))
+  expect(call.mock.calls.filter(([tool]) => tool === 'read_file')).toHaveLength(2)
 })

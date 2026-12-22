@@ -213,3 +213,41 @@ it('distinguishes missing equipment motion from a configured avatar emote', () =
   files.set(path, new TextEncoder().encode(JSON.stringify(doc)))
   expect(actionChecks(files, true).issues).toEqual([expect.stringContaining('no workClip')])
 })
+
+it('reports target and actual moving clip evidence without rejecting runtime-only actors', () => {
+  const actions = [
+    { id: 'open', target: 'Bell', clip: 'Ring' },
+    { id: 'escape', target: 'Wildlife' }
+  ]
+  const doc = {
+    components: [
+      { name: 'core-schema::Name', data: { 512: { json: { value: 'Bell' } } } },
+      { name: 'core::GltfContainer', data: { 512: { json: { src: 'models/bell.glb' } } } }
+    ]
+  }
+  const files = new Map([['assets/scene/main.composite', new TextEncoder().encode(JSON.stringify(doc))]])
+  const result = motionEvidence(files, actions).actions
+  expect(result.planned).toEqual([
+    { action: 'open', target: 'found', clip: 'Ring', animated: false },
+    { action: 'escape', target: 'unconfirmed' }
+  ])
+  expect(result.issues).toEqual([expect.stringContaining('Ring')])
+})
+
+it('reports a planned clip as pending while its model, or the model on its child, is still building', () => {
+  const composite = {
+    version: 1, components: [
+      { name: 'core-schema::Name', data: { 512: { json: { value: 'Mill' } }, 513: { json: { value: 'Mill visual' } } } },
+      { name: 'core::Transform', data: { 512: { json: { parent: 0 } }, 513: { json: { parent: 512 } } } }
+    ]
+  }
+  const files = new Map([['assets/scene/main.composite', new TextEncoder().encode(JSON.stringify(composite))]])
+  const check = (building: string[]) =>
+    actionChecks(files, null, false, [{ id: 'grind', target: 'Mill', clip: 'Turn' }], { started: true, building })
+  for (const name of ['Mill', 'mill visual', '513']) {
+    expect(check([name])).toMatchObject({ issueCount: 0, planned: [{ action: 'grind', animated: 'pending' }] })
+  }
+  for (const building of [[], ['Stove']]) {
+    expect(check(building)).toMatchObject({ issues: [expect.stringContaining('needs the moving clip Turn')], planned: [{ animated: false }] })
+  }
+})

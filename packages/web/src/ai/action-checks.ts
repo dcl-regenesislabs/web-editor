@@ -1,4 +1,5 @@
 import { object } from '@dcl-editor/contract'
+import { nameKey } from '@scene/custom-components'
 import { inspectModel } from '@ui/model-info'
 import { COMPOSITE_CANDIDATES, parseSceneJson } from '../shell/scene-json'
 
@@ -184,7 +185,13 @@ function lockedTasks(tasks: Task[], issues: string[], report: ProgressReport): T
   return [...unseen]
 }
 
-export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission: boolean | null, canTurn = false) {
+export function actionChecks(
+  files: ReadonlyMap<string, Uint8Array>,
+  permission: boolean | null,
+  canTurn = false,
+  plannedActions?: unknown,
+  modelBuilds?: unknown
+) {
   const path = COMPOSITE_CANDIDATES.find((p) => files.has(p))
   const scene = path && parseSceneJson(files.get(path))
   if (!scene || !Array.isArray(scene.components)) return { checked: false }
@@ -192,6 +199,7 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
   const tasks: Task[] = []
   const labels = new Map<string, string>()
   const parents = new Map<string, string>()
+  const sources = new Map<string, string>()
   const models = new Map<string, string[]>()
   for (const component of scene.components) {
     if (!object(component) || !object(component.data)) continue
@@ -207,7 +215,9 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
     if (!object(component) || component.name !== 'core::GltfContainer' || !object(component.data)) continue
     for (const [id, record] of Object.entries(component.data)) {
       const parent = parents.get(id)
-      if (!parent || !object(record) || !object(record.json) || typeof record.json.src !== 'string') continue
+      if (!object(record) || !object(record.json) || typeof record.json.src !== 'string') continue
+      sources.set(id, record.json.src)
+      if (!parent) continue
       const group = models.get(parent) ?? []
       group.push(record.json.src)
       models.set(parent, group)
@@ -230,6 +240,33 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
       }
     }
     return names
+  }
+  const planned = []
+  if (Array.isArray(plannedActions)) {
+    // the service names a build by its target's name or id; its stand-in has no clips yet
+    const building = new Set((object(modelBuilds) && Array.isArray(modelBuilds.building) ? modelBuilds.building : [])
+      .filter((name): name is string => typeof name === 'string').map(nameKey))
+    const pending = (id: string): boolean => building.has(nameKey(id)) || building.has(nameKey(labels.get(id) ?? ''))
+    for (const action of plannedActions) {
+      if (!object(action) || typeof action.target !== 'string' || typeof action.id !== 'string') continue
+      const matches = [...labels].filter(([, name]) => name === action.target)
+      const id = matches.length === 1 ? matches[0][0] : undefined
+      const target = id ? 'found' : matches.length ? 'ambiguous' : 'unconfirmed'
+      const clip = action.clip
+      if (!id || typeof clip !== 'string') {
+        planned.push({ action: action.id, target })
+        continue
+      }
+      const own = sources.get(id)
+      const paths = [...(own ? [own] : []), ...(models.get(id) ?? [])]
+      const animated = paths.some((file) => moving(file).has(clip))
+      if (!animated && (pending(id) || [...parents].some(([child, parent]) => parent === id && pending(child)))) {
+        planned.push({ action: action.id, target, clip, animated: 'pending' })
+        continue
+      }
+      if (!animated) issues.push(action.id + ' needs the moving clip ' + clip + ' on ' + action.target + ' or a direct child.')
+      planned.push({ action: action.id, target, clip, animated })
+    }
   }
   for (const component of scene.components) {
     if (!object(component) || component.name !== 'asset-packs::Script' || !object(component.data)) continue
@@ -343,6 +380,7 @@ export function actionChecks(files: ReadonlyMap<string, Uint8Array>, permission:
   }
   return {
     checked: true,
+    planned: planned.length ? planned : undefined,
     held,
     tasks: tasks.length,
     progress: tasks.length ? progress : undefined,

@@ -97,9 +97,7 @@ recoloring a model. Read lighting-environment/SKILL.md for the SDK payloads.
 
 Read the three-angle build preview that comes back with each model for silhouette,
 thickness, joints, seams and the backside. Lighting, scale, contact and readability
-in the scene are not in it: for a game they show in the turn's two pictures, where
-individually attractive models can still clash; for a place or a static scene, in
-one `view` after the models have landed.
+in the scene need an editor view after the models have landed.
 
 Name a visible defect and change its cause. Keep the saved script so the change is
 reversible. Separate observations from guesses: a screenshot cannot establish exact
@@ -115,11 +113,7 @@ same resolution on desktop and mobile; asset bytes alone do not measure GPU cost
 
 ## Review the assembled game
 
-A game turn takes two pictures of the running game, once, when everything is
-built (the system prompt's VALIDATE section): the gameplay view with its HUD
-on desktop and on the phone. They are the review of the assembled game. The
-studio contact sheet reviews an asset; it does not establish how the whole game
-reads.
+Use an edit-mode view from the planned camera when reviewing assembled art.
 
 | Look for | Correct the observed cause |
 | --- | --- |
@@ -130,7 +124,7 @@ reads.
 | A large floor reading as a repeated photograph | Correct tile scale, then add intentional seams, construction changes or restrained surface variation. |
 | The floor pattern stands out more than the work surfaces | Bring the floor colors closer together or confine the pattern to its border. Enlarge the opening, board or other working part visible from above within the station's collider footprint. |
 | Flat silhouettes or noisy close-up detail | Shape the outline and visible joints; use maps for fine detail that does not change the outline. |
-| Clipped highlights, unreadable dark surfaces or unstable cutouts | Compare the two pictures and distinguish an asset defect from a renderer setting before rebuilding. |
+| Clipped highlights, unreadable dark surfaces or unstable cutouts | Use the editor view to distinguish an asset defect from a renderer setting before rebuilding. |
 
 Choose the two or three defects that most affect the player's view and fix them
 in the turn's one batch of fixes. The pictures are not taken again: name what is
