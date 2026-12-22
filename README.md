@@ -198,6 +198,7 @@ Decentraland and use the assistant when the hosting service has enabled it.
 For a new game the assistant plans the opening, world, actions, progression and art together.
 Describe the mood, materials and silhouettes you want, or attach a reference image.
 The first models can share a palette and art direction that carry over to later edits.
+If the assistant asks you to reload an older tab, reopen the editor before building custom terrain.
 It checks the build and scene in edit mode. Play and phone previews stay under your control.
 Parcel changes load the new preview during the same turn, so it can keep building.
 Its art guidance covers the assembled gameplay view, construction and object contact,

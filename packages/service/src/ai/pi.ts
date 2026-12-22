@@ -276,7 +276,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           text = await call(name, args, signal, options)
           return text
         } catch (error) {
-          // unlike a call that failed, one a closing turn refused never reached the editor: it changed nothing to validate
           refused = error instanceof ToolRefused
           failure = error instanceof Error ? error.message : String(error)
           throw error

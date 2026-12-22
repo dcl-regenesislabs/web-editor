@@ -60,12 +60,13 @@ function setup(fetch = async () => new Response(JSON.stringify({ token: 'test-ti
 
 afterEach(() => { Socket.instances = []; vi.unstubAllGlobals() })
 
-it('sends fresh mobile availability on each turn without its launch URL', async () => {
+it('reports game world support and fresh mobile availability without the launch URL', async () => {
   const { assistant, mobilePreview, events } = setup()
   const params = { provider: 'claude' as const, text: 'Fix the HUD', context: 'Selected: Score' }
   try {
     await assistant.shell.aiSend(params)
     const socket = Socket.instances[0]
+    expect(socket.sent.find((message) => message.kind === 'prompt')).toMatchObject({ supportsGameWorld: true })
     expect(socket.sent.find((message) => message.kind === 'prompt')?.params.context)
       .toBe('Selected: Score\n\n[Mobile preview] {"mode":"closed","ready":false}')
     await assistant.reset()

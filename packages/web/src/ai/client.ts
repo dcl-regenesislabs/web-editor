@@ -294,7 +294,7 @@ export function createBrowserAssistant(options: {
         const context = preview === undefined ? params.context : [params.context,
           `[Mobile preview] ${JSON.stringify({ mode: preview.mode, ready: preview.ready })}`
         ].filter(Boolean).join('\n\n')
-        send({ kind: 'prompt', turnId: turn.id, projectId: project.id, params: { ...params, context }, memory })
+        send({ kind: 'prompt', turnId: turn.id, projectId: project.id, params: { ...params, context }, memory, supportsGameWorld: true })
       } catch (error) {
         if (active === turn) finish(false, error instanceof Error ? error.message : 'Could not start the assistant.', 'start_failed')
       }
