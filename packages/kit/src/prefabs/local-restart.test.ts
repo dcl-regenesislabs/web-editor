@@ -4,7 +4,7 @@ import { LocalRestart } from '../../runtime-modules/localRestart'
 
 const host = vi.hoisted(() => ({
   player: null as { position: Vector3 } | null,
-  movePlayerTo: vi.fn<() => Promise<{ success: boolean }>>()
+  movePlayerTo: vi.fn<() => Promise<{ success?: boolean }>>()
 }))
 vi.mock('~system/RestrictedActions', () => ({ movePlayerTo: host.movePlayerTo }))
 vi.mock('@dcl/sdk/ecs', () => ({
@@ -61,7 +61,42 @@ describe('LocalRestart', () => {
     expect(restart.pending()).toBe(true)
   })
 
-  it('keeps the gate closed on missing transforms, other floors and timeout until the player walks to start', () => {
+  it('takes the empty answer of the mobile explorer as a move that was made', async () => {
+    host.movePlayerTo.mockResolvedValueOnce({})
+    const restart = new LocalRestart()
+    restart.move(start)
+    await Promise.resolve()
+    expect(restart.failed).toBe(false)
+    expect(restart.pending()).toBe(true)
+    host.player = { position: start }
+    expect(restart.pending()).toBe(false)
+    expect(console.log).not.toHaveBeenCalled()
+  })
+
+  it('reopens after the timeout when the move landed off start', () => {
+    const restart = new LocalRestart()
+    restart.move(start)
+    host.player = { position: Vector3.create(4.5, 0.5, 2) }
+    expect(restart.pending()).toBe(true)
+    vi.advanceTimersByTime(5000)
+    expect(restart.pending()).toBe(false)
+    expect(restart.failed).toBe(false)
+  })
+
+  it('reopens after a refused move once the player walks away from the last pickup', async () => {
+    host.movePlayerTo.mockResolvedValueOnce({ success: false })
+    const restart = new LocalRestart()
+    restart.move(start)
+    await Promise.resolve()
+    host.player = { position: Vector3.create(pickup.x + 1.5, pickup.y, pickup.z) }
+    expect(restart.pending()).toBe(true)
+    expect(restart.failed).toBe(true)
+    host.player = { position: Vector3.create(pickup.x + 2, pickup.y, pickup.z) }
+    expect(restart.pending()).toBe(false)
+    expect(restart.failed).toBe(false)
+  })
+
+  it('keeps the gate closed on missing transforms, other floors and timeout while the player stays on the last pickup', () => {
     const restart = new LocalRestart()
     restart.move(start)
     host.player = null

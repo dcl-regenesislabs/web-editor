@@ -3,8 +3,11 @@ import { engine, Transform } from '@dcl/sdk/ecs'
 import type { Vector3 } from '@dcl/sdk/math'
 import { movePlayerTo } from '~system/RestrictedActions'
 
+const LEFT_BEHIND_M = 2
+
 interface Attempt {
   start: Vector3
+  from?: Vector3
   deadline: number
   failed: boolean
 }
@@ -12,13 +15,16 @@ interface Attempt {
 /**
  * Client only. Call move() when resetting a local round, then skip pickup and
  * zone checks while pending(). Choose a start outside the trigger zones.
+ * If the move fails or lands off start within 5 s, pending() ends once the player
+ * is 2 m from where they restarted, so scoring never stays off for good.
  * Requires ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE.
  */
 export class LocalRestart {
   private attempt?: Attempt
 
   move(start: Vector3, cameraTarget?: Vector3): void {
-    const attempt = { start: { ...start }, deadline: Date.now() + 5000, failed: false }
+    const from = Transform.getOrNull(engine.PlayerEntity)?.position
+    const attempt: Attempt = { start: { ...start }, from: from && { ...from }, deadline: Date.now() + 5000, failed: false }
     this.attempt = attempt
     void this.requestMove(attempt, cameraTarget)
   }
@@ -26,7 +32,8 @@ export class LocalRestart {
   private async requestMove(attempt: Attempt, cameraTarget?: Vector3): Promise<void> {
     try {
       const response = await movePlayerTo({ newRelativePosition: attempt.start, cameraTarget })
-      if (!response.success) this.fail(attempt, 'Move request declined')
+      // The mobile explorer answers {} for a move it made: only an explicit false is a refusal.
+      if (response?.success === false) this.fail(attempt, 'Move request declined')
     } catch (error) {
       this.fail(attempt, error)
     }
@@ -49,10 +56,14 @@ export class LocalRestart {
       return false
     }
     if (Date.now() >= attempt.deadline) this.fail(attempt, 'Player has not arrived')
+    if (attempt.failed && pos && leftBehind(pos, attempt.from)) {
+      this.attempt = undefined
+      return false
+    }
     return true
   }
 
-  /** On failure, offer move() again or walk to start. Keep pickups blocked until arrival. */
+  /** The player is still where they restarted: offer move() again. Clears when pending() ends. */
   get failed(): boolean {
     return this.attempt?.failed ?? false
   }
@@ -61,4 +72,9 @@ export class LocalRestart {
   cancel(): void {
     this.attempt = undefined
   }
+}
+
+function leftBehind(pos: Vector3, from?: Vector3): boolean {
+  if (!from) return true
+  return (pos.x - from.x) ** 2 + (pos.y - from.y) ** 2 + (pos.z - from.z) ** 2 >= LEFT_BEHIND_M ** 2
 }
