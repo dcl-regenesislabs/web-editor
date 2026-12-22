@@ -7,7 +7,6 @@ import {
   RotateCw,
   Scaling,
   Play,
-  CircleStop,
   Pause,
   StepForward,
   Square,
@@ -44,7 +43,6 @@ import {
   Type,
   PersonStanding,
   Table2,
-  Bot,
   AppWindow,
   Boxes,
   SquareDashed,
@@ -57,6 +55,7 @@ import {
   Smartphone,
   type LucideIcon
 } from 'lucide-react'
+import { DclAssistant, DclStop } from './dcl-icons'
 
 const ICON = { size: 15, strokeWidth: 1.8, absoluteStrokeWidth: true }
 
@@ -75,7 +74,7 @@ export const IconPlay = wrap(Play)
 export const IconPause = wrap(Pause)
 export const IconStep = wrap(StepForward)
 export const IconStop = wrap(Square)
-export const IconStopPlay = wrap(CircleStop)
+export const IconStopPlay = DclStop
 export const IconSound = wrap(Volume2)
 export const IconDots = wrap(MoreHorizontal)
 export const IconPlus = wrap(Plus)
@@ -92,7 +91,8 @@ export const IconEdit = wrap(Pencil)
 export const IconUndo = wrap(Undo2)
 export const IconRedo = wrap(Redo2)
 export const IconCode = wrap(Code2)
-export const IconBot = wrap(Bot)
+export const IconBot = DclAssistant
+// not the kit's GeneralNewChat: its box with an arrow out reads as "open elsewhere", and this clears the chat
 export const IconNewChat = wrap(MessageSquarePlus)
 export const IconSceneUi = wrap(AppWindow)
 export const IconLock = wrap(Lock)

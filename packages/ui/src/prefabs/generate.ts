@@ -37,6 +37,7 @@ import { prefabFoldersIn, readPrefabFolder } from './storage'
 import { healInertArtifacts } from './heal-inert'
 import { runtimeMaster, runtimeMasterPath } from './runtime-masters'
 import { refreshUiStylePictures, vendorActionIcons } from './action-icons'
+import { ensureOwnUiStyle } from './ui-style-own'
 import {
   importSpecifiers,
   isVendoredCopy,
@@ -368,6 +369,7 @@ async function run(): Promise<GenerateResult> {
   // registry entirely, and the creator's first `game` script is exactly that scene
   const carried = await vendorScriptRuntime(files)
   await maybeRefreshVendoredCopies(files)
+  await bakeOwnUiStyle(files)
   if (carried.vendored.length === 0 && carried.shadowed.length === 0) return result
   // never `blocked`: a shadowed module is one import that will not resolve, not a
   // reason to withhold a registry compiled from folders that are perfectly fine.
@@ -386,6 +388,16 @@ async function run(): Promise<GenerateResult> {
     ...result,
     vendored: [...result.vendored, ...carried.vendored],
     problems: [...new Set([...result.problems, ...carried.shadowed.map(shadowedRuntimeProblem)])]
+  }
+}
+
+// A picture that does not bake leaves an Own style's window without it until the next pass; it never blocks this one.
+async function bakeOwnUiStyle(files: string[]): Promise<void> {
+  try {
+    const written = await ensureOwnUiStyle(state.snapshot, files)
+    if (written.length > 0) log.debug('own UI style baked', written)
+  } catch (e) {
+    log.warn('baking the Own UI style failed', e)
   }
 }
 
@@ -480,6 +492,7 @@ setOnSnapshotReady(() => {
       const { prefabs } = await readProject(files)
       if (prefabs.length > 0) await healInertArtifacts(prefabs, files)
       await vendorScriptRuntime(files)
+      await bakeOwnUiStyle(files)
     } catch (e) {
       log.warn('open-time heal failed', e)
     }

@@ -1,3 +1,4 @@
+import { DclItem } from '../dcl-icons'
 import css from './CardPicker.css?inline'
 import { Checkbox } from '.'
 import { registerCss } from './styles/registry'
@@ -37,7 +38,7 @@ export function CardPicker(props: {
         const body = (
           <>
             {image === null ? (
-              <span className="ph">⛶</span>
+              <span className="ph"><DclItem size="md" /></span>
             ) : (
               <img src={image} alt="" crossOrigin="anonymous" loading="lazy" />
             )}

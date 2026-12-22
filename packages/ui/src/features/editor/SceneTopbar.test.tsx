@@ -4,12 +4,20 @@ import { state } from '@scene/state'
 import { mount, run } from '../../test/render'
 import { SceneTopbar } from './SceneTopbar'
 
+const { uiPlay, uiStop } = vi.hoisted(() => ({ uiPlay: vi.fn(async () => {}), uiStop: vi.fn(async () => {}) }))
+vi.mock('../../actions/playback', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../actions/playback')>()),
+  uiPlay,
+  uiStop
+}))
+
 afterEach(() => {
   run(() => {
     state.status = 'logging-in'
     state.frozen = false
   })
   delete window.editorShell
+  vi.clearAllMocks()
 })
 
 function shell(more: Partial<EditorShell> = {}): void {
@@ -35,6 +43,40 @@ describe('the entry-mode top bar', () => {
     view.unmount()
   })
 
+  it('puts Stop where Play was, alone on the bar, while the scene plays', () => {
+    run(() => {
+      state.status = 'ready'
+      state.frozen = true
+    })
+    const bar = (playing: boolean): JSX.Element => <SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing={playing} fullScreen={playing} />
+    const view = mount(bar(false))
+    const play = view.byText('Play', 'button')
+    const place = play?.nextElementSibling
+    expect(view.byText('Stop', 'button')).toBeNull()
+    run(() => {
+      state.frozen = false
+    })
+    view.render(bar(true))
+    const stop = view.byText('Stop', 'button')
+    expect(view.byText('Play', 'button')).toBeNull()
+    expect(stop).not.toBeNull()
+    expect(stop).not.toBe(play)
+    expect(stop?.nextElementSibling).toBe(place)
+    expect(view.find('.eui-topbar.stop-only')).not.toBeNull()
+    view.click(stop)
+    expect(uiStop).toHaveBeenCalledTimes(1)
+    view.unmount()
+  })
+
+  it('does not stop on the second click of a double click on Play', () => {
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing fullScreen />)
+    run(() => {
+      view.byText('Stop', 'button')?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
+    })
+    expect(uiStop).not.toHaveBeenCalled()
+    view.unmount()
+  })
+
   it('leaves Play to the toolbar in the whole editor', () => {
     run(() => {
       state.status = 'ready'
@@ -42,6 +84,8 @@ describe('the entry-mode top bar', () => {
     })
     const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} />)
     expect(view.byText('Play', 'button')).toBeNull()
+    view.render(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} playing />)
+    expect(view.byText('Stop', 'button')).toBeNull()
     view.unmount()
   })
 })

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { state } from '@scene/state'
 import type { SceneSettings, SpawnPointSetting } from '@dcl-editor/contract'
 import { Button, Checkbox, FieldLabel, Modal, NumberField, ParcelMap, Select, Spinner, TextArea, TextInput } from '../../ds'
+import { DclAlert, DclClose } from '../../dcl-icons'
 import css from './scene-settings.css?inline'
 import { registerCss } from '../../ds/styles/registry'
 
@@ -69,14 +70,13 @@ export function SceneSettingsModal(props: {
       onClose={props.onClose}
       scrimClose={!busy}
       footer={
-        <div className="eui-ss-footer">
-          {err !== null && <span className="err">{err}</span>}
-          <span style={{ flex: 1 }} />
+        <>
+          {err !== null && <span className="eui-ss-err"><DclAlert size="sm" />{err}</span>}
           <Button onClick={props.onClose}>Cancel</Button>
           <Button variant="primary" disabled={s === null || busy} onClick={() => void save()}>
             {busy ? 'Saving…' : 'Save'}
           </Button>
-        </div>
+        </>
       }
     >
       {s === null ? (
@@ -216,7 +216,7 @@ function SpawnRow(props: {
                   onChange={(e) => cam(k, Number(e.target.value))} />
               </label>
             ))}
-            <button className="eui-link" onClick={() => props.onChange({ ...sp, cameraTarget: undefined })}>✕</button>
+            <button className="eui-link" aria-label="Clear the camera target" onClick={() => props.onChange({ ...sp, cameraTarget: undefined })}><DclClose size="sm" /></button>
           </>
         ) : (
           <button className="eui-link" onClick={() => props.onChange({ ...sp, cameraTarget: { x: sp.position.x, y: sp.position.y, z: sp.position.z + 1 } })}>

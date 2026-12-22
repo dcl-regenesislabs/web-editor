@@ -1,6 +1,6 @@
 // The in-app script editor, extracted from the old ScriptCodeEditor modal into a
 // reusable surface for the AI Studio. It owns a CodeMirror 6 view (TS language
-// service, violet skin) and, crucially, the AI-reconciliation flow: before a
+// service, brand skin) and, crucially, the AI-reconciliation flow: before a
 // turn we snapshot a baseline + save the buffer so the CLI edits the latest; the
 // editor is frozen while the AI writes; on `done` we re-read the file and show
 // the change as an accept/reject diff (@codemirror/merge) — nothing runs in the
@@ -57,9 +57,9 @@ const editorChrome = EditorView.theme({
   },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'inherit', fontSize: '12px', maxHeight: '260px', padding: '4px' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { display: 'flex', alignItems: 'center', gap: '6px', padding: '4px 8px', borderRadius: '6px', lineHeight: '1.3' },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': { background: 'var(--primary-selected, rgba(152,45,226,.25))', color: 'var(--text)' },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': { background: 'var(--primary-selected)', color: 'var(--text)' },
   '.cm-completionLabel': { flex: 'none' },
-  '.cm-completionMatchedText': { textDecoration: 'none', color: 'var(--primary, #a24df1)', fontWeight: '700' },
+  '.cm-completionMatchedText': { textDecoration: 'none', color: 'var(--primary)', fontWeight: '700' },
   '.cm-completionDetail': { marginLeft: 'auto', fontStyle: 'normal', fontSize: '10.5px', color: 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '160px' },
   '.cm-completionIcon': { width: '14px', flex: 'none', fontSize: '11px', opacity: '0.7', paddingRight: '0' },
   '.cm-tooltip .cm-completionInfo': { backgroundColor: 'var(--paper-hi, #1d1c21)', border: '1px solid var(--divider)', borderRadius: '8px', padding: '8px 10px', fontSize: '11.5px', maxWidth: '440px', whiteSpace: 'pre-wrap' },
@@ -69,9 +69,9 @@ const editorChrome = EditorView.theme({
   '.cm-lintRange-error': { backgroundImage: 'none', textDecoration: 'underline wavy var(--error) 1px', textUnderlineOffset: '3px' }
 })
 
-// Violet re-skin layered over oneDark (keep its syntax colors, swap the chrome to
+// Brand re-skin layered over oneDark (keep its syntax colors, swap the chrome to
 // our tokens) + accept/reject diff chunk styling.
-const violetSkin = EditorView.theme(
+const brandSkin = EditorView.theme(
   {
     '&': { backgroundColor: 'var(--input)', color: 'var(--text)', height: '100%', fontSize: '13px' },
     '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.7' },
@@ -313,7 +313,7 @@ export const CodeEditor = forwardRef<
               ]),
               javascript({ typescript: true }),
               oneDark,
-              violetSkin,
+              brandSkin,
               editorChrome,
               tooltips({ position: 'fixed' }),
               ...(tsEnv !== null

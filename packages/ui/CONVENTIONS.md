@@ -66,7 +66,11 @@ There is ONE rule, and it is a biconditional so nobody has to guess:
   Layers: `tokens < base < primitives < features < app`; within a layer, registration
   (import) order wins. The entry injects `collectCss()` once.
 - Every color/radius/shadow/z/motion value is a `var(--…)` from `ds/styles/tokens.css`
-  (single source, ported from bevy-explorer react-web). Raw px is allowed only for
+  (single source). The colours and corners are the DCL-ONE design system's (`dcl-one`
+  `library/ui`), read from the page as `var(--dcl-*, <the same value>)`: both explorer hosts
+  load its foundations, so a change there reaches the editor, and the fallback covers a page
+  without them. Its components are not imported (React 19 and CSS Modules; the editor is
+  React 18 in a shadow root) and its icons are copied into `src/dcl-icons.tsx`. Raw px is allowed only for
   layout (gap/width/padding). A new raw hex/rgba in a diff must become a token.
 - Class prefixes are ownership: `eui-ds-*` = ds primitives, `eui-<feature>-*` = that
   feature's css file. Never style another file's prefix — including the ds classes that
@@ -101,9 +105,10 @@ it in `npm test` (and therefore `npm run validate` and CI). The rules:
 | R9 | a control's height **is** a `--control-h*`/`--head-h` token — not a raw px, and not a `calc()` off one. Judged on the **last compound** of the selector, so a context override (`.eui-toolbar .eui-btn.primary`) is in scope too, and over **all** CSS, not just `src/ds/`. A `calc()` that reads only tokens is legal (a rung less a well's own padding); one carrying a `*` or a bare length is not |
 | R10 | no unitless number token: a unitless custom property is a multiplier by construction. The one exception is a stacking order, so a unitless token is legal only while every `var()` that reads it is a `z-index` — and while it has a reader at all, because "declared now, multiplied next commit" is the window a knob is born in |
 | R11 | no size computed by multiplication. `calc()` **composes** tokens (`top: calc(space + control-h + space)`); it does not scale them |
-| R13 | `Spinner`'s size is a declared step, never a number |
-| R14 | every `var(--x)` names a property something declares — a missing one with no fallback resolves to `unset` and *inherits*, so the rule silently renders someone else's value |
+| R13 | `Spinner`'s size is a declared step, never a number; so is a `dcl-icons.tsx` icon's (`xs` 12 · `sm` 16 · `md` 20 · `lg` 28 · `xl` 40, by its type) |
+| R14 | every `var(--x)` names a property something declares — a missing one with no fallback resolves to `unset` and *inherits*, so the rule silently renders someone else's value. A `--dcl-*` name is declared by the page instead, so it always carries a fallback |
 | R15 | a feature stylesheet never declares a ds-owned selector — `eui-ds-*` **and** the pre-`ds-` half (`eui-btn`, `eui-input`, `eui-num`, `eui-select`, `eui-link`, `eui-row`, `eui-modal*`, `eui-shelf*`, `eui-menu-item`, `eui-toast`). Matched per **rule**, not per line, so half a wrapped selector list cannot slip past |
+| R16 | no `:focus` rule draws its border, outline or ring in `--primary`/`--brand`: ruby on a field reads as the error red. Focus is `--focus-border` |
 
 Two doors are deliberately still open, both staged migrations, and neither may use
 `ALLOWED_LEGACY` (a bare path there prefix-matches every hit in the file, so
@@ -130,13 +135,14 @@ find yourself reaching for `.eui-ds-*` from a feature stylesheet, the primitive 
 missing an API — add it there.
 
 ## Type: two axes, never mixed
-Size alone cannot tell a 17px headline from a 17px button label: caps at weight 800
+Size alone cannot tell an 18px headline from an 18px button label: caps at weight 700
 with tracking carry far more visual mass than the same nominal size in sentence case.
 That is how one `--fs-lg` ended up on both a dialog title and a shouting 48px REFRESH
 pill. So there are two ladders, and a value takes exactly one of them.
 
 **Reading** (`--fs-*`) — sentence case, weight 400–700, line-height ≥ 1.4:
-`2xs` 11 · `xs` 12 · `sm` **13 = app body** · `md` 15 · `lg` 17 (object title) ·
+`2xs` 11 · `xs` 12 · `sm` **13 = app body** · `body` 14 (the chat, the top bar and its
+menus) · `md` 15 · `lg` 18 (object title) ·
 `xl` 22 (full-window overlay title, first-run headline) · `2xl` 28 (page title) ·
 `hero` `clamp(28px, 4.5vh, 44px)`.
 `--fs-hero` is the only fluid step in the sheet and it has one consumer. A heading
@@ -152,23 +158,23 @@ claims surfaces it does not own is how the next author concludes the ramp is
 decorative.
 
 **Labels** (`--label-*`) — UPPERCASE, weight ≥ 600, tracking ≥ 0.04em:
-`xs` 10 · `sm` 11 · `md` 13 · `lg` 14 · `xl` 15. There is deliberately nothing above
+`xs` 11 · `sm` 12 · `md` 13 · `lg` 14 · `xl` 15. There is deliberately nothing above
 `--label-xl`.
 
 For a **control**, the label rung is not a per-site decision — it is fixed by the height:
 
-| height | token | label |
-|---|---|---|
-| 22px | `--control-h-xs` | `--label-xs` 10 |
-| 26px | `--control-h-dense` | `--label-sm` 11 |
-| 28px | `--control-h` | `--label-sm` 11 |
-| 36px | `--control-h-md` | `--label-md` 13 |
-| 40px | `--control-h-lg` | `--label-md` 13 |
-| 48px | `--control-h-xl` | `--label-xl` 15 |
+| height | token | label | corner |
+|---|---|---|---|
+| 22px | `--control-h-xs` | `--label-xs` 11 | `--r-control` 8 |
+| 26px | `--control-h-dense` | `--label-sm` 12 | `--r-control` 8 |
+| 28px | `--control-h` | `--label-sm` 12 | `--r-control` 8 |
+| 36px | `--control-h-md` | `--label-md` 13 | `--r-control-lg` 12 |
+| 40px | `--control-h-lg` | `--label-lg` 14 | `--r-control-lg` 12 |
+| 48px | `--control-h-xl` | `--label-xl` 15 | `--r-panel` 16 |
 
 For a **non-control** label the rung is declared and reviewed: section headings on
-display surfaces take `--label-lg` (14), form field labels `--label-sm` (11), panel
-chrome `--label-xs` (10). A label must never land within a pixel of the value it
+display surfaces take `--label-lg` (14), form field labels `--label-sm` (12), panel
+chrome `--label-xs` (11). A label must never land within a pixel of the value it
 labels *and* outweigh it — that was "Sort by" at 15.6px/600 beside a 16px/400 value.
 
 ## Control metrics (enforced — R9)
@@ -178,9 +184,9 @@ Interactive controls come in six sanctioned heights, monotone, each a token in
 surface does not by itself earn this rung — the loading/error overlays own the whole
 window, but their actions are an escape hatch and a retry, so they take `lg`. Reach for
 48px when the control *is* the screen's purpose, not when the screen is merely large) ·
-`--control-h-lg` (40px — forms, the launch-window toolbar row and the full-window
+`--control-h-lg` (40px — dialog feet, forms, the launch-window toolbar row and the full-window
 overlays' actions: Select default, SearchField lg) ·
-`--control-h-md` (36px — dialog feet, secondary CTAs, topbar chrome, SearchField base,
+`--control-h-md` (36px — secondary CTAs, topbar chrome and its menus, SearchField base,
 `TextInput md`) ·
 `--control-h` (28px — panel rows: Button, TextInput, SearchField sm, Select row) ·
 `--control-h-dense` (26px — inspector prop rows: Select compact, NumberField) ·
@@ -206,11 +212,21 @@ picked per panel; change the token, not the rule.
   diameter is a rung, not a number — `Spinner` takes `size="lg"`, never `size={39}`.
 - **Spacing** `--space-1` 4 · `2` 8 · `3` 12 · `4` 16 · `5` 24 · `6` 32 · `7` 40 ·
   `8` 48. Never a hand-picked px.
-- **Radii** `--r-xs` 4 · `--r-control` 10 · `--r-card` 14 · `--r-panel` 18 ·
-  `--r-pill`. A **control** takes `--r-control` or `--r-pill` and nothing else.
+- **Radii** `--r-xs` 6 · `--r-control` 8 · `--r-control-lg` 12 · `--r-card` 12 ·
+  `--r-panel` 16 · `--r-pill`. A **button's** corner is fixed by its height (the table above).
 - **Dialog widths** `Modal` takes `size="sm|md|lg|xl"` → `--modal-w-*` 480/560/620/720,
   as a **max**-width. A dialog that declares no size stays content-sized, as today.
   "Make this dialog bigger" is that prop — never a caller's own `width` rule.
+- **Dialogs** wear the design system's violet surface, and the actions in `footer` share the
+  width at 40px whatever their `size`: pass the buttons alone, no spacers. On that violet the
+  greys, the error red and ruby text fall under 4.6:1, so `.eui-modal` rebinds the tokens its
+  content reads; a new colour in a dialog comes from a token, or it will not follow.
+
+## What each colour says
+Ruby (`--primary`) is an action or a selection. **Focus is white** (`--focus-border`, R16),
+unsaved is amber (`--warning`), and red (`--error`) is an error. The ruby and the error red
+are close enough to be mistaken, so an error is never told by colour alone: it carries
+`DclAlert`, or it says what failed.
 
 **A block owns the space around itself.** The recurring bug this prevents: a notice
 with a 2px bottom margin looks right under a grid and sits flush against the next

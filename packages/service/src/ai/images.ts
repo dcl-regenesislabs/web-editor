@@ -12,6 +12,8 @@ export interface PictureData {
 export interface ImageRequest {
   prompt: string
   references: PictureData[]
+  /** png for a picture that is cut up; jpeg, the default, blurs its edges */
+  format?: 'jpeg' | 'png'
 }
 
 /** One image model; another provider (e.g. Vertex Gemini) implements the same. */
@@ -62,7 +64,7 @@ export function codexImageRequest(token: string, request: ImageRequest): { url: 
         stream: true,
         instructions: INSTRUCTIONS,
         input: [{ role: 'user', content }],
-        tools: [{ type: 'image_generation', size: CODEX_IMAGE_SIZE, quality: 'high', output_format: 'jpeg', background: 'opaque' }],
+        tools: [{ type: 'image_generation', size: CODEX_IMAGE_SIZE, quality: 'high', output_format: request.format ?? 'jpeg', background: 'opaque' }],
         tool_choice: { type: 'image_generation' },
         parallel_tool_calls: false
       })

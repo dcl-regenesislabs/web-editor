@@ -256,6 +256,15 @@ components; see the [service README](../packages/service/README.md).
   image-login -- --out <file>`), counts against `ASSISTANT_IMAGES_PER_DAY` (default 10 per wallet),
   and without the session tells the creator it is unavailable. The assistant offers one after the
   first build of a new game, and Scene checks warns about a built scene without one.
+- `draw_ui_style` (runs on the service, where an image model is signed in): the image model
+  draws a UI style of the game's own (window, banner, buttons, chip, close button, emblem) as one sheet over
+  a layout template the browser sends. The browser (`packages/ui/src/ai/ui-sheet.ts`) cuts it into the kit's
+  nine-slices, evens the sides that stretch and checks it: pieces in place, a calm solid middle, text that
+  reads, a main button that stands out. A failed sheet saves nothing and is drawn again with the problems
+  named, three times at most; then the assistant falls back to a baked Own style. The pictures are saved as
+  `assets/images/ui-styles/drawn-<id>-*.png` and the UI Theme's `ownStyle.drawing` names them. Each drawing
+  counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 10 per wallet, 0 turns the tool off), apart from
+  thumbnails.
   There is no shell, package installation, deletion or publishing tool.
 - `plan_game` records an editable design. The [game design skill](../packages/service/skills/game-design/SKILL.md)
   guides the coordinator. Supply exact targets, actions, producers and outcomes in `bindings`.
