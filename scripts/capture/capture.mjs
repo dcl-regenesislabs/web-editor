@@ -437,6 +437,7 @@ async function run(step) {
       return tool('scene_request', { request })
     }
     case 'set': return tool('scene_request', { request: { type: 'setParams', to: step.entity, params: step.params } })
+    case 'tool': return tool(step.tool, step.args)
     case 'play':
       await tool('playtest', { action: 'start' })
       playing = true

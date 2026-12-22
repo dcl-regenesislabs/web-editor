@@ -21,6 +21,21 @@ describe('capture scenario', () => {
     expect(steps.at(-1)).toEqual({ action: 'shot', name: '9-torch-into-the-bag', window: 'host' })
   })
 
+  it('reads the game screens scenario, which writes and attaches a script of its own', () => {
+    const screens = JSON.parse(readFileSync(new URL('./capture/scenarios/game-screens.json', import.meta.url), 'utf8'))
+    const { steps } = parseScenario(screens)
+    const tools = steps.filter((s) => s.action === 'tool')
+    expect(tools.map((s) => s.tool)).toEqual(['write_file', 'scene_request', 'scene_request'])
+    expect(tools[0].args.path).toBe('src/scripts/ScreensDemo.tsx')
+    expect(steps.filter((s) => s.action === 'shot').map((s) => s.name)).toEqual(['1-editor', '2-countdown', '3-dialog', '4-reward', '5-results', '6-leaderboard'])
+  })
+
+  it('runs any assistant tool by name, with its arguments', () => {
+    expect(parseScenario({ steps: [{ tool: 'build' }] }).steps[0]).toEqual({ action: 'tool', tool: 'build', args: {} })
+    expect(() => parseScenario({ steps: [{ tool: '' }] })).toThrow('tool (an assistant tool')
+    expect(() => parseScenario({ steps: [{ tool: 'read_file', args: 'x' }] })).toThrow("args is an object of the tool's arguments")
+  })
+
   it('defaults to a blank scene and a host called Host', () => {
     expect(parseScenario({ steps: [{ shot: 'a' }] }).scene).toEqual({ player: 'Host' })
   })

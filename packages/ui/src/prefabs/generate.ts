@@ -36,7 +36,7 @@ import { isRecord, prefabScriptPaths } from './format'
 import { prefabFoldersIn, readPrefabFolder } from './storage'
 import { healInertArtifacts } from './heal-inert'
 import { runtimeMaster, runtimeMasterPath } from './runtime-masters'
-import { vendorActionIcons } from './action-icons'
+import { refreshUiStylePictures, vendorActionIcons } from './action-icons'
 import {
   importSpecifiers,
   isVendoredCopy,
@@ -226,7 +226,7 @@ export async function maybeRefreshVendoredCopies(files: string[]): Promise<strin
   const realm = dataLayerRealm() ?? ''
   if (refreshedRealms.has(realm)) return []
   refreshedRealms.add(realm)
-  const refreshed = await refreshVendoredCopies(files)
+  const refreshed = [...await refreshVendoredCopies(files), ...await refreshUiStylePictures(files)]
   if (refreshed.length > 0) log.warn('runtime modules updated from this build', refreshed)
   return refreshed
 }

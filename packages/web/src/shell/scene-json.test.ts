@@ -73,3 +73,13 @@ it('fixes a composite holding the inspector default metadata from scene.json, no
   // a project with its composite at a legacy path is fixed there
   expect((await compositeFixes(scene, at('main.composite', composite))).map(([path]) => path)).toEqual(['main.composite'])
 })
+
+it('renames the scene for the assistant, keeping the rest of display, and refuses an empty or overlong name', () => {
+  const raw = { display: { title: 'my scene', navmapThumbnail: 'assets/images/thumbnail-1.jpg' } }
+  expect(applyAssistantSettings(raw, { title: '  Rooftop Rush ' }).display).toEqual({ title: 'Rooftop Rush', navmapThumbnail: 'assets/images/thumbnail-1.jpg' })
+  expect(applyAssistantSettings(raw, { title: 'my scene' })).toBe(raw)
+  expect(applyAssistantSettings(raw, { title: 'Roof\u202eTop\n' }).display?.title).toBe('RoofTop')
+  expect(applyAssistantSettings(raw, { title: 'Rooftop Rush', thumbnailPath: 'assets/images/thumbnail-2.jpg' }).display)
+    .toEqual({ title: 'Rooftop Rush', navmapThumbnail: 'assets/images/thumbnail-2.jpg' })
+  for (const title of ['', '   ', 7, 'x'.repeat(101)]) expect(() => applyAssistantSettings(raw, { title })).toThrow('title')
+})

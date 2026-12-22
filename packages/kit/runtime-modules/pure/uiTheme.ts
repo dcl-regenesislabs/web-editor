@@ -5,6 +5,130 @@ export interface UiColor { r: number; g: number; b: number; a: number }
 // 'Brand' is the look with no UI Theme placed: Decentraland's purple surface, the one DclModal draws, so a HUD and a
 // window match from a game's first build. A placed UI Theme picks Dark or Light.
 export type UiAppearance = 'Dark' | 'Light' | 'Brand'
+// A style is a whole look for the kit: its colours, how round its corners are, an outline, and how quickly its
+// windows open. 'Custom' is Accent Color with Dark or Light; 'Decentraland' is the brand purple and pink.
+export const UI_STYLES = ['Custom', 'Decentraland', 'Racing', 'Fantasy', 'Arcade', 'Cozy', 'Sci-Fi'] as const
+export type UiStyle = typeof UI_STYLES[number]
+
+interface StyleLook {
+  accent: string; panel: string; surface: string; hover: string; text: string; muted: string; border: string
+  success: string; danger: string
+  /** Corner radius against the kit's own (1 is the kit's), the outline's width, and how fast windows open (1 is the kit's). */
+  corner: number; outline: number; speed: number
+  /** A light look: dark text on a pale panel. */
+  light?: boolean
+}
+type StyleWithLook = Exclude<UiStyle, 'Custom' | 'Decentraland'>
+
+const STYLE_LOOKS: Record<StyleWithLook, StyleLook> = {
+  // carbon black and a signal yellow, square corners, quick
+  Racing: { accent: '#FFD000', panel: '#0E0F12', surface: '#1B1D22', hover: '#2A2D34', text: '#FFFFFF', muted: '#A7ACB6', border: '#3A3D46',
+    success: '#4ADE80', danger: '#FF6B6B', corner: 0.25, outline: 0, speed: 1.4 },
+  // dark wood and gold, round corners, a gold rim, unhurried
+  Fantasy: { accent: '#E2B04A', panel: '#2A1D13', surface: '#3A2A1C', hover: '#4B3725', text: '#F7E8C9', muted: '#CDB892', border: '#9A7440',
+    success: '#8FD694', danger: '#FF8F7A', corner: 1.5, outline: 2, speed: 0.8 },
+  // deep violet, a neon cyan rim and a hot pink accent, quick
+  Arcade: { accent: '#FF3EA5', panel: '#120A2E', surface: '#1F1546', hover: '#2D2063', text: '#FFFFFF', muted: '#B9AEE6', border: '#00E5FF',
+    success: '#5CFF9D', danger: '#FF7A9C', corner: 0.5, outline: 3, speed: 1.2 },
+  // cream and sage, very round corners, a soft green rim, slow: the one light style
+  Cozy: { accent: '#4E7D4B', panel: '#F6F0E4', surface: '#ECE4D3', hover: '#E2D8C2', text: '#2F3A2C', muted: '#5E6B57', border: '#B9C7A8',
+    success: '#197044', danger: '#B4262F', corner: 2, outline: 2, speed: 0.7, light: true },
+  // deep navy and cyan, near-square corners, a thin cyan rim, quick
+  'Sci-Fi': { accent: '#2FD3FF', panel: '#07131F', surface: '#0F2133', hover: '#183049', text: '#E6F7FF', muted: '#8FB3C7', border: '#2FD3FF',
+    success: '#4ADE80', danger: '#FF6B8A', corner: 0.15, outline: 1, speed: 1.3 }
+}
+
+/** A nine-slice's borders, as fractions of its picture: they keep their size and the middle stretches. */
+export interface UiSlices { top: number; right: number; bottom: number; left: number }
+/** A Google Fonts family the engine fetches (or a ttf in the scene), and its size against the kit's sans-serif:
+ *  a wide face is set smaller. The kit measures and draws at the same scaled size, so where the face does not load
+ *  (no network; a client that resolves no family names, like the Unity desktop explorer) the built-in face still
+ *  fits the boxes it was measured for. */
+export interface StyleFont { src: string; scale: number }
+
+/** How much of a style's desktop text scale a phone takes: its window text is already 24 and more. */
+export const PHONE_TEXT_GROWTH = 0.4
+
+/** A text size grown by a style's scale (1 for the kit's own), set in its font: what the kit both measures and draws. */
+export function styledSize(size: number, scale: number, font: StyleFont, phone: boolean): number {
+  return Math.round(size * (phone ? 1 + (scale - 1) * PHONE_TEXT_GROWTH : scale) * font.scale)
+}
+/** Text colour, with an optional drop shadow and an outline `rim` font sizes thick (1/16 by default). */
+export interface StyleInk { text: string; shadow?: string; outline?: string; rim?: number }
+/** A style's pictures (assets/images/ui-styles/<name>-<piece>.png, which the editor copies into the scene) and fonts. */
+export interface StyleArt {
+  name: string
+  fonts: { title: StyleFont; body: StyleFont; button: StyleFont }
+  title: StyleInk
+  body: StyleInk
+  button: StyleInk
+  secondary: StyleInk
+  /** Title, body and button text against the kit's sizes on a desktop; a phone's text is already large and grows less. */
+  scale: { title: number; body: number; button: number }
+  upper: { title: boolean; button: boolean }
+  align: 'center' | 'left'
+  /** What goes with a window's title: Fantasy's ribbon behind it, a short rule or a slanted stripe under it, a band
+   *  across it, in `mark`. */
+  heading: 'ribbon' | 'rule' | 'stripe' | 'band' | 'none'
+  mark: string
+  /** Fantasy's gold ornament between a window's text and its buttons. */
+  ornament: boolean
+}
+export const UI_STYLE_DIR = 'assets/images/ui-styles'
+export const UI_STYLE_PIECES = ['frame', 'button', 'secondary', 'chip', 'close'] as const
+export type UiStylePiece = typeof UI_STYLE_PIECES[number] | 'title' | 'ornament'
+export const UI_STYLE_SLICES: Record<'frame' | 'button' | 'secondary' | 'chip' | 'title', UiSlices> = {
+  frame: { top: 0.3, right: 0.3, bottom: 0.3, left: 0.3 },
+  button: { top: 0.45, right: 0.2, bottom: 0.45, left: 0.2 },
+  secondary: { top: 0.45, right: 0.2, bottom: 0.45, left: 0.2 },
+  chip: { top: 0.4, right: 0.25, bottom: 0.4, left: 0.25 },
+  title: { top: 0, right: 0.22, bottom: 0, left: 0.22 }
+}
+
+const font = (src: string, scale = 1): StyleFont => ({ src, scale })
+const STYLE_ART: Record<Exclude<UiStyle, 'Custom'>, StyleArt> = {
+  Fantasy: { name: 'fantasy', fonts: { title: font('Cinzel Decorative', 0.8), body: font('Cinzel', 0.85), button: font('Cinzel', 0.85) },
+    title: { text: '#FFE9A8', outline: '#3A0B04', rim: 1 / 12 }, body: { text: '#F3E1BB', shadow: '#000000' },
+    button: { text: '#FFE9A8', outline: '#3A0E06' }, secondary: { text: '#F3E1BB', outline: '#2A1606' },
+    scale: { title: 1.5, body: 1.3, button: 1.45 }, upper: { title: true, button: true }, align: 'center', heading: 'ribbon', mark: '#E2B04A', ornament: true },
+  Cozy: { name: 'cozy', fonts: { title: font('Fredoka', 0.95), body: font('Fredoka', 0.95), button: font('Fredoka', 0.95) },
+    title: { text: '#6B3F17', shadow: '#FFFFFF' }, body: { text: '#6B5B45' },
+    button: { text: '#FFFFFF', outline: '#2E6A24' }, secondary: { text: '#5A4A35' },
+    scale: { title: 1.75, body: 1.3, button: 1.5 }, upper: { title: false, button: false }, align: 'center', heading: 'rule', mark: '#E0B465', ornament: false },
+  'Sci-Fi': { name: 'sci-fi', fonts: { title: font('Orbitron', 0.78), body: font('Rajdhani', 1), button: font('Orbitron', 0.75) },
+    title: { text: '#E6F7FF' }, body: { text: '#9FD4EA' }, button: { text: '#00121C' }, secondary: { text: '#BFE9F7' },
+    scale: { title: 1.55, body: 1.45, button: 1.75 }, upper: { title: true, button: true }, align: 'center', heading: 'band', mark: '#2FD3FF', ornament: false },
+  Racing: { name: 'racing', fonts: { title: font('Denk One', 0.95), body: font('Denk One', 0.92), button: font('Denk One', 0.95) },
+    title: { text: '#FFFFFF', shadow: '#000000' }, body: { text: '#B8BDC7' }, button: { text: '#111111' }, secondary: { text: '#FFFFFF', shadow: '#000000' },
+    scale: { title: 1.85, body: 1.4, button: 1.55 }, upper: { title: true, button: true }, align: 'left', heading: 'stripe', mark: '#FFD000', ornament: false },
+  Arcade: { name: 'arcade', fonts: { title: font('Bangers', 1), body: font('Bangers', 1), button: font('Bangers', 1) },
+    title: { text: '#FFE14D', outline: '#7A0F55', shadow: '#000000', rim: 1 / 7 }, body: { text: '#E4DCFF' },
+    button: { text: '#FFFFFF', outline: '#063A5A', rim: 1 / 10 }, secondary: { text: '#FFFFFF', outline: '#2B0E57', rim: 1 / 10 },
+    scale: { title: 2, body: 1.45, button: 1.7 }, upper: { title: true, button: true }, align: 'center', heading: 'none', mark: '#FF3EA5', ornament: false },
+  Decentraland: { name: 'decentraland', fonts: { title: font('Montserrat', 0.88), body: font('Montserrat', 0.88), button: font('Montserrat', 0.88) },
+    title: { text: '#FFFFFF' }, body: { text: '#D9CDE6' }, button: { text: '#FFFFFF' }, secondary: { text: '#FFFFFF' },
+    scale: { title: 1.7, body: 1.3, button: 1.45 }, upper: { title: false, button: false }, align: 'center', heading: 'none', mark: '#FF2D55', ornament: false }
+}
+
+/** A style's pictures and fonts; Custom draws with colours alone. */
+export function styleArt(style: UiStyle): StyleArt | undefined {
+  return style === 'Custom' ? undefined : STYLE_ART[style]
+}
+
+/** The scene path of a style's piece. */
+export function uiStylePicture(art: StyleArt, piece: UiStylePiece): string {
+  return `${UI_STYLE_DIR}/${art.name}-${piece}.png`
+}
+
+/** Every picture the styles draw with, as scene paths. */
+export function uiStylePictures(): string[] {
+  return Object.values(STYLE_ART).flatMap((art) => [...UI_STYLE_PIECES, ...(art.heading === 'ribbon' ? ['title' as const] : []),
+    ...(art.ornament ? ['ornament' as const] : [])].map((piece) => uiStylePicture(art, piece)))
+}
+
+export function uiStyle(value: unknown): UiStyle {
+  return UI_STYLES.find((style) => style === value) ?? 'Custom'
+}
 export type UiColorToken = 'accent' | 'accentText' | 'onAccent' | 'panel' | 'text' | 'accentHover' | 'surface' | 'hover' | 'muted' | 'border' | 'tint' | 'success' | 'danger'
 export interface UiColorBinding { token: UiColorToken; fallbackAccent: string }
 const colorBindings = new WeakMap<UiColor, UiColorBinding>()
@@ -13,7 +137,7 @@ export function themeColorBinding(color: UiColor | undefined): UiColorBinding | 
   return color === undefined ? undefined : colorBindings.get(color)
 }
 
-function hexColor(hex: string): UiColor {
+export function hexColor(hex: string): UiColor {
   const value = /^#[\da-f]{6}$/i.test(hex) ? hex : '#FF2D55'
   const n = Number.parseInt(value.slice(1), 16)
   return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255, a: 1 }
@@ -31,13 +155,19 @@ function mix(a: UiColor, b: UiColor, weight: number): UiColor {
 const opaque = (color: UiColor): UiColor => ({ ...color, a: 1 })
 const WHITE: UiColor = { r: 1, g: 1, b: 1, a: 1 }
 
-export function createUiTheme(accentHex = '#FF2D55', appearance: UiAppearance = 'Dark', fallbackAccent = accentHex) {
-  const brand = appearance === 'Brand'
-  const dark = appearance !== 'Light'
+export function createUiTheme(accentHex = '#FF2D55', appearance: UiAppearance = 'Dark', fallbackAccent = accentHex, style: UiStyle = 'Custom') {
+  const look = style === 'Custom' || style === 'Decentraland' ? undefined : STYLE_LOOKS[style]
+  if (style === 'Decentraland') {
+    appearance = 'Brand'
+    accentHex = '#FF2D55'
+  }
+  if (look !== undefined) accentHex = look.accent
+  const brand = appearance === 'Brand' && look === undefined
+  const dark = look !== undefined ? look.light !== true : appearance !== 'Light'
   const accent = hexColor(accentHex)
-  const panel = brand ? opaque(dclColor.bg.surfaceBrand) : hexColor(dark ? '#16161E' : '#F7F7FA')
+  const panel = look !== undefined ? hexColor(look.panel) : brand ? opaque(dclColor.bg.surfaceBrand) : hexColor(dark ? '#16161E' : '#F7F7FA')
   const tint = mix(panel, accent, dark ? 0.16 : 0.1)
-  const text = brand ? opaque(dclColor.text.primary) : hexColor(dark ? '#FFFFFF' : '#191922')
+  const text = look !== undefined ? hexColor(look.text) : brand ? opaque(dclColor.text.primary) : hexColor(dark ? '#FFFFFF' : '#191922')
   const contrast = (a: UiColor, b: UiColor) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05)
   // Decentraland's buttons put white on its pink (a large-text contrast); any other accent keeps the 4.5 rule
   const onAccent = brand && contrast(WHITE, accent) >= 3 ? { ...WHITE } : hexColor(luminance(accent) > 0.179 ? '#000000' : '#FFFFFF')
@@ -47,18 +177,24 @@ export function createUiTheme(accentHex = '#FF2D55', appearance: UiAppearance = 
   const theme = {
     accent, accentText: { ...accentText }, onAccent, panel, text,
     accentHover: mix(accent, hexColor(luminance(accent) > 0.179 ? '#FFFFFF' : '#000000'), 0.1),
-    surface: brand ? mix(panel, WHITE, 0.1) : hexColor(dark ? '#22222C' : '#EDEDF3'),
-    hover: brand ? mix(panel, WHITE, 0.2) : hexColor(dark ? '#32323E' : '#DDDDE7'),
-    muted: brand ? opaque(dclColor.text.secondaryOnBrand) : hexColor(dark ? '#AAAAB9' : '#626274'),
-    border: brand ? mix(panel, WHITE, 0.2) : hexColor(dark ? '#3C3C4A' : '#CDCDD9'),
+    surface: look !== undefined ? hexColor(look.surface) : brand ? mix(panel, WHITE, 0.1) : hexColor(dark ? '#22222C' : '#EDEDF3'),
+    hover: look !== undefined ? hexColor(look.hover) : brand ? mix(panel, WHITE, 0.2) : hexColor(dark ? '#32323E' : '#DDDDE7'),
+    muted: look !== undefined ? hexColor(look.muted) : brand ? opaque(dclColor.text.secondaryOnBrand) : hexColor(dark ? '#AAAAB9' : '#626274'),
+    border: look !== undefined ? hexColor(look.border) : brand ? mix(panel, WHITE, 0.2) : hexColor(dark ? '#3C3C4A' : '#CDCDD9'),
     tint,
-    success: hexColor(dark ? '#4ADE80' : '#197044'),
-    danger: hexColor(dark ? '#FF839B' : '#B91C42'),
-    radius: 12,
-    gap: 12
+    success: hexColor(look?.success ?? (dark ? '#4ADE80' : '#197044')),
+    danger: hexColor(look?.danger ?? (dark ? '#FF839B' : '#B91C42')),
+    radius: Math.round(12 * (look?.corner ?? 1)),
+    gap: 12,
+    /** Corner radius against the kit's own, the outline's width (0 for none), and how fast windows open. */
+    corner: look?.corner ?? 1,
+    outline: look?.outline ?? 0,
+    speed: look?.speed ?? 1,
+    /** The style's pictures and fonts, or undefined for Custom. */
+    art: styleArt(style)
   }
   for (const key of Object.keys(theme)) {
-    if (key === 'radius' || key === 'gap') continue
+    if (key === 'radius' || key === 'gap' || key === 'corner' || key === 'outline' || key === 'speed' || key === 'art') continue
     const token = key as UiColorToken
     colorBindings.set(theme[token], { token, fallbackAccent })
   }

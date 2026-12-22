@@ -16,10 +16,10 @@ function bytesOf(body: BodyInit | null | undefined): Uint8Array | undefined {
   return body instanceof Uint8Array ? body : undefined
 }
 
-// One browser: its own store, talking to the shared service as `wallet` (null: a guest).
+// One browser: its own store, talking to the shared service as `wallet` (null: signed out).
 function device(service: FakeService, signer: string | null = WALLET, store = new ProjectStore(memoryProfile())) {
   const net = { down: false, requests: 0 }
-  const who = { wallet: signer }
+  const who = { wallet: signer, guest: false }
   const send = async (signer: string | null, url: string, init?: Parameters<SignedFetch>[1]): Promise<Response> => {
     net.requests++
     if (net.down) throw new TypeError('Failed to fetch')
@@ -38,7 +38,7 @@ function device(service: FakeService, signer: string | null = WALLET, store = ne
   )
   const engine = createSyncEngine({
     store,
-    session: () => (who.wallet === null ? null : { api, wallet: who.wallet }),
+    session: () => (who.wallet === null ? null : { api, wallet: who.wallet, guest: who.guest }),
     account: () => (who.wallet === null ? 'guest' : 'on'),
     hash: contentCid,
     title: async (id) => id,
@@ -178,6 +178,23 @@ describe('project sync', () => {
     await after(0, b.engine)
     await aSignsIn()
     expect(service.log).toEqual(['GET /projects 200', 'GET /projects 200'])
+  })
+
+  it('a guest’s scenes go to the account it signs in with next', async () => {
+    const browser = device(service, '0x' + 'c'.repeat(40))
+    browser.who.guest = true
+    const { id } = await browser.store.create('Scene', [['src/index.ts', text('v1')]])
+    await browser.engine.refresh(true)
+    await after(0, browser.engine)
+    expect(browser.engine.status().projects[id]).toEqual({ state: 'synced' })
+
+    Object.assign(browser.who, { wallet: WALLET, guest: false })
+    await browser.engine.refresh(true)
+    await after(0, browser.engine)
+    expect(browser.engine.status().projects[id]).toEqual({ state: 'synced' })
+    const elsewhere = device(service)
+    await elsewhere.engine.refresh(true)
+    expect(elsewhere.engine.remoteOnly().map((project) => project.id)).toEqual([id])
   })
 
   it('edits made while signed out are not pushed when the wallet signs back in', async () => {
@@ -331,7 +348,7 @@ describe('project sync', () => {
     expect(a.engine.status().state).toBe('synced')
   })
 
-  it('a guest’s projects stay on the device: no request is made', async () => {
+  it('signed out, projects stay on the device: no request is made', async () => {
     const guest = device(service, null)
     const { id } = await guest.store.create('Scene', [['scene.json', text('{}')]])
     await guest.engine.refresh(true)
