@@ -1,7 +1,14 @@
 import { expect, it } from 'vitest'
-import { applyAssistantSettings, compositeFixes } from './scene-json'
+import { applyAssistantSettings, compositeFixes, previewLayout } from './scene-json'
 
 const raw = { display: { title: 'Tower' }, scene: { parcels: ['0,0'], base: '0,0' }, main: 'bin/index.js' }
+
+it('refreshes the preview when landscape visibility changes on the same parcels', () => {
+  const closed = applyAssistantSettings(raw, { landscapeTerrain: false })
+  expect(previewLayout(closed)).not.toEqual(previewLayout(raw))
+  expect(previewLayout(applyAssistantSettings(closed, { title: 'Valley' }))).toEqual(previewLayout(closed))
+  expect(previewLayout(applyAssistantSettings(closed, { landscapeTerrain: true }))).toEqual(previewLayout(raw))
+})
 
 it('hides the surrounding landscape for a closed map and preserves it on later edits', () => {
   const enclosed = applyAssistantSettings(raw, { landscapeTerrain: false })

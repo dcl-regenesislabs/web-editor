@@ -43,6 +43,11 @@ export function parseSceneJson(bytes: Uint8Array | undefined): RawSceneJson | nu
 
 export const sceneJsonBytes = (raw: RawSceneJson): Uint8Array => new TextEncoder().encode(JSON.stringify(raw, null, 2) + '\n')
 
+export function previewLayout(raw: RawSceneJson | null) {
+  // Bevy chooses the surrounding landscape once per realm.
+  return JSON.stringify([raw?.scene?.parcels, raw?.scene?.base, raw?.landscapeTerrain !== false])
+}
+
 export function extensionOf(path: string): string {
   const dot = path.lastIndexOf('.')
   return dot === -1 ? '' : path.slice(dot).toLowerCase()

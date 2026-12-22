@@ -67,6 +67,7 @@ import {
   extractSettings,
   imageDataUrl,
   parseSceneJson,
+  previewLayout,
   sceneJsonBytes,
   spawnWorldPosition,
   validateSettings
@@ -190,18 +191,17 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       assets: createAssetRequests({ files: () => open.files, write: (path, bytes, expected, signal) => writeFile(open.id, path, bytes, { expected, signal }) }),
       scene: (request, signal) =>
         browserSceneRequest(request, signal, async (settings) => {
-          const layout = (raw: ReturnType<typeof parseSceneJson>) => JSON.stringify([raw?.scene?.parcels, raw?.scene?.base])
           await flushPendingSave()
-          const before = layout(parseSceneJson(await readFile(open.id, 'scene.json')))
+          const before = previewLayout(parseSceneJson(await readFile(open.id, 'scene.json')))
           await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings, open.files))
           const raw = parseSceneJson(await readFile(open.id, 'scene.json'))
           // state.scene is what the engine loaded: patch the new name so the top bar shows it now
           if (state.scene !== undefined && raw?.display?.title !== undefined && raw.display.title !== state.scene.title) state.scene = { ...state.scene, title: raw.display.title }
-          const moved = layout(raw) !== before
+          const layoutChanged = previewLayout(raw) !== before
           const parcels = raw?.scene?.parcels ?? []
           const previewParcels = parcels.map(p => p.split(',').map(Number).join(','))
           const live = state.scene?.parcels.map(p => `${p.x},${p.y}`).sort().join(';')
-          if (moved || live !== [...previewParcels].sort().join(';')) {
+          if (layoutChanged || live !== [...previewParcels].sort().join(';')) {
             if (!(await open.flush())) throw new Error(`The scene did not build${open.failure() === null ? '' : `: ${open.failure()}`}. Fix that and retry sceneSettings to load the new parcels.`)
             signal.throwIfAborted()
             const realmId = await previewIdOf(open.id)
