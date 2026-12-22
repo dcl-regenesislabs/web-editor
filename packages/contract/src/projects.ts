@@ -3,7 +3,7 @@
 
 // ---- Project sync ----
 // A shell that keeps projects itself (the web target) can copy them to the
-// signed-in account. `local`: nothing is copied (guest, no service, or another
+// signed-in account. `local`: nothing is copied (signed out, no service, or another
 // account's scene). `offline`: the copy is behind and is being retried.
 export type ProjectSyncState = 'local' | 'syncing' | 'synced' | 'offline' | 'conflict' | 'error'
 
@@ -20,7 +20,7 @@ export interface ProjectSync {
 }
 
 export interface SyncStatus {
-  // why nothing is copied, or `on`
+  // why nothing is copied ('guest': nobody is signed in), or `on`
   account: 'guest' | 'unavailable' | 'on'
   // the state that most needs attention across the projects
   state: ProjectSyncState

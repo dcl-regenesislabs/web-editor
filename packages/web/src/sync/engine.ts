@@ -112,7 +112,10 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     try {
       await t.saving
       const value = await store.syncRecord(id)
-      t.record = isRecord(value) ? { ...value, remoteDeleted: value.remoteDeleted === true } : null
+      const session = options.session()
+      // nobody signs back in as a guest: whoever comes next gets its scenes, copied as new
+      const handedOver = isRecord(value) && value.guest === true && session !== null && session.wallet !== value.wallet
+      t.record = isRecord(value) && !handedOver ? { ...value, remoteDeleted: value.remoteDeleted === true } : null
       if (isRecord(value)) for (const path of value.pending) t.pending.add(path)
     } catch (error) {
       console.warn(`[editor] could not read the sync record of ${id}`, error)
@@ -214,7 +217,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     }
 
   function push(id: string): Promise<void> {
-    return run(id, async (t, { api, wallet }) => {
+    return run(id, async (t, { api, wallet, guest }) => {
       if (t.conflict || trashedIds.has(id) || !localIds.has(id)) return
       if (t.record !== null && t.pending.size === 0) return
       const taken = [...t.pending]
@@ -238,7 +241,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
             if (failureOf(error) === 'missing-content') return put({})
             throw error
           })
-          t.record = { wallet, baseVersion: version, base: files, pending: [], remoteDeleted: false }
+          t.record = { wallet, guest, baseVersion: version, base: files, pending: [], remoteDeleted: false }
           t.agreedAt = ++clock
         }
         succeeded(t)
@@ -274,7 +277,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     const files = await fetchFiles(session.api, id, wanted, progressOf(t, progress))
     for (const [path, bytes] of files) await store.write(id, path, bytes)
     for (const path of Object.keys(local)) if (manifest.files[path] === undefined) await store.remove(id, path)
-    t.record = { wallet: session.wallet, baseVersion: manifest.version, base: manifest.files, pending: [], remoteDeleted: false }
+    t.record = { wallet: session.wallet, guest: session.guest, baseVersion: manifest.version, base: manifest.files, pending: [], remoteDeleted: false }
     t.agreedAt = ++clock
     t.pending.clear()
     t.behind = false
@@ -286,10 +289,10 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
 
   // A push the service took but whose answer never came back (the editor was closed mid-request)
   // leaves the account a version ahead holding exactly these files: agreement, not a conflict.
-  async function agreeIfSame(id: string, t: Tracked, wallet: string, theirs: RemoteManifest): Promise<boolean> {
+  async function agreeIfSame(id: string, t: Tracked, { wallet, guest }: SyncSession, theirs: RemoteManifest): Promise<boolean> {
     const files = await localFiles(store, options.hash, id, t.record?.base ?? null, [...t.pending])
     if (!sameFiles(files, theirs.files)) return false
-    t.record = { wallet, baseVersion: theirs.version, base: theirs.files, pending: [], remoteDeleted: false }
+    t.record = { wallet, guest, baseVersion: theirs.version, base: theirs.files, pending: [], remoteDeleted: false }
     t.agreedAt = ++clock
     t.pending.clear()
     t.conflict = false
@@ -316,7 +319,8 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
   }
 
   async function reconcile(id: string, isTrashed: boolean, theirs: RemoteProject | undefined, asked: number): Promise<void> {
-    await run(id, async (t, { api, wallet }) => {
+    await run(id, async (t, session) => {
+      const { api } = session
       const record = t.record
       try {
         if (isTrashed) {
@@ -371,7 +375,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
           else {
             const live = await liveManifest(api, id)
             if (live?.version === record.baseVersion) schedulePush(id, 0)
-            else if (live === null || !(await agreeIfSame(id, t, wallet, live))) t.conflict = true
+            else if (live === null || !(await agreeIfSame(id, t, session, live))) t.conflict = true
           }
           return
         }
@@ -568,7 +572,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
         localIds.add(id)
         const t = track(id)
         await t.loaded
-        t.record = { wallet: session.wallet, baseVersion: manifest.version, base: manifest.files, pending: [], remoteDeleted: false }
+        t.record = { wallet: session.wallet, guest: session.guest, baseVersion: manifest.version, base: manifest.files, pending: [], remoteDeleted: false }
         t.agreedAt = ++clock
         await persist(id, t)
         revision++
@@ -602,7 +606,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
           return
         }
         if (t.record === null || (theirs.version !== t.record.baseVersion && t.pending.size > 0)) {
-          if (t.record === null || !(await agreeIfSame(id, t, current.wallet, theirs))) t.conflict = true
+          if (t.record === null || !(await agreeIfSame(id, t, current, theirs))) t.conflict = true
           return
         }
         if (theirs.version === t.record.baseVersion) return
@@ -629,7 +633,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       const session = options.session()
       if (session === null) throw new Error('Sign in to choose which version to keep.')
       const copy = choice === 'keep-both' ? await options.duplicate(id) : null
-      const done = await run(id, async (t, { api, wallet }) => {
+      const done = await run(id, async (t, { api, wallet, guest }) => {
         const manifest = await liveManifest(api, id)
         // every file is compared with the other version, whatever was pending
         const files = await localFiles(store, options.hash, id, null, [])
@@ -640,14 +644,14 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
             files,
             baseVersion: manifest?.version ?? null
           })
-          t.record = { wallet, baseVersion: version, base: files, pending: [], remoteDeleted: false }
+          t.record = { wallet, guest, baseVersion: version, base: files, pending: [], remoteDeleted: false }
           t.agreedAt = ++clock
           t.pending.clear()
           t.conflict = false
           succeeded(t)
           await persist(id, t)
         } else {
-          await applyRemote(id, t, { api, wallet }, manifest, files)
+          await applyRemote(id, t, { api, wallet, guest }, manifest, files)
         }
         return true
       })

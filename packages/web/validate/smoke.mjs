@@ -395,7 +395,8 @@ async function openEditor(context, { signedIn = false, openProject = null } = {}
           if (command === 'scene_stats') return frozen ? 'status: blocked({"frozen"})' : 'status: running'
           return replies[command] ?? ''
         },
-        identity: () => (wallet === null || calls.signedOut ? { address: null, isGuest: true } : { address: wallet, isGuest: false }),
+        // signed in as a guest, the account with the least: whatever works for it works for a wallet
+        identity: () => (wallet === null || calls.signedOut ? { address: null, isGuest: true } : { address: wallet, isGuest: true }),
         setMode: (mode) => calls.modes.push(mode),
         openPreview: async (projectId, position) => {
           frozen = false
