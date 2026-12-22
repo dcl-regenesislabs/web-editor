@@ -168,14 +168,22 @@ Pieces that share a site split its spots. Each kind of piece gets a share of the
 the same whether the kit is ordered in one call or several. A site takes one set of pieces:
 refine them through their saved scripts, or place more with `at`.
 
-`sky` is a dome with layered mist inside the scene, saved as the locked `Atmosphere` entity, plus the hour and
-ambient light on the scene root. It is ordinary geometry because the pinned SDK and engine have no `Skybox` or
-`EnvironmentFog`; the editor view and Play draw the same thing. Each layer of mist is a ring of overlapping flat panels
-with soft ends, so it has no hard edge at eye level; looking down from above can still show faint streaks. The mobile client has not been checked yet. `hour` only lights the ground, since
-the dome hides the real sky: a night with a readable ground is a dark `zenith` at noon. Any model script can call
-`addons.atmosphere(root, { size, zenith, horizon, mist, mistColor, stars, paint })`, where `paint(ctx, width, height)`
-draws a moon, clouds or light shafts over the gradient. `{type:"sceneLight", hour, ambient, brightness}` sets the
-light alone; what it leaves out stays as it is. A model whose script calls `atmosphere` is placed without collisions.
+The Bevy explorer supports `Skybox`, `Sun` and `EnvironmentFog` on the scene root.
+The editor's pinned scene SDK omits those components. The editor uses `SkyboxTime`
+for the hour and `GlobalLight` for ambient lighting. A request such as
+`{type:"sceneLight", hour, ambient, brightness}` changes only the supplied fields.
+
+For the custom sky and mist, the editor saves a locked, collision-free `Atmosphere`
+model. Its dome covers the explorer's sky, so a dark `zenith` at noon can keep the
+ground bright. Mist uses six rings of overlapping translucent panels with soft ends.
+The rings stay fixed as the camera moves, so their shape can show at the edges or
+from above. The mobile client has not been checked yet.
+
+Any model script can call
+`addons.atmosphere(root, { size, rectangular, zenith, horizon, mist, mistColor, stars, paint })`.
+Use `rectangular: true` to cover the corners of a game map and `paint(ctx, width, height)`
+to draw a moon, clouds or light shafts over the gradient. Models that use this
+helper have collisions disabled by default.
 
 To redraw the ground itself, pass materials as the last argument in `models/src/terrain.js`:
 `addons.district(root, clips, district, 'ground', { ground, path, rock, shore })`.
