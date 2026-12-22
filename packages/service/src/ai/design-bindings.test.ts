@@ -164,3 +164,14 @@ it('requires a new game to connect its change of strategy to a real action and p
   const repeated = { ...plan, playthrough: { ...playthrough, change: playthrough.shortcut.toUpperCase() } }
   expect(() => checkDesign(repeated, designOf(repeated)!, true)).toThrow('different decision')
 })
+
+it('refuses an area above what a published scene of the footprint shows', () => {
+  const tower = (height: number, footprint = { width: 64, depth: 64 }) => {
+    const plan = { ...island, footprint, areas: [{ name: 'Summit', x: 32, z: 32, radius: 8, height, landmark: 'Spire', introduces: 'Climb', mood: 'Wind' }] }
+    return () => checkDesign(plan, designOf(plan)!)
+  }
+  // 16 parcels: 20 × log2(17) = 81.75 m
+  expect(tower(81)).not.toThrow()
+  expect(tower(82)).toThrow('Summit stands at 82 m, over the 81.75 m')
+  expect(tower(82, { width: 128, depth: 128 })).not.toThrow()
+})

@@ -1,4 +1,5 @@
 import { object } from '@dcl-editor/contract'
+import { nameKey } from '@scene/custom-components'
 import { inspectModel } from '@ui/model-info'
 import { COMPOSITE_CANDIDATES, parseSceneJson } from '../shell/scene-json'
 
@@ -188,7 +189,8 @@ export function actionChecks(
   files: ReadonlyMap<string, Uint8Array>,
   permission: boolean | null,
   canTurn = false,
-  plannedActions?: unknown
+  plannedActions?: unknown,
+  modelBuilds?: unknown
 ) {
   const path = COMPOSITE_CANDIDATES.find((p) => files.has(p))
   const scene = path && parseSceneJson(files.get(path))
@@ -241,6 +243,10 @@ export function actionChecks(
   }
   const planned = []
   if (Array.isArray(plannedActions)) {
+    // the service names a build by its target's name or id; its stand-in has no clips yet
+    const building = new Set((object(modelBuilds) && Array.isArray(modelBuilds.building) ? modelBuilds.building : [])
+      .filter((name): name is string => typeof name === 'string').map(nameKey))
+    const pending = (id: string): boolean => building.has(nameKey(id)) || building.has(nameKey(labels.get(id) ?? ''))
     for (const action of plannedActions) {
       if (!object(action) || typeof action.target !== 'string' || typeof action.id !== 'string') continue
       const matches = [...labels].filter(([, name]) => name === action.target)
@@ -254,6 +260,10 @@ export function actionChecks(
       const own = sources.get(id)
       const paths = [...(own ? [own] : []), ...(models.get(id) ?? [])]
       const animated = paths.some((file) => moving(file).has(clip))
+      if (!animated && (pending(id) || [...parents].some(([child, parent]) => parent === id && pending(child)))) {
+        planned.push({ action: action.id, target, clip, animated: 'pending' })
+        continue
+      }
       if (!animated) issues.push(action.id + ' needs the moving clip ' + clip + ' on ' + action.target + ' or a direct child.')
       planned.push({ action: action.id, target, clip, animated })
     }

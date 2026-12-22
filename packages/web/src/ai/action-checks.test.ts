@@ -233,3 +233,21 @@ it('reports target and actual moving clip evidence without rejecting runtime-onl
   ])
   expect(result.issues).toEqual([expect.stringContaining('Ring')])
 })
+
+it('reports a planned clip as pending while its model, or the model on its child, is still building', () => {
+  const composite = {
+    version: 1, components: [
+      { name: 'core-schema::Name', data: { 512: { json: { value: 'Mill' } }, 513: { json: { value: 'Mill visual' } } } },
+      { name: 'core::Transform', data: { 512: { json: { parent: 0 } }, 513: { json: { parent: 512 } } } }
+    ]
+  }
+  const files = new Map([['assets/scene/main.composite', new TextEncoder().encode(JSON.stringify(composite))]])
+  const check = (building: string[]) =>
+    actionChecks(files, null, false, [{ id: 'grind', target: 'Mill', clip: 'Turn' }], { started: true, building })
+  for (const name of ['Mill', 'mill visual', '513']) {
+    expect(check([name])).toMatchObject({ issueCount: 0, planned: [{ action: 'grind', animated: 'pending' }] })
+  }
+  for (const building of [[], ['Stove']]) {
+    expect(check(building)).toMatchObject({ issues: [expect.stringContaining('needs the moving clip Turn')], planned: [{ animated: false }] })
+  }
+})

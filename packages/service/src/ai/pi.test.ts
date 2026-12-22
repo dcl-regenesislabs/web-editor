@@ -773,6 +773,18 @@ it('keeps a new game read-only through a failed design and dispatches ready jobs
   } finally { vi.unstubAllEnvs() }
 })
 
+it('leaves an ordinary edit writable after the plan it recorded on its own is refused', async () => {
+  const { place: _place, ...placeless } = DESIGN
+  const sent: string[] = []
+  const turn = await gameTurn([...asks([['plan_game', placeless], HUD]), fauxAssistantMessage('Done.')], (tool, args) => {
+    sent.push(tool)
+    return tool === 'write_file' ? JSON.stringify({ created: true }) : answered(tool, args)
+  }, [], undefined, 'Change the sign text.')
+  expect(turn.errors).toHaveLength(1)
+  expect(turn.errors[0]).toContain('- place: ')
+  expect(sent).toContain('write_file')
+})
+
 it('takes a design as the whole plan, starts every model it is asked for at once, and asks nothing more of a game validated without play', async () => {
   const models = { style: 'brass', models: [{ into: 'Key', brief: 'A brass key', triangles: 100 }, { into: 'Skyline', brief: 'Background towers', triangles: 100 }] }
   // the models land while the code is written, so the build that follows it is after them

@@ -1,5 +1,5 @@
 // Reading and merge-writing a project's scene.json and main.composite.
-import { ASSISTANT_MAX_FILE_BYTES, alignCompositeMetadata, type SceneSettings, type SpawnPointSetting } from '@dcl-editor/contract'
+import { ASSISTANT_MAX_FILE_BYTES, MAX_FIT_PARCELS, alignCompositeMetadata, type SceneSettings, type SpawnPointSetting } from '@dcl-editor/contract'
 import { terrainHeight } from './terrain-height'
 import { BIDI } from '../store/project-store'
 import type { AssistantSceneSettings } from '@ui/ai/scene'
@@ -207,14 +207,16 @@ function fitParcels(area: unknown, base: string, existing: string[]): string[] {
   const [baseX, baseZ] = base.split(',').map(Number)
   const [left, right] = parcelSpan(x, width, baseX)
   const [bottom, top] = parcelSpan(z, depth, baseZ)
-  // Even the shortest parcel takes six bytes in a JSON list. Reject impossible fits before enumerating them.
-  if ((right - left + 1) * (top - bottom + 1) * 6 > ASSISTANT_MAX_FILE_BYTES) {
-    throw new Error('fitArea would make scene.json too large for the assistant to read.')
-  }
+  const tooLarge = (parcels: number) => new Error(`fitArea needs ${parcels} parcels, over the ${MAX_FIT_PARCELS} the assistant can grow a scene to. ` +
+    'Publishing needs LAND or a World that covers every parcel. Plan a smaller footprint.')
+  const cells = (right - left + 1) * (top - bottom + 1)
+  // before enumerating them; a larger layout the creator already has may still be fitted inside
+  if (cells > Math.max(MAX_FIT_PARCELS, existing.length)) throw tooLarge(cells)
   const union = new Set(existing)
   for (let pz = bottom; pz <= top; pz++) {
     for (let px = left; px <= right; px++) union.add(`${px},${pz}`)
   }
+  if (union.size > MAX_FIT_PARCELS && union.size > existing.length) throw tooLarge(union.size)
   return [...union]
 }
 

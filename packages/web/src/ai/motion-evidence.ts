@@ -3,7 +3,7 @@ import { object } from '@dcl-editor/contract'
 import { PLAY_EMOTE_PERMISSION } from '@ui/avatar-animations'
 
 // Static signals only. Neither an imported clip nor a call proves the hands meet the target in Play.
-export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedActions?: unknown) {
+export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedActions?: unknown, modelBuilds?: unknown) {
   const decode = new TextDecoder()
   let permission: boolean | null = null
   let canTurn = false
@@ -37,5 +37,5 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
     : !directPlayback && bundled === 0
       ? 'No direct playback found. Check how manual actions move the avatar.'
       : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
-  return { aimedActions, actions: actionChecks(files, permission, canTurn, plannedActions), permission, bundled, imported, directPlayback, stop, review }
+  return { aimedActions, actions: actionChecks(files, permission, canTurn, plannedActions, modelBuilds), permission, bundled, imported, directPlayback, stop, review }
 }
