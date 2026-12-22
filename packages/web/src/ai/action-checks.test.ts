@@ -272,6 +272,22 @@ it('requires a real moving clip and matching action, loop, mask and cleanup call
   expect(build()).toMatchObject({ blockers: [], issues: [], stop: true, directPlayback: true })
 })
 
+it('finds clip references after interpolated strings in the action controller', () => {
+  const files = scene()
+  const path = 'animations/Chop_emote.glb'
+  const encoder = new TextEncoder()
+  files.set(path, readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  files.set('scene.json', encoder.encode('{"requiredPermissions":["ALLOW_TO_TRIGGER_AVATAR_EMOTE"]}'))
+  files.set('src/scripts/Work.ts', encoder.encode([
+    "import { playAction, stopAction } from './runtime/avatarAction'",
+    'const label = (n: number) => `Combo ${n}`',
+    `playAction('chop', '${path}', false, false)`,
+    "stopAction('chop')"
+  ].join('\n')))
+  const result = motionEvidence(files, [{ id: 'chop', avatar: 'clip' }], [{ action: 'chop', path, playback: 'emote', loop: false }])
+  expect(result).toMatchObject({ blockers: [], issues: [] })
+})
+
 it('accepts a new wrist-targeted gesture baked on the real avatar rig', () => {
   const rig = avatarTemplate(readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
   const code = `

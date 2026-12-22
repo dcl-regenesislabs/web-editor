@@ -8,8 +8,9 @@ function booleanLiteral(node: ts.Node) {
   return node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword
 }
 
-function actionCalls(path: string, source: string, starts: Set<string>, stops: Set<string>) {
-  if (!source.includes('avatarAction')) return
+type MotionRefs = Record<'starts' | 'stops' | 'paths' | 'identifiers', Set<string>>
+
+function collectMotion(path: string, source: string, { starts, stops, paths, identifiers }: MotionRefs) {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
   const imports = new Map<string, string>()
   for (const statement of file.statements) {
@@ -21,6 +22,8 @@ function actionCalls(path: string, source: string, starts: Set<string>, stops: S
     }
   }
   function visit(node: ts.Node) {
+    if (ts.isStringLiteralLike(node)) paths.add(node.text)
+    if (ts.isIdentifier(node)) identifiers.add(node.text)
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && imports.has(node.expression.text)) {
       const [id, src, loop, upper] = node.arguments
       if (id && ts.isStringLiteralLike(id)) {
@@ -62,26 +65,17 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
   const starts = new Set<string>()
   const stops = new Set<string>()
   const bound = Array.isArray(plannedActions) ? plannedActions.filter(object).filter(a => a.avatar === 'clip') : []
+  const clips = Array.isArray(plannedClips) ? plannedClips.filter(object) : []
   const paths = new Set<string>()
-  let hidesPlayers = false
-  let usesPlayer = false
-  let sceneEmote = false
+  const identifiers = new Set<string>()
   for (const [path, bytes] of files) {
     if (/^custom\/.+_emote\.glb$/i.test(path)) bundled++
     if (/^animations\/.+_emote\.glb$/i.test(path)) imported++
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     const source = decode.decode(bytes)
-    if (bound.length) actionCalls(path, source, starts, stops)
-    if ((Array.isArray(plannedClips) && plannedClips.length) || (plannedActions && source.includes('AMT_HIDE_AVATARS'))) {
-      const scan = ts.createScanner(ts.ScriptTarget.Latest, true, ts.LanguageVariant.Standard, source)
-      for (let token = scan.scan(); token !== ts.SyntaxKind.EndOfFileToken; token = scan.scan()) {
-        if (token === ts.SyntaxKind.StringLiteral || token === ts.SyntaxKind.NoSubstitutionTemplateLiteral) paths.add(scan.getTokenValue())
-        if (token !== ts.SyntaxKind.Identifier) continue
-        const id = scan.getTokenText()
-        usesPlayer ||= id === 'PlayerEntity'
-        hidesPlayers ||= id === 'AMT_HIDE_AVATARS'
-        sceneEmote ||= id === 'triggerSceneEmote'
-      }
+    if (clips.length || (bound.length && source.includes('avatarAction')) ||
+        (plannedActions && source.includes('AMT_HIDE_AVATARS'))) {
+      collectMotion(path, source, { starts, stops, paths, identifiers })
     }
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
         !/\b(?:addInteractions|inputSystem\.(?:isTriggered|isPressed))\s*\(/.test(source)) aimedActions.push(path)
@@ -89,7 +83,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
     movement ||= /\bAvatarMovement\.(?:create|createOrReplace|getMutable)\s*\(/.test(source) && /\banimation\s*[:=]/.test(source)
     stop ||= /\bstopEmote\s*\(/.test(source)
   }
-  const clips = Array.isArray(plannedClips) ? plannedClips.filter(object) : []
+  const usesPlayer = identifiers.has('PlayerEntity')
   for (const action of bound) {
     const matches = clips.filter(c => c.action === action.id)
     if (!matches.length) blockers.push(action.id + ' needs a planned avatar clip.')
@@ -125,11 +119,11 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
     if (plannedClips.some(c => object(c) && c.playback === 'movement') && (!movement || !usesPlayer)) {
       issues.push('No player movement animation found. Bind the moving clips on engine.PlayerEntity via AvatarMovement.')
     }
-    if (plannedClips.some(c => object(c) && c.playback === 'emote') && ((!sceneEmote && !starts.size) || !permission)) {
+    if (plannedClips.some(c => object(c) && c.playback === 'emote') && ((!identifiers.has('triggerSceneEmote') && !starts.size) || !permission)) {
       issues.push('Check triggerSceneEmote and ALLOW_TO_TRIGGER_AVATAR_EMOTE for the planned scene emote.')
     }
   }
-  if (hidesPlayers) issues.push('Check AMT_HIDE_AVATARS. Keep the player visible unless the creator requested a separate character.')
+  if (identifiers.has('AMT_HIDE_AVATARS')) issues.push('Check AMT_HIDE_AVATARS. Keep the player visible unless the creator requested a separate character.')
   directPlayback ||= starts.size > 0
   stop ||= stops.size > 0
   const review = movement && !directPlayback && bundled === 0
