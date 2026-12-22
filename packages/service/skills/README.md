@@ -51,7 +51,7 @@ Parallel model briefs may name requiredClips; missing exports get a repair attem
 as incomplete. The coordinator still has to connect motion to gameplay.
 The browser's `search_animations`/`import_animation` tools expose the explorer's built-in emotes
 (played by id) and a catalog of clips: Creator Hub's avatar pack and the editor's own
-(`packages/ui/src/avatar-animations/SOURCES.md`). Game-feel routes sustained avatar work through those tools,
+(`packages/ui/src/avatar-animations/SOURCES.md`). [Avatar motion](game-feel/avatar-motion.md) teaches the assistant to author missing clips in the browser. Game-feel routes sustained work through these tools,
 with local-worker ownership, prop contact and interruption handling. The catalog is asset
 discovery, not a certification that every clip fits every avatar or target runtime.
 Model-building's art-direction reference also covers what to look for in the assembled editor view, adapted from the Texel Atlas inspection method to the editor's GLB authoring and DCL runtimes. Three.js renderer

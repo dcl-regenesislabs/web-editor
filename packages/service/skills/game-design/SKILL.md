@@ -42,9 +42,11 @@ Split dense scenery into reusable sections. Keep sightlines and contact clear.
 
 ## Avatar
 
-For physical actions match the gesture, prop, contact and result. Use a
-matching kit action or catalog clip. If none fits, animate the working part
-and report the gap. See game-feel/work-animation.md.
+Keep the player's avatar and wearables unless asked otherwise. Bind every
+physical verb, including implied ones. Prefer an exact prefab or catalog
+motion. Otherwise read game-feel/avatar-motion.md and author avatarMotions
+on the player rig. For riding share stance, foot contacts and +Z forward
+with equipment and controller writers. Resolve avatarMotion.blockers at build.
 
 ## Handoff
 

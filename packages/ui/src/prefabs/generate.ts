@@ -35,13 +35,11 @@ import { GAME_CONFIG_PATH } from '../gameconfig/generate'
 import { isRecord, prefabScriptPaths } from './format'
 import { prefabFoldersIn, readPrefabFolder } from './storage'
 import { healInertArtifacts } from './heal-inert'
-import { runtimeMaster, runtimeMasterPath } from './runtime-masters'
+import { runtimeMaster, shippedMasters } from './runtime-masters'
 import { refreshUiStylePictures, vendorActionIcons } from './action-icons'
 import { ensureOwnUiStyle } from './ui-style-own'
 import {
-  importSpecifiers,
   isVendoredCopy,
-  resolveSibling,
   runtimeImportsOf,
   transitiveModules
 } from './vendoring'
@@ -104,29 +102,6 @@ async function readProject(
     }
   }
   return { prefabs, scripts }
-}
-
-// The masters for `entries` and everything they import. Masters name their
-// siblings by plain relative path, so the walk resolves against the module's own
-// place in runtime-modules/ — `./runtime/x` never appears inside one.
-//
-// The bundled masters are the only source, in every build: a copy already on
-// disk is a copy of these, and this app is always the newest thing in the room.
-function shippedMasters(entries: string[]): Record<string, string> {
-  const masters: Record<string, string> = {}
-  const queue = [...entries]
-  while (queue.length > 0) {
-    const rel = runtimeMasterPath(queue.shift() as string)
-    if (rel in masters) continue
-    const text = runtimeMaster(rel)
-    if (text === null) continue
-    masters[rel] = text
-    for (const spec of importSpecifiers(text)) {
-      const dep = resolveSibling(rel, spec)
-      if (dep !== null && !(dep in masters)) queue.push(dep)
-    }
-  }
-  return masters
 }
 
 // What a vendoring pass did to the project's one shared runtime folder.
@@ -261,7 +236,7 @@ export async function vendorRegistryRuntime(files: string[]): Promise<ScriptRunt
 function scannedScripts(files: string[]): string[] {
   return files.filter((p) => {
     if (!/\.tsx?$/.test(p)) return false
-    if (p.startsWith(SCRIPTS_DIR)) return !p.startsWith(`${REGISTRY_RUNTIME_DIR}/`)
+    if (p.startsWith('src/')) return !p.startsWith(`${REGISTRY_RUNTIME_DIR}/`)
     return PREFAB_SCRIPT.test(p)
   })
 }
@@ -279,7 +254,7 @@ export async function creatorRuntimeEntries(files: string[]): Promise<string[]> 
   for (const path of scannedScripts(files)) {
     const text = await readOrNull(path)
     if (text === null) continue
-    for (const rel of runtimeImportsOf(text)) if (!entries.includes(rel)) entries.push(rel)
+    for (const rel of runtimeImportsOf(text, path)) if (!entries.includes(rel)) entries.push(rel)
   }
   return entries
 }

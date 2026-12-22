@@ -101,7 +101,7 @@ export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
         const snapshot = project.files()
         return JSON.stringify({
           ...result,
-          ...(args.reviewMotion === true ? { avatarMotion: motionEvidence(snapshot, args.plannedActions, args.modelBuilds) } : {}),
+          ...(args.reviewMotion === true ? { avatarMotion: motionEvidence(snapshot, args.plannedActions, args.plannedAvatarClips, args.modelBuilds) } : {}),
           ...(args.reviewArt === true ? { art: sceneInspection(snapshot) } : {})
         })
       }

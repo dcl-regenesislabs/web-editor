@@ -688,7 +688,7 @@ const DESIGN = {
     mastery: 'Prepare the next order while keeping two soups off the boil.',
     action: 'chop'
   },
-  bindings: { owner: 'server', targets: ['Board'], actions: [{ id: 'chop', target: 'Board', input: 'hold', result: 'slice', via: 'station' }] },
+  bindings: { owner: 'server', targets: ['Board'], actions: [{ id: 'chop', target: 'Board', input: 'hold', result: 'slice', via: 'work-station', avatar: 'chop', motion: 'knife stroke', contact: 'board height', feedback: 'tap on contact', cancel: 'release' }] },
   game: '"Mercado Rush": a street-food stall in a covered market at midday, run by 1 to 4 cooks. Everything is built from market things: counters are stacked fruit crates with a painted plank on top, stoves are cut oil drums with a grill, the sink is an enamel basin on a crate, the serving window is a striped awning with a brass bell.',
   look: 'Three colours and nothing else: chili red, market teal, cream. One material: hand-painted wood with a lighter stripe along every top edge. Every station is one family: same crate base, same plank top, same stripe, and a painted sign on its front with an icon of what it does. Stations are 2.4 m wide and 1.1 m tall so they read from the game camera; food on a counter is 0.5 m or larger. No text lying on the floor: words live on the signs and on the screen.',
   place: 'A covered market hall: a chequered red and cream tile floor, teal fruit stalls closing every side, striped red and cream awnings with hanging lamps overhead. The camera looks down from the south and frames the whole stall.',
@@ -757,6 +757,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
   const faux = registerTestModel()
   let writers = 0
   const briefs: string[] = []
+  const moduleBriefs: string[] = []
   faux.setResponses(Array.from({ length: responses.length + 8 }, (): FauxResponseFactory => (context, options, state, model) => {
     if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('You write one three.js model script'))) {
       writers++
@@ -764,6 +765,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
       return fauxAssistantMessage('root.clear()')
     }
     if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('Write one new TypeScript file'))) {
+      moduleBriefs.push(textOf(context.messages.filter(message => message.role !== 'system')))
       return fauxAssistantMessage('export const go = () => 1')
     }
     const next = responses.shift() ?? fauxAssistantMessage('Sent back once more.')
@@ -781,9 +783,95 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
     })
     const errors = (snapshot as FileEntry[]).slice(restore.length).flatMap(entry =>
       entry.type === 'message' && entry.message.role === 'toolResult' && entry.message.isError ? [JSON.stringify(entry.message.content)] : [])
-    return { answer, followUps, writers, briefs, errors, snapshot, unasked: responses.length, timing: agent.takeTiming?.() }
+    return { answer, followUps, writers, briefs, moduleBriefs, errors, snapshot, unasked: responses.length, timing: agent.takeTiming?.() }
   } finally { agent.dispose() }
 }
+
+it('resolves a catalog action before script writing', async () => {
+  const path = 'animations/Chop_emote.glb'
+  const job = { action: 'chop', name: 'Slice', playback: 'emote', loop: true, ref: 'editor:chop' }
+  const plan = {
+    ...DESIGN, bindings: { ...DESIGN.bindings, actions: [{ ...DESIGN.bindings.actions[0], via: 'Prep', avatar: 'clip' }] },
+    defer: { models: 'Keep the existing board' },
+    modules: { contract: 'Control Board', files: [{ path: 'src/scripts/Prep.ts', job: 'Handle work' }] }
+  }
+  const events: string[] = []
+  const turn = await gameTurn([...asks([
+    ['plan_game', plan], ['plan_game', { retry: true, avatarMotions: [job] }], ['build', {}]
+  ]), fauxAssistantMessage('Done.')], (tool, args) => {
+    if (tool === 'asset_request' && args.action === 'import_animation') {
+      events.push(String(args.ref))
+      return JSON.stringify({ path, seconds: 0.6 })
+    }
+    if (tool === 'read_file' && args.path === 'src/scripts/runtime/avatarAction.ts')
+      return JSON.stringify({ content: 'export function playAction() {}' })
+    if (tool === 'write_file') {
+      events.push('write')
+      return JSON.stringify({ created: true })
+    }
+    if (tool === 'build') expect(args.plannedAvatarClips).toMatchObject([{ action: 'chop', playback: 'emote', path }])
+    return answered(tool, args)
+  }, [], undefined, 'Make a cooking game.')
+  expect(turn.errors).toEqual([expect.stringContaining('needs avatarMotions')])
+  expect(events).toEqual(['editor:chop', 'write'])
+  expect(turn.moduleBriefs[0]).toContain(path)
+  expect(turn.moduleBriefs[0]).toContain('avatarAction.ts')
+  expect(recordedDesign(turn.snapshot)?.text).toContain(path)
+  const edit = { ...DESIGN, bindings: plan.bindings, look: 'Enamel' }
+  const revised = await gameTurn([...asks([['plan_game', edit], ['build', {}]]), fauxAssistantMessage('Updated.')], (tool, args) => {
+    if (tool === 'build') expect(args.plannedAvatarClips).toMatchObject([{ action: 'chop', path }])
+    return answered(tool, args)
+  }, turn.snapshot)
+  expect(revised.errors).toEqual([])
+  const design = recordedDesign(revised.snapshot)!
+  expect(design.source?.avatarClips).toEqual(recordedDesign(turn.snapshot)?.source?.avatarClips)
+  const removed = await gameTurn([...asks([
+    ['plan_game', { revise: design.revision!, bindings: DESIGN.bindings }]
+  ]), fauxAssistantMessage('Revised.')], answered, revised.snapshot)
+  expect(removed.errors).toEqual([])
+  expect(recordedDesign(removed.snapshot)?.source).not.toHaveProperty('avatarClips')
+})
+
+it('waits for real avatar clips before dispatch and restores paths without the pose programs', async () => {
+  const path = 'animations/kneel-20134a21_emote.glb'
+  const job = { action: 'chop', name: 'Kneel', playback: 'movement', loop: true, code: 'pose(0,{});pose(1,{})' }
+  const plan = {
+    ...DESIGN, bindings: { ...DESIGN.bindings, actions: [{ ...DESIGN.bindings.actions[0], avatar: 'clip' }] }, avatarMotions: [job], defer: { models: 'Keep existing equipment' },
+    modules: { contract: 'Use Board', files: [{ path: 'src/scripts/Control.ts', job: 'Control player' }] }
+  }
+  const events: string[] = []
+  const turn = await gameTurn([...asks([
+    ['plan_game', { ...plan, avatarMotions: [{ ...job, action: 'unknown' }] }],
+    ['plan_game', { retry: true, avatarMotions: [job] }],
+    ['plan_game', { retry: true, avatarMotions: [job] }], ['build', {}]
+  ]), fauxAssistantMessage('Done.')], (tool, args) => {
+    if (tool === 'scene_request' && object(args.request) && args.request.avatar === true) {
+      expect(args.request).toEqual({ type: 'buildModel', avatar: true, name: 'Kneel', loop: true, code: job.code })
+      events.push('bake')
+      if (events.length === 1) throw Error('Foot out of reach')
+      return JSON.stringify({ path, seconds: 1 })
+    }
+    if (tool === 'read_file' && args.path === 'src/scripts/runtime/ride.ts') return JSON.stringify({ content: 'export function rideFrame() {}' })
+    if (tool === 'write_file') {
+      events.push('write')
+      return JSON.stringify({ created: true })
+    }
+    if (tool === 'build') expect(args.plannedAvatarClips).toMatchObject([{ action: 'chop', playback: 'movement', path }])
+    return answered(tool, args)
+  }, [], undefined, 'Make a game.')
+  expect(turn.errors).toEqual([expect.stringContaining('Unknown avatar motion action'), expect.stringContaining('Foot out of reach')])
+  expect(events).toEqual(['bake', 'bake', 'write'])
+  expect(turn.moduleBriefs).toHaveLength(1)
+  expect(turn.moduleBriefs[0]).toContain(path)
+  expect(turn.moduleBriefs[0]).toContain('AvatarMovement.createOrReplace(engine.PlayerEntity')
+  expect(turn.moduleBriefs[0]).toContain('...rideFrame(heading, downhill, bank)')
+  expect(turn.moduleBriefs[0]).toContain('mountGear(visual, localOffset)')
+  expect(turn.moduleBriefs[0]).toContain('ride.ts')
+  expect(turn.moduleBriefs[0]).not.toContain(job.code)
+  const design = recordedDesign(turn.snapshot)!
+  expect(design.text).toContain(path)
+  expect(design.source).not.toHaveProperty('avatarMotions')
+})
 
 it('keeps a new game read-only through a failed design and dispatches ready jobs on acceptance', async () => {
   const sent: string[] = []
@@ -849,7 +937,7 @@ it('holds the writers when an obstacle course can ship without a planned decisio
   const course = {
     ...old, game: 'Collect three tokens and reach the arch', loop: 'Jump the same gap and sweeper each time',
     footprint: { width: 64, depth: 64 },
-    bindings: { owner: 'local', targets: ['Gate'], actions: [{ id: 'pass', target: 'Gate', via: 'Rules', input: 'run', result: 'finish' }] },
+    bindings: { owner: 'local', targets: ['Gate'], actions: [{ id: 'pass', target: 'Gate', via: 'Rules', input: 'run', result: 'finish', avatar: 'native' }] },
     modules: { contract: 'Use Gate', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] },
     defer: { models: 'Use existing objects' }
   }
