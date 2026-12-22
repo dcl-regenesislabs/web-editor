@@ -39,7 +39,9 @@ function AssistantToggle(): JSX.Element {
   return (
     <button
       className={cx('eui-topbar-btn eui-topbar-assistant', open && 'on')}
-      {...labelTip(open ? 'Hide the assistant' : working ? 'The assistant is working. Show it' : 'Show the assistant')}
+      aria-label={working ? 'Assistant, working' : 'Assistant'}
+      aria-pressed={open}
+      data-tip={open ? 'Hide the assistant' : working ? 'The assistant is working. Show it' : 'Show the assistant'}
       onClick={(e) => {
         // a mouse press would leave the focus here, and the next jump (Space) in the game would press it again
         if (e.detail > 0) e.currentTarget.blur()

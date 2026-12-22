@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { EditorShell, HostState, ServersReady } from '@dcl-editor/contract'
+import { DOWNLOADING_SCENE, type EditorShell, type HostState, type ServersReady } from '@dcl-editor/contract'
 import { state } from '@scene/state'
 import { notify } from '@scene/reactive'
 import { type DclEditorHost, setHost } from '../../engine/hosted'
@@ -34,7 +34,7 @@ const pass = async (ms: number): Promise<void> => {
 }
 async function open(thumbnail: string | null = null): Promise<void> {
   Object.defineProperty(window, 'editorShell', { configurable: true, value: {
-    getState: async () => ({ logs: ['Downloading from your account… 3/3', 'Building the scene…'], projects: [{ path: 'p1', title: 'Moon Race', thumbnail }] }) as Partial<HostState> as HostState,
+    getState: async () => ({ logs: [`${DOWNLOADING_SCENE} 3/3`, 'Building the scene…'], projects: [{ path: 'p1', title: 'Moon Race', thumbnail }] }) as Partial<HostState> as HostState,
     onStackLog: (cb) => { log = cb },
     onServersReady: (cb) => { ready = cb },
     onServersError: (cb) => { failed = cb },
@@ -102,11 +102,11 @@ describe('Simple mode\'s loading screen', () => {
 
   it('counts a download, and only the one going on now', async () => {
     await open()
-    expect(screen()?.textContent).not.toContain('Downloading')
-    run(() => log('Downloading from your account… 1/9'))
-    expect(screen()?.textContent).toContain('Downloading from your account… 1/9')
+    expect(screen()?.textContent).not.toContain(DOWNLOADING_SCENE)
+    run(() => log(`${DOWNLOADING_SCENE} 1/9`))
+    expect(screen()?.textContent).toContain(`${DOWNLOADING_SCENE} 1/9`)
     run(() => log('Building the scene…'))
-    expect(screen()?.textContent).not.toContain('Downloading')
+    expect(screen()?.textContent).not.toContain(DOWNLOADING_SCENE)
   })
 
   it('offers the ways out once it takes long, and never the logs', async () => {

@@ -126,14 +126,15 @@ describe('the entry-mode top bar', () => {
   it.each([{ playing: false }, { playing: true }])('hides the chat and brings it back (playing: $playing)', ({ playing }) => {
     const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing={playing} fullScreen={playing} />)
     const toggle = view.find('.eui-topbar-assistant')
+    const said = (): Array<string | null | undefined> => ['aria-label', 'aria-pressed', 'data-tip'].map((name) => toggle?.getAttribute(name))
     view.click(toggle)
     expect(chrome.assistantOpen).toBe(false)
-    expect(toggle?.getAttribute('aria-label')).toBe('Show the assistant')
+    expect(said()).toEqual(['Assistant', 'false', 'Show the assistant'])
     run(() => (aiStore.turnRunning = true))
-    expect(toggle?.getAttribute('aria-label')).toBe('The assistant is working. Show it')
+    expect(said()).toEqual(['Assistant, working', 'false', 'The assistant is working. Show it'])
     view.click(toggle)
     expect(chrome.assistantOpen).toBe(true)
-    expect(toggle?.getAttribute('aria-label')).toBe('Hide the assistant')
+    expect(said()).toEqual(['Assistant', 'true', 'Hide the assistant'])
     view.unmount()
   })
 

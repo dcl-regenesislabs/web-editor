@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ServersReady } from '@dcl-editor/contract'
+import { DOWNLOADING_SCENE, type ServersReady } from '@dcl-editor/contract'
 import { Button, Spinner } from '../../ds'
 import { DclAlert } from '../../dcl-icons'
 import { useStore } from '../../core/store'
@@ -65,7 +65,7 @@ export function SceneLoader(props: { project: string }): JSX.Element {
     <SceneOpening
       project={props.project}
       scene={scene}
-      progress={last?.startsWith('Downloading from your account') ? last : null}
+      progress={last?.startsWith(DOWNLOADING_SCENE) ? last : null}
       opened={ready !== null}
     />
   )
