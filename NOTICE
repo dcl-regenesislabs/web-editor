@@ -9,4 +9,4 @@ by Tom Steventon, used with the author's permission; the UI Theme style pictures
 packages/kit/runtime-assets/ui-styles/ and packages/ui/src/prefabs/ui-style-data.ts are made from it.
 packages/ui/src/dcl-icons.tsx holds icon drawings from the DCL-ONE design system
 (github.com/decentraland/dcl-one, library/ui/foundations/icons at commit ab4194661a), a repository
-under AGPL-3.0; the drawings are used here with permission.
+under AGPL-3.0; Decentraland Regenesis Labs (github.com/dcl-regenesislabs) is authorized to use them here.
