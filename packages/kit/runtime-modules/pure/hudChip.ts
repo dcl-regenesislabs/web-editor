@@ -16,12 +16,13 @@ export interface HudChipSizes { text: number; small: number; pad: number; gap: n
 /** The chip's width and its label's. The engine wraps an auto-width label at its narrowest, so the label gets a
  *  width of its own. The chip is never narrower than it was and never wider than `max` (its HUD column): there a
  *  long label keeps what is left and wraps. The engine also wraps text that fits its width, so `oneLine` and
- *  `valueFits` say when the label and the value are measured to fit, to draw them without wrapping. */
-export function hudChipWidth(chip: HudChipContent, size: HudChipSizes, iconSize: number, max: number): { width: number; label: number; oneLine: boolean; valueFits: boolean } {
+ *  `valueFits` say when the label and the value are measured to fit, to draw them without wrapping. `wide` is how
+ *  much wider than the built-in faces a style's fonts are (./uiTheme fontWidth). */
+export function hudChipWidth(chip: HudChipContent, size: HudChipSizes, iconSize: number, max: number, wide = { label: 1, value: 1 }): { width: number; label: number; oneLine: boolean; valueFits: boolean } {
   // the value is measured at the size it kicks to when it changes, so the kick does not run it over the label
-  const rest = 3 * size.pad + (chip.icon ? iconSize + size.gap : 0) + Math.ceil(chip.value.length * size.text * MONO_EM * KICK.peak) +
+  const rest = 3 * size.pad + (chip.icon ? iconSize + size.gap : 0) + Math.ceil(chip.value.length * size.text * MONO_EM * wide.value * KICK.peak) +
     (chip.label === undefined ? 0 : size.gap)
-  const label = chip.label === undefined ? 0 : sansTextWidth(chip.label, size.small)
+  const label = chip.label === undefined ? 0 : sansTextWidth(chip.label, size.small * wide.label)
   const width = Math.min(max, Math.max(HUD_CHIP_MIN_WIDTH, rest + label))
   const fitted = Math.max(0, Math.min(label, width - rest))
   // text the font tables do not cover is only estimated, so it keeps wrapping rather than run past its box

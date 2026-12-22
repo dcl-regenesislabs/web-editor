@@ -72,6 +72,12 @@ export interface UiSlices { top: number; right: number; bottom: number; left: nu
  *  fits the boxes it was measured for. */
 export interface StyleFont { src: string; scale: number }
 
+/** How much wider than the built-in faces to measure text drawn in this font at its full size, as the HUD draws it.
+ *  The 8% covers the bold weight: measured on the fonts the styles use, their words are up to 1.07 / scale wide. */
+export function fontWidth(font: StyleFont | undefined): number {
+  return font === undefined ? 1 : Math.max(1, 1.08 / font.scale)
+}
+
 /** How much of a style's desktop text scale a phone takes: its window text is already 24 and more. */
 export const PHONE_TEXT_GROWTH = 0.4
 

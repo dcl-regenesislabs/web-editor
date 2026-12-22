@@ -36,7 +36,7 @@ import { ThemedEntity, UiText, uiSizes } from './uiComponents'
 import { addHudItem, HUD_COLUMN_WIDTH } from './hudLayout'
 import { changedFor, countedValue } from './uiMotion'
 import { kickScale } from './pure/uiMotion'
-import { uiStylePicture, UI_STYLE_SLICES, type UiColor, type UiTheme } from './pure/uiTheme'
+import { fontWidth, uiStylePicture, UI_STYLE_SLICES, type UiColor, type UiTheme } from './pure/uiTheme'
 
 // a style's rim (Fantasy's gold, Arcade's neon), thinner on a HUD piece than on a window
 function hudRim(theme: UiTheme): { borderWidth?: number; borderColor?: UiTheme['border'] } {
@@ -73,7 +73,8 @@ export function HudChip(props: { value: string; label?: string; icon?: string; t
   const size = uiSizes('hud')
   const height = hudChipHeight()
   const iconSize = height - 2 * size.pad
-  const fit = hudChipWidth({ label: props.label, value: props.value, icon: props.icon !== undefined }, size, iconSize, props.width ?? HUD_COLUMN_WIDTH)
+  const fit = hudChipWidth({ label: props.label, value: props.value, icon: props.icon !== undefined }, size, iconSize, props.width ?? HUD_COLUMN_WIDTH,
+    { label: fontWidth(theme.art?.fonts.body), value: fontWidth(theme.art?.fonts.title) })
   // a changed value kicks and a whole number counts up to it (./uiMotion)
   const key = props.id ?? `hud-chip:${props.label ?? ''}`
   const shown = props.still === true ? props.value : countedValue(key, props.value)
@@ -103,7 +104,7 @@ export function HudObjective(props: { text: string; width?: number; id?: string;
   const face = chipFace(theme, theme.tint)
   return <ThemedEntity uiTransform={{ width, height, padding: { left: size.pad, right: size.pad }, ...face.shape,
     flexShrink: 0, pointerFilter: 'none' }} uiBackground={face.background}>
-    <UiText value={props.text} color={theme.text} size={size.small} height={height} align="middle-center" font={theme.art?.fonts.body} nowrap={sansFits(props.text, size.small, width - 2 * size.pad)}
+    <UiText value={props.text} color={theme.text} size={size.small} height={height} align="middle-center" font={theme.art?.fonts.body} nowrap={sansFits(props.text, size.small * fontWidth(theme.art?.fonts.body), width - 2 * size.pad)}
       uiTransform={{ elementId: props.id ?? 'hud-objective' }} />
   </ThemedEntity>
 }
@@ -116,7 +117,7 @@ export function HudStatus(props: { text: string; tone?: HudTone; width?: number;
   const face = chipFace(theme, theme.panel)
   return <ThemedEntity uiTransform={{ width, height, padding: { left: size.pad * 1.5, right: size.pad }, ...face.shape,
     flexShrink: 0, pointerFilter: 'none' }} uiBackground={face.background}>
-    <UiText value={props.text} color={toneColor(theme, props.tone)} size={size.small} height={height} font={theme.art?.fonts.body} nowrap={sansFits(props.text, size.small, width - 2.5 * size.pad)}
+    <UiText value={props.text} color={toneColor(theme, props.tone)} size={size.small} height={height} font={theme.art?.fonts.body} nowrap={sansFits(props.text, size.small * fontWidth(theme.art?.fonts.body), width - 2.5 * size.pad)}
       uiTransform={{ elementId: props.id ?? 'hud-status' }} />
   </ThemedEntity>
 }
