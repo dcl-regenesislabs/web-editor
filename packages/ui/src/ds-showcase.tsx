@@ -83,26 +83,28 @@ function Story(props: { title: string; children: ReactNode }): JSX.Element {
 
 // ---------- foundations ----------
 const PALETTE: Array<{ name: string; varName: string; hex: string; dark?: boolean }> = [
-  { name: 'Brand / Violet', varName: '--brand', hex: '#982de2' },
-  { name: 'Brand hover', varName: '--brand-hover', hex: '#ad4af0' },
+  { name: 'Brand / Ruby', varName: '--brand', hex: '#ff2d55' },
+  { name: 'Brand hover', varName: '--brand-hover', hex: '#ff4a6c' },
+  { name: 'Dialog surface', varName: '--surface-brand', hex: '#4c147c' },
   { name: 'Panel', varName: '--panel', hex: '#161518' },
-  { name: 'Accent / Orange', varName: '--accent', hex: '#ff743a', dark: true },
+  { name: 'Accent / Orange', varName: '--accent', hex: '#ff7439', dark: true },
   { name: 'Text / Snow', varName: '--text', hex: '#fcfcfc', dark: true },
   { name: 'Gold', varName: '--gold', hex: '#ffc95b', dark: true },
-  { name: 'Purple', varName: '--purple', hex: '#982de2' },
   { name: 'Green', varName: '--green', hex: '#30cd00', dark: true },
   { name: 'Lavender', varName: '--lavender', hex: '#c640cd' },
-  { name: 'Error', varName: '--error', hex: '#ff2424' },
-  { name: 'Success', varName: '--success', hex: '#44b600', dark: true }
+  { name: 'Error', varName: '--error', hex: '#fb3b3b' },
+  { name: 'Success', varName: '--success', hex: '#34ce77', dark: true },
+  { name: 'Warning', varName: '--warning', hex: '#fe9c2a', dark: true }
 ]
 
 const FILLS = ['--fill-1', '--fill-2', '--fill-3', '--fill-4', '--fill-5', '--line', '--white-10']
 const INKS = ['--ink-95', '--ink-85', '--ink-7', '--ink-65', '--ink-6', '--ink-45']
-const RADII = ['--r-xs', '--r-control', '--r-card', '--r-panel', '--r-pill']
+const RADII = ['--r-xs', '--r-control', '--r-control-lg', '--r-card', '--r-panel', '--r-pill']
 const TYPE: Array<{ token: string; weight: number }> = [
   { token: '--fs-2xs', weight: 600 },
   { token: '--fs-xs', weight: 600 },
   { token: '--fs-sm', weight: 500 },
+  { token: '--fs-body', weight: 500 },
   { token: '--fs-md', weight: 500 },
   { token: '--fs-lg', weight: 600 },
   { token: '--fs-xl', weight: 700 },
@@ -242,7 +244,7 @@ function TokenBars(props: { tokens: string[]; color: string; maxWidth: number })
 function Buttons(): JSX.Element {
   return (
     <>
-      <div className="ds-h2">Pill CTA (react-web)</div>
+      <div className="ds-h2">CTA</div>
       <div className="ds-grid">
         <Story title="primary · xs / sm / md / lg / xl">
           <Button variant="primary" size="xs">Jump in</Button>
@@ -423,7 +425,7 @@ function SlidersAndToggles(): JSX.Element {
 
 function Inputs(): JSX.Element {
   const [num, setNum] = useState('42')
-  const [color, setColor] = useState('#982de2')
+  const [color, setColor] = useState('#ff2d55')
   const [q, setQ] = useState('')
   return (
     <div className="ds-grid">
@@ -741,7 +743,7 @@ function Showcase(): JSX.Element {
           <h1 className="ds-h1">{section.label}</h1>
           <p className="ds-lead">
             Live components rendered from the editor’s own stylesheet (<code style={{ fontFamily: 'var(--font-mono)' }}>styles.ts</code>) and{' '}
-            <code style={{ fontFamily: 'var(--font-mono)' }}>ds/</code> primitives — Explorer 2.0 tokens ported from bevy-explorer react-web.
+            <code style={{ fontFamily: 'var(--font-mono)' }}>ds/</code> primitives — the DCL-ONE design system’s tokens (dcl-one library/ui).
           </p>
           <Section />
         </div>

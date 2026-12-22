@@ -42,7 +42,7 @@ export function PhoneLinkModal(props: { onClose: () => void }): JSX.Element {
           <p style={{ margin: 0, textAlign: 'center' }}>
             Scan it with the Decentraland app on your phone. It follows every change while this tab stays open.
           </p>
-          <p style={{ margin: 0, fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-sm)', wordBreak: 'break-all', userSelect: 'text' }}>{link.link}</p>
+          <p style={{ margin: 0, fontSize: 'var(--fs-sm)', wordBreak: 'break-all', userSelect: 'text' }}>{link.link}</p>
         </div>
       )}
     </Modal>

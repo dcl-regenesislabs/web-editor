@@ -40,7 +40,7 @@
   display: flex; flex-direction: column; align-items: center; gap: var(--space-4);
   padding: var(--space-7); text-align: center;
 }
-.eui-loading-x { font-size: var(--fs-2xl); color: var(--error); }
+.eui-loading-x { display: inline-flex; color: var(--error); }
 .eui-loading-title { font-size: var(--fs-xl); font-weight: 600; }
 .eui-loading-sub {
   font-size: var(--fs-lg); color: var(--text-3);
@@ -91,30 +91,31 @@
 }
 .eui-topbar.entry > * { pointer-events: auto; }
 .eui-topbar.entry .eui-topbar-title {
-  padding: 6px 12px; border-radius: var(--r-control);
+  display: flex; align-items: center; min-width: 0;
+  height: var(--control-h-md); padding: 0 14px; border-radius: var(--r-control-lg);
   background: var(--paper); border: 1px solid var(--divider);
 }
 .eui-topbar-home, .eui-topbar-btn {
   display: flex; align-items: center; justify-content: center;
   width: var(--control-h-md); height: var(--control-h-md);
-  border-radius: var(--r-control); border: 1px solid var(--divider);
-  background: var(--paper); color: var(--text-2); cursor: pointer;
+  border-radius: var(--r-control-lg); border: 1px solid var(--divider);
+  background: var(--paper); color: var(--text); cursor: pointer;
 }
-.eui-topbar-home:hover, .eui-topbar-btn:hover { color: var(--text); background: var(--paper-hi); }
-.eui-topbar-btn.on { color: var(--primary); border-color: var(--primary-border); background: var(--primary-selected); }
+.eui-topbar-home:hover, .eui-topbar-btn:hover { background: var(--raised); }
+.eui-topbar-btn.on { border-color: var(--ink-45); background: var(--raised); }
 /* labeled variant (the Preview dropdown trigger) — same chrome, own width */
-.eui-topbar-btn.wide { width: auto; padding: 0 14px; gap: 6px; font: 500 13px/1 var(--font-family); }
-/* Publish is a ds Button, whose identity is a borderless pill — but it sits in a
-   row of bordered .eui-topbar-btn controls, so it takes the row's chrome instead
-   of floating above it. Styled through the feature's own class, never by
-   restyling the primitive (R3); the ancestor + tag are what outrank the
-   primitive's two-class size and radius rules. */
-.eui-topbar button.eui-topbar-publish {
-  height: var(--control-h-md); padding: 0 18px;
-  border-radius: var(--r-control); border: 1px solid var(--brand);
-}
-.eui-topbar-publish:hover:not(:disabled) { border-color: var(--brand-hover); }
-.eui-topbar-title .eui-title { font-size: 15px; font-weight: 600; color: var(--text); }
+.eui-topbar-btn.wide { width: auto; padding: 0 14px; gap: 6px; font: 600 var(--fs-body)/1 var(--font-family); white-space: nowrap; }
+/* Play and Stop are one place: the same width, so the press that starts the game is
+   where the one that ends it will be */
+.eui-topbar-play { min-width: 86px; }
+.eui-topbar-play.stop svg { color: var(--warning); }
+/* the rest keeps its room so Stop does not move, and leaves the screen to the game */
+.eui-topbar.stop-only > :not(.eui-topbar-play) { visibility: hidden; }
+/* a guest's Publish is the secondary Button, a white wash that reads as nothing over
+   the world: it takes the row's own ground */
+.eui-topbar button.eui-topbar-publish.secondary { background: var(--paper); box-shadow: inset 0 0 0 1px var(--divider); }
+.eui-topbar button.eui-topbar-publish.secondary:hover { background: var(--raised); }
+.eui-topbar-title .eui-title { font-size: var(--fs-body); font-weight: 700; color: var(--text); }
 .eui-topbar-menu-wrap { position: relative; }
 .eui-topbar-scrim { position: fixed; inset: 0; z-index: 80; }
 /* reuse the DS .eui-ctx + .eui-menu-item; only override position (absolute
@@ -131,12 +132,13 @@
    topbar and toolbar the creator is actively using (the transport/logs stay
    reachable above it) */
 .eui-stall-notice.bottom { top: auto; bottom: 64px; }
-.eui-stall-notice .ic { color: var(--gold); font-size: 16px; flex: none; }
+.eui-stall-notice .ic { display: inline-flex; color: var(--warning); flex: none; }
+.eui-stall-notice .ic.error { color: var(--error); }
 .eui-stall-notice .msg { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .eui-stall-notice .msg b { font-size: var(--fs-sm); }
 .eui-stall-notice .msg span { font-size: var(--fs-xs); color: var(--text-3); line-height: 1.45; }
 .eui-stall-notice .act { flex: none; }
-.eui-stall-x { flex: none; border: 0; background: none; color: var(--text-3); cursor: pointer; font-size: 12px; padding: 4px 6px; border-radius: var(--r-control); }
+.eui-stall-x { flex: none; display: inline-flex; border: 0; background: none; color: var(--text-3); cursor: pointer; padding: 6px; border-radius: var(--r-control); }
 .eui-stall-x:hover { color: var(--text); background: var(--paper-hi); }
 
 /* ---- hidden-UI restore pill ---- */
@@ -153,4 +155,4 @@
   font-family: var(--font-mono); font-size: 11px; padding: 0 5px; margin: 0 1px;
   border: 1px solid var(--divider); border-radius: 4px; background: var(--input);
 }
-.eui-menu-note { display: block; padding: 2px 12px 8px; font: 500 10px/1.3 var(--font-family); color: var(--text-3); }
+.eui-menu-note { display: block; padding: 2px 12px 8px; font: 500 var(--fs-xs)/1.4 var(--font-family); color: var(--text-3); }
