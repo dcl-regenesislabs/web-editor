@@ -762,8 +762,8 @@ describe('assistant scene requests', () => {
     expect(result).not.toHaveProperty('replacedPrimitive')
   })
 
-  it('moves the copies of a model\'s earlier build onto its rebuild, those with its collisions to its new ones, and no copies of another file', async () => {
-    const earlier = { src: 'models/box-0badc0de.glb', visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 }
+  it.each(['', '-optimized-' + 'a'.repeat(64)])('updates copies of a rebuilt model and preserves separate collision choices (%s)', async suffix => {
+    const earlier = { src: 'models/box-0badc0de' + suffix + '.glb', visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 }
     const pine = { src: 'models/catalog/pine.glb', visibleMeshesCollisionMask: 3 }
     const budget = await sceneBudget()
     editing({
@@ -771,7 +771,8 @@ describe('assistant scene requests', () => {
       '601': { Transform: {}, GltfContainer: { src: earlier.src } },
       '602': { Transform: {}, GltfContainer: pine },
       '603': { Transform: {}, GltfContainer: pine },
-      '604': { Transform: {}, GltfContainer: earlier }
+      '604': { Transform: {}, GltfContainer: earlier },
+      '605': { Transform: {}, GltfContainer: { src: 'models/box-0badc0de-optimized-' + 'b'.repeat(64) + '.glb' } }
     })
     buildOnce(budget)
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('root'))
@@ -783,6 +784,7 @@ describe('assistant scene requests', () => {
     expect(state.snapshot['604'].GltfContainer).toEqual({ src, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
     expect(state.snapshot['601'].GltfContainer).toEqual({ src })
     expect(refined.also).toEqual([{ into: 'Box', id: '601' }, { into: 'Box', id: '604' }])
+    expect(state.snapshot['605'].GltfContainer).toEqual({ src: 'models/box-0badc0de-optimized-' + 'b'.repeat(64) + '.glb' })
 
     // an unchanged script builds the same file: a change of collisions still reaches the copies that share them
     buildOnce(budget)

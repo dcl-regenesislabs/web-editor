@@ -35,6 +35,7 @@ import { announceBuiltModel } from '../features/ai/built-models'
 import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET } from './code-model'
 import { modelLimits } from '../three/protocol'
 import { modelStats, optimizePlacedModel } from './optimize-model'
+import { generatedModelPath } from './generated-model-path'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
 import { fitModelHeight, fitNewDisplay, hasPlacementScale, modelCollisions, replacementPose, staleAnimator, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
@@ -527,7 +528,7 @@ function checkModelTarget(request: Record<string, unknown>): void {
 // Those with into's collisions then follow a change of them too.
 function earlierCopies(into: string | undefined, slug: string, rel: string, collisions: unknown): Array<{ id: string; sameCollisions: boolean }> {
   const previous = into === undefined ? undefined : state.snapshot[into]?.GltfContainer
-  if (!object(previous) || typeof previous.src !== 'string' || !new RegExp(`^models/${slug}-[0-9a-f]{8}\\.glb$`).test(previous.src)) return []
+  if (!object(previous) || typeof previous.src !== 'string' || generatedModelPath(previous.src)?.slug !== slug) return []
   const masks = (gltf: Record<string, unknown>): string => `${gltf.visibleMeshesCollisionMask}/${gltf.invisibleMeshesCollisionMask}`
   const baseline = provenanceBaseline()
   const copies = Object.entries(state.snapshot).flatMap(([id, { GltfContainer: gltf }]) => id !== into && !isReservedEntity(id) &&

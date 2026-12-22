@@ -261,6 +261,8 @@ paints into one palette texture. Different colors of the same textured finish
 share their surface maps. If a static model exceeds only the default triangle
 limit, the editor tries local mesh reduction before requesting another draft.
 The saved script stays editable and the result must pass the same limits.
+Rebuilding a generated model updates copies that use the same file, including
+an optimized version. Copies with their own collision settings keep them.
 
 Ask for an **AAA** or **high-detail** model to opt a focal piece into a larger browser build.
 For example, “Make a high-detail offshore pilot boat for inspection from one metre away, with a rotating radar.”
