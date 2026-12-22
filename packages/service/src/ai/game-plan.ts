@@ -1,4 +1,5 @@
 import { avatarMotions, withWorkMotion } from './plan-motion.ts'
+import { GAME_WORLD } from './game-world.ts'
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
 import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
@@ -69,6 +70,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   }, { description: 'Required for new games. Work through the easiest solution before choosing the world size. For free play describe a discovery.' })),
   loop: section(SECTIONS.loop), content: section(SECTIONS.content), session: section(SECTIONS.session), feedback: section(SECTIONS.feedback),
   look: section(SECTIONS.look),
+  world: Type.Optional(GAME_WORLD),
   place: section('How the environment transforms play from the opening view to the payoff. Include camera and scale.'),
   screen: section(SECTIONS.screen),
   bindings: BINDINGS,
@@ -100,7 +102,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
 
 // Catch explicit creation requests before the coordinator has selected a skill.
 export function requestsNewGame(text: string): boolean {
-  const creation = /^\W*(?:(?:please|let['’]?s|can you|could you)\s+)*(?:make|build|create|develop|generate)\s+(?:me\s+)?(?:an?|new|another)\s+/i
+  const creation = /^\W*(?:(?:please|let['’]?s|can you|could you)\s+)*(?:make|build|create|develop|generate|i want|i['’]d like)\s+(?:me\s+)?(?:an?|new|another)\s+/i
   const start = creation.exec(text)
   if (!start) return false
   const subject = text.slice(start[0].length).split(/[.,!?\n]|\s+(?:for|in|on|with|about|where|like|that|of|using|called)\s+/i, 1)[0]
@@ -115,6 +117,9 @@ const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look an
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
 export const GAME_PLAN_RULE = `Call plan_game before implementing a new game or substantial redesign.
+Design the whole setting in world in the same plan as gameplay, look, models and modules. Every fresh outdoor game, including a one-area game, needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}. Use #rrggbb colors from the same palette as the figures and props. Choose the air, light, landforms and weather for the requested mood. Let exploration include hidden destinations.
+Put spawn:[x,z] within the first area and face:[x,z] toward the first action. Supply paths between named areas for forks and loops. Use winding:true for curves. Use site:"trees" in models for tall forms and site:"cover" for ground detail designed for this place. Give them their own silhouettes and finishes. Use surroundings:true with at for hand-placed scenery. The editor builds this world and places site models automatically. Never order another ground, sky, district or sceneLight for it.
+Use world:"existing" to preserve authored land and world:"interior" only for enclosed play. The blank card meadow is fresh land.
 For a small change inspect the existing scene and revise only affected decisions. Preserve everything else.
 Only start work for a build request. For a planning request omit jobs and stop after presenting the design.`
 
@@ -131,8 +136,7 @@ export interface RecordedDesign {
 }
 
 const AREAS_HEADING = 'AREAS, in route order:'
-const AREAS_RECORDED = '\nUse the same area names, positions and heights for terrain, spawn, art and gameplay. ' +
-  'Read world-building for terrain options. Use custom geometry where the terrain helper cannot express the design.'
+const AREAS_RECORDED = '\nUse the same area names, positions and heights for art and gameplay.'
 
 export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = false): string {
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
@@ -151,7 +155,8 @@ export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = fal
 function receipt(design: RecordedDesign | undefined, fitted: boolean): string {
   if (!design?.footprint) return GAME_PLAN_RECORDED
   const { width, depth } = design.footprint
-  if (fitted) return `${GAME_PLAN_RECORDED}\nLand confirmed for ${width} × ${depth} m. Set spawn facing the opening action.`
+  if (fitted) return `${GAME_PLAN_RECORDED}\nLand confirmed for ${width} × ${depth} m.` +
+    (object(design.source?.world) ? '' : ' Set spawn facing the opening action.')
   if (object(design.source?.footprint) && design.source.footprint.fit === false) {
     return `${GAME_PLAN_RECORDED}\nKeep the existing parcels. Verify the design fits before placement.`
   }
@@ -199,6 +204,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   }
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   let place = plan.place
+  if (plan.world !== undefined) sections.push('WORLD. ' + JSON.stringify(plan.world))
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
     for (const area of plan.areas.filter(object)) {
@@ -216,13 +222,13 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     place += '\n' + route
   }
   if (Array.isArray(plan.models)) {
-    const targets = plan.models.filter(object).map(({ into, area, at, face, requiredClips, autoplay, placePrefab, also }) => {
+    const targets = plan.models.filter(object).map(({ into, area, at, face, site, requiredClips, autoplay, placePrefab, also }) => {
       const root = object(placePrefab) ? withWorkMotion({
         name: placePrefab.name, slug: placePrefab.slug, params: placePrefab.params
       }, plan.bindings) : undefined
       // the design goes to every writer: copies keep where they stand, the first 12 of a row, and how many there are
       const copies = Array.isArray(also) ? also.filter(object).map(({ into, area, at }) => ({ into, area, at })) : undefined
-      return { into, area, at, face, requiredClips, autoplay, root, also: copies?.slice(0, 12), copies: copies && copies.length > 12 ? copies.length : undefined }
+      return { into, area, at, face, site, requiredClips, autoplay, root, also: copies?.slice(0, 12), copies: copies && copies.length > 12 ? copies.length : undefined }
     })
     if (targets.length) sections.push('Planned targets. Use root.name for behavior, into for art. ' +
       'At is relative to area when named. Check placement before relying on a target. ' + JSON.stringify(targets))
@@ -287,7 +293,8 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
   const distances: string[] = []
   let farthest = 0
   let metres = 0
-  for (const [index, area] of areas.entries()) {
+  const links = object(plan.world) && Array.isArray(plan.world.paths) ? plan.world.paths : undefined
+  for (const area of areas) {
     if (names.has(area.name.trim().toLowerCase())) throw Error('Duplicate area ' + area.name)
     names.add(area.name.trim().toLowerCase())
     if (outside(area.x, area.z, area.radius)) throw Error(area.name + ' extends outside the planned ground.')
@@ -295,19 +302,22 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
       throw Error(`${area.name} stands at ${figure(area.height)} m, over the ${figure(ceiling)} m a published scene of this footprint shows. ` +
         'Lower it, or widen the footprint if the scene has more land.')
     }
-    const previous = areas[index - 1]
-    if (!previous) continue
-    const distance = Math.hypot(area.x - previous.x, area.z - previous.z)
-    metres += distance
     const start = areas[0]
     farthest = Math.max(farthest, Math.hypot(area.x - start.x, area.z - start.z) - (start.radius ?? 0) - (area.radius ?? 0))
+  }
+  const paths = links ? links.map(link => [areas.find(a => a.name === link.from), areas.find(a => a.name === link.to)])
+    : areas.slice(1).map((a, i) => [areas[i], a])
+  for (const [previous, area] of paths) {
+    if (!area || !previous) throw Error('Use planned area names for every path.')
+    const distance = Math.hypot(area.x - previous.x, area.z - previous.z)
+    metres += distance
     const gap = distance - (area.radius ?? 0) - (previous.radius ?? 0)
     const steep = Math.abs(area.height - previous.height) > gap * 0.4
     distances.push(previous.name + ' to ' + area.name + ' ' + figure(distance) + ' m' +
       (steep ? ' (needs a custom approach for this grade)' : ''))
   }
   if (areas.length === 1 && areas[0].radius) metres = 2 * areas[0].radius
-  if (metres > 0) {
+  if (metres > 0 && (!links || areas.length === 1)) {
     const route = areas.length === 1 ? 'Single area diameter' : 'Route through area centres'
     distances.push(route + ' ' + figure(metres) + ' m, about ' + figure(metres / 10) +
       ' s at 10 m/s before obstacles. Check the shortest playable shortcut too.')

@@ -682,6 +682,7 @@ const asks = (steps: readonly Asked[]) => steps.map(([name, args]) => fauxAssist
 
 /** The design the creator wrote for Build B ("Mercado Rush"), word for word, with the two headings it leaves out decided. */
 const DESIGN = {
+  world: 'interior',
   playthrough: {
     shortcut: 'Keep chopping the first order.',
     change: 'A steaming pot warns the cook to leave the board or lose the soup. Resume chopping after serving.',
@@ -955,7 +956,7 @@ it('fits the whole journey before placing art and retries a failed fit without s
     name, x, z: 64, radius: 10, height: 1, landmark: name + ' beacon', introduces: 'Deliver to ' + name, gate: '', mood: 'Mist'
   })
   const trip = {
-    ...DESIGN, footprint: { width: 224, depth: 128 },
+    ...DESIGN, world: 'existing', footprint: { width: 224, depth: 128 },
     areas: [area('Port', 20), area('Fort', 90), area('Cape', 196)],
     models: [{ into: 'Beacon', area: 'Cape', at: [1, 0, 0], brief: 'Tall lantern' }],
     defer: { modules: 'Use kit behaviors', surroundings: 'Existing coast and cliffs' }
@@ -1721,4 +1722,103 @@ it('repairs an action before dispatch, restores the accepted revision and change
   const updated = recordedDesign(next.snapshot)!
   expect(updated.revision).not.toBe(base.revision)
   expect(updated.source).toEqual({ ...base.source, look: 'Enamel and copper' })
+})
+
+it('builds the designed game world once before the first art order, including on a corrected plan', async () => {
+  const areas = [{ name: 'Picnic', x: 32, z: 14, height: 1, radius: 8, landmark: 'Tea cart', introduces: 'Feed your pet', mood: 'Honey sunlight' }]
+  const world = {
+    ground: '#91cf85', path: '#ffdda2', sky: { zenith: '#77bcdf', horizon: '#ffddb1', mist: 0.25, hour: 14, ambient: '#ffe9d1', brightness: 1 },
+    spawn: [32, 10], face: [32, 14], weather: 'leaves'
+  }
+  const cart = { into: 'Tea cart', area: 'Picnic', at: [0, 0, 0], brief: 'Painted berry cart', surroundings: true }
+  const { world: _world, ...base } = DESIGN
+  const draft = { ...base, footprint: { width: 128, depth: 128 }, areas, models: [cart], defer: { modules: 'Kit' } }
+  const events: string[] = []
+  const turn = await gameTurn([...asks([
+    ['plan_game', draft],
+    ['plan_game', { retry: true, world, models: [cart, { into: 'Berry canopy', site: 'trees', brief: 'Rounded strawberry crowns' }] }],
+    ...VALIDATED_GAME.slice(2)
+  ]), fauxAssistantMessage('Done.')], (tool, args) => {
+    if (tool === 'scene_request' && object(args.request)) {
+      const r = args.request
+      if (r.type === 'sceneSettings') events.push('fit')
+      if (r.district) {
+        events.push('world')
+        expect(r).toMatchObject({ into: 'Terrain', district: { width: 128, depth: 128, custom: { sky: world.sky, ground: world.ground }, map: { areas: [{ name: 'Picnic', height: 1 }] } } })
+        return JSON.stringify({ art: r.district, spawnApplied: true, sites: { trees: 1 }, trees: [[12, 1, 15]] })
+      }
+      if (r.type === 'batch') {
+        events.push('targets')
+        expect(r.requests).toMatchObject([{ components: { Transform: { position: { x: 32, y: 1, z: 14 } } } }, { name: 'Berry canopy' }])
+        return JSON.stringify({ results: ['510', '511'].map(id => ({ ok: true, result: { id } })) })
+      }
+    }
+    return answered(tool, args)
+  }, [], undefined, 'Make me a cozy game.')
+  expect(turn.errors).toEqual([expect.stringContaining('world')])
+  expect(events).toEqual(['fit', 'world', 'targets'])
+  expect(turn.briefs).toHaveLength(2)
+  for (const brief of turn.briefs) {
+    expect(brief).toContain(world.ground)
+    expect(brief).toContain(world.sky.horizon)
+    expect(brief).not.toContain('district landmark')
+  }
+  expect(recordedDesign(turn.snapshot)?.text).toContain(world.sky.ambient)
+  const edit = await gameTurn([...asks([
+    ['build_models', { style: '', models: [{ into: 'Extra canopy', site: 'trees', brief: 'More trees' }] }],
+    ['build_models', { style: '', models: [{ into: 'Tea cart', brief: 'Add a glazed cup' }] }],
+    ...VALIDATED_GAME.slice(2)
+  ]), fauxAssistantMessage('Updated.')], answered, turn.snapshot)
+  expect(edit.errors).toEqual([expect.stringContaining('already have their pieces')])
+  expect(edit.briefs).toHaveLength(1)
+  expect(edit.briefs[0]).toContain(world.sky.horizon)
+})
+
+it('keeps a world plan read-only until building and does not replace edited terrain on retry', async () => {
+  const world = { ground: '#142640', path: '#84577a', sky: { zenith: '#10102c', horizon: '#94577e', mist: 0.44, hour: 11, ambient: '#a6aeec', brightness: 0.72 } }
+  const areas = [{ name: 'Gate', x: 12, z: 10, radius: 6, height: 0, landmark: 'Iron gate', introduces: 'Ring the bell', mood: 'Fog' }]
+  const plan = { ...DESIGN, areas, world, footprint: { width: 28, depth: 20, fit: false } }
+  const seen: string[] = []
+  const editor = (tool: string, args: Record<string, unknown>) => {
+    if (tool === 'scene_request' && object(args.request) && args.request.district) {
+      seen.push('world')
+      throw Error('Needs untouched card terrain')
+    }
+    if (args.label === 'Placing model targets') {
+      seen.push('targets')
+      return JSON.stringify({ results: [{ ok: true, result: { id: '601' } }] })
+    }
+    return answered(tool, args)
+  }
+  const advice = await gameTurn([...asks([['plan_game', plan]]), fauxAssistantMessage('Planned.')], editor, [], undefined, 'Plan a horror game.')
+  expect(advice.errors).toEqual([])
+  expect(seen).toEqual([])
+  const jobs = { models: [{ into: 'Gate', at: [12, 0, 10], brief: 'Bent iron', surroundings: true }], defer: { modules: 'Kit' } }
+  const turn = await gameTurn([...asks([
+    ['plan_game', { ...plan, ...jobs, world: { ...world, sky: { zenith: '#10102c' } } }],
+    ['plan_game', { retry: true, world }],
+    ['plan_game', { retry: true, world: 'existing' }], ...VALIDATED_GAME.slice(2)
+  ]), fauxAssistantMessage('Built.')], editor, [], undefined, 'I want a horror game.')
+  expect(turn.errors).toEqual([expect.stringContaining('world'), expect.stringContaining('untouched')])
+  expect(seen).toEqual(['world', 'targets'])
+  expect(turn.writers).toBe(1)
+})
+
+it('keeps playable work and reports just the failed sky when a small map has no tree sites', async () => {
+  const world = { ground: '#142640', path: '#84577a', sky: { zenith: '#10102c', horizon: '#94577e', mist: 0.44, hour: 11, ambient: '#a6aeec', brightness: 0.72 } }
+  const areas = [{ name: 'Gate', x: 8, z: 8, radius: 8, height: 0, landmark: 'Iron gate', introduces: 'Ring the bell', mood: 'Fog' }]
+  const models: Asked[1][] = [{ into: 'Bell', at: [12, 0, 10], brief: 'Bent iron' }, { into: 'Ash', site: 'trees', brief: 'Twisted trees' }]
+  const plan = { ...DESIGN, areas, models, world, footprint: { width: 16, depth: 16 }, defer: { modules: 'Kit' } }
+  const turn = await gameTurn([...asks([['plan_game', plan], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Stopped.')], (tool, args) => {
+    if (tool === 'scene_request' && object(args.request) && args.request.district) {
+      return JSON.stringify({ art: args.request.district, sites: { trees: 0 }, spawnApplied: true,
+        error: 'Sky export interrupted', pending: ['Atmosphere'], retry: [{ type: 'buildModel', name: 'Atmosphere' }] })
+    }
+    if (args.label === 'Placing model targets') return JSON.stringify({ results: [{ ok: true, result: { id: '512' } }] })
+    return answered(tool, args)
+  }, [], undefined, 'Make a horror game.')
+  expect(turn.errors).toEqual([])
+  expect(turn.writers).toBe(1)
+  expect(turn.briefs[0]).toContain('Bent iron')
+  expect(JSON.stringify(turn.snapshot)).toContain('Sky export interrupted')
 })

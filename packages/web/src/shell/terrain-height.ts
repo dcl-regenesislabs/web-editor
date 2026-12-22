@@ -58,7 +58,8 @@ function surfaces(bytes: Uint8Array) {
 export function terrainHeight(files: ReadonlyMap<string, Uint8Array>, components: unknown) {
   const source = files.get('models/src/terrain.js')
   if (!source || !Array.isArray(components)) return
-  if (!new TextDecoder().decode(source.subarray(0, 64)).startsWith('const ground=addons.terrain(JSON.parse(')) return
+  const header = new TextDecoder().decode(source.subarray(0, 64))
+  if (!header.startsWith('const ground=addons.terrain(JSON.parse(') && !header.startsWith('const district = {')) return
   const records = (name: string) => {
     const part: unknown = components.find(c => object(c) && c.name === 'core::' + name)
     return object(part) && object(part.data) ? part.data : {}

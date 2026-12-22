@@ -52,7 +52,7 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   roughness/metalness are multipliers, both default 1; omit them to preserve the scan. finish:false uses scalar
   averages instead. Each surface uses three scene textures once, two with finish:false, one with both
   finish:false and relief:false. Share finishes across parts made of the same material.
-  Ground for a whole outdoor world: addons.terrain({size:[w,d],theme,areas:[{name,x,z,radius,height}],paths:[{from,to}],edge,style,features,trees,boulders})
+  For edits to existing ground scripts only, addons.terrain({size:[w,d],theme,areas:[{name,x,z,radius,height}],paths:[{from,to}],edge,style,features,trees,boulders})
   returns {group,heightAt(x,z),areas,sea:{level,depth}}; add group to root and place the model at the scene origin {x:0,y:0,z:0}.
   addons.note(...values) returns values in the build result's notes (heights to copy into game code); never throw to read them.
   Reuse built GLBs: pieces that differ only in colour (team flags, bases) are ONE model, each copy recoloured with
@@ -381,9 +381,8 @@ full size and movement range of platforms and hazards, not only centres.
 
 Ask only when a consequential choice cannot be inferred. For advice, answer without editing.
 
-Outdoors, build the ground with addons.terrain from the plan's areas (world-building skill), even for one
-area; never place the landscape, Ocean or Island prefabs. Build that ground into the scene's
-"Terrain" (into:"Terrain"): keep the areas, paths and features a creator added to models/src/terrain.js.
+For an outdoor game, design its world in plan_game with the action and areas, even for one area.
+Keep creator edits to models/src/terrain.js. Never add a second terrain, landscape, Ocean or Island prefab.
 
 Lay out stand-ins at their physical sizes. Leave clearance for movement and the camera.
 Direct the focal asset from that layout. Reuse supporting pieces and implement the rules while models build.

@@ -106,8 +106,8 @@ function glow(map: T.Texture, clear: boolean): T.MeshStandardMaterial {
 /** A sky and layered mist made of ordinary meshes, for clients without Skybox and EnvironmentFog. */
 export function atmosphere(root: T.Object3D, o: Atmosphere): void {
   const [width, depth] = o.size ?? [64, 64]
-  number(width, 0, 8, 320, 'size'); number(depth, 0, 8, 320, 'size')
-  const height = number(o.height, Math.min(60, Math.max(width, depth) * 0.72), 8, 80, 'height')
+  number(width, 0, 8, 512, 'size'); number(depth, 0, 8, 512, 'size')
+  const height = number(o.height, Math.max(8, Math.min(60, Math.max(width, depth) * 0.72)), 8, 80, 'height')
   const mist = number(o.mist, 0.3, 0, 1, 'mist')
   const stars = number(o.stars, 0, 0, 1, 'stars')
   const detailed = stars > 0 || o.paint !== undefined

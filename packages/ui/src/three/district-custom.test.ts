@@ -108,3 +108,43 @@ it('reports lamp spots at the height of the ground beside a steep path', () => {
   expect(lamps.length).toBeGreaterThan(3)
   for (const [x, y, z] of lamps) expect(Math.abs(y - height(x, z))).toBeLessThan(0.02)
 })
+
+it('paints the picnic game around all five paths, including the cross trail and two ways back', () => {
+  const areas = [
+    { name: 'Picnic', x: 32, z: 14, height: 1, radius: 8 },
+    { name: 'Orchard', x: 13, z: 32, height: 3, radius: 7 },
+    { name: 'Chimes', x: 49, z: 32, height: 3, radius: 7 },
+    { name: 'Starcrest', x: 32, z: 51, height: 6, radius: 7 }
+  ]
+  const paths = [[0, 1], [0, 2], [1, 2], [2, 3], [1, 3]].map(([a, b], i) => ({
+    from: areas[a].name, to: areas[b].name, width: i === 2 ? 3 : 4
+  }))
+  const features = [{ kind: 'mesa', x: 39, z: 83, radius: 24, height: 14 }, { kind: 'spire', x: 87, z: 43, radius: 26, height: 18 }]
+  const input = {
+    width: 128, depth: 128, seed: 26, setting: 'landscape', canopy: 24,
+    custom: { ground: '#91cf85', path: '#f8cea3', rim: 8, sky: { zenith: '#77bcdf', horizon: '#ffddb1' } },
+    map: { areas, paths, features, winding: false, spawn: [32, 10], face: [32, 14] }
+  }
+  const plan = planDistrict(input)
+  expect(plan.route).toEqual(areas)
+  expect(plan.arrival).toMatchObject({ x: 32, z: 10, height: 1 })
+  expect(plan.cameraTarget).toMatchObject({ x: 32, z: 14 })
+  expect(planDistrict(plan.spec)).toEqual(plan)
+  const options = districtOptions(plan)
+  expect(options).toMatchObject({ areas, paths, features, size: [128, 128], winding: false, trees: 0, boulders: 0 })
+  expect(options.sightline).toBeUndefined()
+  const field = terrainField(options)
+  for (const a of areas) {
+    expect(field.heightAt(a.x, a.z)).toBeCloseTo(a.height)
+    expect(field.sample(a.x, a.z).onPath).toBeGreaterThan(0)
+  }
+  const { trees, used, lamps } = ground(input)
+  expect(used).toEqual([])
+  expect(lamps).toEqual([])
+  expect(trees).toHaveLength(24)
+  for (const [x, y, z] of trees) {
+    expect(field.heightAt(x, z)).toBeCloseTo(y, 0)
+    expect(areas.every(a => field.distance(a, x, z) > 1.5)).toBe(true)
+    expect(field.segments.every(s => field.along(x, z, s).d > s.w / 2 + 1.5)).toBe(true)
+  }
+})

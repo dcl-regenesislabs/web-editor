@@ -43,9 +43,9 @@ export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
     seed: spec.seed,
     size: [spec.width, spec.depth],
     relief,
-    sightline: [route[0].name, route[route.length - 1].name],
+    sightline: spec.map ? undefined : [route[0].name, route[route.length - 1].name],
     ...(spec.setting === 'landscape' ? { grove: 'Landmark', cliff: 1.2 } : {}),
-    edge: own ? (own.rim ? 'rim' : 'open') : urban ? 'open' : 'rim',
+    edge: spec.map?.edge ?? (own ? (own.rim ? 'rim' : 'open') : urban ? 'open' : 'rim'),
     ...(own ? { cliff: own.rock ? 2 : 100, colors: { ground: own.ground, path: own.path, water: own.water, horizon: own.sky.horizon } } : urban
       ? {
           ground: 'cobblestone',
@@ -53,9 +53,11 @@ export function districtOptions(plan: DistrictPlan): Parameters<Ground>[0] {
           colors: { ground: wet ? '#656f82' : '#aba39b', path: wet ? '#4a5564' : '#83807b' }
         }
       : { colors: { ground: spec.theme === 'autumn' ? '#d7ac6e' : '#f6eadb', path: '#dfc5a7' } }),
-    areas: [...routeAreas, ...(pond ? [{ ...pond, blend: 2.2 }] : []), ...platform],
-    paths: route.slice(1).map((b, i) => ({ from: route[i].name, to: b.name, width: pathWidth })),
-    rim: own ? own.rim > 0 && { height: own.rim + spec.rise, width: Math.min(14, spec.width * 0.2) } : urban ? false : spec.setting === 'landscape'
+    areas: spec.map ? route.map(a => ({ ...a, through: true })) : [...routeAreas, ...(pond ? [{ ...pond, blend: 2.2 }] : []), ...platform],
+    paths: spec.map?.paths ?? route.slice(1).map((b, i) => ({ from: route[i].name, to: b.name, width: pathWidth })),
+    winding: spec.map?.winding,
+    features: spec.map?.features,
+    rim: own ? own.rim > 0 && { height: own.rim + spec.rise, width: Math.min(14, spec.width * 0.2, spec.depth / 2) } : urban ? false : spec.setting === 'landscape'
       ? { height: 3.2 + spec.rise, width: Math.min(15, spec.width * 0.23) }
       : { height: 9 + spec.rise, width: Math.min(11, spec.width * 0.18) },
     trees: own ? 0 : spec.canopy ?? (urban ? 0 : 19),
@@ -222,16 +224,21 @@ function weather(root: T.Group, clips: unknown[], plan: DistrictPlan) {
 function openGround(plan: DistrictPlan, height: Terrain['heightAt'], seed: number) {
   const { spec, route, pathWidth, lots, pond, arrival } = plan
   const random = seededRandom(spec.seed ^ seed)
+  const field = spec.map && terrainField(districtOptions(plan))
   const target = route[route.length - 1]
   const stop = target.z - target.radius
-  const free = (x: number, z: number, room: number) =>
-    x > room && z > room && x < spec.width - room && z < spec.depth - room &&
-    Math.hypot(x - target.x, z - target.z) > target.radius + room &&
-    (z > stop || Math.abs(x - districtSample(route, z).x) > pathWidth / 2 + room) &&
-    (!pond || Math.hypot(x - pond.x, z - pond.z) > pond.radius + 1 + room) &&
-    lots.every((l) => Math.abs(x - l.x) > (l.yaw ? l.depth : l.width) / 2 + room || Math.abs(z - l.z) > (l.yaw ? l.width : l.depth) / 2 + room)
+  const free = (x: number, z: number, room: number) => {
+    if (Math.min(x, z, spec.width - x, spec.depth - z) <= room) return false
+    if (field) return field.areas.every(a => field.distance(a, x, z) > room) &&
+      field.sample(x, z).onPath < -room && (field.edgeKind !== 'sea' || height(x, z) > field.seaLevel + room)
+    return Math.hypot(x - target.x, z - target.z) > target.radius + room &&
+      (z > stop || Math.abs(x - districtSample(route, z).x) > pathWidth / 2 + room) &&
+      (!pond || Math.hypot(x - pond.x, z - pond.z) > pond.radius + 1 + room) &&
+      lots.every((l) => Math.abs(x - l.x) > (l.yaw ? l.depth : l.width) / 2 + room || Math.abs(z - l.z) > (l.yaw ? l.width : l.depth) / 2 + room)
+  }
   // a tall piece on the straight line from the spawn would hide the landmark
   const inView = (x: number, z: number) => {
+    if (field) return false
     const t = (z - arrival.z) / (target.z - arrival.z)
     return t > -0.2 && t < 1 && Math.abs(x - arrival.x - (target.x - arrival.x) * t) < 3.5
   }
@@ -240,7 +247,14 @@ function openGround(plan: DistrictPlan, height: Terrain['heightAt'], seed: numbe
     for (let i = 0; i < wanted * 12 && spots.length < wanted; i++) {
       let x = random() * spec.width,
         z = random() * spec.depth
-      if (random() < near) {
+      const nearby = random() < near
+      if (nearby && field) {
+        const a = route[Math.floor(random() * route.length)]
+        const angle = random() * Math.PI * 2
+        const distance = a.radius + room + random() * 10
+        x = a.x + Math.cos(angle) * distance
+        z = a.z + Math.sin(angle) * distance
+      } else if (nearby) {
         z = route[0].z - 4 + random() * (target.z + target.radius + 8 - route[0].z)
         x = districtSample(route, z).x + (random() - 0.5) * 30
       }
@@ -357,7 +371,8 @@ function ownGround(root: T.Group, plan: DistrictPlan, make: Ground, surface: Sur
     if (shade) wash(node, shade)
   })
   root.add(land.group)
-  const trees = openGround(plan, land.heightAt, 2203)(Math.min(30, plan.spec.canopy || 16), 1.6, 3.6, 0.7)
+  const count = plan.spec.map ? plan.spec.canopy ?? 0 : plan.spec.canopy || 16
+  const trees = openGround(plan, land.heightAt, 2203)(Math.min(30, count), plan.spec.map ? 1.8 : 1.6, 3.6, 0.7)
   return {
     trees: trees.map((at) => at.map((n) => Math.round(n * 10) / 10)),
     // the ground beside a sloping path is not at the path's height

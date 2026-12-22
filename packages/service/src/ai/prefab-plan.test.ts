@@ -43,22 +43,10 @@ describe('planned placements', () => {
   })
 })
 
-it('uses planned terrain sizes, heights and paths in a normal editable model script', () => {
-  const origins = [{ ...ridge, radius: 6 }, { name: 'Lake', radius: 7, x: 60, z: 14, height: 4 }]
-  const world = { ...design, origins, footprint: { width: 90, depth: 60 } }
-  const ground = { type: 'buildModel', name: 'Foothills', terrain: { theme: 'autumn', trees: 90 } }
-  const result = expandLayout(ground, world) as { code: string }
-  expect(result).toMatchObject({ name: ground.name, position: { x: 0, y: 0, z: 0 } })
-  expect(result.code).toContain(JSON.stringify(JSON.stringify({
-    paths: [{ from: 'Ridge', to: 'Lake' }], winding: true, grove: 'Lake', ...ground.terrain, size: [90, 60], areas: origins
-  })))
-  const custom = expandLayout({ ...ground, terrain: { ...ground.terrain, grove: 'Ridge' } }, world) as { code: string }
-  expect(custom.code).toContain(JSON.stringify(JSON.stringify({
-    paths: [{ from: 'Ridge', to: 'Lake' }], winding: true, grove: 'Ridge', ...ground.terrain, size: [90, 60], areas: origins
-  })))
-  expect(expandLayout({ type: 'batch', requests: [ground, place] }, world)).toEqual({ type: 'batch', requests: [result, place] })
-  expect(() => expandLayout(ground, design)).toThrow(/footprint/)
-  expect(() => expandLayout({ ...ground, code: 'old' }, world)).toThrow(/custom transform/)
+it('refuses a second stock terrain request even in a layout batch', () => {
+  const ground = { type: 'buildModel', into: 'Terrain', terrain: { theme: 'meadow', trees: 54 } }
+  expect(() => expandLayout(ground, design)).toThrow('plan_game.world')
+  expect(() => expandLayout({ type: 'batch', requests: [ground, place] }, design)).toThrow('plan_game.world')
 })
 
 it('places one display piece off the avatar axis on the default start parcel, facing the visitor', async () => {

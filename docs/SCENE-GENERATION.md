@@ -91,9 +91,7 @@ Density controls the number of clusters. The border follows both sides of the pa
 clearing. Flower and fern borders add grass outside cities and snow. The planner keeps gaps
 around paths, lots and ponds. Change the seed to explore another arrangement.
 
-For a wooded game plan try about one tree per 100 square metres. Set `trees` on planned terrain.
-Meadow, autumn, spooky and snow plans with a positive tree count use the last named area as
-the grove unless you set `grove` explicitly. Dense stands reduce branch and foliage geometry
+On standalone landscape presets, dense stands reduce branch and foliage geometry
 according to the triangles left after the ground and rocks. Variants share bark mapping and
 broadleaf cards carry clusters of small leaves. For custom art use
 `grass(parent, material, base, radius, height, blades = 24, seed = 1)` on the craft kit or
@@ -110,6 +108,35 @@ of the canopy along the approach. `framing.secondary` suggests a second prop pos
 there is room. Check the size of the new prop against the space available.
 
 ### Worlds with their own look
+
+For an outdoor game, include `world` in the game design alongside `areas`,
+`footprint`, `models` and `modules`. For example, a game with a Mill and an Orchard
+can connect them across a warm hillside with these fields.
+
+```json
+{
+  "world": {
+    "ground": "#93bd65", "path": "#ecc58b", "land": "hills", "relief": 0.65,
+    "sky": {
+      "zenith": "#77c6ec", "horizon": "#fff1c8", "mist": 0.21,
+      "hour": 14, "ambient": "#fff1db", "brightness": 1
+    },
+    "spawn": [32, 12], "face": [32, 16],
+    "paths": [{ "from": "Mill", "to": "Orchard", "width": 3 }]
+  }
+}
+```
+
+The plan builds the custom district on untouched starter terrain using the
+game's map. Include a model with `site: "trees"` for tall scenery and one
+with `site: "cover"` to scatter small clusters. The editor keeps the areas
+and their connecting paths free of both. `world.canopy` sets the number of
+tall pieces, up to 30. These jobs share the first art order with the playable
+pieces. Use `world: "existing"` to keep authored land or `world: "interior"`
+for an enclosed setting. Saved scripts from earlier versions still run.
+
+For a standalone scenery request the assistant can use a generated district
+layout with one landmark.
 
 The built-in themes are landscapes: a forest, a beach, a desert. The assistant designs every village, city or
 invented world for its request, and a district request for a village or city without `custom` is refused. Scenes
@@ -380,14 +407,15 @@ On planned outdoor terrain, omitting paths joins successive areas with seeded ge
 Use `winding: false` for straight approaches, or supply explicit paths. See the
 [terrain guide](../packages/service/skills/world-building/SKILL.md) for offsets and heights.
 
-After building a planned terrain at the scene origin, set the spawn points using
-`sceneSettings`. The editor raises an assistant-supplied point below that generated
+The game design places the spawn in the first area. Use `world.spawn` and
+`world.face` in world [x, z] coordinates to compose the opening view.
+The editor raises an assistant-supplied point below the generated
 mesh to just above the exported triangle. Build inspection also reports a buried default
 spawn when the terrain arrives later. Custom scripts, transformed terrain, manual edits
 and raised platforms still need a Play check.
 
-For games played within one camera frame, set `singleView:true`, omit route areas and keep
-progression. Size the play space for the camera and reuse the current land when it fits.
+For games played within one camera frame, set `singleView:true` and keep
+progression. Give outdoor play a single area. Size the play space for the camera and reuse the current land when it fits.
 Journey plans keep the usual area and travel requirements.
 
 If the tool reports a plan schema error, send `retry: true` and the corrected top-level

@@ -9,7 +9,7 @@ import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
 export const PART_PLAN_DESCRIPTION = GAME_PLAN_DESCRIPTION +
-  ' For a new build include modules and models together. If either is absent explain why in defer. Omit jobs for planning or edits.'
+  ' For a new build include world, modules and models together. Explain missing jobs in defer. Omit jobs for planning or edits.'
 
 export const MAX_MODEL_BUILDS = 16
 export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))
@@ -50,7 +50,10 @@ export const PART_PLAN_SCHEMA = Type.Object({
   models: Type.Optional(Type.Array(Type.Object({
     into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
     surroundings: Type.Optional(Type.Boolean({ description: 'Mark the jobs that build the inhabited space around play, including sides and skyline. Required for new games unless defer.surroundings explains coverage.' })),
-    at: modelPosition, area: modelArea, face: modelFace, placePrefab: modelBehavior,
+    site: Type.Optional(Type.Union([Type.Literal('trees'), Type.Literal('cover')], {
+      description: 'Outdoor scenery on the planned ground. Use trees for repeated tall pieces or cover for low dressing. Omit at, area, face, also and placePrefab.'
+    })),
+    at: Type.Optional(modelPosition), area: modelArea, face: modelFace, placePrefab: modelBehavior,
     also: Type.Optional(Type.Array(newModelCopy, { maxItems: MAX_MODEL_COPIES })),
     collisions: Type.Optional(COLLISIONS), detail: modelDetail, ...modelMotion
   }, { additionalProperties: false }), {
@@ -69,9 +72,9 @@ export function checkAssignments(plan: Record<string, unknown>): void {
       throw Error('Include ready ' + key + ' now or explain the dependency or reason in defer.' + key + '.')
     }
   }
-  if (Array.isArray(plan.models) && !plan.models.some(m => object(m) && m.surroundings === true) &&
+  if (Array.isArray(plan.models) && !plan.models.some(m => object(m) && (m.surroundings === true || m.site)) &&
     !(object(plan.defer) && plan.defer.surroundings)) {
-    throw Error('Assign the surrounding world to models with surroundings:true, or describe its existing coverage in defer.surroundings.')
+    throw Error('Assign scenery with site or surroundings:true, or describe its existing coverage in defer.surroundings.')
   }
 }
 
@@ -157,7 +160,6 @@ export const PLACEMENT_RULE = `Include parts in plan_game. Its catalog matches a
 In a scene_request batch use at:[x,y,z] on placePrefab or createEntity. On these and planned models use face:[x,z] to aim the local -Z front toward the approach, in the same frame as at. Aim readable pieces on a surface toward the player too. A placement has its own facing even when it sits on another object. Stagger people across the view. With area:"planned area name", at is an offset from its planned ground center. Otherwise it is a world position or a local offset under parent. For new models include at and optional area or parent directly in build_models. This creates the targets for you. Omit placement on existing targets and refinements.
 For matching props order one model with also:[{into,at,area?,face?,collisions?},...]. These are independent targets sharing the same animated GLB. Use a separate brief for a distinct silhouette. Only the main target gets placePrefab.
 For interactive models include placePrefab:{slug,name,params,offset?} in the build_models item with at. This places the existing behavior once and builds into as its visual child. Use the root name for gameplay and the returned target ID for art. Pickup Item uses its own root. Work Station replaces the existing surface. No separate placement or duplicate input script. Use parent instead for a root that already exists.
-For planned outdoor ground use scene_request {type:"buildModel",into:"Terrain",terrain:{theme,seed,paths,features,...}}. Use only for fresh ground. Preserve existing creator features and paths. Size, origin and areas come from the plan. Omit paths to join consecutive areas with gentle bends, or give explicit {from,to,width?,bend?} paths. Positive bend offsets the midpoint to the right in metres, at most 20% of the clear gap and 12 m. Set winding:false for straight approaches. Use the full addons.terrain options. For forest cover allow roughly one tree per 100 square metres up to 96. Frame paths and the destination using grove with an area name. Fewer trees suit an open park. Use ordinary code for custom geometry.
 Resolve build avatarMotion.actions.issues in the normal repair pass. Use actions.progress.endings as example Task Point paths by entity ID. Look for an unintended first-action victory. A stranded sequence needs a way back, such as a renewable input or a different reward. Check custom scripts before changing a flagged binding. Limited scopes have incomplete search results. These static checks cannot prove visible motion or a complete progression.
 For repeated assemblies use a single placePrefab with copies:[{name,at,area?,params?},...] and children:[{slug,name,at,params?,scale?},...]. Copies inherit common params and scale. Child names become "parent name / child name". Children use local offsets and can have children. The result lists ordinary placements parent first, with a separate outcome for each. Repair failed items only.`
 
@@ -212,11 +214,12 @@ function orientation(at: unknown, face: unknown) {
 
 export function expandLayout(request: unknown, design?: RecordedDesign): unknown {
   if (!object(request)) return request
-  if (request.type === 'buildModel' && request.terrain !== undefined) return plannedTerrain(request, design)
   const batch = request.type === 'batch' && Array.isArray(request.requests)
   const input: unknown[] = batch ? request.requests as unknown[] : [request]
   const bind = (item: unknown) => object(item) && item.type === 'placePrefab' ? withWorkMotion(item, design?.source?.bindings) : item
-  if (!input.some(item => isLayout(item) || (object(item) && item.type === 'buildModel' && item.terrain !== undefined))) {
+  if (input.some(item => object(item) && item.type === 'buildModel' && item.terrain !== undefined))
+    throw Error('Use plan_game.world for outdoor games. For existing terrain edit its saved script.')
+  if (!input.some(isLayout)) {
     if (!batch) return bind(request)
     const requests = input.map(bind)
     return requests.some((item, i) => item !== input[i]) ? { ...request, requests } : request
@@ -264,32 +267,10 @@ export function expandLayout(request: unknown, design?: RecordedDesign): unknown
   }
   for (const item of input) {
     if (isLayout(item)) add(item)
-    else if (object(item) && item.type === 'buildModel' && item.terrain !== undefined) requests.push(plannedTerrain(item, design))
     else requests.push(bind(item))
   }
   if (requests.length > 200) throw Error('Split this layout across smaller batches.')
   return { type: 'batch', requests }
-}
-
-function plannedTerrain(request: Entry, design?: RecordedDesign) {
-  const { terrain, ...model } = request
-  if (!object(terrain) || !design?.footprint || !design.origins?.length ||
-      design.origins.some(a => !Number.isFinite(a.radius)) ||
-      new Set(design.origins.map(a => key(a.name))).size !== design.origins.length) {
-    throw Error('Planned terrain needs a footprint and distinct named areas with radii.')
-  }
-  if ('size' in terrain || 'areas' in terrain || ['script', 'code', 'parent', 'position', 'rotation', 'scale', 'at', 'area'].some(k => k in model)) {
-    throw Error('Planned terrain takes size and areas from plan_game and is placed at the origin. Use code for a custom transform.')
-  }
-  const areas = design.origins
-  const paths = areas.slice(1).map((a, i) => ({ from: areas[i].name, to: a.name }))
-  const wooded = typeof terrain.trees === 'number' && terrain.trees > 0 &&
-    (terrain.theme === 'meadow' || terrain.theme === 'autumn' || terrain.theme === 'snow' || terrain.theme === 'spooky')
-  const options = { paths, winding: terrain.paths === undefined,
-    ...(wooded ? { grove: areas[areas.length - 1].name } : {}), ...terrain, size: [design.footprint.width, design.footprint.depth], areas }
-  const code = 'const ground=addons.terrain(JSON.parse(' + JSON.stringify(JSON.stringify(options)) + '))\n' +
-    'root.add(ground.group)\naddons.note(ground.areas,ground.sea)'
-  return { ...model, code, position: { x: 0, y: 0, z: 0 } }
 }
 
 async function displayTransform(call: BrowserCall, signal: AbortSignal) {

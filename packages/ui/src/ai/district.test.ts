@@ -195,3 +195,33 @@ it('asks only for the kinds of piece an invented wilderness has room for', async
   expect(result).toMatchObject({ sites: { lots: 0 }, next: expect.stringContaining('trees') })
   expect(result).toMatchObject({ next: expect.not.stringContaining('lots') })
 })
+
+it('applies a small game map, its non-solid sky, lighting and weather without a second landmark', async () => {
+  const host = fixture()
+  const areas = [{ name: 'Wick', x: 16, z: 12, radius: 6, height: 2 }]
+  const map = { areas, spawn: [16, 9], face: [17, 12] }
+  const result = await buildDistrict({ width: 32, depth: 24, setting: 'landscape', custom, map, weather: 'leaves' }, host, signal)
+  expect(result.route).toEqual(areas)
+  expect(result.art.map?.paths).toEqual([])
+  expect(host.build.mock.calls.map(([r]) => r)).toMatchObject([
+    { into: 'Terrain', collisions: 'model', code: expect.stringContaining('"name":"Wick"') },
+    { name: 'Atmosphere', collisions: 'none', position: { x: 16, y: 0, z: 12 }, code: expect.stringContaining('"horizon":"#c05020"') }
+  ])
+  expect(host.light).toHaveBeenCalledWith({ hour: 20, ambient: '#8090c0', brightness: 0.6 })
+  expect(host.weather).toHaveBeenCalledOnce()
+  expect(host.settings).toHaveBeenCalledWith({ spawnPoints: [expect.objectContaining({
+    position: { x: 16, y: 2, z: 9 }, cameraTarget: { x: 17, y: 3.25, z: 12 }
+  })] })
+})
+
+it('rejects a malformed map before replacing the starter ground', async () => {
+  const host = fixture()
+  const areas = [{ name: 'Camp', x: 8, z: 10, radius: 5, height: 1 }, { name: 'Hideout', x: 28, z: 10, radius: 5, height: 2 }]
+  for (const patch of [
+    { spawn: [25, 10] }, { paths: [{ from: 'Camp', to: 'Missing' }] },
+    { paths: [{ from: 'Camp', to: 'Hideout', bend: 3 }] }, { areas: [areas[0], { ...areas[1], height: 6 }] }
+  ]) {
+    await expect(buildDistrict({ setting: 'landscape', custom, map: { areas, ...patch } }, host, signal)).rejects.toThrow()
+  }
+  expect(host.build).not.toHaveBeenCalled()
+})

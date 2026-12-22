@@ -29,7 +29,7 @@ describe('what creatorScope quotes', () => {
 })
 
 it('distinguishes new games from planning, props and edits', () => {
-  for (const text of ['Make a multiplayer game on an island.', 'Please build a racing game!', 'Create a platformer']) {
+  for (const text of ['Make a multiplayer game on an island.', 'Please build a racing game!', 'Create a platformer', 'I want a cozy game.', 'I’d like a Halloween horror game']) {
     expect(requestsNewGame(text)).toBe(true)
   }
   for (const text of ['Make a game menu', 'Build a prop for the game', 'Plan a new game', 'Make the game harder']) {

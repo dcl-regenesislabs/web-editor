@@ -1,18 +1,16 @@
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
-import { MAX_CANOPY } from '../../../contract/src/district'
+import { LAND_EDGES, LANDMARK_SHAPES, maxPathBend, MAX_CANOPY, MAX_PATH_GRADE } from '../../../contract/src/district'
 import { MODEL_LIMITS } from './protocol'
 import { treeKind, type TreeKind } from './model-nature'
 
 export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; through?: boolean; lake?: boolean; footprint?: { width: number; depth: number } }
 export interface TerrainPath { from: string; to: string; width?: number; bend?: number }
-const TERRAIN_EDGES = ['rim', 'sea', 'drop', 'open'] as const
 const TERRAIN_STYLES = ['hills', 'dunes', 'ridges', 'terraces'] as const
-const FEATURE_KINDS = ['volcano', 'mesa', 'spire', 'crater'] as const
-export type TerrainEdge = (typeof TERRAIN_EDGES)[number]
+export type TerrainEdge = (typeof LAND_EDGES)[number]
 export type TerrainStyle = (typeof TERRAIN_STYLES)[number]
-export interface TerrainFeature { kind: (typeof FEATURE_KINDS)[number]; x: number; z: number; radius: number; height: number }
+export interface TerrainFeature { kind: (typeof LANDMARK_SHAPES)[number]; x: number; z: number; radius: number; height: number }
 export interface TerrainOptions {
   size: [number, number]
   seed?: number
@@ -56,7 +54,7 @@ export interface Terrain {
 }
 
 // a walkable ramp rises at most this much per metre
-const RAMP = 0.6
+const RAMP = MAX_PATH_GRADE * 1.5
 // Zero slope at both landings keeps the route tangent to the approach.
 const bow = (t: number) => 16 * t * t * (1 - t) * (1 - t)
 
@@ -78,7 +76,7 @@ export function terrainField(options: TerrainOptions) {
   bounded(W, 'size', 8, 512); bounded(D, 'size', 8, 512)
   const rand = seededRandom(options.seed ?? 1)
   const relief = bounded(options.relief ?? 1.2, 'relief', 0, 20)
-  const edgeKind = oneOf(TERRAIN_EDGES, options.edge ?? (options.rim === false ? 'open' : 'rim'), 'edge')
+  const edgeKind = oneOf(LAND_EDGES, options.edge ?? (options.rim === false ? 'open' : 'rim'), 'edge')
   const style = oneOf(TERRAIN_STYLES, options.style ?? 'hills', 'style')
   const rim = edgeKind !== 'rim' || options.rim === false ? null : options.rim ?? { height: 12, width: Math.min(10, Math.min(W, D) / 6) }
   if (rim !== null) { bounded(rim.height, 'rim height', 0, 40); bounded(rim.width, 'rim width', 1, Math.min(W, D) / 2) }
@@ -96,7 +94,7 @@ export function terrainField(options: TerrainOptions) {
   const features = options.features ?? []
   count(features.length, 'features', 0, 12)
   for (const f of features) {
-    oneOf(FEATURE_KINDS, f.kind, "A feature's kind")
+    oneOf(LANDMARK_SHAPES, f.kind, "A feature's kind")
     if (!inside(f.x, f.z)) throw new Error(`The ${f.kind} at ${f.x}, ${f.z} lies outside the terrain's ${W} x ${D} m.`)
     bounded(f.radius, 'feature radius', 2, 200); bounded(f.height, 'feature height', 1, 80)
   }
@@ -128,7 +126,7 @@ export function terrainField(options: TerrainOptions) {
     const w = bounded(p.width ?? 4, 'path width', 1, 20)
     const length = Math.hypot(b.x - a.x, b.z - a.z)
     const run = Math.max(0, length - a.radius - b.radius)
-    const limit = Math.min(run * 0.2, 12)
+    const limit = maxPathBend(run)
     const requested = p.bend === undefined ? undefined : bounded(p.bend, 'path bend', -limit, limit)
     const offset = requested ?? (options.winding && run > 7 ? (routeRandom() < 0.5 ? -1 : 1) * limit * (0.6 + routeRandom() * 0.4) : 0)
     const clear = (bend: number) => {

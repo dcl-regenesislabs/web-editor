@@ -377,8 +377,12 @@ keep their authored weather. Model writers receive the shared palette and route.
 and custom geometry for existing layouts. Omit the seed to get a new layout. The generated
 source records the seed used for that layout.
 
-The assistant can use the planned footprint and area table for terrain,
-bend paths around other planned areas and create model targets directly in `build_models`.
+For new outdoor games, `plan_game.world` builds terrain, paths, a custom sky,
+lighting, weather and spawn on untouched starter land. It uses the game's footprint,
+area heights and routes, including forks and loops. The same design supplies
+the palette and camera to the art writers. Choose `world: "interior"` for
+enclosed play or `world: "existing"` to keep authored land. Planning without
+jobs and revising a recorded design leave the scene intact.
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.
 After a plan fails schema validation, the assistant can retry just the
@@ -419,9 +423,9 @@ action in `playthrough`. This design step leaves Play closed.
 The plan supplies
 ready script and art jobs together and explains each missing job in `defer`.
 Model writers share the opening view (`firstTenSeconds`), camera (`place`)
-and finishes (`look`). New games that order models in the plan
-mark scenery jobs with `surroundings: true` or explain existing coverage in
-`defer.surroundings`. Only scenery writers get the extra composition guidance.
+and finishes (`look`). In the same order, `site: "trees"` and `site: "cover"`
+place custom scenery clear of playable areas and paths. Mark hand-placed
+scenery with `surroundings: true` or explain existing coverage in `defer.surroundings`.
 New game plans choose how the player moves for each action. Work Station and
 Resource Node can play bundled motions. For other physical actions the editor
 imports a matching catalog clip or [builds a custom pose](docs/EMOTES.md)

@@ -7,7 +7,7 @@ import { COMPOSITE_CANDIDATES, parseSceneJson } from '../shell/scene-json'
 function pads(files: ReadonlyMap<string, Uint8Array>) {
   const source = files.get('models/src/terrain.js')
   if (!source) return []
-  const line = new TextDecoder().decode(source.subarray(0, 4096)).split('\n')[0]
+  const line = new TextDecoder().decode(source.subarray(0, 32768)).split('\n')[0]
   const prefix = 'const district = '
   if (!line.startsWith(prefix)) return []
   try {

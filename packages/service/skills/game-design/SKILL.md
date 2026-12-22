@@ -29,16 +29,28 @@ scale and how players cross between areas. Give each destination a distinct
 silhouette and a playable approach with its own geometry job. Reuse parts
 across landmarks. Trace shortcuts at 10 m/s with 11 m jumps and 30–40 m
 glides (game-feel/movement.md). Fit land to the journey and horizon unless
-the creator fixed it. Face spawn toward the action.
+the creator fixed it.
+
+For fresh outdoor play, design `world` here even for one area. Pick ground,
+path, skyline, mist, ambient light, sun angle and weather from the mood and
+the same palette and finish as the playable pieces. Give the air and land
+a recognizable identity even with every model hidden. Choose how much the
+player discovers gradually. Put spawn inside the first area and face it
+toward the opening action. Use named paths for loops and forks. The editor
+builds the ground, sky, light, weather and spawn together from these choices.
+Preserve existing scenery with `world:"existing"`. Use `world:"interior"`
+when the setting is entirely enclosed.
 
 ## Art
 
 Picture the opening without HUD. In firstTenSeconds frame the action against
 a recognizable, living setting. In place give camera distances and sightlines.
 In look share proportions, exact colors, material finishes, light and a motif.
-Give the surrounding world its own models with surroundings:true. Compose
-near edges, activity on the sides and a skyline beyond the playable space.
-Split dense scenery into reusable sections. Keep sightlines and contact clear.
+Include models for the surrounding world in the same order. Use `site:"trees"`
+for repeated tall silhouettes and `site:"cover"` for small ground clusters.
+Invent both for this setting. Place distinct scenic pieces with `at` and
+`surroundings:true`. Compose near edges, activity on the sides and a skyline
+beyond the playable space. Keep contact clear.
 
 ## Avatar
 
@@ -51,5 +63,5 @@ with equipment and controller writers. Resolve avatarMotion.blockers at build.
 ## Handoff
 
 Send ready art and script jobs together with common anchors and action IDs.
-Use existing kit behaviors where they fit. Build terrain, lighting and sound
+Use existing kit behaviors where they fit. Place local lights and ambient sound
 while writers work. Check the assembled view and trace actions in edit mode.

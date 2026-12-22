@@ -117,7 +117,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
   const land = () => {
     if (!sites) return {}
     const free = { ...sites, trees: trees.length, cover: 1 }
-    return { trees, lamps, sites: free, next: next(Object.entries(free).flatMap(([kind, count]) => (count > 0 ? [kind] : []))) }
+    return { trees, lamps, sites: free, next: plan.art.map ? undefined : next(Object.entries(free).flatMap(([kind, count]) => (count > 0 ? [kind] : []))) }
   }
   let decoration: { failed: string; error: string; pending: string[]; retry?: unknown[] } | undefined
   const PLAYING = 'Play started during the district build. Stop it, then send retry and request any other pending layer.'
@@ -221,6 +221,14 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
       spawnApplied: false
     }
   }
-  await host.settings({ spawnPoints: [plan.spawn] })
+  try {
+    await host.settings({ spawnPoints: [plan.spawn] })
+  } catch (error) {
+    signal.throwIfAborted()
+    return {
+      ...plan, ...land(), layers, ...decoration, retry: [...(decoration?.retry ?? []), { type: 'sceneSettings', spawnPoints: [plan.spawn] }],
+      error: [decoration?.error, String(error)].filter(Boolean).join(' / '), spawnApplied: false
+    }
+  }
   return { ...plan, ...land(), layers, ...decoration, spawnApplied: true }
 }
