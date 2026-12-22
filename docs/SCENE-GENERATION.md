@@ -30,27 +30,20 @@ and use `createPrefab` with `refresh:true` to replace the saved copy. Scene chec
 mismatch on reopened projects too. Collider-only triggers remain valid. This check detects
 absent visuals, not every change to an existing model.
 
-## Enable the experiment
+## How a scene is generated
 
-Run the editor scene export once after building the scene. Build the web bundle with
-`DCL_SCENE_KIT=1` to include the visual prefab catalog. Start the service with
-`DCL_SCENE_KIT=1 DCL_MODEL_STUDIO=1 DCL_FAST_MODELS=1`. In a shell that launches the whole stack,
-set those variables before launching it. Reload the editor after changing the bundle.
-`curl localhost:8787/health` lists the flags the running service has under `flags`; the bundle's must match.
-Leave `DCL_FAST_COORDINATOR` unset for the normal coordinator. With Scene Kit enabled,
-`DCL_FAST_COORDINATOR=1` selects low reasoning effort for the coordinator and first drafts of game modules. Record this choice
-alongside the provider and model for each trial.
+These are always on, in the service and in every web bundle. Run the editor scene export once after building the
+scene, and reload the editor after changing the bundle.
 
-- Model Studio adds construction guidance and a review of eligible generated previews. A review
+- Model writers get construction guidance, and eligible generated previews get a review. A review
   can edit the generated source. The editor checks the source hash, model path and animation
   tracks before applying the revision. A failed review leaves the first export available.
-- Fast Models uses lower effort for a first text-only draft. A correction can use a short patch
-  against a saved script or a rejected draft. An ambiguous patch falls back to a full draft.
+- A correction can use a short patch against a saved script or a rejected draft. An ambiguous patch falls back to a full draft.
   After two script errors, the report can offer a retry on a confirmed entity ID. Request
   that ID again in the same turn without a new placement or saved script to patch the
   failed source. Repeat the brief, clip names and any copies. The service retains up to
   16 rejected drafts in memory for this turn only. It schedules no extra attempts on its own.
-- Scene Kit adds layout planning, reusable props, district generation and background code writing.
+- Scene composition covers layout planning, reusable props, district generation and background code writing.
   Behavior prefabs and visual props use the same editor catalog. Importing a visual recipe
   creates a normal project prefab. Copies reuse that project asset. The catalog and worker are
   covered by the editor bundle's integrity hashes.
@@ -80,16 +73,6 @@ model can enlarge the new display instance uniformly. The editor uses the export
 bounds, aiming for a longest side of 1.65 m with up to 8× magnification. The GLB
 retains its authored size. Set the instance scale back to 1 to use it at that size.
 Omit this field for real-scale requests, copies, characters, game items or animations.
-
-With all three generation features enabled (Scene Kit, Model Studio and Fast Models),
-`build_models` accepts a first JavaScript `draft` of up to 6,000 characters for one new
-static display prop with `nearSpawn`. This lets the coordinator write a small piece directly.
-The browser runs the same sandbox, export and review workflow. A rejection still goes to
-the repair writer. A first draft with no clips or visual warnings uses low reasoning effort
-for its visual review. Cost advice remains visible. Repairs, visual warnings and animated
-work retain medium review effort.
-Count the first draft in coordinator time. Leave the field out for
-animations, references, revisions, batches and gameplay assets.
 
 Edit the generated script in `models/src/` to revise a mesh. The deployed GLB uses a hash in
 its filename so a different export gets a new path. Materials from the shared library refer to
@@ -318,13 +301,13 @@ On Play, the automated test waits for the game probe when the project has a game
 module or the file list is unavailable. A project with a standard entry point and no
 game module gets a short initial probe. Once a game answers it gets the full wait.
 
-With both Scene Kit and Model Studio enabled, a successful build returns `art` observations.
+A successful build returns `art` observations.
 The check reads up to 256 placements of 48 distinct custom models. It flags missing files,
 unknown clips, absent saved Animators, deep overlap of static bounds and vertical offsets
 on known district pads. Small models on the player's sightline can also trigger warnings. Inspect these in Play. A script can supply motion and a hanging
 object can have a deliberate gap below it. Custom terrain heights are unknown.
 
-In the desktop player, a Studio `view` with Scene Kit enabled compares two frames taken at
+In the desktop player, a `view` compares two frames taken at
 least 320 ms apart. Each third of a 240 × 144 sample reports the percentage of pixels with
 an average absolute RGB change of at least 24. A smaller second image is included if it fits.
 Check movement of the intended feature. A shifting camera or idle avatar can change the numbers.
@@ -352,7 +335,7 @@ Geometry time includes remaining script and preparation work. The worker timings
 diagnostic values, rounded to milliseconds. Worker startup and message transfer add overhead
 to browser export. Multiple model jobs can overlap. Summing them overstates elapsed time.
 
-With Scene Kit, each coordinator duration runs from turn start to the end of its assistant
+Each coordinator duration runs from turn start to the end of its assistant
 message. It includes request preparation and waiting for the provider. The `wait_ms` field
 measures the portion before the first assistant message event, which can include a buffered
 reply. Older logs without that field start at the message event and can undercount the
