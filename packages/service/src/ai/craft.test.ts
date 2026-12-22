@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest'
+import { createSkillsComponent } from '../adapters/skills.ts'
 import { applyReview } from './craft.ts'
-import { createModelBuilds, type ModelWriter, type WriterTurn } from './model-builds.ts'
+import { createModelBuilds, MODEL_WRITER_PROMPT, type ModelWriter, type WriterTurn } from './model-builds.ts'
+import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 
 it('requires exact unambiguous disjoint corrections and applies them against the original', () => {
   const fix = (...edits: string[][]) => applyReview('one two two', JSON.stringify({ finding: 'edges', edits })).code
@@ -72,7 +74,7 @@ it.each([true, false])(
 it('shares scene colors across batches and rejects a malformed override before writing', async () => {
   const palette = { base: '#fedc00', trim: '#224466', metal: '#556677', light: '#fffbea', accent: '#a41233' }
   const write = vi.fn(async (_turns: WriterTurn[]) => ({ text: 'root.add(mesh)', usage }))
-  const builds = createModelBuilds({ write, composition: true, colors: {}, call: async () => '{}' })
+  const builds = createModelBuilds({ write, colors: {}, call: async () => '{}' })
   const order = (into: string, colors?: unknown) =>
     builds.tool.execute(
       'call',
@@ -96,7 +98,7 @@ it('shares scene colors across batches and rejects a malformed override before w
 it('reserves targets across overlapping batches and releases failed placements', async () => {
   let finish: (result: string) => void = () => {}
   const call = vi.fn(() => new Promise<string>(resolve => { finish = resolve }))
-  const builds = createModelBuilds({ composition: true, call, write: async () => ({ text: 'ok', usage }) })
+  const builds = createModelBuilds({ call, write: async () => ({ text: 'ok', usage }) })
   const order = (into: string) => builds.tool.execute('call', {
     style: 'brass', models: [{ into, at: [1, 0, 2], brief: 'lamp' }]
   }, undefined, undefined, {} as never)
@@ -152,7 +154,7 @@ it('carries the whole art direction across batches, including reviews, and rejec
   }
   const write = vi.fn(async (_turns: WriterTurn[]) => ({ text: 'make()', usage }))
   const review = vi.fn(async (_turns: WriterTurn[]) => ({ text: '{"finding":"ok","edits":[]}', usage }))
-  const builds = createModelBuilds({ composition: true, colors: {}, write, review,
+  const builds = createModelBuilds({ colors: {}, write, review,
     call: async () => JSON.stringify({ id: '512', model: 'models/part.glb', script: 'models/src/part.js', sourceHash: 'hash', warnings: ['Check UVs'], preview })
   })
   const order = (into: string, art?: unknown) => builds.tool.execute('x', {
@@ -187,7 +189,7 @@ it.each(['retry', 'rewrite', 'new turn', 'delete', 'replace', 'another target'])
       .mockRejectedValueOnce(Error('The model script failed: still too small'))
       .mockRejectedValueOnce(Error('The model script failed: still too small'))
     write.mockResolvedValueOnce({ text: 'make(0)', usage }).mockResolvedValueOnce({ text: 'make(1)', usage })
-    const builds = createModelBuilds({ call, write, revise, composition: true })
+    const builds = createModelBuilds({ call, write, revise })
     async function order(into: string, at?: number[]) {
       const detail = mode === 'retry' ? 'high' : undefined
       await builds.tool.execute('order', { style: 'paint', models: [{ into, at, detail, brief: 'Latch' }] }, undefined, undefined, {} as never)
@@ -204,12 +206,11 @@ it.each(['retry', 'rewrite', 'new turn', 'delete', 'replace', 'another target'])
     expect(await order(target)).toContain('built')
     expect(write).toHaveBeenCalledTimes(mode === 'retry' ? 2 : 3)
     if (mode === 'rewrite') {
-      const [turns, , effort] = write.mock.calls[2]
+      const [turns] = write.mock.calls[2]
       expect(turns.slice(1)).toEqual([
         { role: 'assistant', text: 'make(1)' },
         { role: 'user', text: expect.stringContaining('still too small') }
       ])
-      expect(effort).toBe('medium')
     }
     expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { into: target, code: mode === 'retry' ? 'make(2)' : 'make(0)' } })
     if (mode === 'retry') {
@@ -242,4 +243,41 @@ it.each(['standard', 'high', 'rewrite'])('tries a focused correction before a fu
   expect(write).toHaveBeenCalledTimes(mode === 'rewrite' ? 2 : 1)
   expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { code: mode === 'rewrite' ? 'make(2)' : 'make(3)' } })
   expect(builds.takeReport()?.text).toContain('built')
+})
+
+it('defaults the coordinator and model writer to Decentraland texture sizes even in high detail', async () => {
+  // the coordinator reads the script rules on demand, before writing model code itself
+  expect(WEB_ASSISTANT_PROMPT).toContain('read model-building/script.md')
+  for (const prompt of [(await createSkillsComponent()).read('model-building/script.md'), MODEL_WRITER_PROMPT]) {
+    expect(prompt).toContain('power-of-two textures up to 1024 px per side, even for AAA models')
+    expect(prompt).toContain('Reserve larger high-detail canvases (up to 4096 px) for deliberate downsampling')
+  }
+})
+
+it('carries high detail through the repair and the visual edits of a model', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'rim(2)', usage }))
+  const review = vi.fn<ModelWriter>(async () => ({
+    text: JSON.stringify({ finding: 'Small lip', edits: [['rim', 'flange']] }), usage
+  }))
+  const call = vi.fn(async (_name: string, _args: Record<string, unknown>) =>
+    JSON.stringify({ id: '533', script: 'models/src/pot.js', model: 'models/pot.glb', sourceHash: 'new', clips: [], preview }))
+    .mockRejectedValueOnce(Error('Missing argument'))
+  const builds = createModelBuilds({ write, review, call })
+  await builds.tool.execute('call', {
+    style: 'Gloss enamel', models: [{ into: 'Pot', brief: 'Enamel with a raised rim', detail: 'high' }]
+  }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(write).toHaveBeenCalledTimes(2)
+  expect(review).toHaveBeenCalledOnce()
+  for (const [turns] of [...write.mock.calls, ...review.mock.calls]) {
+    expect(turns[0].text).toContain('400000 triangles')
+    expect(turns[0].text).toContain('Author textures at 1024 px per side or smaller')
+    expect(turns[0].text).toContain('1024 px per side in the exported GLB')
+    expect(turns[0].text).toContain('Enamel with a raised rim')
+  }
+  expect(call.mock.calls.map(([, args]) => args)).toMatchObject([
+    { request: { type: 'buildModel', detail: 'high', code: 'rim(2)' } },
+    { request: { type: 'buildModel', detail: 'high', code: 'rim(2)' } },
+    { request: { type: 'buildModel', detail: 'high', code: 'flange(2)', reviewOf: { sourceHash: 'new' } } }
+  ])
 })
