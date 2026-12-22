@@ -28,6 +28,14 @@ describe('packaged SDK skills', () => {
     expect(JSON.parse(skills.read('scene-ui/../build-ui/references/ui-components.md')).content).toContain('UiEntity')
   })
 
+  it('serves the model script API on demand as a single reference', () => {
+    const guide = JSON.parse(skills.read('model-building/SKILL.md'))
+    expect(guide.references).toContain('model-building/script.md')
+    const script = JSON.parse(skills.read('model-building/script.md'))
+    expect(script.content).toContain('addons.grainUVs')
+    expect(script.nextOffset).toBeNull()
+  })
+
   it('makes art direction discoverable and keeps its material and lighting references readable', () => {
     expect(skills.catalog).toContain('art-direction/SKILL.md')
     const art = JSON.parse(skills.read('art-direction/SKILL.md'))

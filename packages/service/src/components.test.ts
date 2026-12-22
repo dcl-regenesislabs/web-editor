@@ -96,7 +96,7 @@ async function reviewedTurn(vars: Record<string, string>) {
     if (message.label === 'Reviewing the code') reads++
     ws.send(JSON.stringify({ kind: 'result', turnId: message.turnId, callId: message.callId, ok: true, text: '{"ok":true}' }))
   }))
-  ws.send(JSON.stringify({ kind: 'prompt', turnId: 'turn', projectId: 'proof', params: { provider: 'claude', text: 'Build a kitchen game' } }))
+  ws.send(JSON.stringify({ kind: 'prompt', turnId: 'turn', projectId: 'proof', params: { provider: 'claude', text: 'Add serving logic to the kitchen game' } }))
   await done
   ws.close()
   return { requests, shown: reads > 0, ...vars.ASSISTANT_SESSION_LOG === '1' ? { kept: (await loggedTurn(join(dir, 'sessions'))).review } : {} }

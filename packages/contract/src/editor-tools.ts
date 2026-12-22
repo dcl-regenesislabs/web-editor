@@ -180,12 +180,17 @@ export function editorToolDeadlineMs(tool: EditorToolName, args: Record<string, 
 
 const DEADLINE_SUBJECT: Partial<Record<EditorToolName, string>> = { build: 'The build', scene_request: 'The scene request', playtest: 'The playtest' }
 
+const timedOut = (tool: EditorToolName): string => `${DEADLINE_SUBJECT[tool] ?? 'The tool'} did not answer within `
+
+/** Whether an error's text is `editorToolTimeoutMessage`'s for this tool. */
+export const isEditorToolTimeout = (tool: EditorToolName, text: string): boolean => text.startsWith(timedOut(tool))
+
 // what the model reads when a call ran out of time: why it may have, and what to do next
 export function editorToolTimeoutMessage(tool: EditorToolName, ms: number, cause: string): string {
   const next = tool === 'scene_request'
     ? 'A batch may have applied part of its requests: check with outline what landed before sending any of it again.'
     : 'Try again once, or carry on and tell the creator what is left.'
-  return `${DEADLINE_SUBJECT[tool] ?? 'The tool'} did not answer within ${Math.round(ms / 1000)} s; ${cause}. ${next}`
+  return `${timedOut(tool)}${Math.round(ms / 1000)} s; ${cause}. ${next}`
 }
 
 export type EditorToolContent =

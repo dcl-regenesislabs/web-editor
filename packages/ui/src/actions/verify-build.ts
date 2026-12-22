@@ -72,7 +72,7 @@ async function checkBuilt(service: ServiceContext): Promise<BuildCheck> {
     invalidateSceneCheckCache()
     const context = await collectSceneCheckContext()
     if (context === null) return { notRun: 'The project files could not be read.' }
-    // the assistant may not rename the scene, and the card names it to the creator
+    // the name is the creator's to pick: the assistant renames only when asked
     const findings = runSceneChecks({ ...context, ...service }).filter((f) => f.id !== TITLE_CHECK_ID)
     const lines = (found: SceneFinding[]): BuildFinding[] => found.slice(0, MAX_LINES).map((f) => ({
       title: f.title, detail: f.detail,

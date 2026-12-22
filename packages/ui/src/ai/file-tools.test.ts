@@ -54,6 +54,27 @@ describe('editing saved model scripts', () => {
     expect(write.mock.calls[0][0]).toBe('.dclignore')
   })
 
+  it('keeps a writer’s revision valid while the coordinator inspects an unchanged script', async () => {
+    const { run, written } = fixture()
+    const path = 'models/src/chair.js'
+    const { revision } = JSON.parse(await run('read_file', { path }))
+    await run('read_file', { path, query: 'height' })
+    await run('read_file', { path, offset: 1, limit: 1 })
+    await run('read_file', { path })
+    await run('write_file', { path, revision, content: 'const height = 1.1;' })
+    expect(written).toHaveBeenCalledWith(path, 'const height = 1.1;')
+    await expect(run('write_file', { path, revision, content: 'stale' })).rejects.toThrow('Read this file')
+  })
+
+  it('invalidates the writer’s revision when a reread discovers a changed script', async () => {
+    const { files, run } = fixture()
+    const path = 'models/src/chair.js'
+    const { revision } = JSON.parse(await run('read_file', { path }))
+    files.set(path, encode('changed elsewhere'))
+    await run('read_file', { path })
+    await expect(run('write_file', { path, revision, content: 'stale' })).rejects.toThrow('Read this file')
+  })
+
   it('edits a generated script with the same revision safeguards as scene code', async () => {
     const { files, run, written } = fixture()
     const read = JSON.parse(await run('read_file', { path: 'models/src/chair.js' }))

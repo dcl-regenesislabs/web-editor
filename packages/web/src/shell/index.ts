@@ -100,10 +100,8 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     services === null || services.services.projects === null
       ? null
       : createProjectsApi(services.services.projects, (url, init) => services.signedFetch(url, init))
-  const wallet = (): string | null => {
-    const { address, isGuest } = host.identity()
-    return isGuest || address === null ? null : address.toLowerCase()
-  }
+  // a guest is an account like any other: the host signs for it too (guest-sign-in.ts)
+  const wallet = (): string | null => host.identity().address?.toLowerCase() ?? null
   const logs: string[] = []
   const logListeners: Array<(line: string) => void> = []
   const buildListeners: Array<(event: SceneBuildEvent) => void> = []
@@ -197,6 +195,8 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
           const before = layout(parseSceneJson(await readFile(open.id, 'scene.json')))
           await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings, open.files))
           const raw = parseSceneJson(await readFile(open.id, 'scene.json'))
+          // state.scene is what the engine loaded: patch the new name so the top bar shows it now
+          if (state.scene !== undefined && raw?.display?.title !== undefined && raw.display.title !== state.scene.title) state.scene = { ...state.scene, title: raw.display.title }
           const moved = layout(raw) !== before
           const parcels = raw?.scene?.parcels ?? []
           const previewParcels = parcels.map(p => p.split(',').map(Number).join(','))
@@ -217,7 +217,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
             }
           }
           return {
-            requiredPermissions: raw?.requiredPermissions ?? [], spawnPoints: raw?.spawnPoints ?? [],
+            title: raw?.display?.title ?? '', requiredPermissions: raw?.requiredPermissions ?? [], spawnPoints: raw?.spawnPoints ?? [],
             parcels, base: raw?.scene?.base ?? null, previewReady: true
           }
         }),
@@ -335,7 +335,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     store,
     session: () => {
       const signedIn = wallet()
-      return api === null || signedIn === null ? null : { api, wallet: signedIn }
+      return api === null || signedIn === null ? null : { api, wallet: signedIn, guest: host.identity().isGuest }
     },
     account: () => {
       if (api === null) return 'unavailable'

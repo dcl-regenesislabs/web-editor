@@ -312,7 +312,7 @@ async function openEditor(context, { signedIn = false, openProject = null } = {}
   await page.evaluate(
     async ({ wallet, openProject, projects }) => {
       const pageDir = `${location.origin}/`
-      const calls = { console: [], modes: [], openPreview: [], spawned: 0, exits: 0, createOpens: 0, homeCloses: 0, bus: [], rpc: [], signed: [], deployments: [], guest: false, canvasClicks: 0, canvasKeys: [], serverLog: [] }
+      const calls = { console: [], modes: [], openPreview: [], spawned: 0, exits: 0, createOpens: 0, homeCloses: 0, bus: [], rpc: [], signed: [], deployments: [], signedOut: false, canvasClicks: 0, canvasKeys: [], serverLog: [] }
       window.__smoke = calls
       // the HUD's Create page: its body is the editor's while it is open
       let closeHome = null
@@ -395,7 +395,8 @@ async function openEditor(context, { signedIn = false, openProject = null } = {}
           if (command === 'scene_stats') return frozen ? 'status: blocked({"frozen"})' : 'status: running'
           return replies[command] ?? ''
         },
-        identity: () => (wallet === null || calls.guest ? { address: null, isGuest: true } : { address: wallet, isGuest: false }),
+        // signed in as a guest, the account with the least: whatever works for it works for a wallet
+        identity: () => (wallet === null || calls.signedOut ? { address: null, isGuest: true } : { address: wallet, isGuest: true }),
         setMode: (mode) => calls.modes.push(mode),
         openPreview: async (projectId, position) => {
           frozen = false
@@ -1096,18 +1097,18 @@ async function checkSignedEditor() {
   })).projects.find((project) => project.id === sharedId).published.entityId, entity.id, 'the publish is recorded on the project')
   ok(`publish: the host signs ${asked.fileCount} files (${asked.bytes} bytes) as ${entity.id}; the Worlds server accepts it and serves the world's about and files`)
 
-  // a guest is told to sign in, with nothing to press
-  await first.evaluate(() => (window.__smoke.guest = true))
-  await one.getByText('Guest', { exact: true }).waitFor()
+  // a page with no sign-in at all (a guest has one) is told to sign in, with nothing to press
+  await first.evaluate(() => (window.__smoke.signedOut = true))
+  await one.getByText('Signed out', { exact: true }).waitFor()
   await one.locator('.eui-ai-chat').waitFor({ state: 'detached', timeout: 10_000 })
   await revealTopbar(first)
   await one.locator('.eui-topbar-publish').click()
   await one.locator('.eui-publish-modal').getByText('Sign in to publish').waitFor()
-  await one.getByText('You are in Decentraland as a guest.', { exact: false }).waitFor()
+  await one.getByText('Publishing needs you signed in to Decentraland.', { exact: false }).waitFor()
   assert.equal(await one.locator('.eui-publish-modal').getByRole('button', { name: /sign in/i }).count(), 0, 'no sign-in button the editor cannot honour')
   await first.waitForTimeout(400)
-  await shot('9-publish-guest', first)
-  ok('a guest has no assistant, and one who opens Publish is told to sign in, with no dead button')
+  await shot('9-publish-signed-out', first)
+  ok('signed out, there is no assistant, and Publish says to sign in, with no dead button')
 
   assert.deepEqual(problems, [], 'no page errors, no failed requests')
   ok('no page errors, no failed requests')

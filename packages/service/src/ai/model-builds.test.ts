@@ -31,7 +31,7 @@ it('points the coordinator directly at the pending display model without polling
   const result = await builds.tool.execute('call', {
     style: 'Oak', models: [{ into: 'Chest', brief: 'A small box with a lid', nearSpawn: true }]
   }, undefined, undefined, {} as never)
-  expect(result.content[0]).toMatchObject({ text: expect.stringContaining('view with entity "512"') })
+  expect(result.content[0]).toMatchObject({ text: expect.stringContaining('view with target:"editor" and entity "512"') })
   await builds.settled()
   expect(builds.takeReport()?.text).toContain('1200 triangles')
 })
@@ -161,6 +161,29 @@ it('reduces a finished export in the browser, retains the master and describes b
   await builds.tool.execute('related', { styleFrom: 'Stove', style: 'Copper', models: [{ into: 'Bellows', brief: 'Pleated leather.' }] }, undefined, undefined, {} as never)
   await builds.settled()
   expect(write.mock.calls[1][0][0]).toMatchObject({ images: [{ data: 'BBBB' }] })
+})
+
+it('scopes high detail to the requested model and still delivers an explicit triangle target', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
+  const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ ...master, stats: { triangles: 190000 } }))
+    .mockResolvedValueOnce(JSON.stringify({ id: master.id, model: 'reduced.glb', sourceModel: master.model, stats: { triangles: 120000 }, optimizeMs: 60 }))
+    .mockResolvedValueOnce(built)
+  const builds = createModelBuilds({ write, call, atOnce: 1 })
+  const order: Record<string, JsonValue> = { style: 'Enamel', models: [
+    { into: 'Range', brief: 'Working stove', detail: 'high', triangles: 120000 },
+    { into: 'Tray', brief: 'Spare tray' }
+  ] }
+  const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'order', name: 'build_models', arguments: order })
+  await builds.tool.execute('order', args, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(write.mock.calls[0][0][0].text).toContain('400000 triangles')
+  expect(write.mock.calls[1][0][0].text).not.toContain('400000 triangles')
+  expect(write.mock.calls[1][2]).toBeUndefined()
+  expect(call.mock.calls.map(([, args]) => args.request)).toEqual([
+    { type: 'buildModel', into: 'Range', code: 'root.add(mesh)', detail: 'high' },
+    { type: 'optimizeModel', into: master.id, source: master.model, triangles: 120000 },
+    { type: 'buildModel', into: 'Tray', code: 'root.add(mesh)' }
+  ])
 })
 
 it('has the browser move the copies a build placed onto its reduction too', async () => {

@@ -44,8 +44,9 @@ const GearIcon = (): JSX.Element => (
 
 // Slim top bar over the viewport: scene name on the left, settings + back-to-
 // home on the right. Replaces the old floating ⌂ button. In entry mode it keeps only what a
-// creator building by asking needs: back, Publish, the phone preview and the way to the
-// whole editor, always shown and with no band of its own over the world.
+// creator building by asking needs: back, Publish, the phone preview, the settings menu (the
+// only way to rename there) and the way to the whole editor, always shown and with no band of
+// its own over the world.
 export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void; project?: string | null; entry?: boolean }): JSX.Element {
   const entry = props.entry === true
   const scene = useStore(() => state.scene)
@@ -131,7 +132,7 @@ export function SceneTopbar(props: { logsOpen: boolean; onToggleLogs: () => void
       >
         <TerminalIcon />
       </button>}
-      {!entry && window.editorShell !== undefined && (
+      {window.editorShell !== undefined && (
         <div className="eui-topbar-menu-wrap">
           <button className="eui-topbar-btn" {...labelTip('Settings')} onClick={() => setMenuOpen((v) => !v)}>
             <GearIcon />

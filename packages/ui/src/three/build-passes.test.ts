@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { checkCanvasSize, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
+import { checkCanvasSize, modelCanvas, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
 import { grainUVs, libraryGeometry, libraryProjection } from './library-glb'
 import { metresPerTile } from './materials'
 import { keepUVs } from './model-geometry'
@@ -13,6 +13,19 @@ describe('a model build', () => {
   it('takes only power-of-two canvas sides up to 1024', () => {
     expect(() => checkCanvasSize(1024, 512)).not.toThrow()
     for (const [w, h] of [[300, 128], [2048, 512], [256, 0], [128.5, 128]]) expect(() => checkCanvasSize(w, h)).toThrow(/power of two up to 1024/)
+  })
+
+  it('caps both dimensions and the combined pixels of each high-detail build', () => {
+    vi.stubGlobal('OffscreenCanvas', class {})
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const canvas = modelCanvas('high')
+    expect(() => canvas(8192, 128)).toThrow('power of two up to 4096')
+    expect(() => canvas(2048, 300)).toThrow('power of two')
+    canvas(4096, 4096)
+    canvas(4096, 4096)
+    expect(() => canvas(1, 1)).toThrow('32 megapixels')
+    expect(() => modelCanvas('high')(4096, 2048)).not.toThrow()
+    expect(() => modelCanvas()(4096, 2048)).toThrow('1024')
   })
 
   it('merges indexed and non-indexed parts, and names the attributes when parts cannot merge', () => {

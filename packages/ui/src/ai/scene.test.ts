@@ -7,8 +7,9 @@ import { state } from '@scene/state'
 import { ensureContentMapped, importCatalogFile, loadModelCatalog, modelById, type ModelAsset } from '../assets'
 import { inspectModel } from '../model-info'
 import { sceneBudget, sceneTextures } from '../scene-budget'
-import { buildCodeModel, optimizeCodeModel } from './code-model'
+import { buildCodeModel, optimizeCodeModel, overBudget } from './code-model'
 import { encodeGlb } from '../three/encode-glb'
+import { repack, unpack } from '../three/glb-parts'
 import { sha256Hex } from '../prefabs/hashes'
 import { materialFile } from '../three/materials'
 import { dataLayerListFiles, dataLayerReadFile, dataLayerReadFileBytes, dataLayerSaveFile, dataLayerSaveFileBytes } from '../engine/datalayer'
@@ -51,7 +52,7 @@ vi.mock('../engine/datalayer', async (real) => ({ ...(await real<object>()), dat
 vi.mock('./library-bytes', () => ({ materialBytes: vi.fn(), soundBytes: vi.fn(), iconIndexBytes: vi.fn(), iconBlockBytes: vi.fn() }))
 vi.mock('./icon-png', async (real) => ({ ...(await real<object>()), iconPng: vi.fn(async () => new Uint8Array(0)) }))
 vi.mock('../engine/bus', () => ({ sendToScene: vi.fn() }))
-vi.mock('./code-model', () => ({ buildCodeModel: vi.fn(async () => { throw new Error('built') }), optimizeCodeModel: vi.fn(), overBudget: () => [], modelBudgetWarnings: () => [], MAX_GLB_BYTES: 20 * 1024 * 1024, MODEL_BUDGET: {}, MODEL_LIMITS: {} }))
+vi.mock('./code-model', () => ({ buildCodeModel: vi.fn(async () => { throw new Error('built') }), optimizeCodeModel: vi.fn(), overBudget: vi.fn(() => []), modelBudgetWarnings: () => [], MODEL_BUDGET: {} }))
 vi.mock('./requests', () => ({ runRequestText: vi.fn() }))
 vi.mock('../prefabs/generate', () => ({ regenerateSpawnables: vi.fn() }))
 vi.mock('../actions/prefabs', () => ({ createPrefabFrom: vi.fn(async (_: string[], name: string) => ({ id: 'p-bot', folder: 'custom/bot', name, warnings: [], notes: [] })) }))
@@ -173,13 +174,34 @@ describe('optimizeModel', () => {
     return { source, master, script, files, gltf, run, location, controller }
   }
 
+  it('resizes an earlier high-detail master even when its geometry already fits', async () => {
+    function panel(height: number) {
+      const model = unpack(glb(100))
+      const image = new DataView(new ArrayBuffer(24))
+      image.setUint32(0, 0x89504e47)
+      image.setUint32(16, height / 4)
+      image.setUint32(20, height)
+      model.parts.push(new Uint8Array(image.buffer))
+      model.views.push({ buffer: 0, byteLength: image.byteLength })
+      model.json.images!.push({ bufferView: 1, mimeType: 'image/png' })
+      return repack(model)
+    }
+    const { master, source, files, run, controller } = await placed(panel(2048))
+    const resized = panel(1024)
+    vi.mocked(optimizeCodeModel).mockResolvedValue(resized)
+    await expect(run({ triangles: 110 })).resolves.toMatchObject({ stats: { triangles: 100, largestTexture: 1024 }, sourceStats: { largestTexture: 2048 } })
+    expect(optimizeCodeModel).toHaveBeenCalledWith(master, 1, controller.signal, 'high')
+    expect(files.get(source)).toEqual(master)
+    expect(previewCodeModel).toHaveBeenCalledWith(resized, [shared], controller.signal)
+  })
+
   it('places the measured derivative on one entity and reuses its file on another', async () => {
     const { source, master, script, files, gltf, run, controller } = await placed()
     const smaller = glb(45)
     vi.mocked(optimizeCodeModel).mockResolvedValue(smaller)
     const model = source.replace('.glb', `-optimized-${await sha256Hex(smaller)}.glb`)
     const result = await run()
-    expect(optimizeCodeModel).toHaveBeenCalledWith(master, 0.4, controller.signal)
+    expect(optimizeCodeModel).toHaveBeenCalledWith(master, 0.4, controller.signal, undefined)
     expect(result).toMatchObject({ id: '512', model, sourceModel: source, stats: { triangles: 45, materials: 1, textures: 0 },
       sourceStats: { triangles: 100 }, sourceKb: Math.round(master.length / 1024), kb: Math.round(smaller.length / 1024), clips: [], clipDetails: [],
       optimizeMs: expect.any(Number), previewMs: expect.any(Number) })
@@ -195,6 +217,15 @@ describe('optimizeModel', () => {
     await expect(run({ source: model })).rejects.toThrow(/master|original/i)
     await expect(run({ into: '513' })).resolves.toMatchObject({ model })
     expect(dataLayerSaveFileBytes).toHaveBeenCalledTimes(1)
+  })
+
+  it('accepts a delivery target above the standard triangle ceiling', async () => {
+    const { run } = await placed(glb(150_000))
+    vi.mocked(optimizeCodeModel).mockResolvedValue(glb(120_000))
+    await expect(run({ triangles: 120_000 })).resolves.toMatchObject({ stats: { triangles: 120_000 } })
+    const call = vi.mocked(optimizeCodeModel).mock.calls[0]
+    expect(call?.[1]).toBe(0.8)
+    expect(call?.[3]).toBe('high')
   })
 
   it('moves the also targets that show the master onto the derivative with it', async () => {
@@ -564,7 +595,7 @@ describe('assistant scene requests', () => {
     buildOnce(await sceneBudget(), 0)
     const signal = new AbortController().signal
     await browserSceneRequest({ type: 'buildModel', into: '611', code: 'root' }, signal)
-    expect(buildCodeModel).toHaveBeenLastCalledWith('root', expect.any(String), signal, { itemHeight: 1.15, workClip: 'Press' })
+    expect(buildCodeModel).toHaveBeenLastCalledWith('root', expect.any(String), signal, { itemHeight: 1.15, workClip: 'Press' }, undefined)
   })
 
   it('keeps the ground anchor under projecting trim without moving a small centered mesh', async () => {
@@ -723,12 +754,29 @@ describe('assistant scene requests', () => {
     expect(state.snapshot['512'].GltfContainer).toBeUndefined()
   })
 
+  it('passes only an explicit high detail request through generation and exported-file checks', async () => {
+    const signal = new AbortController().signal
+    const build = (detail: unknown) => browserSceneRequest({ type: 'buildModel', name: 'Boat', into: '512', code: 'root', detail }, signal)
+    editing({ '512': { Transform: {} } })
+    await expect(build(true)).rejects.toThrow('detail')
+    const budget = await sceneBudget()
+    buildOnce(budget)
+    await expect(build('high')).resolves.toMatchObject({ limits: { triangles: 400000, largestTexture: 1024 } })
+    expect(buildCodeModel).toHaveBeenLastCalledWith('root', 'Boat', signal, undefined, 'high')
+    expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
+    expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], 'high')
+    buildOnce(budget)
+    await expect(build(undefined)).resolves.toMatchObject({ limits: { triangles: 100000, largestTexture: 1024 } })
+    expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
+    expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], undefined)
+  })
+
   it('rebuilds the saved model script without resending its code', async () => {
     const code = 'root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));'
     const signal = new AbortController().signal
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode(code))
     await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', script: 'models/src/chair.js' }, signal)).rejects.toThrow('built')
-    expect(buildCodeModel).toHaveBeenLastCalledWith(code, 'Chair', signal, undefined)
+    expect(buildCodeModel).toHaveBeenLastCalledWith(code, 'Chair', signal, undefined, undefined)
     await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', code, script: 'models/src/chair.js' }, signal)).rejects.toThrow('not both')
     for (const script of ['src/index.ts', 'models/src/../chair.js', 'models/chair.js']) {
       await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', script }, signal)).rejects.toThrow('saved model script')
