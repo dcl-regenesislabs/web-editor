@@ -6,7 +6,8 @@ packages/service/skills bundles Decentraland SDK skills under their own Apache-2
 (packages/service/skills/LICENSE).
 scripts/ui-styles/sources/ holds art from the DCL UI Component Kit (github.com/stom66/dcl-ui-component-kit),
 by Tom Steventon, used with the author's permission; the UI Theme style pictures in
-packages/kit/runtime-assets/ui-styles/ and packages/ui/src/prefabs/ui-style-data.ts are made from it.
+packages/kit/runtime-assets/ui-styles/ and packages/ui/src/prefabs/ui-style-data.ts are made from it, and
+packages/ui/src/prefabs/ui-style-sources.ts carries it for the editor to draw Own styles with.
 packages/ui/src/dcl-icons.tsx holds icon drawings from the DCL-ONE design system
 (github.com/decentraland/dcl-one, library/ui/foundations/icons at commit ab4194661a), a repository
 under AGPL-3.0; Decentraland Regenesis Labs (github.com/dcl-regenesislabs) is authorized to use them here.

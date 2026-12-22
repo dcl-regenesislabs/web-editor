@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createUiTheme, styledSize, themeColorBinding, uiStyle, uiStylePicture, uiStylePictures, UI_STYLE_DIR, type UiColor } from '../../runtime-modules/pure/uiTheme'
+import { createUiTheme, defaultRecipe, normalRecipe, recipeArt, recipeId, styleArt, styledSize, stylePieces, themeColorBinding, uiStyle, uiStylePicture, uiStylePictures,
+  UI_STYLE_DIR, type UiColor } from '../../runtime-modules/pure/uiTheme'
 import { dclColor, dclPalette } from '../../runtime-modules/pure/dclUi'
 
 // WCAG 2.x relative luminance, independent of the module under test.
@@ -113,5 +114,69 @@ describe('styles', () => {
     expect(contrast(cozy.panel, { r: 1, g: 1, b: 1, a: 1 })).toBeLessThan(1.2)
     expect(contrast(cozy.text, cozy.panel)).toBeGreaterThanOrEqual(7)
     expect(uiStyle('Sci-Fi')).toBe('Sci-Fi')
+  })
+})
+
+describe('an Own style', () => {
+  const christmas = { shape: 'Cozy', panel: '#FFF8F0', button: '#C62828', rim: '#2E7D32', text: '#8B1A1A',
+    titleFont: 'Mountains of Christmas', bodyFont: 'Nunito', heading: 'Ribbon' }
+
+  it('keeps a recipe in range: a shape, colours, family names and a heading of its own or the shape\'s', () => {
+    expect(normalRecipe(christmas)).toEqual({ ...christmas, shape: 'Cozy' })
+    expect(normalRecipe(undefined)).toEqual(defaultRecipe())
+    const broken = normalRecipe({ shape: 'Steampunk', panel: 'red', button: '#12', rim: 7, text: '#ZZZZZZ', titleFont: '<script>', bodyFont: '', heading: 'Huge' })
+    expect(broken).toEqual(defaultRecipe('Cozy'))
+    expect(normalRecipe({ shape: 'Sci-Fi' })).toEqual(defaultRecipe('Sci-Fi'))
+    expect(normalRecipe({ ...christmas, titleFont: '  Mountains   of Christmas ' }).titleFont).toBe('Mountains of Christmas')
+  })
+
+  it('pushes a title that does not read on its panel toward black or white', () => {
+    const pale = normalRecipe({ ...christmas, text: '#FFF0E8' })
+    expect(pale.text).not.toBe('#FFF0E8')
+    expect(createUiTheme('#000000', 'Dark', '#000000', 'Own', pale).text).toEqual(createUiTheme('#000000', 'Dark', '#000000', 'Own', pale).text)
+    const lum = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).reduce((a, b) => a + b, 0)
+    expect(lum(pale.text)).toBeLessThan(lum('#FFF0E8'))
+  })
+
+  it('names its pictures by the recipe, and draws the shape in its colours and fonts', () => {
+    const recipe = normalRecipe(christmas)
+    expect(recipeId(recipe)).toMatch(/^[0-9a-f]{8}$/)
+    expect(recipeId(recipe)).toBe(recipeId(normalRecipe(christmas)))
+    expect(recipeId(normalRecipe({ ...christmas, panel: '#FFFFFF' }))).not.toBe(recipeId(recipe))
+    const art = recipeArt(recipe)
+    expect(art.name).toBe(`own-${recipeId(recipe)}`)
+    expect(art.heading).toBe('ribbon')
+    expect(art.fonts.title).toEqual({ src: 'Mountains of Christmas', scale: 0.85 })
+    expect(art.fonts.body.scale).toBeLessThanOrEqual(1)
+    // dark red on a red ribbon does not read: the title goes white there, and keeps its colour with a plain rule
+    expect(art.title.text).toBe('#FFFFFF')
+    expect(recipeArt(normalRecipe({ ...christmas, heading: 'Rule' })).title.text).toBe('#8B1A1A')
+    expect(stylePieces(art)).toEqual(['frame', 'button', 'secondary', 'chip', 'close', 'title'])
+    expect(stylePieces(recipeArt(normalRecipe({ ...christmas, heading: 'As the shape' })))).not.toContain('title')
+    expect(stylePieces(recipeArt(normalRecipe({ shape: 'Fantasy' })))).toContain('ornament')
+    expect(styleArt('Own', recipe)).toEqual(art)
+    // Fantasy's body text has a shadow: black on its dark wood, light on a parchment panel
+    expect(recipeArt(normalRecipe({ shape: 'Fantasy' })).body.shadow).toBe('#000000')
+    expect(recipeArt(normalRecipe({ shape: 'Fantasy', panel: '#F3E3C0', text: '#3A2210' })).body.shadow).toBe('#FFFFFF')
+    expect(uiStylePictures().some((path) => path.includes('/own-'))).toBe(false)
+  })
+
+  it('draws with a drawn style\'s pictures when it names one, and with the shape\'s when the name is not an id', () => {
+    const art = recipeArt(normalRecipe({ ...christmas, drawing: '0badc0de' }))
+    expect(uiStylePicture(art, 'emblem')).toBe('assets/images/ui-styles/drawn-0badc0de-emblem.png')
+    expect(stylePieces(art)).toEqual(['frame', 'button', 'secondary', 'chip', 'close', 'title', 'emblem'])
+    expect(recipeArt(normalRecipe({ ...christmas, button: '#F08010', drawing: '0badc0de' })).button.text).toBe('#111111')
+    for (const drawing of ['', '../../x', 7]) expect(normalRecipe({ ...christmas, drawing })).toEqual(normalRecipe(christmas))
+  })
+
+  it('takes its look from the recipe and its pace from the shape', () => {
+    const theme = createUiTheme('#000000', 'Dark', '#000000', 'Own', normalRecipe(christmas))
+    const cozy = createUiTheme('#000000', 'Dark', '#000000', 'Cozy')
+    expect(theme.accent).toEqual(createUiTheme('#C62828').accent)
+    expect(theme.corner).toBe(cozy.corner)
+    expect(theme.speed).toBe(cozy.speed)
+    expect(uiStyle('Own')).toBe('Own')
+    const night = createUiTheme('#000000', 'Dark', '#000000', 'Own', normalRecipe({ ...christmas, panel: '#10202A', text: '#FFFFFF' }))
+    expect(night.danger).not.toEqual(theme.danger)
   })
 })

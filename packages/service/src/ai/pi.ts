@@ -19,6 +19,7 @@ import { createCodeReview, DEFAULT_CODE_REVIEW_MODE, type CodeReviewMode } from 
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
+import { uiStyleTool } from './ui-style.ts'
 import { backgroundModules, includesOperation, MODULE_PROMPT, MODULE_RULE, PROXIMITY_RULE, moduleTool } from './module-writer.ts'
 import { CRAFT_API, CRAFT_RULE, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
@@ -448,6 +449,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         }
       })
       tools.push(thumbnailTool(call, images ?? createWalletImages(undefined, undefined, 0)))
+      if (images?.styles !== undefined) tools.push(uiStyleTool(call, images.styles))
       const reviewer = sessionWriter(runtime, model, () => current, CODE_REVIEW_PROMPT)
       let checklist: Promise<Checklist> | undefined
       const readOnce = (): Promise<Checklist> => checklist ??= readChecklist().catch((error: unknown) => {

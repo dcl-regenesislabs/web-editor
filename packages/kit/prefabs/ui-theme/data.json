@@ -1,7 +1,7 @@
 {
   "id": "41939776-72b2-45f1-b40a-097fa66c9790",
   "name": "UI Theme",
-  "description": "One look for game HUDs, timers, leaderboards, buttons, results and announcements: a Racing, Fantasy, Arcade, Cozy, Sci-Fi or Decentraland style, or an accent color of your own.",
+  "description": "One look for game HUDs, timers, leaderboards, buttons, results and announcements: a Racing, Fantasy, Arcade, Cozy, Sci-Fi or Decentraland style, one of your own, or an accent color.",
   "category": "custom",
   "group": "Scene UI",
   "tags": [
@@ -11,8 +11,12 @@
     "hud",
     "design"
   ],
-  "version": "1.7.2",
+  "version": "1.8.0",
   "changelog": [
+    {
+      "version": "1.8.0",
+      "notes": "An Own style: one of the styles' shapes in your colours and Google Fonts families, set in Own Style. The editor draws its pictures when you save. It can also hold a style the assistant drew for the game, with an emblem over the title."
+    },
     {
       "version": "1.7.2",
       "notes": "Styled text is measured at the size it is drawn, so it keeps its box where a style's font does not load; long button labels shrink to fit; shop and bag rows use the style's font; the Sci-Fi window is opaque."
