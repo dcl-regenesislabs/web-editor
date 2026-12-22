@@ -517,6 +517,8 @@ async function checkTopbar(of) {
   await topbarOpacity(of, '0')
   assert.equal(await editor.locator('.eui-topbar').evaluate(el => getComputedStyle(el).pointerEvents), 'none')
   await of.keyboard.press('Tab')
+  // the scene checks card comes before the bar, when the checks have already found something
+  while (await editor.locator('.eui-checks :focus').count() > 0) await of.keyboard.press('Tab')
   await topbarOpacity(of, '1')
   await of.locator('#viewport').focus()
   await topbarOpacity(of, '0')

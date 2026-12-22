@@ -197,6 +197,9 @@ export interface PrefabCopyResult {
   reused: boolean
 }
 
+// how the line of an open that downloads the scene from the account starts; what follows is how far it is
+export const DOWNLOADING_SCENE = 'Downloading from your account…'
+
 // The bridge exposed to the renderer as `window.editorShell`.
 export interface EditorShell {
   openProject: (dir: string) => Promise<void>
@@ -206,6 +209,7 @@ export interface EditorShell {
   // stop the current project's dev server when returning to the picker
   closeProject?: () => Promise<void>
   getState: () => Promise<HostState>
+  // display only, but for DOWNLOADING_SCENE, which Simple mode's loading screen shows
   onStackLog: (cb: (line: string) => void) => void
   // typed build reports (see SceneBuildEvent); when present, onStackLog lines are for reading only
   onBuildEvent?: (cb: (event: SceneBuildEvent) => void) => void

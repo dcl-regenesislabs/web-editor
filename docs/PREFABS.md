@@ -231,7 +231,8 @@ a spawned prefab's GLB and its box collider differ in height by 10× or more
 `ambiguous-attached-script` blocks a build when an attached script the assistant
 wrote exports more than one entry point. A `blocker` or
 `play-blocker` finding stops Play with the card's "Play anyway" as the one-press
-override. There is deliberately **no rule about a copy differing from its
+override. Simple mode shows no card and holds no Play: there the findings reach only the
+assistant, with each build, and `ai/view-note.ts` tells it what to do with them. There is deliberately **no rule about a copy differing from its
 prefab**: an ordinary placed prefab whose params a creator tuned is "drifted" by
 the structural diff, and linting that fired on the walkthrough itself and
 turned every editing session into noise. The update pill is the only prefab-sync UI that
@@ -277,7 +278,9 @@ go further. The second warns of a hurting or shoving area whose reach, swept by
 a spinning or sliding parent, covers a collectible, the finish, a spawn or the
 way to the next floor.
 `scene-title-unset` warns on the card while scene.json still says "My Scene";
-the assistant may not change the title, so a build's answer leaves it out. Positions
+the name is the creator's to pick, so a build's answer leaves it out. The Publish dialog says it too,
+with a missing thumbnail, in Simple mode only, which has no card (`readListingGap` in
+`publish-preflight.ts`), and its link leaves the request in the assistant's composer, unsent. Positions
 go through every parent's rotation and scale (`scene-check-space.ts`), as
 `areaVolume` does at run time.
 

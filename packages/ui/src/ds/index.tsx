@@ -92,10 +92,10 @@ export function ControlButton(
 // ---------- segmented control (eui-seg) ----------
 export function Segmented<T extends string>(props: {
   value: T
-  options: ReadonlyArray<{ value: T; label: ReactNode }>
+  options: ReadonlyArray<{ value: T; label: ReactNode; tip?: string }>
   onChange: (v: T) => void
-  /** sm = panel tabs (default); lg = 40px toolbar row. */
-  size?: 'sm' | 'lg'
+  /** sm = panel tabs (default); md = the scene's top bar; lg = 40px toolbar row. */
+  size?: 'sm' | 'md' | 'lg'
   /** whole control is read-only — the active segment still reads as the state */
   disabled?: boolean
   'aria-label'?: string
@@ -105,7 +105,7 @@ export function Segmented<T extends string>(props: {
     <div
       role="group"
       aria-label={props['aria-label']}
-      className={cx('eui-seg', props.size === 'lg' && 'lg', props.disabled === true && 'off', props.className)}
+      className={cx('eui-seg', props.size !== undefined && props.size !== 'sm' && props.size, props.disabled === true && 'off', props.className)}
     >
       {props.options.map((o) => (
         <button
@@ -114,6 +114,7 @@ export function Segmented<T extends string>(props: {
           aria-pressed={props.value === o.value}
           disabled={props.disabled}
           className={cx('eui-seg-btn', props.value === o.value && 'active')}
+          data-tip={o.tip}
           onClick={() => props.onChange(o.value)}
         >
           {o.label}

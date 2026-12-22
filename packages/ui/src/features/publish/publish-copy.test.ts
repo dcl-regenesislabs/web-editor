@@ -9,6 +9,7 @@ import type { OccupyingScene } from './publish-conflict'
 import {
   conflictConsequence,
   conflictRows,
+  listingGap,
   moveLine,
   pickTimeLine,
   recoveryLine,
@@ -100,6 +101,21 @@ describe('worldRowLine', () => {
   // world can hold one scene and list none. "1 scenes" is the tell.
   it('counts a scene it could not locate without mangling the plural', () => {
     expect(worldRowLine(world({ sceneCount: { known: true, total: 1 }, scenes: [] }))).toBe('1 scene')
+  })
+})
+
+describe('listingGap', () => {
+  it('names only what is missing', () => {
+    expect(listingGap(null, true)).toBeNull()
+    expect(listingGap('My Scene', true)?.line).toBe('Your scene is still called “My Scene”. Players see it before they enter.')
+    expect(listingGap(null, false)?.line).toBe('Your scene has no thumbnail. Players see it before they enter.')
+    expect(listingGap(' ', false)?.line).toBe('Your scene has no name and has no thumbnail. Players see both before they enter.')
+  })
+
+  it('asks the assistant for what is missing, and leaves the name to the creator', () => {
+    expect(listingGap(null, false)?.ask).toBe('Make a thumbnail for this scene')
+    expect(listingGap('My Scene', true)?.ask).toBe('Suggest three names for this scene, and use the one I pick')
+    expect(listingGap('My Scene', false)?.ask).toMatch(/^Suggest three names .* When I pick one, .* thumbnail/)
   })
 })
 

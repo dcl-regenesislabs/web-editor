@@ -69,7 +69,7 @@ function spots(notes: unknown, kind: 'trees' | 'lamps'): unknown[] {
 interface DistrictHost {
   terrain: unknown
   occupied: (name: string) => boolean
-  editing: () => boolean
+  editing: () => boolean | Promise<boolean>
   build: (request: Record<string, unknown>) => Promise<Record<string, unknown>>
   light: (light: SceneLight & { sky: SceneSky }) => Promise<unknown>
   weather: (spec: DistrictSpec) => Promise<{ id: string; script: string; texture: string }>
@@ -126,7 +126,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
       collisions: layer === 'ground' ? 'model' : 'none'
     }
     try {
-      if (!host.editing()) throw Error(PLAYING)
+      if (!(await host.editing())) throw Error(PLAYING)
       const started = performance.now()
       const result = await host.build(request)
       const { id, model, script, modelBuildMs, delivery, kb, stats } = result
@@ -169,7 +169,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     const { hour, ambient, brightness, ...sky } = plan.art.custom.sky
     const light = { hour, ambient, brightness, sky }
     try {
-      if (!host.editing()) throw Error(PLAYING)
+      if (!(await host.editing())) throw Error(PLAYING)
       await host.light(light)
     } catch (error) {
       signal.throwIfAborted()
@@ -188,7 +188,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
   }
   if (plan.art.weather !== 'clear') {
     try {
-      if (!host.editing()) throw Error(PLAYING)
+      if (!(await host.editing())) throw Error(PLAYING)
       layers.push({ name: WEATHER_NAME, ...(await host.weather(plan.art)) })
     } catch (error) {
       signal.throwIfAborted()
@@ -215,7 +215,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
   }
   signal.throwIfAborted()
   const retrySettings = [...(decoration?.retry ?? []), { type: 'sceneSettings', ...settings }]
-  if (!host.editing()) {
+  if (!(await host.editing())) {
     return {
       ...plan, ...land(), layers, ...decoration, retry: retrySettings,
       error: [decoration?.error, 'Play started before the spawn was set. Stop it, then send retry.'].filter(Boolean).join(' / '),

@@ -5,7 +5,7 @@
 // (open/mode/file/selection) and a save hook back to the inspector. Reactive so
 // `useStore(() => aiStore.x)` re-renders on change (see store.ts).
 import { reactive } from '../core/store'
-import { setRightOpen } from '../core/chrome'
+import { chrome, setAssistantOpen, setRightOpen } from '../core/chrome'
 import { setStoredFlag, storedFlag, whenPersisted } from '../core/persist'
 import { ENTRY_FILE } from '../script/project-files'
 import { log } from '../log'
@@ -41,8 +41,8 @@ interface AiStoreShape {
   turnRunning: boolean // a turn is in flight; full-screen Play keeps the dock up for it
 }
 
-// The assistant is never absent: it is half of the right dock, and the dock
-// hides as one (chrome.rightOpen). All it can do on its own is shrink to its
+// In the whole editor the assistant is never absent: it is half of the right dock, and the dock
+// hides as one (chrome.rightOpen; Simple mode hides it with chrome.assistantOpen). All it can do on its own is shrink to its
 // title bar — so `collapsed`, persisted, is the only visibility state here.
 function setCollapsed(collapsed: boolean): void {
   aiStore.collapsed = collapsed
@@ -54,6 +54,7 @@ function setCollapsed(collapsed: boolean): void {
 // hidden dock, is the same as not showing it at all.
 function surface(): void {
   setRightOpen(true)
+  if (!chrome.assistantOpen) setAssistantOpen(true)
   if (aiStore.collapsed) setCollapsed(false)
 }
 

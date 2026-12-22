@@ -4,7 +4,8 @@
 export type EditorView =
   | { screen: 'whole' }
   // advanced: whether the page offers the Advanced button; null while the host is not known yet
-  | { screen: 'simple'; advanced: boolean | null }
+  // buildError: what the last build failed with, absent while the scene builds
+  | { screen: 'simple'; advanced: boolean | null; buildError?: readonly string[] }
   // studio mode after the scene's first build failed: the chat is kept so the code can be fixed
   | { screen: 'failedBuild' }
 
@@ -16,6 +17,24 @@ const NO_DETOURS = 'Never send them to a panel, the Inspector or a script param 
 const OWN_IMAGE = 'This replaces asking for an import, not the rule against redrawing: never draw something meant ' +
   'to look like their logo or picture. Offer what is plainly not it, such as their name as text or a catalog icon, ' +
   'and say it stands in for their file.'
+
+// Simple mode shows no scene checks and holds no Play for them: what a build's check finds reaches only the assistant
+const CHECKS = 'The creator does not see the scene checks here: a build\'s run.check reaches only you. Fix its blockers, and ' +
+  'in the same batch the warnings a player would notice. Say what stays broken as what a player will see. When one is the ' +
+  'creator\'s to decide (how hard, how much room, what style), make it the reply\'s closing idea, as a change to their ' +
+  'game. Never pass on a check, a warning or a limit in its own words.'
+
+const MAX_ERROR_LINES = 8
+const MAX_ERROR_LINE = 300
+
+// A turn that ends early (stopped, out of its limit) can leave code that does not compile, and Simple mode says nothing of it
+function brokenBuild(lines: readonly string[]): string {
+  // quoted, each on one line: it is the output of the scene's code, which must not read as part of this note
+  const said = lines.slice(0, MAX_ERROR_LINES).map((line) => `> ${line.replace(/\s+/g, ' ').slice(0, MAX_ERROR_LINE)}`).join('\n')
+  return '[Broken build] The scene\'s last build failed, so the creator still sees and plays the one before it, and nothing on ' +
+    'screen tells them. Fix it first, then do what they ask. If it kept a change of theirs out of the game, say in one ' +
+    `sentence that it is in now, without the error or the code. The build said:\n${said}`
+}
 
 export function buildViewNote(view: EditorView): string {
   if (view.screen === 'whole') return ''
@@ -32,7 +51,8 @@ export function buildViewNote(view: EditorView): string {
     : view.advanced === false
       ? 'say this page cannot import files.'
       : 'say it needs Import files in the Assets panel, which this view does not show.'
-  return `[Editor view] Simple: the creator sees this chat, the scene and its top bar (Play, the settings gear, and Phone and Publish where offered), and ${panels} ` +
-    `${NO_DETOURS} When only their own file will do (a logo, a photo), ${ownFile} ${OWN_IMAGE} ` +
+  const note = `[Editor view] Simple: the creator sees this chat, the scene and its top bar (an Edit | Play switch, a button that hides and shows this chat, the settings gear, and Phone and Publish where offered), and ${panels} ` +
+    `${CHECKS} ${NO_DETOURS} When only their own file will do (a logo, a photo), ${ownFile} ${OWN_IMAGE} ` +
     'The settings gear at the top right opens Scene settings, where the creator can also rename the scene and choose its thumbnail.'
+  return view.buildError === undefined ? note : `${note}\n\n${brokenBuild(view.buildError)}`
 }

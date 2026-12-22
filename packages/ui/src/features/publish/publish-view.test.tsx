@@ -59,6 +59,7 @@ function view(over: Partial<PublishViewInput> = {}): PublishView {
     sceneTitle: SCENE_TITLE,
     picked: PICKED_WORLD,
     localBase: '0,0',
+    listingGap: null,
     attachLog: () => undefined,
     onPick: () => undefined,
     onManageWorld: () => undefined,

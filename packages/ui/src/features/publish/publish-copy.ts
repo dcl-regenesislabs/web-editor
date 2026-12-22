@@ -42,6 +42,27 @@ export function sceneHeadline(title: string): string {
   return `Publishing “${title}”`
 }
 
+// What players see of a scene before they enter it, said only when it is missing, with what to ask the
+// assistant for it. `title` is the placeholder still in use, or null when the scene has a name of its own.
+export interface ListingGap {
+  line: string
+  ask: string
+}
+export function listingGap(title: string | null, thumbnail: boolean): ListingGap | null {
+  const name = title === null ? null : title.trim() === '' ? 'has no name' : `is still called “${title.trim()}”`
+  const missing = [name, thumbnail ? null : 'has no thumbnail'].filter((part) => part !== null)
+  if (missing.length === 0) return null
+  return {
+    line: `Your scene ${missing.join(' and ')}. Players see ${missing.length === 2 ? 'both' : 'it'} before they enter.`,
+    // the name is the creator's to pick, and the thumbnail carries it, so it comes first
+    ask: name === null ? 'Make a thumbnail for this scene'
+      : thumbnail ? 'Suggest three names for this scene, and use the one I pick'
+        : 'Suggest three names for this scene. When I pick one, use it and make the thumbnail with it'
+  }
+}
+export const LISTING_WHERE = 'You can change this in Scene settings.'
+export const ASK_ASSISTANT = 'Ask the assistant'
+
 export function unreadableWorldHeading(world: string): string {
   return `Couldn't check what's in ${world}`
 }

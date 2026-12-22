@@ -35,6 +35,7 @@ import { ensurePrefabsLoaded } from './prefab-store'
 import { isPrimaryMod } from '../lib/keys'
 import { projectFiles } from '../assets'
 import { advancedOfferKnown } from '../features/editor/entry-mode'
+import { currentSceneHealth } from '../features/editor/scene-health'
 import { type EditorView } from '../ai/view-note'
 
 // failedBuild: the loader's chat after the scene's first build failed, the only thing on screen there
@@ -411,8 +412,12 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
   }
 
   // read at send time: the host, and so whether Advanced is offered, arrives while the engine starts
-  const viewNow = (): EditorView => props.failedBuild === true ? { screen: 'failedBuild' }
-    : entry ? { screen: 'simple', advanced: advancedOfferKnown() } : { screen: 'whole' }
+  const viewNow = (): EditorView => {
+    if (props.failedBuild === true) return { screen: 'failedBuild' }
+    if (!entry) return { screen: 'whole' }
+    const health = currentSceneHealth()
+    return { screen: 'simple', advanced: advancedOfferKnown(), buildError: health?.kind === 'build' ? health.lines : undefined }
+  }
   // resuming keeps the composer and the original ask, so a later Retry resends that, not "Continue"
   const send = (text: string, resuming = false): void => {
     const t = text.trim()
@@ -525,7 +530,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
     <div className="eui-ai-chat">
       <div className="eui-ai-body" ref={scrollRef}>
         {!available && <AiSetup providers={providers} current={current} anyAvailable={anyAvailable} onRecheck={recheck} rechecking={rechecking} />}
-        {available && messages.length === 0 && history.length === 0 && <AiEmpty current={current} studio={mode === 'studio'} onExample={send} />}
+        {available && messages.length === 0 && history.length === 0 && <AiEmpty current={current} studio={mode === 'studio'} simple={entry && mode !== 'studio'} onExample={send} />}
         {history.length > 0 && (
           <>
             <div className="eui-ai-note">Earlier conversation — the assistant doesn’t remember it</div>
@@ -539,6 +544,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
       </div>
       <Composer
         available={available}
+        simple={entry && mode !== 'studio'}
         busy={busy}
         input={input}
         onInput={setInput}

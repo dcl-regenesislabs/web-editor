@@ -38,6 +38,16 @@ it('exports separate, reproducible scripts and uses the matching arrival only af
   expect(host.settings).toHaveBeenCalledWith({ spawnPoints: [result.spawn] })
   expect(result.landmark[0]).toEqual(result.spawn.cameraTarget.x)
 })
+it('preserves light and spawn retries when Play takes over after terrain builds', async () => {
+  const host = fixture()
+  const editing = vi.fn(async () => false).mockResolvedValueOnce(true)
+  const result = await buildDistrict({ custom, weather: 'clear' }, { ...host, editing }, signal)
+  expect(host.build).toHaveBeenCalledOnce()
+  expect(host.light).not.toHaveBeenCalled()
+  expect(host.settings).not.toHaveBeenCalled()
+  expect(result).toMatchObject({ spawnApplied: false, retry: [{ type: 'sceneLight' }, { type: 'sceneSettings' }] })
+})
+
 it('preserves edited landscapes and existing project sources', async () => {
   const host = fixture()
   vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('custom'))

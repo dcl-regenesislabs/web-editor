@@ -14,6 +14,8 @@ import { setStoredFlag, storedFlag, storedValue, whenPersisted } from './persist
 export const chrome = reactive({
   uiHidden: false,
   rightOpen: storedFlag('right', true),
+  // Simple mode's chat: the creator's alone to show or hide, so Play, Stop and a turn leave it as it is
+  assistantOpen: storedFlag('assistant', true),
   rightDock: 0,
   rightDockBottom: 0,
   // the creator's pick between the assistant alone and the whole editor; null until they make one
@@ -21,6 +23,7 @@ export const chrome = reactive({
 })
 whenPersisted(() => {
   chrome.rightOpen = storedFlag('right', true)
+  chrome.assistantOpen = storedFlag('assistant', true)
   chrome.advanced = storedAdvanced()
 })
 
@@ -41,6 +44,11 @@ export function toggleUiHidden(): void {
 export function setRightOpen(open: boolean): void {
   chrome.rightOpen = open
   setStoredFlag('right', open)
+}
+
+export function setAssistantOpen(open: boolean): void {
+  chrome.assistantOpen = open
+  setStoredFlag('assistant', open)
 }
 
 export function toggleRightPanel(): void {

@@ -1,3 +1,4 @@
+import { SAVE_FAILED } from '../notices'
 import { cmd } from '../cmd'
 import { buildComposite, unknownComponentNames } from '../composite'
 import { decodeCustomComponents, isCustomComponent, stringToBase64 } from '../custom-components'
@@ -37,7 +38,7 @@ export async function saveCompositeDirect(): Promise<void> {
     }
     await writeComposite(initial, rows, selection)
   } catch (e) {
-    state.saveStatus = `save failed: ${String(e)}`
+    state.saveStatus = `${SAVE_FAILED}: ${String(e)}`
     throw e
   }
 }
@@ -100,7 +101,7 @@ async function writeComposite(
     state.saveStatus =
       skipped.length > 0 ? `saved → ${path} (skipped: ${skipped.join(', ')})` : `saved → ${path}`
   } catch (e) {
-    state.saveStatus = `save failed: ${String(e)}`
+    state.saveStatus = `${SAVE_FAILED}: ${String(e)}`
     throw e
   }
 }

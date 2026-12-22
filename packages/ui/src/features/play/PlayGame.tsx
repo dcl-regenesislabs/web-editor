@@ -5,6 +5,7 @@ import { log } from '../../log'
 import { Chip } from '../../ds'
 import { useStore } from '../../core/store'
 import { consumerStore, ensureConsumersLoaded } from '../../prefabs/consumers'
+import { entryMode } from '../editor/entry-mode'
 import { sceneScriptRows } from '../editor/scene-check-model'
 import { usesGame } from '../../script/uses-game'
 import { GAME_LOG_TAIL, GAME_POLL_MS, gameLife, gameStrip, parseGameLife, withProblems, type GameLife } from './game-life'
@@ -19,6 +20,7 @@ export function PlayGame(props: { onLogs: () => void; logsLink?: boolean }): JSX
   const [reported, setReported] = useState<{ life: GameLife; at: number } | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [problems, setProblems] = useState(0)
+  const simple = useStore(entryMode)
   const startedAt = useRef(Date.now())
   const attached = useMemo(() => sceneScriptRows(snapshot).map((row) => row.path), [snapshot])
   const game = useMemo(() => usesGame(scripts, attached), [scripts, attached])
@@ -57,14 +59,18 @@ export function PlayGame(props: { onLogs: () => void; logsLink?: boolean }): JSX
   if (!game) return null
   const life = gameLife(reported?.life ?? null, now - startedAt.current)
   // a healthy running game is the normal case; the bar speaks only when something is off
-  if (life === 'running' && problems === 0) return null
+  // Simple mode has nowhere to read a problem: the assistant gets them from the logs
+  const shown = simple ? 0 : problems
+  if (life === 'running' && shown === 0) return null
   const since = reported?.at ?? startedAt.current
-  const strip = withProblems(gameStrip(life, (now - since) / 1000), problems)
+  const strip = withProblems(gameStrip(life, (now - since) / 1000), shown)
+  // the dash leads to the logs
+  const text = simple ? strip.text.replace(/ —$/, '') : strip.text
   return (
     <div className="eui-play-game">
-      <Chip tone={strip.tone} tip={strip.text}>
-        {strip.text}
-        {strip.logs && props.logsLink !== false && (
+      <Chip tone={strip.tone} tip={text}>
+        {text}
+        {strip.logs && !simple && props.logsLink !== false && (
           <button className="eui-play-game-logs" onClick={props.onLogs}>
             Logs
           </button>

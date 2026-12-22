@@ -1,7 +1,7 @@
 import { object, PLAYTEST_KEYS } from '@dcl-editor/contract'
 import { state } from '@scene/state'
 import { syncFrozenState, writeCustomComponent } from '@scene/inspector'
-import { uiPlay } from '../actions/playback'
+import { playback, uiPlay, uiStop } from '../actions/playback'
 import { restartScene } from '../boot/boot'
 import { consoleCommand } from '../engine/console'
 import { cmd } from '../engine/cmd'
@@ -9,6 +9,7 @@ import { dataLayerListFiles } from '../engine/datalayer'
 import { log } from '../log'
 import { hostV1, previewServerLogReader } from '../engine/hosted'
 import { withActiveViewport } from '../engine/viewport-activity'
+import { entryMode } from '../features/editor/entry-mode'
 import { errorLines, isServerError } from '../features/editor/log-roles'
 import { worldTransformOf } from '@scene/world-pos'
 import { bounded, gameView, holds, mergeRequests, parseProbe, statePath, stateChanges, type ProbeAnswer, type ProbeRequest, type StateCondition } from './game-probe'
@@ -434,7 +435,7 @@ function startPlay(on: 'desktop' | 'mobile', signal: AbortSignal): Promise<void>
     await usePlatform(on)
     await restartScene()
     signal.throwIfAborted()
-    await uiPlay()
+    await uiPlay('assistant')
     await syncFrozenState()
     if (state.frozen) throw new Error(`Play did not start: ${state.saveStatus}`)
     // A standalone scene still gets a short probe for custom runtimes.
@@ -450,7 +451,8 @@ export function stopPlay(): Promise<void> {
   return playChange(async () => {
     forget()
     await usePlatform('desktop')
-    await restartScene()
+    // in Simple mode the creator's own game ends as their Stop ends it: their editing camera back, the scene server restarted
+    await (entryMode() && playback.by === 'creator' && !state.frozen ? uiStop('assistant') : restartScene())
   })
 }
 

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { EDITOR_TOOL_DESCRIPTIONS } from '@dcl-editor/contract'
 import { NAME_COMPONENT } from '@scene/custom-components'
-import { leavePhone, playtest } from './playtest'
+import { leavePhone, playtest, stopPlay } from './playtest'
 import { playChangeSettled } from './play-change'
 import { setViewportCovered } from '../engine/viewport-activity'
 
@@ -11,6 +11,7 @@ const mock = vi.hoisted(() => ({
   viewportActive: true,
   state: { frozen: false, saveStatus: '', snapshot: {} as Record<string, Record<string, unknown>> },
   capture: vi.fn(async (request: Record<string, unknown>) => ({ mimeType: 'image/jpeg', image: request.target === 'editor' ? 'editor-image' : 'phone-image', width: 2, height: 2, framed: request.target === 'editor' ? null : 'mobile preview' })),
+  simple: true, playback: { by: null as 'creator' | 'assistant' | null }, stop: vi.fn(async () => {}),
   play: vi.fn(async () => {}), restart: vi.fn(async () => {}),
   command: vi.fn(async (_command: string, _args?: string[]) => '(1, 2, 3)'),
   snapshot: vi.fn(async (): Promise<Record<string, Record<string, unknown>>> => ({ '2': { Transform: { rotation: { x: 0, y: 0, z: 0, w: 1 } } }, '512': { UiText: { value: '3 / 5' } } })),
@@ -29,7 +30,8 @@ const mock = vi.hoisted(() => ({
 }))
 vi.mock('@scene/state', () => ({ state: mock.state }))
 vi.mock('@scene/inspector', () => ({ syncFrozenState: async () => {}, writeCustomComponent: mock.probe }))
-vi.mock('../actions/playback', () => ({ uiPlay: mock.play }))
+vi.mock('../actions/playback', () => ({ playback: mock.playback, uiPlay: mock.play, uiStop: mock.stop }))
+vi.mock('../features/editor/entry-mode', () => ({ entryMode: () => mock.simple }))
 vi.mock('../boot/boot', () => ({ restartScene: mock.restart }))
 vi.mock('../engine/datalayer', () => ({ dataLayerListFiles: mock.files }))
 vi.mock('../engine/console', () => ({ consoleCommand: mock.command }))
@@ -273,6 +275,24 @@ describe('assistant playtesting', () => {
       { action: 'click', x: -1, y: 0.5 }
     ]) await expect(playtest(request, new AbortController().signal)).rejects.toThrow()
     expect(mock.command).not.toHaveBeenCalled()
+  })
+
+  it('ends a game the creator started as their own Stop does in Simple mode, and any other by a restart', async () => {
+    onTestFinished(() => { mock.playback.by = null; mock.simple = true })
+    mock.playback.by = 'creator'
+    await stopPlay()
+    expect(mock.stop).toHaveBeenCalledTimes(1)
+    expect(mock.stop).toHaveBeenCalledWith('assistant')
+    expect(mock.restart).not.toHaveBeenCalled()
+    mock.playback.by = 'assistant'
+    await stopPlay()
+    expect(mock.stop).toHaveBeenCalledTimes(1)
+    expect(mock.restart).toHaveBeenCalledTimes(1)
+    mock.playback.by = 'creator'
+    mock.simple = false
+    await stopPlay()
+    expect(mock.stop).toHaveBeenCalledTimes(1)
+    expect(mock.restart).toHaveBeenCalledTimes(2)
   })
 
   it('plays as on a phone until stopped, and a turn never leaves the creator on one', async () => {

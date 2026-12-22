@@ -3,10 +3,14 @@
 import { state } from '@scene/state'
 import { pauseScene, playScene, resetGameView, stepScene, saveCompositeDirect, reloadSnapshot } from '@scene/inspector'
 import { type CameraMode } from '@scene/bridge-protocol'
+import { REBUILDING_FOR_PLAY } from '@scene/notices'
 import { cmd } from '../engine/cmd'
 import { flushPendingSave, refreshDerivedScripts } from '../core/autosave'
+import { reactive } from '../core/store'
+import { entryMode } from '../features/editor/entry-mode'
 import { awaitFreshBundle, flushServerRestart, noteSceneUpToDate, sceneNeedsReload, wireSceneHealth } from '../features/editor/scene-health'
 import { consumePlayOverride, playBlockingFindings, revealSceneChecks } from '../features/editor/scene-checks'
+import { aiStore } from '../panels/ai-store'
 import { refreshAuthoredIds } from '../panels/authored-ids'
 import { autoHideSceneUi, releaseAutoHiddenSceneUi } from '../engine/scene-ui'
 import { trackCreator } from '../analytics'
@@ -49,7 +53,7 @@ async function pause(): Promise<void> {
   const wasPlaying = !state.frozen
   await run(pauseScene(), false)
   if (wasPlaying && state.frozen) {
-    trackCreator('play_stopped')
+    trackStop('creator')
     await reloadSnapshot()
   }
   backToEditing()
@@ -59,21 +63,26 @@ async function pause(): Promise<void> {
 // left as Pause leaves it. The toolbar's Stop, the top bar's, the play bar's and F5 all come here.
 // A Stop takes over a hung Play as Pause does; a second press while one is under way waits for it.
 let stopping: Promise<void> | null = null
-export const uiStop = (): Promise<void> => {
+export const uiStop = (by: PlayedBy = 'creator'): Promise<void> => {
   if (stopping !== null) return stopping
   transition = null
-  const done = exclusive(stop).finally(() => {
+  const done = exclusive(() => stop(by)).finally(() => {
     if (stopping === done) stopping = null
   })
   stopping = done
   return done
 }
 
-async function stop(): Promise<void> {
+async function stop(by: PlayedBy): Promise<void> {
   const wasPlaying = !state.frozen
   await restartScene({ server: true })
-  if (wasPlaying && state.frozen) trackCreator('play_stopped')
+  if (wasPlaying && state.frozen) trackStop(by)
   backToEditing()
+}
+
+function trackStop(by: PlayedBy): void {
+  if (entryMode()) trackCreator('play_stopped', { by })
+  else trackCreator('play_stopped')
 }
 
 function backToEditing(): void {
@@ -90,9 +99,6 @@ const RELOAD_SETTLE_MS = 2_100
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
-
-// held on screen until the rebuild ends: a press during it would otherwise look ignored
-export const REBUILDING_FOR_PLAY = 'rebuilding the scene before play…'
 
 // Play must never resume a scene instance older than the code it is about to run.
 // Unfreezing only continues the instance the engine already has, and a script
@@ -122,11 +128,16 @@ async function waitForFreshBuild(): Promise<void> {
   state.saveStatus = ''
 }
 
-export const uiPlay = (): Promise<void> => exclusive((gen) => play(gen))
+// Who pressed Play last. In Simple mode the assistant takes the scene back from a creator's game when it has to
+// edit (ai/edit-mode.ts), while its own playtest is its own to stop.
+export type PlayedBy = 'creator' | 'assistant'
+export const playback = reactive<{ by: PlayedBy | null }>({ by: null })
+
+export const uiPlay = (by: PlayedBy = 'creator'): Promise<void> => exclusive((gen) => play(gen, by))
 
 export const uiTogglePlay = (): Promise<void> => (state.frozen ? uiPlay() : uiPause())
 
-async function play(gen: number): Promise<void> {
+async function play(gen: number, by: PlayedBy): Promise<void> {
   // persist edit-mode changes before the scene starts running — once playing,
   // edits become runtime-only (not saved), so this is the last authored save
   await flushPendingSave()
@@ -134,8 +145,10 @@ async function play(gen: number): Promise<void> {
   if (superseded(gen)) return
   // Authoring problems the scene cannot run through. The card's "Play anyway"
   // waves exactly one press past this, so a wrong rule never traps a creator.
+  // Simple mode has no card to say why or to wave it through, so nothing holds Play there.
+  const simple = entryMode()
   const blocking = playBlockingFindings()
-  if (blocking.length > 0 && !consumePlayOverride()) {
+  if (!simple && blocking.length > 0 && !consumePlayOverride()) {
     revealSceneChecks()
     state.saveStatus = `Play is blocked — ${blocking[0].title}`
     return
@@ -154,8 +167,10 @@ async function play(gen: number): Promise<void> {
   await releaseAutoHiddenSceneUi()
   await moveToSpawn()
   if (superseded(gen)) return
+  playback.by = by
   await run(playScene(), false)
-  if (!state.frozen) trackCreator('play_started', { forced: blocking.length > 0 })
+  if (state.frozen) return
+  trackCreator('play_started', { forced: blocking.length > 0, ...(simple ? { by, during_turn: aiStore.turnRunning } : {}) })
 }
 
 export const uiStep = async (count = 1): Promise<void> => {

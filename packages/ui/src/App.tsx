@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { state } from '@scene/state'
 import { useStore } from './core/store'
 import { useEditorShortcuts } from './shortcuts'
-import { REBUILDING_FOR_PLAY } from './actions/playback'
+import { REBUILDING_FOR_PLAY } from '@scene/notices'
 import { getBootPhase, isViewportReady } from './boot/boot'
 import { Toolbar } from './panels/Toolbar'
 import { HierarchyPanel } from './panels/HierarchyPanel'
@@ -28,6 +28,7 @@ import { IconSidebarLeft, IconSidebarRight } from './icons'
 import { PhonePreviewPane } from './features/preview/PhonePreviewPane'
 import { useAuth } from './features/account/auth'
 import { entryMode, showAdvanced } from './features/editor/entry-mode'
+import { isFailure, simpleNotice } from './features/editor/simple-notice'
 
 // Draggable right edge of the left dock.
 function LeftResize(props: { width: number; onResize: (w: number) => void }): JSX.Element {
@@ -108,9 +109,11 @@ export function App(props: { playing?: boolean }): JSX.Element {
   const [rightWidth, setRightWidth] = usePersistentNum('right-w', 340)
   const [aiHeight, setAiHeight] = usePersistentNum('ai-h', 520)
   const [inspectorMin, setInspectorMin] = usePersistentFlag('right-min', false)
-  // entry mode is the assistant alone, whatever the dock's flags say for the whole editor
+  // entry mode is the assistant alone, with a flag of its own whatever the dock's say for the whole editor
   const entry = useStore(entryMode)
-  const rightOpen = useStore(() => chrome.rightOpen) || entry
+  const dockOpen = useStore(() => chrome.rightOpen)
+  const assistantOpen = useStore(() => chrome.assistantOpen)
+  const rightOpen = entry ? assistantOpen : dockOpen
   const aiMin = useStore(() => aiStore.collapsed)
   const aiMode = useStore(() => aiStore.mode)
   const aiHere = useStore(canAskAssistant)
@@ -125,6 +128,8 @@ export function App(props: { playing?: boolean }): JSX.Element {
     else if (turnRunning) setAssistantPlay(true)
   }, [playing, turnRunning])
   const dockInPlay = aiMode === 'studio' || assistantPlay || turnRunning
+  // the whole editor's dock gives way to a game; entry mode's chat is only the creator's to hide
+  const dockHere = entry || !playing || dockInPlay
   // over a full-screen game there is nothing to edit, so a write then is not the creator's
   const editWarnHere = !playing || dockInPlay
   useEffect(() => {
@@ -157,7 +162,7 @@ export function App(props: { playing?: boolean }): JSX.Element {
         ref={setColEl}
         className="eui-right-col"
         style={{ width: rightWidth }}
-        hidden={(!rightOpen && aiMode !== 'studio') || (!ready && !studioHere) || (playing && !dockInPlay)}
+        hidden={(!rightOpen && aiMode !== 'studio') || (!ready && !studioHere) || !dockHere}
       >
         {ready && rightOpen && !entry && <InspectorPanel min={inspectorMin} onToggleMin={() => setInspectorMin(!inspectorMin)} />}
         {ready && rightOpen && splitShown && (
@@ -170,7 +175,7 @@ export function App(props: { playing?: boolean }): JSX.Element {
           </Panel>
         )}
       </div>
-      {rightOpen && (!playing || dockInPlay) && (ready || studioHere) && <RightResize width={rightWidth} onResize={setRightWidth} />}
+      {rightOpen && dockHere && (ready || studioHere) && <RightResize width={rightWidth} onResize={setRightWidth} />}
     </>
   )
   const showPrefabs = (): void => {
@@ -227,11 +232,13 @@ export function App(props: { playing?: boolean }): JSX.Element {
       />
       {!ready ? (
         <div className="eui-boot">
-          {phase === 'waiting-engine'
-            ? 'Editor — waiting for engine…'
-            : viewport
-              ? 'Attaching editor tools…'
-              : 'Editor — waiting for scene…'}
+          {entry
+            ? 'Loading the scene…'
+            : phase === 'waiting-engine'
+              ? 'Editor — waiting for engine…'
+              : viewport
+                ? 'Attaching editor tools…'
+                : 'Editor — waiting for scene…'}
         </div>
       ) : (
         <>
@@ -278,11 +285,10 @@ export function App(props: { playing?: boolean }): JSX.Element {
   )
 }
 
-const FAILURE = /fail|could not|not saved|blocked|⚠/i
-
 function Toast(): JSX.Element | null {
   const msg = useStore(() => state.saveStatus)
   const saveFailed = useStore(() => state.frozen && autoSaveStatus() === 'error')
+  const simple = useStore(entryMode)
   useEffect(() => {
     if (msg === '' || msg === 'saving…' || msg === REBUILDING_FOR_PLAY) return
     const t = setTimeout(() => {
@@ -293,5 +299,6 @@ function Toast(): JSX.Element | null {
   // outlives the 5s toast: the edits stay unsaved until a later save succeeds
   if (saveFailed) return <DsToast alert>Save failed — your latest changes are not saved. Your next edit tries again.</DsToast>
   if (msg === '' || msg === 'saving…') return null
-  return <DsToast alert={FAILURE.test(msg)}>{msg}</DsToast>
+  const said = simple ? simpleNotice(msg) : msg
+  return said === null ? null : <DsToast alert={isFailure(msg)}>{said}</DsToast>
 }

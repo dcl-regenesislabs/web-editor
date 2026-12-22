@@ -10,6 +10,8 @@ import { composerPlaceholder, MAX_ATTACH, QUICK_ACTIONS } from './chat-helpers'
 
 export function Composer(props: {
   available: boolean
+  // Simple mode: nothing to select, so no word on what is
+  simple: boolean
   busy: boolean
   input: string
   onInput: (v: string) => void
@@ -66,7 +68,7 @@ export function Composer(props: {
               </button>
             </span>
           ))
-        ) : (
+        ) : !props.simple && (
           <span className="eui-ai-ctx empty" data-tip="Select an entity to scope edits to it">
             <DclItem size="sm" />
             <span className="ct">Whole scene</span>
@@ -112,7 +114,7 @@ export function Composer(props: {
         <textarea
           ref={props.inputRef}
           className="eui-ai-input"
-          placeholder={composerPlaceholder(props.available, selection !== null)}
+          placeholder={composerPlaceholder(props.available, selection !== null, props.simple)}
           value={props.input}
           disabled={!props.available}
           spellCheck={false}
