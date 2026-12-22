@@ -167,6 +167,9 @@ describe('ds contract', () => {
 
   it('R5g icon CSS declares exactly the sizes the design system icons can emit', () => {
     expect(cssVariants('eui-dcl-icon'), 'an icon size exists in CSS that the icons cannot produce, or vice versa').toEqual([...DCL_ICON_SIZES].sort())
+    // a step that outranks `.eui-menu-item svg` draws one row's icon larger than its neighbours'
+    const sized = CSS.flatMap((f) => styleRules(read(f))).filter((r) => r.selector.includes('.eui-dcl-icon') && /\b(?:width|height)\s*:/.test(r.body))
+    expect(sized.filter((r) => !/^:where\([^()]*\)$/.test(r.selector)).map((r) => r.selector), 'an icon step has to stay inside :where()').toEqual([])
   })
 
   it('R5e select-field CSS declares exactly the densities the component can emit', () => {
