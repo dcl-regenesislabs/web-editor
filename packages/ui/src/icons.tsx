@@ -53,6 +53,7 @@ import {
   Settings,
   Monitor,
   Smartphone,
+  QrCode,
   type LucideIcon
 } from 'lucide-react'
 import { DclAssistant, DclStop } from './dcl-icons'
@@ -83,6 +84,7 @@ export const IconExport = wrap(FolderUp)
 export const IconTrash = wrap(Trash2)
 export const IconDesktop = wrap(Monitor)
 export const IconMobile = wrap(Smartphone)
+export const IconQr = wrap(QrCode)
 export const IconSidebarLeft = wrap(PanelLeft)
 export const IconSidebarRight = wrap(PanelRight)
 export const IconCamera = wrap(Video)

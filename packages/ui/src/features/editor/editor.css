@@ -153,6 +153,8 @@
 /* reuse the DS .eui-ctx + .eui-menu-item; only override position (absolute
    under the trigger) */
 .eui-topbar-menu { position: absolute; right: 0; top: calc(var(--control-h-md) + 6px); z-index: 81; min-width: 180px; }
+/* a second line stays on one: the trigger's own width would fold it */
+.eui-topbar-menu:has(.has-sub) { width: max-content; max-width: min(360px, 90vw); }
 /* the preview failure notes are sentences — cap the width so they wrap */
 .eui-topbar-note { max-width: 224px; }
 

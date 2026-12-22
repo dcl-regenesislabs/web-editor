@@ -150,7 +150,7 @@ The explorer is `dcl-one/rendering/bevy-explorer/source`; the paths below are re
    under `packages/scene` (the in-engine editor scene) also needs
    `npm run export-static -w @dcl-editor/scene`; the web build leaves `dist/scene` alone.
 
-5. **Preview ▸ As a phone** embeds the Decentraland mobile explorer in the editor's center at a
+5. **Phone ▸ Try it here** (Preview ▸ As a phone in Advanced) embeds the Decentraland mobile explorer in the editor's center at a
    1600×720 aspect ratio. The red, yellow and green window controls close, minimize/pause,
    and open in a tab or restore it to the editor. Hover or focus reveals the action labels.
    In another tab, the preview leaves the editor viewport and gizmos available at their normal

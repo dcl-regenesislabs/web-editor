@@ -178,9 +178,12 @@ describe.each([{ mode: 'entry', entry: true }, { mode: 'advanced', entry: false 
 // The same menu in both modes: the simulator in this tab, and the QR for the app when the
 // shell can tunnel the scene to a phone.
 describe.each([
-  { mode: 'entry', entry: true, trigger: 'Phone' },
-  { mode: 'advanced', entry: false, trigger: 'Preview' }
-])('the $mode preview menu', ({ entry, trigger }) => {
+  { mode: 'entry', entry: true, trigger: 'Phone', here: 'Try it here', app: 'Open on your phone', title: 'Open on your phone' },
+  { mode: 'advanced', entry: false, trigger: 'Preview', here: 'As a phone', app: 'On your phone', title: 'Preview on your phone' }
+])('the $mode preview menu', ({ entry, trigger, here, app, title }) => {
+  const item = (view: ReturnType<typeof mount>, label: string): HTMLElement | null =>
+    view.all('.eui-topbar-menu .eui-menu-item').find((b) => (b.querySelector('.lbl') ?? b).textContent === label) ?? null
+
   const open = (): ReturnType<typeof mount> => {
     const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry={entry} />)
     view.click(view.byText(trigger, 'button'))
@@ -190,10 +193,10 @@ describe.each([
   it('opens the phone simulator in the tab', async () => {
     shell({ phoneLink: async () => ({ ok: false, reason: 'unavailable' }) })
     const view = open()
-    view.click(view.byText('As a phone', 'button'))
+    view.click(item(view, here))
     await view.settle()
     expect(window.editorShell?.phonePreview).toHaveBeenCalledWith('embedded')
-    expect(view.byText('As a phone', 'button')).toBeNull()
+    expect(item(view, here)).toBeNull()
     view.unmount()
   })
 
@@ -201,26 +204,26 @@ describe.each([
     const phoneLink = vi.fn<NonNullable<EditorShell['phoneLink']>>(async () => ({ ok: true, realm: 'https://tunnel.test/x', link: 'decentraland://open?preview=x' }))
     shell({ phoneLink })
     const view = open()
-    view.click(view.byText('On your phone', 'button'))
+    view.click(item(view, app))
     await view.settle()
     expect(phoneLink).toHaveBeenCalled()
-    expect(document.body.textContent).toContain('Preview on your phone')
-    expect(view.byText('On your phone', 'button')).toBeNull()
+    expect(document.body.textContent).toContain(title)
+    expect(item(view, app)).toBeNull()
     view.unmount()
   })
 
   it('offers only the simulator without a phone link', () => {
     shell()
     const view = open()
-    expect(view.byText('As a phone', 'button')).not.toBeNull()
-    expect(view.byText('On your phone', 'button')).toBeNull()
+    expect(item(view, here)).not.toBeNull()
+    expect(item(view, app)).toBeNull()
     view.unmount()
   })
 
   it('says why the simulator did not open, and forgets it on the next open', async () => {
     shell({ phonePreview: vi.fn(async () => ({ ok: false, reason: 'no-scene' }) as const) })
     const view = open()
-    view.click(view.byText('As a phone', 'button'))
+    view.click(item(view, here))
     await view.settle()
     expect(view.text()).toContain('The scene is still starting')
     view.click(view.byText(trigger, 'button'))

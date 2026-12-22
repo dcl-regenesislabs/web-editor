@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import QRCode from 'qrcode'
 import type { PhoneLink } from '@dcl-editor/contract'
-import { Modal, Spinner } from '../../ds'
+import { Button, Modal, Spinner, copyText } from '../../ds'
 import { log } from '../../log'
+import { PHONE_MENU } from './phone-menu'
 
 // The scene as it is now, on the creator's phone: a QR of the app's preview link. The link
 // lives as long as this tab keeps the scene open, and each build reloads it on the phone.
-export function PhoneLinkModal(props: { onClose: () => void }): JSX.Element {
+export function PhoneLinkModal(props: { simple?: boolean; onClose: () => void }): JSX.Element {
   const [link, setLink] = useState<PhoneLink | null>(null)
   const [qr, setQr] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   useEffect(() => {
     let live = true
     const ask = window.editorShell?.phoneLink
@@ -29,7 +31,7 @@ export function PhoneLinkModal(props: { onClose: () => void }): JSX.Element {
     return () => { live = false }
   }, [link])
   return (
-    <Modal title="Preview on your phone" size="sm" onClose={props.onClose} closeX>
+    <Modal title={props.simple === true ? PHONE_MENU.simple.app : 'Preview on your phone'} size="sm" onClose={props.onClose} closeX>
       {link === null && <Spinner />}
       {link?.ok === false && (
         <p>
@@ -40,9 +42,15 @@ export function PhoneLinkModal(props: { onClose: () => void }): JSX.Element {
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
           {qr !== null && <img src={qr} alt="QR code to open the scene in the Decentraland app" style={{ width: 220, height: 220, background: '#fff', borderRadius: 8 }} />}
           <p style={{ margin: 0, textAlign: 'center' }}>
-            Scan it with the Decentraland app on your phone. It follows every change while this tab stays open.
+            {props.simple === true
+              ? 'Scan it to open your scene in the Decentraland app. Your changes show up there while this tab stays open.'
+              : 'Scan it with the Decentraland app on your phone. It follows every change while this tab stays open.'}
           </p>
-          <p style={{ margin: 0, fontSize: 'var(--fs-sm)', wordBreak: 'break-all', userSelect: 'text' }}>{link.link}</p>
+          {props.simple === true ? (
+            <Button variant="secondary" size="md" onClick={() => copyText(link.link, () => setCopied(true))}>{copied ? 'Copied' : 'Copy link'}</Button>
+          ) : (
+            <p style={{ margin: 0, fontSize: 'var(--fs-sm)', wordBreak: 'break-all', userSelect: 'text' }}>{link.link}</p>
+          )}
         </div>
       )}
     </Modal>

@@ -10,6 +10,7 @@ import { PublishModal } from '../publish/PublishModal'
 import { canPublish } from '../publish/publish-preflight'
 import { SceneSettingsModal } from '../scene-settings/SceneSettingsModal'
 import { PhoneLinkModal } from '../preview/PhoneLinkModal'
+import { PHONE_MENU } from '../preview/phone-menu'
 import { BACK_LABEL, backToProjects, reloadEditor, useLeaving } from './nav'
 import { openCodeEditor } from '../../panels/ai-store'
 import { IconCode, IconEdit } from '../../icons'
@@ -150,8 +151,9 @@ export function SceneTopbar(props: {
       )}
       {entry && (
         <PreviewMenu
-          trigger={<><DclPhone /> Phone</>}
-          tip="Try the scene on a phone: here in the tab, or in the Decentraland app"
+          simple
+          trigger={<><DclPhone /> {PHONE_MENU.simple.trigger}</>}
+          tip="See your scene as a player on a phone does"
           onPhoneLink={() => setPhoneLinkOpen(true)}
         />
       )}
@@ -170,7 +172,7 @@ export function SceneTopbar(props: {
         </Button>
       )}
       {!entry && modeSwitch}
-      {!entry && <PreviewMenu trigger="Preview" onPhoneLink={() => setPhoneLinkOpen(true)} />}
+      {!entry && <PreviewMenu trigger={PHONE_MENU.whole.trigger} onPhoneLink={() => setPhoneLinkOpen(true)} />}
       {!entry && <button
         className={`eui-topbar-btn ${props.logsOpen ? 'on' : ''}`}
         {...labelTip(props.logsOpen ? 'Hide logs' : 'Show build / server logs')}
@@ -218,7 +220,7 @@ export function SceneTopbar(props: {
         </div>
       )}
       {window.editorShell !== undefined && <AccountBadge />}
-      {phoneLinkOpen && <PhoneLinkModal onClose={() => setPhoneLinkOpen(false)} />}
+      {phoneLinkOpen && <PhoneLinkModal simple={entry} onClose={() => setPhoneLinkOpen(false)} />}
       {settingsOpen && project !== null && (
         <SceneSettingsModal
           dir={project}
