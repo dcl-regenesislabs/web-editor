@@ -286,7 +286,7 @@ export interface EditorShell {
   // AI assistant: enumerate backends, run a turn (resolves with its turnId),
   // interrupt the running turn, drop the conversation, subscribe to stream events
   aiProviders?: () => Promise<AiProviderInfo[]>
-  // false while nobody here can use the assistant (a guest, no service, an account not let in),
+  // false while nobody here can use the assistant (signed out, no service, an account not let in),
   // which hides it; absent means it is always offered
   aiOffered?: () => boolean
   // false until the shell has asked whether the assistant is offered: aiOffered is false meanwhile,
@@ -312,7 +312,7 @@ export interface EditorShell {
   prefabLibraryUpdateCopy?: (ref: string, projectDir: string) => Promise<string | null>
   // copy a project prefab folder out into the user library
   prefabLibraryCopyOut?: (projectDir: string, folder: string) => Promise<PrefabLibraryEntry>
-  // whether the user library can be written now: 'guest' until someone signs in
+  // whether the user library can be written now: 'guest' while nobody is signed in
   // (web); undefined reads as 'on' wherever prefabLibraryCopyOut exists
   prefabUserLibrary?: () => 'on' | 'guest' | 'unavailable'
   // remove a user-library entry (builtins are read-only and refuse)

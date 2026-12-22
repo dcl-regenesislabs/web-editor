@@ -37,10 +37,11 @@ import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { dclColor, dclPalette, type DclColor } from './pure/dclUi'
 import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, dclModalLayout, textWidth, toastWidth, wrappedLines, type DclModalSize, type DclModalSizes } from './pure/dclModalLayout'
-import { hasSceneUiTheme, sceneUiTheme } from './uiTheme'
+import { hasSceneUiTheme, sceneUiShape, sceneUiTheme } from './uiTheme'
 import { actionIcon } from './actionIcons'
 import { HUD_COLUMN_WIDTH, addHudItem, markFixedWidthWindow } from './hudLayout'
 import { leavingFor, markMotion, motionNow, motionSince, motionStill, shownFor } from './uiMotion'
+import { hexColor, styledSize, uiStylePicture, UI_STYLE_SLICES, type StyleArt, type StyleFont, type StyleInk } from './pure/uiTheme'
 import { HOVER_LIFT, appear, pressScale, sectionIn, shimmer, slam, toastIn, unfold, windowOut } from './pure/uiMotion'
 
 export { DCL_MODAL_WIDTHS, type DclModalSize }
@@ -78,6 +79,9 @@ export interface DclKitPalette {
 }
 
 const clear = (color: DclColor): DclColor => ({ ...color, a: 0 })
+// a style's picture is tinted down a touch and lights up to its own colours under the pointer
+const PICTURE_REST: DclColor = { r: 0.9, g: 0.9, b: 0.9, a: 1 }
+const PICTURE_HOVER: DclColor = { r: 1, g: 1, b: 1, a: 1 }
 
 /** The colors the components draw with: Decentraland's brand, or the scene's UI Theme when one is placed. */
 export function dclKitPalette(): DclKitPalette {
@@ -167,10 +171,58 @@ export function dclTextWidth(text: string, fontSize: number): number {
 // ---------------------------------------------------------------- basics
 
 export function DclText(props: { id?: string; value: string; size: number; color: DclColor; width: number; height: number;
-  align?: 'middle-left' | 'middle-center' | 'middle-right' | 'top-left' | 'top-center'; wrap?: boolean }) {
-  return <Label value={props.value} color={props.color} fontSize={props.size} font="sans-serif" textAlign={props.align ?? 'middle-center'}
-    textWrap={props.wrap === true ? 'wrap' : 'nowrap'}
-    uiTransform={{ elementId: props.id, width: props.width, height: props.height, flexShrink: 0, pointerFilter: 'none' }} />
+  align?: 'middle-left' | 'middle-center' | 'middle-right' | 'top-left' | 'top-center'; wrap?: boolean
+  /** A style's font (a UI Theme's), drawn bold at `size`: its scale is in the size already (styledSize). */
+  font?: StyleFont
+  /** A copy of the text a little below and behind it, in this colour: a style's drop shadow. */
+  shadow?: DclColor
+  /** A rim around the letters in this colour, from copies of the text around it: the SDK has no text outline. */
+  outline?: DclColor
+  /** The rim's thickness in font sizes. */
+  rim?: number }) {
+  const value = props.font === undefined ? props.value : `<b>${props.value}</b>`
+  const layered = props.shadow !== undefined || props.outline !== undefined
+  const label = (key: string, color: DclColor, id: string | undefined, left: number, top: number) => {
+    const labelProps: Parameters<typeof Label>[0] = { key, value, color, fontSize: props.size, font: 'sans-serif',
+      textAlign: props.align ?? 'middle-center', textWrap: props.wrap === true ? 'wrap' : 'nowrap',
+      uiTransform: { elementId: id, width: props.width, height: props.height, flexShrink: 0, pointerFilter: 'none',
+        ...(layered ? { positionType: 'absolute' as const, position: { left, top } } : {}) } }
+    // fontSrc is newer than some scenes' SDK, so it goes on beside the typed props
+    if (props.font !== undefined) Object.assign(labelProps, { fontSrc: props.font.src })
+    return <Label {...labelProps} />
+  }
+  if (!layered) return label('text', props.color, props.id, 0, 0)
+  const rim = Math.max(1, Math.round(props.size * (props.rim ?? 1 / 16)))
+  const drop = props.outline === undefined ? Math.max(1, Math.round(props.size / 12)) : rim + Math.max(1, Math.round(props.size / 24))
+  const around = props.outline === undefined ? [] : [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]
+  return <UiEntity uiTransform={{ width: props.width, height: props.height, flexShrink: 0, pointerFilter: 'none' }}>
+    {props.shadow !== undefined && label('shadow', props.shadow, undefined, props.outline === undefined ? drop / 2 : 0, drop)}
+    {props.outline !== undefined && around.map(([x, y]) => label(`rim-${x}-${y}`, props.outline as DclColor, undefined, x * rim, y * rim))}
+    {label('text', props.color, props.id, 0, 0)}
+  </UiEntity>
+}
+
+/** Row text inside a kit window (a shop's items, a bag's kinds, a pager): the style's body face at the kit's own
+ *  size, set in that face's scale so it is measured and drawn alike. */
+export function dclRowText(size: number): { size: number; face?: StyleFont } {
+  const art = sceneUiShape().art
+  return art === undefined ? { size } : { size: Math.round(size * art.fonts.body.scale), face: art.fonts.body }
+}
+
+/** The kit's window sizes for a style: its text larger, as its fonts are drawn, its buttons and close button bigger. */
+export function styledModalSizes(sizes: DclModalSizes, art: StyleArt | undefined, phone = isMobile()): DclModalSizes {
+  if (art === undefined) return sizes
+  const under = art.heading === 'rule' || art.heading === 'stripe'
+  return { ...sizes, title: styledSize(sizes.title, art.scale.title, art.fonts.title, phone), body: styledSize(sizes.body, art.scale.body, art.fonts.body, phone),
+    buttonFont: styledSize(sizes.buttonFont, art.scale.button, art.fonts.button, phone), button: phone ? sizes.button : Math.round(sizes.button * 1.2),
+    section: phone ? sizes.section : Math.round(sizes.section * 0.6), close: phone ? sizes.close : Math.round(sizes.close * 1.4),
+    textGap: sizes.textGap + (under ? Math.round(sizes.title * 0.5) : 0) }
+}
+
+function inkColor(ink: StyleInk | undefined, fallback: DclColor): { color: DclColor; shadow?: DclColor; outline?: DclColor; rim?: number } {
+  if (ink === undefined) return { color: fallback }
+  return { color: hexColor(ink.text), ...(ink.shadow === undefined ? {} : { shadow: hexColor(ink.shadow) }),
+    ...(ink.outline === undefined ? {} : { outline: hexColor(ink.outline) }), ...(ink.rim === undefined ? {} : { rim: ink.rim }) }
 }
 
 export function DclDivider(props: { id?: string; width: number; palette?: DclKitPalette }) {
@@ -186,7 +238,7 @@ function Icon(props: { id: string; name: 'close' | 'check'; size: number; color:
 // ---------------------------------------------------------------- Button and CloseButton
 
 export function dclButtonWidth(label: string, phone = isMobile()): number {
-  const sizes = dclModalSizes(phone)
+  const sizes = styledModalSizes(dclModalSizes(phone), sceneUiShape().art, phone)
   return Math.max(sizes.button * 2, dclTextWidth(label.toUpperCase(), sizes.buttonFont) + 2 * 24)
 }
 
@@ -195,7 +247,8 @@ export function DclButton(props: { id: string; label: string; variant?: 'primary
   /** A band of light crosses it now and then: for the one button that moves the player on (Continue, Play again). */
   shimmer?: boolean }) {
   const [hovered, setHovered] = ReactEcs.useState(false)
-  const sizes = dclModalSizes()
+  const art = sceneUiShape().art
+  const sizes = styledModalSizes(dclModalSizes(), art)
   const palette = props.palette ?? dclKitPalette()
   const height = props.height ?? sizes.button
   const width = props.width ?? dclButtonWidth(props.label)
@@ -206,8 +259,13 @@ export function DclButton(props: { id: string; label: string; variant?: 'primary
   const face = { width: width * scale, height: height * scale }
   const live = props.disabled !== true && !motionStill()
   const lift = live && hovered ? HOVER_LIFT : 0
-  const sweep = live && props.shimmer === true ? shimmer(motionNow()) : null
+  const sweep = live && props.shimmer === true && art === undefined ? shimmer(motionNow()) : null
   const band = Math.round(face.height * 0.9)
+  const corner = (props.radius ?? sizes.buttonRadius * sceneUiShape().corner) * scale
+  const label = art === undefined || art.upper.button ? props.label.toUpperCase() : props.label
+  // a caller's fixed width (a shop's buy column) can be narrower than a style's bigger label: it shrinks to fit
+  const fontSize = props.fontSize ?? sizes.buttonFont
+  const fitted = Math.min(fontSize, fontSize * (width - 2 * 12) / Math.max(1, dclTextWidth(label, fontSize)))
   return <UiEntity uiTransform={{ elementId: props.id, width, height, flexShrink: 0, opacity: props.disabled === true ? 0.4 : 1, pointerFilter: 'block' }}
     onMouseDown={() => {
       if (props.disabled === true) return
@@ -216,15 +274,17 @@ export function DclButton(props: { id: string; label: string; variant?: 'primary
     }}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
     <UiEntity uiTransform={{ elementId: `${props.id}-face`, positionType: 'absolute', position: { left: (width - face.width) / 2, top: (height - face.height) / 2 - lift },
-      width: face.width, height: face.height, alignItems: 'center', justifyContent: 'center', borderRadius: (props.radius ?? sizes.buttonRadius) * scale,
-      overflow: 'hidden', pointerFilter: 'none' }} uiBackground={{ color: fill }}>
+      width: face.width, height: face.height, alignItems: 'center', justifyContent: 'center',
+      ...(art === undefined ? { borderRadius: corner } : {}), overflow: 'hidden' as const, pointerFilter: 'none' }}
+      uiBackground={art === undefined ? { color: fill } : { texture: { src: uiStylePicture(art, primary ? 'button' : 'secondary') }, textureMode: 'nine-slices',
+        textureSlices: UI_STYLE_SLICES.button, color: hovered ? PICTURE_HOVER : PICTURE_REST }}>
       {sweep !== null && <UiEntity uiTransform={{ elementId: `${props.id}-shimmer`, positionType: 'absolute', position: { left: -band + (face.width + band) * sweep, top: 0 },
         width: band, height: face.height, flexDirection: 'row', pointerFilter: 'none' }}>
         {[0.16, 0.36, 0.16].map((alpha, i) => <UiEntity key={i} uiTransform={{ width: band / 3, height: face.height, pointerFilter: 'none' }}
           uiBackground={{ color: { r: 1, g: 1, b: 1, a: alpha } }} />)}
       </UiEntity>}
-      <DclText id={`${props.id}-label`} value={props.label.toUpperCase()} size={(props.fontSize ?? sizes.buttonFont) * scale}
-        color={primary ? palette.onPrimary : palette.onSecondary} width={face.width} height={face.height} />
+      <DclText id={`${props.id}-label`} value={label} size={fitted * scale} width={face.width} height={face.height}
+        font={art?.fonts.button} {...inkColor(art === undefined ? undefined : primary ? art.button : art.secondary, primary ? palette.onPrimary : palette.onSecondary)} />
     </UiEntity>
   </UiEntity>
 }
@@ -232,9 +292,15 @@ export function DclButton(props: { id: string; label: string; variant?: 'primary
 // dcl-one's CloseButton as its Modal draws it (variant "plain"): no background until hovered, the thin close icon.
 export function DclCloseButton(props: { id: string; onPress(): void; size?: number; radius?: number; palette?: DclKitPalette }) {
   const [hovered, setHovered] = ReactEcs.useState(false)
-  const sizes = dclModalSizes()
+  const art = sceneUiShape().art
+  const sizes = styledModalSizes(dclModalSizes(), art)
   const size = props.size ?? sizes.close
   const palette = props.palette ?? dclKitPalette()
+  if (art !== undefined) {
+    return <UiEntity uiTransform={{ elementId: props.id, width: size, height: size, flexShrink: 0, pointerFilter: 'block' }}
+      uiBackground={{ texture: { src: uiStylePicture(art, 'close') }, textureMode: 'stretch', color: hovered ? PICTURE_HOVER : PICTURE_REST }}
+      onMouseDown={() => props.onPress()} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} />
+  }
   return <UiEntity uiTransform={{ elementId: props.id, width: size, height: size, flexShrink: 0, alignItems: 'center',
     justifyContent: 'center', borderRadius: props.radius ?? sizes.closeRadius, pointerFilter: 'block' }}
     uiBackground={{ color: hovered ? palette.closeHover : palette.close }}
@@ -269,10 +335,12 @@ export interface DclModalProps {
 const MAX_ACTIONS = 3
 
 export function dclModalSize(props: DclModalProps, phone = isMobile()) {
-  return dclModalLayout({ title: props.title ?? '', description: props.description ?? '', imageAspect: (props.image ?? '') === '' ? 0 : props.imageAspect ?? 9 / 16,
+  const art = sceneUiShape().art
+  const title = props.title ?? ''
+  return dclModalLayout({ title: art?.upper.title === true ? title.toUpperCase() : title, description: props.description ?? '', imageAspect: (props.image ?? '') === '' ? 0 : props.imageAspect ?? 9 / 16,
     buttons: Math.min(MAX_ACTIONS, props.actions?.length ?? 0), divider: props.divider === true, closeButton: props.onClose !== undefined,
     maxLines: props.maxLines ?? (phone ? 6 : 10), content: props.contentHeight ?? 0 },
-  DCL_MODAL_WIDTHS[props.size ?? 'medium'][phone ? 'phone' : 'desktop'], dclModalSizes(phone))
+  DCL_MODAL_WIDTHS[props.size ?? 'medium'][phone ? 'phone' : 'desktop'], styledModalSizes(dclModalSizes(phone), art, phone))
 }
 
 export function DclModal(props: DclModalProps) {
@@ -283,10 +351,20 @@ export function DclModal(props: DclModalProps) {
   // opening: brackets fly out to the corners, the panel unfolds from a line to its height, then the title lands and
   // the sections come in one after another; closing: it shrinks and fades. The box keeps its full size throughout,
   // so nothing around it moves.
-  const opened = shownFor(props.id)
+  const shape = sceneUiShape()
+  // a style's pace: Racing and Arcade open quicker, Fantasy slower
+  const opened = shownFor(props.id) * shape.speed
   const leaving = leavingFor()
   const open = unfold(opened)
-  const titleWidth = inner - 2 * layout.titleInset
+  const art = shape.art
+  const titleWidth = inner - (art?.align === 'left' ? 1 : 2) * layout.titleInset
+  // Fantasy's ribbon sits behind a title that fits on one line, its tails past the words
+  const titleLine = dclTextWidth(layout.titleText, sizes.title)
+  const banner = art?.heading === 'ribbon' && layout.title > 0 && titleLine <= titleWidth
+    ? { src: uiStylePicture(art, 'title'), width: Math.min(inner, titleLine + sizes.title * 5), height: layout.title + sizes.title } : null
+  const align = art?.align === 'left' ? 'top-left' as const : 'top-center' as const
+  const mark = art === undefined ? null : hexColor(art.mark)
+  const ruleWidth = Math.min(titleWidth, Math.round(sizes.title * 3.2))
   const landing = leaving === null && dclTextWidth(layout.titleText, sizes.title * 1.3) <= titleWidth ? slam(open.content) : { scale: 1, opacity: 1 }
   const sections: Array<{ height: number; element: ReactEcs.JSX.Element }> = []
   if (layout.image > 0) {
@@ -298,16 +376,28 @@ export function DclModal(props: DclModalProps) {
   }
   if (layout.text > 0) {
     sections.push({ height: layout.text, element: <UiEntity uiTransform={{ elementId: `${props.id}-text`, width: inner, height: layout.text, flexShrink: 0, flexDirection: 'column',
-      alignItems: 'center', pointerFilter: 'none' }}>
+      alignItems: art?.align === 'left' ? 'flex-start' : 'center', pointerFilter: 'none' }}>
       {layout.title > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-title-box`, width: titleWidth, height: layout.title,
         flexShrink: 0, opacity: landing.opacity, pointerFilter: 'none' }}>
-        <DclText id={`${props.id}-title`} value={layout.titleText} size={sizes.title * landing.scale} color={palette.title} width={titleWidth}
-          height={layout.title} align="top-center" wrap />
+        {banner !== null && <UiEntity uiTransform={{ elementId: `${props.id}-banner`, positionType: 'absolute', position: { left: (titleWidth - banner.width) / 2,
+          top: (layout.title - banner.height) / 2 }, width: banner.width, height: banner.height, pointerFilter: 'none' }}
+          uiBackground={{ texture: { src: banner.src }, textureMode: 'nine-slices', textureSlices: UI_STYLE_SLICES.title }} />}
+        {mark !== null && art?.heading === 'band' && <UiEntity uiTransform={{ elementId: `${props.id}-band`, positionType: 'absolute',
+          position: { left: art.align === 'left' ? 0 : -layout.titleInset, top: -sizes.textGap / 2 }, width: inner, height: layout.title + sizes.textGap, flexDirection: 'row',
+          justifyContent: 'space-between', pointerFilter: 'none' }} uiBackground={{ color: { ...mark, a: 0.15 } }}>
+          <UiEntity uiTransform={{ width: 4, height: '100%', pointerFilter: 'none' }} uiBackground={{ color: mark }} />
+          <UiEntity uiTransform={{ width: 4, height: '100%', pointerFilter: 'none' }} uiBackground={{ color: mark }} />
+        </UiEntity>}
+        <DclText id={`${props.id}-title`} value={layout.titleText} size={sizes.title * landing.scale} width={titleWidth}
+          height={layout.title} align={align} wrap font={art?.fonts.title} {...inkColor(art?.title, palette.title)} />
+        {mark !== null && (art?.heading === 'rule' || art?.heading === 'stripe') && <UiEntity uiTransform={{ elementId: `${props.id}-rule`, positionType: 'absolute',
+          position: { left: art.heading === 'rule' ? (titleWidth - ruleWidth) / 2 : 0, top: layout.title + sizes.textGap / 2 - 3 },
+          width: ruleWidth, height: art.heading === 'rule' ? 4 : 6, pointerFilter: 'none' }} uiBackground={{ color: mark }} />}
       </UiEntity>}
       {layout.description > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-description-box`, width: inner, height: layout.description, flexShrink: 0,
         margin: { top: layout.title > 0 ? sizes.textGap : 0 }, overflow: 'hidden', pointerFilter: 'none' }}>
-        <DclText id={`${props.id}-description`} value={layout.descriptionText} size={sizes.body} color={palette.text} width={inner}
-          height={layout.description} align="top-center" wrap />
+        <DclText id={`${props.id}-description`} value={layout.descriptionText} size={sizes.body} color={art === undefined ? palette.text : hexColor(art.body.text)} width={inner}
+          height={layout.description} align={align} wrap font={art?.fonts.body} shadow={art?.body.shadow === undefined ? undefined : hexColor(art.body.shadow)} />
       </UiEntity>}
     </UiEntity> })
   }
@@ -318,6 +408,9 @@ export function DclModal(props: DclModalProps) {
   if (actions.length > 0) {
     sections.push({ height: layout.actions, element: <UiEntity uiTransform={{ elementId: `${props.id}-actions`, width: inner, height: layout.actions, flexShrink: 0,
       flexDirection: 'column', alignItems: 'center', pointerFilter: 'none' }}>
+      {art?.ornament === true && <UiEntity uiTransform={{ elementId: `${props.id}-ornament`, positionType: 'absolute', position: { left: (inner - inner * 0.6) / 2,
+        top: -sizes.section / 2 - 7 }, width: inner * 0.6, height: 14, pointerFilter: 'none' }}
+        uiBackground={{ texture: { src: uiStylePicture(art, 'ornament') }, textureMode: 'stretch' }} />}
       {layout.divider > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-divider-box`, width: inner, height: layout.divider, flexShrink: 0, pointerFilter: 'none' }}>
         <DclDivider id={`${props.id}-divider`} width={inner} palette={palette} />
       </UiEntity>}
@@ -337,7 +430,10 @@ export function DclModal(props: DclModalProps) {
   return <UiEntity uiTransform={{ elementId: props.id, width: layout.width, height: layout.height, flexShrink: 0, pointerFilter: 'block',
     opacity: leaving === null ? appear(opened, 0, 0.08) : out }}>
     <UiEntity uiTransform={{ elementId: `${props.id}-panel`, positionType: 'absolute', position: { left: (layout.width - panelWidth) / 2, top: (layout.height - panelHeight) / 2 },
-      width: panelWidth, height: panelHeight, borderRadius: Math.min(sizes.radius, panelHeight / 2), pointerFilter: 'none' }} uiBackground={{ color: palette.surface }} />
+      width: panelWidth, height: panelHeight, pointerFilter: 'none',
+      ...(art !== undefined ? {} : { borderRadius: Math.min(sizes.radius * shape.corner, panelHeight / 2),
+        ...(shape.outline > 0 ? { borderWidth: shape.outline, borderColor: palette.divider } : {}) }) }}
+      uiBackground={art === undefined ? { color: palette.surface } : { texture: { src: uiStylePicture(art, 'frame') }, textureMode: 'nine-slices', textureSlices: UI_STYLE_SLICES.frame }} />
     {leaving === null && open.brackets > 0 && <DclBrackets id={`${props.id}-brackets`} width={layout.width} height={layout.height} across={open.across}
       down={open.down} opacity={open.brackets} color={palette.primary} />}
     <UiEntity uiTransform={{ elementId: `${props.id}-body`, positionType: 'absolute', position: { left: 0, top: 0 }, width: layout.width, height: layout.height,

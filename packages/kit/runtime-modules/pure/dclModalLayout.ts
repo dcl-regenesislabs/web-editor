@@ -188,6 +188,8 @@ function wrapUncached(text: string, width: number, fontSize: number): string[] {
     for (let narrower = perLine - 1; first.length > 1 && narrower >= 8; narrower--) {
       const tried = wrapParagraph(words, narrower, fits)
       if (tried.length > first.length) break
+      // balancing never buys an even block by cutting a word that fit whole ("ENTRENAD / ORA RAYO")
+      if (cutWords(tried, words) > cutWords(first, words)) continue
       if (cleanBreaks(tried) >= cleanBreaks(best)) best = tried
     }
     lines.push(...best.map((line, i) => i < best.length - 1 ? line.replace(SEPARATOR_END, '') : line))
@@ -199,6 +201,11 @@ function wrapUncached(text: string, width: number, fontSize: number): string[] {
 // the end of a line is dropped.
 const SEPARATOR_END = /\s+[·•|/–—-]$/
 const BREAK_AFTER = /([·•|/–—-]|[,.;:!?])$/
+
+// each word split across a line end shows up as one more space-separated piece than the paragraph had words
+function cutWords(lines: string[], words: string[]): number {
+  return lines.join(' ').split(' ').length - words.length
+}
 
 function cleanBreaks(lines: string[]): number {
   return lines.slice(0, -1).filter((line) => BREAK_AFTER.test(line)).length

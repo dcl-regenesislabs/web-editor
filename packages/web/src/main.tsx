@@ -13,6 +13,7 @@ import { setConsoleTransport } from '@ui/engine/console'
 import { setDataLayerClient } from '@ui/engine/datalayer'
 import { type DclEditorHost, hostV1, hostedRoute, setHost } from '@ui/engine/hosted'
 import { setHostIdentity } from '@ui/features/account/auth'
+import { withGuestSignIn } from './guest-sign-in'
 import { wireSceneHealth } from '@ui/features/editor/scene-health'
 import { CreateHome, captureHudTokens } from '@ui/features/home/CreateHome'
 import { mountEditorUi } from '@ui/mount'
@@ -50,12 +51,13 @@ let deepLinkTaken = false
 
 function start(): Session | null {
   if (session !== null) return session
-  const host = window.__dclEditorHost
-  if (host === undefined || (host.version !== 0 && host.version !== 1)) {
+  const page = window.__dclEditorHost
+  if (page === undefined || (page.version !== 0 && page.version !== 1)) {
     console.error('[editor] window.__dclEditorHost (contract v0 or v1) is missing: nothing to mount into')
     return null
   }
   console.log(`[editor] web build ${__EDITOR_UI_BUILD__}`)
+  const host = withGuestSignIn(page)
   setHost(host)
   setConsoleTransport((line) => host.engineConsole(line))
   setHostIdentity(() => host.identity())

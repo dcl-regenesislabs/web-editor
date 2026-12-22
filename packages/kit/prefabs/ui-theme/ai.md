@@ -6,12 +6,13 @@ prefab: ui-theme
 
 ## When to use
 
-Place one UI Theme from the library. Pick Accent Color and Dark or Light in its inspector, then Play. Run Progress, Announcer, and the 2D UI modes of Game Flow, Server Clock and Leaderboard share the palette. A single color change restyles their buttons, timers, scores, progress indicators and results together; text contrast is derived automatically. Keep one theme per scene.
+Place one UI Theme from the library and pick a Style that fits the game, then Play: Racing (carbon and yellow, square corners) for races, time trials and cars; Fantasy (dark wood and gold, round corners and a gold rim) for adventures, quests and magic; Arcade (deep violet, neon rim, pink) for party games, quizzes and score chasers; Cozy (cream and sage, very round, the one light style) for farms, islands, fishing, decorating and calm games; Sci-Fi (navy and cyan, near-square, thin cyan rim) for space, ships, cyberpunk and shooters; Decentraland for the brand's purple and pink; Custom for Accent Color with Dark or Light. Run Progress, Announcer, and the 2D UI modes of Game Flow, Server Clock and Leaderboard share the palette. A single color change restyles their buttons, timers, scores, progress indicators and results together; text contrast is derived automatically. Keep one theme per scene.
 
 ## API
 
-- `accentColor`: six-digit hex color, edited with a color picker.
-- `appearance`: Dark or Light.
+- `style`: Custom, Decentraland, Racing, Fantasy, Arcade, Cozy or Sci-Fi. A preset brings its own colours, window pace, framed pictures (windows, buttons, close buttons, HUD chips; Fantasy's title ribbon) and fonts, and ignores accentColor and appearance. The editor copies the pictures to `assets/images/ui-styles/`; the kit draws them, so never draw a frame or load a font for a styled scene by hand. The fonts load on the web explorer; where a font does not load (no network, or a client such as the Unity desktop explorer that resolves no font names) the text keeps its layout in the built-in face.
+- `accentColor`: six-digit hex color, edited with a color picker; Custom only.
+- `appearance`: Dark or Light; Custom only.
 
 For custom UI, build from the kit: the compact HUD pieces from `~runtime/hudKit` (`HudChip`, `HudObjective`, `HudStatus`, `HudBoard`, and `HudPanel` for a panel of your own), results, rewards, countdowns, dialogs and leaderboards from `~runtime/gameScreens`, a shop or a list of items from `~runtime/dclKit` or `~runtime/uiWindow` (a message or a choice is the Window prefab), and `UiText` and `uiSizes` from `~runtime/uiComponents` for text of your own, and place every panel with `addHudItem(slot, render)` from `~runtime/hudLayout` (its header documents the slots) instead of `ReactEcsRenderer.addUiRenderer`. Each panel declares width and height and is at most `HUD_COLUMN_WIDTH` wide; handlers go on actual buttons.
 
@@ -26,6 +27,6 @@ For custom UI, build from the kit: the compact HUD pieces from `~runtime/hudKit`
 
 ## Example
 
-Place UI Theme with accentColor "#59E0AC" and appearance "Dark", then place Run Progress and Announcer.
-Their buttons, progress indicators, result panel and messages all share mint accents on dark surfaces.
-Choose a new accent in the inspector to change them together. No scene script is needed.
+For an obstacle race, place UI Theme with style "Racing", then place Run Progress and Announcer.
+Their buttons, progress indicators, result panel and messages, and every kit window and HUD piece of the game's own
+scripts, turn carbon black with a slanted steel frame, yellow buttons and the Denk One font. No scene script is needed.

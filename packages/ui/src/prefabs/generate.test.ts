@@ -485,6 +485,16 @@ describe('refreshing vendored runtime copies from this build', () => {
     expect(disk.get('src/scripts/runtime/rng.ts')).toBe(CREATOR_OWNED)
   })
 
+  it('rewrites a UI style picture that differs from this build’s and adds none the project lacks', async () => {
+    disk.set('assets/images/ui-styles/sci-fi-button.png', 'old art')
+
+    const refreshed = await maybeRefreshVendoredCopies([...disk.keys()])
+
+    expect(refreshed).toEqual(['assets/images/ui-styles/sci-fi-button.png'])
+    expect(disk.get('assets/images/ui-styles/sci-fi-button.png')).toMatch(/^png:\d+$/)
+    expect(disk.has('assets/images/ui-styles/racing-button.png')).toBe(false)
+  })
+
   it('says nothing about a copy this build ships no master for', async () => {
     disk.set('src/scripts/runtime/legacyThing.ts', STALE)
     const refreshed = await maybeRefreshVendoredCopies([...disk.keys()])

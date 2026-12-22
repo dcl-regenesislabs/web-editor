@@ -64,6 +64,18 @@ it('routes the anonymous editor request to the exact Astra version picked by the
   }
 })
 
+it('offers Opus 5.6 to admins and runs on it only once one picks it', async () => {
+  const factory = await createPiFactory(await authPath(), 'claude-opus-5-5', 'sk-ant-oat-synthetic-test-token')
+  expect(await factory.models?.options()).toContainEqual({ provider: 'claude', id: 'claude-opus-5-6', signedIn: true })
+  const asked = { provider: 'claude', model: PUBLIC_MODEL, text: 'Not sent' } as const
+  expect((await factory.resolve?.(asked))?.model).toBe('claude-opus-5-5')
+  await factory.models?.set('claude-opus-5-6')
+  expect((await factory.resolve?.(asked))?.model).toBe('claude-opus-5-6')
+  const agent = await factory.create({ provider: 'claude', text: 'Not sent' }, async () => 'unused', () => {})
+  expect(agent.model).toBe('claude-opus-5-6')
+  agent.dispose()
+})
+
 it('switches every turn to a model an admin chose, keeps it across a restart, and refuses one nobody is signed in to', async () => {
   const file = await authPath()
   const modelChoicePath = join(dirname(file), 'model.json')

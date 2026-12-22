@@ -7,7 +7,7 @@ let hostIdentity: HostIdentity | null = null
 
 function hostWallet(): string | null {
   const id = hostIdentity?.()
-  return id === undefined || id.isGuest || id.address === null ? null : id.address.toLowerCase()
+  return id?.address?.toLowerCase() ?? null
 }
 
 export function setHostIdentity(read: HostIdentity | null): void {
@@ -24,7 +24,7 @@ export function getAccount(): string | null {
   return hostWallet()
 }
 
-// Can a publish be signed as the account: by the hosting page, when it has a wallet.
+// Can a publish be signed as the account: by the hosting page, a guest's included.
 export function canSign(): boolean {
   return hostWallet() !== null
 }

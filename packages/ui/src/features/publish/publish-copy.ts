@@ -12,8 +12,8 @@ import type { Footprint, OccupyingScene } from './publish-conflict'
 export const SIGN_IN_TO_PUBLISH = 'Sign in to publish'
 export const UNSAVED_BEFORE_PUBLISH = 'The scene could not be saved, so publishing now would leave out the latest edits. Try publishing again.'
 // the wallet belongs to the page the editor runs in, so there is no sign-in to offer here
-export const GUEST_NOTE =
-  'You are in Decentraland as a guest. Publishing proves the world is yours, so it needs a wallet. Go back to Decentraland, open your profile at the top left, choose Sign out, and sign in with a wallet. Then open Create again: your scenes stay on this device.'
+export const SIGNED_OUT_NOTE =
+  'Publishing needs you signed in to Decentraland. Go back to Decentraland and sign in, then open Create again: your scenes stay on this device.'
 export const CONFLICT_HEADING = 'A scene is already on these parcels'
 export const MOVE_UNAVAILABLE = "Couldn't find free parcels for this scene."
 

@@ -62,7 +62,7 @@ export interface DclEditorHostV1 extends Omit<DclEditorHostV0, 'version'> {
     // only when worldsContent is Decentraland's own (.org or .zone)
     signed?: SignedServices
   }
-  // rejects 'not-signed-in' for a guest, 'not-allowed' for a url or method the host does not sign,
+  // rejects 'not-signed-in' with no sign-in (a guest's counts), 'not-allowed' for a url or method the host does not sign,
   // 'cancelled' when the player declines a scene removal
   signedFetch(url: string, init?: HostFetchInit): Promise<Response>
   // the host asks the player first; rejects 'cancelled' or 'not-signed-in'
