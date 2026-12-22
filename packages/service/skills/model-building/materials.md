@@ -80,8 +80,17 @@ slots in use would lose a gameplay cue without improving the reported count. For
 start with hidden faces and subdivisions the gameplay camera cannot resolve. Check the affected
 metric in the revised export and include repeated objects when estimating scene cost.
 
-Browser authoring safeguards still reject models above 100,000 triangles, 16 materials,
-16 custom textures or 20 MB GLB. Texture sides must be powers of two up to 1024 px;
-scaling beyond this is not portable through Decentraland's asset conversion.
-A larger source does not justify tiny invisible details. Deployment file-size and
-file-count limits remain separate from these authoring safeguards.
+The default browser build accepts 100,000 triangles, 16 materials, 16 custom textures,
+1024 px per side and a 20 MiB GLB. Explicit high detail accepts 400,000 triangles,
+32 materials, 24 custom textures and a 50,000,000-byte GLB.
+
+Use power-of-two textures up to 1024 px per side in both modes. Reserve larger high-detail
+canvases (up to 4096 px per side and 32 megapixels in total) for deliberate downsampling.
+The worker scales them proportionally to fit 1024 px per side before preview and placement.
+The editor keeps the originals of resized images in `models/src/` with the script.
+
+Give signs and decals enough UV space for legible strokes in the exported GLB. Tile a
+seamless texture across large surfaces at a consistent physical scale. Map repeated edges
+to a trim sheet. Pack distinct markings into an atlas with padding around each island,
+extending its edge colors into the padding to avoid bleed at smaller mip levels.
+Check the exported model at gameplay distance before adding smaller details.

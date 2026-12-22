@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const { replies } = vi.hoisted(() => ({ replies: [] as unknown[] }))
+const { replies, sent } = vi.hoisted(() => ({ replies: [] as unknown[], sent: vi.fn() }))
 vi.mock('../three/client', () => ({
   startThreeWorker: async () => {
     const worker = {
       onmessage: null as ((event: { data: unknown }) => void) | null,
-      postMessage: () => queueMicrotask(() => worker.onmessage?.({ data: replies.shift() })),
+      postMessage: (request: unknown) => {
+        sent(request)
+        queueMicrotask(() => worker.onmessage?.({ data: replies.shift() }))
+      },
       terminate: () => {}
     }
     return worker
@@ -30,6 +33,19 @@ describe('a build reply the model script may have forged', () => {
     replies.push(built({ library: ['x/0'] }), built({ glb: new ArrayBuffer(21 * 1024 * 1024) }))
     await expect(buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)).rejects.toThrow(/unknown shared material/)
     await expect(buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)).rejects.toThrow(/over 20 MB/)
+  })
+
+  it('only permits larger buffers and longer build measurements on explicit high-detail requests', async () => {
+    const glb = new ArrayBuffer(24 * 1024 * 1024)
+    const times = { geometry: 22_000, glb: 150, surfaces: 240 }
+    const signal = new AbortController().signal
+    replies.push(built({ glb, times }), built({ times }), built({ glb: new ArrayBuffer(50_000_001) }))
+    const high = await buildCodeModel('root', 'Ocean', signal, undefined, 'high')
+    expect(sent).toHaveBeenLastCalledWith(expect.objectContaining({ detail: 'high' }))
+    expect(high.bytes.buffer).toBe(glb)
+    expect(high.times).toEqual(times)
+    expect((await buildCodeModel('root', 'Ocean', signal)).times).toBeUndefined()
+    await expect(buildCodeModel('root', 'Ocean', signal, undefined, 'high')).rejects.toThrow('50 MB')
   })
 
   it('drops implausible or malformed worker times and strips unknown fields', async () => {
@@ -74,6 +90,17 @@ describe('a built model against its budget', () => {
     expect(modelBudgetWarnings(hero).join(' ')).toContain('12000 triangles')
     expect(overBudget({ ...hero, triangles: 100001, largestTexture: 2048 })).toEqual([
       'triangles 100001 > 100000', 'largestTexture 2048 > 1024'
+    ])
+  })
+
+  it('keeps performance guidance and enforces high-detail ceilings', () => {
+    const hero = { triangles: 131980, materials: 16, textures: 5, largestTexture: 1024 }
+    expect(overBudget(hero, [], 'high')).toEqual([])
+    expect(overBudget({ ...hero, largestTexture: 2048 }, [], 'high')).toEqual(['largestTexture 2048 > 1024'])
+    expect(modelBudgetWarnings(hero)[0]).toContain('131980 triangles')
+    expect(overBudget({ ...hero, triangles: 322960 }, [], 'high')).toEqual([])
+    expect(overBudget({ triangles: 400001, materials: 33, textures: 25, largestTexture: 8192 }, [], 'high')).toEqual([
+      'triangles 400001 > 400000', 'materials 33 > 32', 'textures 25 > 24', 'largestTexture 8192 > 1024'
     ])
   })
 

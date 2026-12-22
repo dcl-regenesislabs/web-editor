@@ -26,6 +26,9 @@ export const modelBehavior = Type.Optional(Type.Object({
   params: Type.Optional(Type.Object({}, { additionalProperties: true })),
   offset: Type.Optional(Type.Array(Type.Number(), { minItems: 3, maxItems: 3 }))
 }, { additionalProperties: false, description: 'For a new interactive model, place a catalog behavior at the given coordinates and build its visual child at a local offset (default zero). Use a distinct root name and guide params. Never repeat on revisions.' }))
+export const modelDetail = Type.Optional(Type.Literal('high', {
+  description: 'Only for an explicit AAA, high detail or hero asset request. Apply per focal piece, including revisions. Omit draft.'
+}))
 export const modelMotion = {
   autoplay: Type.Optional(Type.Boolean({ description: 'Set false for script-controlled actions. Otherwise the first clip loops on new targets.' })),
   requiredClips: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 16, uniqueItems: true }))
@@ -48,7 +51,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
     surroundings: Type.Optional(Type.Boolean({ description: 'Mark the jobs that build the inhabited space around play, including sides and skyline. Required for new games unless defer.surroundings explains coverage.' })),
     at: modelPosition, area: modelArea, face: modelFace, placePrefab: modelBehavior,
     also: Type.Optional(Type.Array(newModelCopy, { maxItems: MAX_MODEL_COPIES })),
-    collisions: Type.Optional(COLLISIONS), ...modelMotion
+    collisions: Type.Optional(COLLISIONS), detail: modelDetail, ...modelMotion
   }, { additionalProperties: false }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS,
     description: 'Start build_models alongside modules for ready NEW visuals, including the setting visible behind the action. Use exact target names, positions and briefs with dimensions, silhouette, surface finish and moving parts. Writers share look, place and firstTenSeconds. Use placePrefab for new behaviors with known params. Give distinct playable structures their own geometry. Reserve also for identical copies. Use further batches as needed. At most 200 new targets in all, copies included. Omit for edits.'

@@ -133,7 +133,7 @@ export function exploring(name: string, args: Record<string, unknown>): boolean 
   return name === 'view' && args.target === undefined && (args.from !== undefined || args.lookAt !== undefined || args.entity !== undefined)
 }
 export const standInsNote = (building: string[]): string =>
-  `Still building, shown as stand-ins: ${building.join(', ')}. Their builds report when done; do not rebuild them for how they look here.`
+  `Still building, shown as stand-ins: ${building.join(', ')}. Use view with target:"editor" once to wait for completion. Do not poll or rebuild the stand-ins.`
 // reports the assistant may answer with more builds, before the turn ends anyway
 const MAX_BUILD_ROUNDS = 4
 
@@ -294,7 +294,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         write: sessionWriter(runtime, model, () => current, craftEnabled ? MODEL_WRITER_PROMPT + '\n\n' + CRAFT_API : MODEL_WRITER_PROMPT,
           craftEnabled && process.env.DCL_FAST_MODELS === '1' ? 'low' : ASSISTANT_EFFORT),
         ...(craftEnabled ? { review: sessionWriter(runtime, model, () => current, REVIEW_PROMPT) } : {}),
-        ...(craftEnabled && process.env.DCL_FAST_MODELS === '1' ? { revise: sessionWriter(runtime, model, () => current, REVISION_PROMPT) } : {}),
+        revise: sessionWriter(runtime, model, () => current, craftEnabled ? CRAFT_API + '\n\n' + REVISION_PROMPT : REVISION_PROMPT),
         call: observedCall, logger, canStart: () => acceptingBuilds,
         design: () => district ? {
           ...design,
