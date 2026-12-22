@@ -11,7 +11,10 @@ import { object, type AssistantServerMessage } from '../../../contract/src/assis
 import { createSkillsComponent } from '../adapters/skills.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection } from './connection.ts'
+import { REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts'
 import { designOf, recordedDesign } from './game-plan.ts'
+import { MODEL_WRITER_PROMPT } from './model-writer-prompt.ts'
+import { MODULE_PROMPT } from './module-writer.ts'
 import { createPiFactory, exploring, PUBLIC_MODEL, standInsNote } from './pi.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, reviewRequest } from './code-review.ts'
@@ -453,8 +456,8 @@ it('waits out a short rate-limit burst on the only account instead of ending the
   } finally { agent.dispose() }
 }, 30_000)
 
-function registerTestModel(contextWindow = 40_000) {
-  const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', input: ['text', 'image'], contextWindow, maxTokens: 1024 }] })
+function registerTestModel(contextWindow = 40_000, reasoning = false) {
+  const faux = fauxProvider({ provider: 'anthropic', models: [{ id: 'test', reasoning, input: ['text', 'image'], contextWindow, maxTokens: 1024 }] })
   const originalCreate = ModelRuntime.create.bind(ModelRuntime)
   vi.spyOn(ModelRuntime, 'create').mockImplementation(async (options) => {
     const runtime = await originalCreate(options)
@@ -465,6 +468,40 @@ function registerTestModel(contextWindow = 40_000) {
   })
   return faux
 }
+
+it('sends the provider medium effort for everything but a short model repair', async () => {
+  const faux = registerTestModel(400_000, true)
+  const image = (await readFile(new URL('./avatar-lineup.jpg', import.meta.url))).toString('base64')
+  const prompts = { repair: REVISION_PROMPT, review: REVIEW_PROMPT, module: MODULE_PROMPT, model: MODEL_WRITER_PROMPT }
+  const replies = { repair: 'no patch', review: '{"finding":"ok","edits":[]}', module: 'export const go = 1', model: 'root.clear()' }
+  const modules = { contract: 'export go', files: [{ path: 'src/scripts/Press.ts', job: 'Run the press' }] }
+  const coordinator = [
+    fauxAssistantMessage(fauxToolCall('plan_game', { ...DESIGN, modules }), { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxToolCall('build_models', { style: 'Steel', models: [{ into: 'Press', brief: 'A working press' }] }), { stopReason: 'toolUse' })
+  ]
+  const efforts: Record<string, unknown[]> = {}
+  const response: FauxResponseFactory = (context, options) => {
+    const system = JSON.stringify(context.messages[0])
+    const role = (Object.keys(prompts) as (keyof typeof prompts)[]).find((name) => system.includes(JSON.stringify(prompts[name]).slice(1, -1)))
+    ;(efforts[role ?? 'assistant'] ??= []).push(options !== undefined && 'reasoning' in options ? options.reasoning : undefined)
+    return role === undefined ? coordinator.shift() ?? fauxAssistantMessage('Done.') : fauxAssistantMessage(replies[role])
+  }
+  faux.setResponses(Array.from({ length: 24 }, () => response))
+  let exports = 0
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Add a press' }
+  const agent = await factory.create(params, async (name, args) => {
+    if (name === 'write_file') return JSON.stringify({ path: args.path, created: true, revision: 'one' })
+    if (args.label === 'Building Press' && ++exports === 1) throw new Error('The model script failed: too small')
+    return JSON.stringify({ id: '512', script: 'models/src/press.js', model: 'models/press.glb', sourceHash: 'hash', clips: [],
+      preview: { mimeType: 'image/jpeg', image, width: 1024, height: 655 } })
+  }, () => {})
+  try {
+    await agent.prompt(params)
+    expect(new Set(efforts.assistant)).toEqual(new Set(['medium']))
+    expect(efforts).toMatchObject({ model: ['medium', 'medium'], repair: ['low'], review: ['medium'], module: ['medium'] })
+  } finally { agent.dispose() }
+})
 
 it('reads the game\'s code in one request beside the conversation, and answers a failed one as its outcome', async () => {
   const faux = registerTestModel()

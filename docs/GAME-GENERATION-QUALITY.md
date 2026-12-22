@@ -1349,3 +1349,21 @@ A policy change, recorded here without a benchmark: no before and after runs wer
 - The land grows to the planned footprint before any writer starts, up to 1024 parcels, unless the creator fixed it. An
   area above the published build limit for that footprint is refused.
 - A planned clip whose model is still building is reported as pending, not as a mismatch to resolve.
+
+## 2026-12-22: one assistant, without switches (#238)
+
+A configuration change, recorded here without a benchmark: no before and after runs were measured for it.
+
+`DCL_SCENE_KIT`, `DCL_MODEL_STUDIO`, `DCL_FAST_MODELS` and `DCL_FAST_COORDINATOR` are gone, so the tables above that
+name them describe setups that no longer exist. Scene Kit and Model Studio are always on. The assistant, its writers and
+its reviewers run at medium effort. Only the short patch tried before a model rewrite runs at low (#232).
+
+The deployed service (v0.3.32) ran with the first three set, the "Scene Kit" rows of the 2026-12-17 entry. Against it:
+
+- A first text-only model draft goes from low effort to medium.
+- The assistant no longer writes the first draft of a simple prop itself: a model writer does, one more model call.
+- The review of such a prop goes from low effort to medium.
+
+That entry found that Model Studio and Fast Models together brought most of the saving, and did not separate them. Scene
+Kit with Model Studio and without Fast Models was never measured, so expect slower and dearer model work until a run says
+by how much. Equal quality at low effort was not established either.

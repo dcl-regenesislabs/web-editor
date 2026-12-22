@@ -206,12 +206,11 @@ it.each(['retry', 'rewrite', 'new turn', 'delete', 'replace', 'another target'])
     expect(await order(target)).toContain('built')
     expect(write).toHaveBeenCalledTimes(mode === 'retry' ? 2 : 3)
     if (mode === 'rewrite') {
-      const [turns, , effort] = write.mock.calls[2]
+      const [turns] = write.mock.calls[2]
       expect(turns.slice(1)).toEqual([
         { role: 'assistant', text: 'make(1)' },
         { role: 'user', text: expect.stringContaining('still too small') }
       ])
-      expect(effort).toBeUndefined()
     }
     expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { into: target, code: mode === 'retry' ? 'make(2)' : 'make(0)' } })
     if (mode === 'retry') {
