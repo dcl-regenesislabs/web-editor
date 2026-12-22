@@ -100,10 +100,8 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     services === null || services.services.projects === null
       ? null
       : createProjectsApi(services.services.projects, (url, init) => services.signedFetch(url, init))
-  const wallet = (): string | null => {
-    const { address, isGuest } = host.identity()
-    return isGuest || address === null ? null : address.toLowerCase()
-  }
+  // a guest is an account like any other: the host signs for it too (guest-sign-in.ts)
+  const wallet = (): string | null => host.identity().address?.toLowerCase() ?? null
   const logs: string[] = []
   const logListeners: Array<(line: string) => void> = []
   const buildListeners: Array<(event: SceneBuildEvent) => void> = []
@@ -335,7 +333,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     store,
     session: () => {
       const signedIn = wallet()
-      return api === null || signedIn === null ? null : { api, wallet: signedIn }
+      return api === null || signedIn === null ? null : { api, wallet: signedIn, guest: host.identity().isGuest }
     },
     account: () => {
       if (api === null) return 'unavailable'

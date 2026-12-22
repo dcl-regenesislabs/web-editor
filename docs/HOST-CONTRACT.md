@@ -23,11 +23,11 @@ interface DclEditorHostV1 extends DclEditorHostV0 {
   /** fetch `url` (must start with services.projects) signed as the signed-in wallet (Decentraland signed fetch, ADR-44 headers:
    *  x-identity-auth-chain-<n>, x-identity-timestamp, x-identity-metadata). The HOST fixes the metadata:
    *  { intent: 'dcl:editor:projects', signer: 'dcl:editor', origin: location.origin }. The editor cannot change it.
-   *  Rejects with Error('not-signed-in') for a guest, Error('not-allowed') for any other url. */
+   *  Rejects with Error('not-signed-in') with no sign-in, Error('not-allowed') for any other url. */
   signedFetch(url: string, init?: { method?: string; headers?: Record<string, string>; body?: BodyInit | null }): Promise<Response>
   /** Sign a Worlds deployment. The HOST shows its own confirmation dialog (world name, title, file count, size) and only then
    *  signs `entityId` with the wallet's identity. Resolves with the auth chain to send with the deployment.
-   *  Rejects with Error('cancelled') when declined, Error('not-signed-in') for a guest. */
+   *  Rejects with Error('cancelled') when declined, Error('not-signed-in') with no sign-in. */
   signDeployment(request: { world: string; entityId: string; title: string; fileCount: number; bytes: number }): Promise<Array<{ type: string; payload: string; signature: string }>>
 }
 ```
@@ -47,7 +47,7 @@ signedFetch(url, init?: { method?; headers?; body?; metadata?: Record<string, un
 - Methods: worldsContent GET/PUT/DELETE; commsGatekeeper and storage GET/POST/PUT/DELETE; creatorsData POST; multiplayer GET of `/logs` only. Anything else: `not-allowed`.
 - `DELETE {worldsContent}/world/<name>/scenes/<coord>` (undeploy one scene) and `DELETE {worldsContent}/entities/<name>` (undeploy the whole world; case and a trailing slash ignored on both) ask the player in the page first (world, parcel or "All scenes", server, wallet) and reject `cancelled` when declined. Aborting `signal` while the dialog is open closes it and rejects with the abort reason; nothing is signed.
 - Header allow-list: `accept`, `content-type`, `if-match`, `if-none-match`, `x-confirm-delete-all`. `body` (string, FormData, Blob) passes through untouched (no content-type added); `signal` is forwarded to fetch.
-- Guests: `not-signed-in`, as before.
+- No sign-in: `not-signed-in`, as before. A guest is a thirdweb account like an email sign-in, so the host signs for it like any other since dcl-one#5291; older hosts reject it with `not-signed-in`.
 
 ## Viewport activity (still `version: 1`, additive)
 
