@@ -205,8 +205,9 @@ it('applies a small game map, its non-solid sky, lighting and weather without a 
   expect(result.art.map?.paths).toEqual([])
   expect(host.build.mock.calls.map(([r]) => r)).toMatchObject([
     { into: 'Terrain', collisions: 'model', code: expect.stringContaining('"name":"Wick"') },
-    { name: 'Atmosphere', collisions: 'none', position: { x: 16, y: 0, z: 12 }, code: expect.stringContaining('"horizon":"#c05020"') }
+    { name: 'Atmosphere', collisions: 'none', position: { x: 16, y: 0, z: 12 }, code: expect.stringContaining('"rectangular":true') }
   ])
+  expect(host.build.mock.calls[1][0].code).toContain('"horizon":"#c05020"')
   expect(host.light).toHaveBeenCalledWith({ hour: 20, ambient: '#8090c0', brightness: 0.6 })
   expect(host.weather).toHaveBeenCalledOnce()
   expect(host.settings).toHaveBeenCalledWith({ spawnPoints: [expect.objectContaining({

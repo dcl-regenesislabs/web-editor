@@ -379,7 +379,9 @@ source records the seed used for that layout.
 
 For new outdoor games, `plan_game.world` builds terrain, paths, a custom sky,
 lighting, weather and spawn on untouched starter land. It uses the game's footprint,
-area heights and routes, including forks and loops. The same design supplies
+area heights and routes, including forks and loops. The sky reaches the corners.
+Players can cross the mist and turn back at the terrain edge. Use `world.edge: "open"`
+when the game leads onto adjoining land. The same design supplies
 the palette and camera to the art writers. Choose `world: "interior"` for
 enclosed play or `world: "existing"` to keep authored land. Planning without
 jobs and revising a recorded design leave the scene intact.

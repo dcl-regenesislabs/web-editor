@@ -135,6 +135,14 @@ tall pieces, up to 30. These jobs share the first art order with the playable
 pieces. Use `world: "existing"` to keep authored land or `world: "interior"`
 for an enclosed setting. Saved scripts from earlier versions still run.
 
+The game sky covers the rectangular footprint, including its corners. The
+terrain carries an invisible perimeter just inside the four edges, even when
+the scene has extra parcels. Players can walk through the mist. Set `rim: 0`
+for a flat edge or `edge: "open"` to allow travel onto adjoining land.
+For an older game with a saved district map, rebuild `models/src/terrain.js`
+and set `rectangular: true` in `addons.atmosphere` when rebuilding
+`models/src/atmosphere.js`. Existing exported models stay as saved.
+
 For a standalone scenery request the assistant can use a generated district
 layout with one landmark.
 

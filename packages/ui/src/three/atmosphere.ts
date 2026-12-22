@@ -3,6 +3,7 @@ import { seededRandom } from './model-geometry'
 
 export interface Atmosphere {
   size?: [number, number]
+  rectangular?: boolean
   height?: number
   zenith: string
   horizon: string
@@ -45,7 +46,6 @@ function painted(width: number, height: number, draw: (ctx: OffscreenCanvasRende
   return map
 }
 
-// A rounded square reaches the corners of the land.
 function outline(turn: number): [number, number] {
   const c = Math.cos(turn), s = Math.sin(turn)
   const out = (Math.abs(c) ** 5 + Math.abs(s) ** 5) ** -0.2 / 2
@@ -62,14 +62,17 @@ function geometry(at: number[], uv: number[], index: number[]): T.BufferGeometry
 }
 
 // Faces of the dome and the veils look inward, so the scene stays visible from outside.
-function dome(width: number, depth: number, height: number): T.BufferGeometry {
+function dome(width: number, depth: number, height: number, rectangular: boolean): T.BufferGeometry {
   const at: number[] = [], uv: number[] = [], index: number[] = []
   for (let j = 0; j <= RINGS; j++) {
     const v = j / RINGS, rise = (v * Math.PI) / 2
-    const reach = Math.max(0, Math.cos(rise)) ** 0.35
+    // Keep the whole rectangular play area under the sky until well above the hills.
+    const angle = rectangular ? Math.max(0, 2 * rise - Math.PI / 2) : rise
+    const reach = Math.max(0, Math.cos(angle)) ** 0.35
     for (let i = 0; i <= SEGMENTS; i++) {
       const [x, z] = outline((i / SEGMENTS) * Math.PI * 2)
-      at.push(x * reach * width, Math.sin(rise) * height - 1, z * reach * depth)
+      const scale = rectangular ? reach / (2 * Math.max(Math.abs(x), Math.abs(z))) : reach * 0.985
+      at.push(x * scale * width, Math.sin(rise) * height - 1, z * scale * depth)
       uv.push(i / SEGMENTS, v)
       if (j < RINGS && i < SEGMENTS) {
         const a = j * (SEGMENTS + 1) + i, up = a + SEGMENTS + 1
@@ -107,7 +110,7 @@ function glow(map: T.Texture, clear: boolean): T.MeshStandardMaterial {
 export function atmosphere(root: T.Object3D, o: Atmosphere): void {
   const [width, depth] = o.size ?? [64, 64]
   number(width, 0, 8, 512, 'size'); number(depth, 0, 8, 512, 'size')
-  const height = number(o.height, Math.max(8, Math.min(60, Math.max(width, depth) * 0.72)), 8, 80, 'height')
+  const height = number(o.height, Math.max(o.rectangular ? 20 : 8, Math.min(60, Math.max(width, depth) * 0.72)), 8, 80, 'height')
   const mist = number(o.mist, 0.3, 0, 1, 'mist')
   const stars = number(o.stars, 0, 0, 1, 'stars')
   const detailed = stars > 0 || o.paint !== undefined
@@ -131,7 +134,7 @@ export function atmosphere(root: T.Object3D, o: Atmosphere): void {
     }
     o.paint?.(ctx, w, h)
   })
-  const above = new T.Mesh(dome(width * 0.985, depth * 0.985, height), glow(sky, false))
+  const above = new T.Mesh(dome(width, depth, height, o.rectangular === true), glow(sky, false))
   above.name = 'Sky'
   layers.add(above)
   root.add(above)

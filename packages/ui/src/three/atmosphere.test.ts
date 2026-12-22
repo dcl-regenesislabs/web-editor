@@ -27,6 +27,18 @@ it('surrounds the land without leaving it, and stays open to a camera outside', 
   expect(above.intersectObject(root)).toEqual([])
 })
 
+it.each([[64, 96], [16, 16]])('covers raised corners and sides of a %d by %d game map', (width, depth) => {
+  const sky = built({ size: [width, depth], rectangular: true, mist: 0 }).getObjectByName('Sky')!
+  const w = width / 2 - 0.3, d = depth / 2 - 0.3
+  for (const x of [-w, 0, w]) for (const z of [-d, 0, d]) {
+    if (!x && !z) continue
+    const ray = new Raycaster(new Vector3(x, 12, z), new Vector3(x, 0, z).normalize())
+    const hit = ray.intersectObject(sky)[0]
+    expect(hit).toBeDefined()
+    expect(hit.distance).toBeLessThan(0.6)
+  }
+})
+
 it('leaves the air clear without mist and refuses values it cannot draw', () => {
   expect(built({ mist: 0 }).children.map((c) => c.name)).toEqual(['Sky'])
   expect(() => built({ mist: 2 })).toThrow('mist')

@@ -28,7 +28,10 @@ export function districtParts(input: unknown) {
   }))
   if (spec.custom) {
     const { zenith, horizon, mist, mistColor, stars } = spec.custom.sky
-    const sky = { size: [spec.width, spec.depth], zenith, horizon, mist, mistColor, stars, seed: spec.seed }
+    const sky = {
+      size: [spec.width, spec.depth], zenith, horizon, mist, mistColor, stars, seed: spec.seed,
+      ...(spec.map ? { rectangular: true } : {})
+    }
     parts.push({ name: 'Atmosphere', layer: 'sky', code: 'addons.atmosphere(root, ' + JSON.stringify(sky) + ')' })
   }
   const a = arrival,

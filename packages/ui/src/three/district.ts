@@ -340,6 +340,22 @@ function tintOver(name: LibraryName, shade: string): string {
   return '#' + new T.Color(Math.min(1, want.r / own.r), Math.min(1, want.g / own.g), Math.min(1, want.b / own.b)).getHexString()
 }
 
+function gamePerimeter({ width, depth }: DistrictPlan['spec'], ground: T.Group, material: T.Material) {
+  const inset = 0.2
+  const w = width - 2 * inset, d = depth - 2 * inset
+  const jumpClearance = 12
+  const height = new T.Box3().setFromObject(ground).max.y + jumpClearance
+  const wall = (length: number, turn: number, x: number, z: number) =>
+    new T.PlaneGeometry(length, height).rotateY(turn).translate(x, height / 2, z)
+  const sides = mergeGeometries([
+    wall(w, 0, width / 2, inset), wall(w, Math.PI, width / 2, depth - inset),
+    wall(d, Math.PI / 2, inset, depth / 2), wall(d, -Math.PI / 2, width - inset, depth / 2)
+  ])
+  const boundary = new T.Mesh(sides, material)
+  boundary.name = 'Perimeter_collider'
+  return boundary
+}
+
 function ownGround(root: T.Group, plan: DistrictPlan, make: Ground, surface: Surface, looks: Looks) {
   const own = plan.spec.custom!
   const materials: Looks = {}
@@ -371,6 +387,7 @@ function ownGround(root: T.Group, plan: DistrictPlan, make: Ground, surface: Sur
     if (shade) wash(node, shade)
   })
   root.add(land.group)
+  if (plan.spec.map && plan.spec.map.edge !== 'open') root.add(gamePerimeter(plan.spec, land.group, materials.ground!))
   const count = plan.spec.map ? plan.spec.canopy ?? 0 : plan.spec.canopy || 16
   const trees = openGround(plan, land.heightAt, 2203)(Math.min(30, count), plan.spec.map ? 1.8 : 1.6, 3.6, 0.7)
   return {

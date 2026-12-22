@@ -22,7 +22,9 @@ export const GAME_WORLD = Type.Union([
     land: Type.Optional(Type.Union(['flat', 'hills', 'dunes', 'ridges', 'terraces'].map(v => Type.Literal(v)))),
     relief: Type.Optional(Type.Number({ minimum: 0, maximum: 4 })),
     rim: Type.Optional(Type.Number({ minimum: 0, maximum: 14 })),
-    edge: Type.Optional(Type.Union(LAND_EDGES.map(v => Type.Literal(v)))),
+    edge: Type.Optional(Type.Union(LAND_EDGES.map(v => Type.Literal(v)), {
+      description: 'Use open only for intentional exits onto surrounding land. For flat edges with a play boundary set rim to 0 and omit edge.'
+    })),
     seed: Type.Optional(Type.Integer({ minimum: 0, maximum: 2147483647 })),
     weather: Type.Optional(Type.Union(['clear', 'rain', 'leaves', 'snow'].map(v => Type.Literal(v)))),
     canopy: Type.Optional(Type.Integer({ minimum: 0, maximum: 30, description: 'Number of tall pieces placed from models with site trees. Omit for automatic count.' })),

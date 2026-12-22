@@ -33,8 +33,33 @@ function ground(input: unknown, looks = {}) {
   }), named, looks)
   const materials = new Set<T.Material>()
   root.traverse((node) => { if (node instanceof T.Mesh) materials.add(node.material) })
-  return { ...(result as { trees: number[][]; lamps: number[][] }), used, asked, materials }
+  return { ...(result as { trees: number[][]; lamps: number[][] }), used, asked, materials, root }
 }
+
+it('keeps players on a raised game map on all four sides and at the corners, including during a jump', () => {
+  const areas = [{ name: 'Picnic', x: 32, z: 14, height: 0, radius: 6 }]
+  const input = { width: 64, depth: 48, seed: 940996355, setting: 'landscape',
+    custom: { ...custom, land: 'hills', rim: 5 }, map: { areas } }
+  const { root } = ground(input)
+  const boundary = root.getObjectByName('Perimeter_collider')
+  expect(boundary).toBeInstanceOf(T.Mesh)
+  const field = terrainField(districtOptions(planDistrict(input)))
+  expect(field.heightAt(64, 24)).toBeGreaterThan(4)
+  for (const x of [0, 32, 64]) for (const z of [0, 24, 48]) {
+    if (x === 32 && z === 24) continue
+    const direction = new T.Vector3(x - 32, 0, z - 24)
+    const distance = direction.length()
+    for (const y of [0.5, field.heightAt(x, z) + 6]) {
+      const ray = new T.Raycaster(new T.Vector3(32, y, 24), direction.normalize())
+      const hit = ray.intersectObject(boundary!)[0]
+      expect(hit.distance).toBeLessThanOrEqual(distance + 0.001)
+      expect(hit.distance).toBeGreaterThan(distance - 0.5)
+    }
+  }
+  expect(new T.Raycaster(new T.Vector3(32, 10, 24), new T.Vector3(0, -1, 0)).intersectObject(boundary!)).toEqual([])
+  expect(ground({ ...input, map: { areas, edge: 'open' } }).root.getObjectByName('Perimeter_collider')).toBeUndefined()
+  expect(ground({ custom }).root.getObjectByName('Perimeter_collider')).toBeUndefined()
+})
 
 it.each(['avenue', 'switchback', 'crescent'])('leaves the %s approach, lots and landmark view clear for the pieces designed for them', (layout) => {
   for (const seed of [1, 7, 43]) {
