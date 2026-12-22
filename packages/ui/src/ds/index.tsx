@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { cx } from './cx'
 import { Popover } from './Popover'
+import { DclAlert } from '../dcl-icons'
 export { labelTip } from './label-tip'
 import type { ButtonHTMLAttributes, CSSProperties, InputHTMLAttributes, KeyboardEvent, ReactNode, TextareaHTMLAttributes } from 'react'
 
@@ -15,8 +16,8 @@ export type ButtonVariant = 'default' | 'primary' | 'secondary' | 'ghost' | 'dan
 export type ButtonSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl'
 
 // 'default' keeps the quiet editor chrome button (eui-btn); primary/secondary/
-// ghost render the react-web pill CTA (uppercase, weight 800). Size 'sm' is the
-// default so pills sit well next to the editor's 28px rows.
+// ghost render the design system's CTA (uppercase, weight 700). Size 'sm' is the
+// default so they sit well next to the editor's 28px rows.
 export function Button(
   props: {
     variant?: ButtonVariant
@@ -122,7 +123,7 @@ export function Segmented<T extends string>(props: {
   )
 }
 
-// ---------- toggle (react-web violet pill switch) ----------
+// ---------- toggle (react-web brand pill switch) ----------
 // Exactly two sizes exist, and both come from here. `md` (46x26) is the default;
 // `sm` (34x18) exists because 28px menu rows cannot host a 26px pill. The CSS is
 // asserted against this tuple by ds-contract.test.ts R5, so a third size cannot
@@ -439,7 +440,7 @@ export function MultiSelect(props: {
   )
 }
 
-// Slider — styled range input with a violet fill + white knob.
+// Slider — styled range input with a brand fill + white knob.
 export function Slider(props: {
   value: number
   min?: number
@@ -695,7 +696,7 @@ export function Tooltip(props: {
   )
 }
 
-// Spinner — circular loading indicator (violet arc on a faint track).
+// Spinner — circular loading indicator (brand arc on a faint track).
 // The diameter is a closed set on the --icon-* ladder, resolved in CSS (R5d/R13):
 // the open `size?: number` it replaces is the door a root scale knob walked
 // through as a hand-multiplied `size={39}`. The <svg> carries no width/height
@@ -719,6 +720,7 @@ export function Spinner(props: { size?: SpinnerSize; color?: string }): JSX.Elem
 export function Toast(props: { alert?: boolean; children: ReactNode }): JSX.Element {
   return (
     <div className={cx('eui-toast', props.alert === true && 'err')} role={props.alert === true ? 'alert' : 'status'}>
+      {props.alert === true && <DclAlert />}
       {props.children}
     </div>
   )

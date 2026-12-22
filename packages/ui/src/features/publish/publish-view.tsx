@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { DclAlert, DclCheckmark } from '../../dcl-icons'
 import { CardPicker, LinkButton, ParcelMap, parcelTone, Spinner, type StateTone } from '../../ds'
 import { plural } from '../../lib/format'
 import { openCodeAt } from '../../panels/ai-store'
@@ -134,8 +135,8 @@ const CLOSE_TIP = 'Close'
 export const MARKS: Record<PublishMark, { tone: StateTone; icon?: ReactNode }> = {
   none: { tone: 'neutral' },
   world: { tone: 'neutral', icon: <GlobeIcon size={22} /> },
-  problem: { tone: 'error', icon: '!' },
-  done: { tone: 'success', icon: '🎉' }
+  problem: { tone: 'error', icon: <DclAlert size={28} /> },
+  done: { tone: 'success', icon: <DclCheckmark size={28} /> }
 }
 
 // All a state may say about itself. The tone that travels with the mark, the
@@ -217,7 +218,7 @@ const WAIT_NOTE: Record<WaitStep, string> = {
   uploading: UPLOADING_NOTE
 }
 
-const STEP_MARK: Record<StepState, ReactNode> = { done: '✓', active: <Spinner size="sm" />, todo: '·' }
+const STEP_MARK: Record<StepState, ReactNode> = { done: <DclCheckmark size={18} />, active: <Spinner size="sm" />, todo: '·' }
 
 function stepState(step: WaitStep, at: WaitStep): StepState {
   if (step === at) return 'active'

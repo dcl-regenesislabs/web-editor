@@ -5,6 +5,7 @@ import { chrome } from '../../core/chrome'
 import { BUILD_TAB_EMPTY, GAME_TAB_EMPTY, GAME_TAB_TIP, PROBLEM_MARKER, gameTabLines, isServerError, lastSeconds, type RelayedLine } from './log-roles'
 import { stripAnsi } from './scene-health'
 import { SearchField, Segmented, labelTip } from '../../ds'
+import { DclClose } from '../../dcl-icons'
 import { launchParam } from '../../boot/launch-params'
 import { getHost, previewServerLogReader } from '../../engine/hosted'
 import { PreviewStorage } from './PreviewStorage'
@@ -185,7 +186,7 @@ export function LogsDrawer(props: {
           </>
         )}
         <button onClick={onClose} {...labelTip('Hide logs')}>
-          ✕
+          <DclClose size={16} />
         </button>
       </div>
       {tab === 'storage' && realm !== null ? (

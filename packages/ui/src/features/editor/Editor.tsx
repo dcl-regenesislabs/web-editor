@@ -14,6 +14,7 @@ import { cmd } from '../../engine/cmd'
 import { log } from '../../log'
 import { INSPECTOR_STALL_MS, SLOW_BOOT_HINT_MS } from '../../config'
 import { Button, LinkButton, Spinner, labelTip } from '../../ds'
+import { DclAlert, DclClose, DclWarning } from '../../dcl-icons'
 import { isTyping } from '../../shortcuts'
 import { reloadEditor } from './nav'
 import { BackButton } from './BackButton'
@@ -215,8 +216,15 @@ export function Editor(props: { params: URLSearchParams; preview?: number }): JS
           chat keeps its turn, the panels their scroll) but takes no room. */}
       {!uiHidden && (
         <>
-          <div className="eui-play-hide" hidden={fullScreen}>
-            <SceneTopbar logsOpen={logsOpen} onToggleLogs={toggleLogs} project={props.params.get('project')} entry={entry} />
+          <div className="eui-play-hide" hidden={fullScreen && !entry}>
+            <SceneTopbar
+              logsOpen={logsOpen}
+              onToggleLogs={toggleLogs}
+              project={props.params.get('project')}
+              entry={entry}
+              playing={playing}
+              fullScreen={fullScreen}
+            />
           </div>
           <PublishOutcomeToast />
           <App playing={fullScreen} />
@@ -226,7 +234,7 @@ export function Editor(props: { params: URLSearchParams; preview?: number }): JS
         </>
       )}
       {playing && (
-        <PlayStop onLogs={() => openLogs('scene')} overLogs={logsOpen && logsInPlay}>
+        <PlayStop onLogs={() => openLogs('scene')} overLogs={logsOpen && logsInPlay} stop={!entry || uiHidden}>
           <PlayZones />
           <PlayGame onLogs={() => openLogs('scene')} logsLink={false} />
         </PlayStop>
@@ -309,7 +317,7 @@ function SceneCodeErrorOverlay(props: { health: SceneHealth; project: string | n
   return (
     <div className="eui-loading">
       <div className="eui-loading-card">
-        <div className="eui-loading-x">✕</div>
+        <div className="eui-loading-x"><DclAlert size={40} /></div>
         <div className="eui-loading-title">
           {props.health.kind === 'build' ? 'Your scene has a code error' : 'Your scene’s code crashed'}
         </div>
@@ -342,7 +350,7 @@ function SceneHealthBanner(props: { health: SceneHealth; onLogs: () => void }): 
   const where = errorLocation(props.health)
   return (
     <div className="eui-stall-notice bottom">
-      <span className="ic">✖</span>
+      <span className="ic error"><DclAlert /></span>
       <div className="msg">
         <b>{props.health.kind === 'build' ? 'Your scene has a code error.' : 'Your scene’s code crashed.'}</b>
         <span>
@@ -359,7 +367,7 @@ function SceneHealthBanner(props: { health: SceneHealth; onLogs: () => void }): 
         </LinkButton>
       )}
       <LinkButton className="act" onClick={props.onLogs}>View logs</LinkButton>
-      <button className="eui-stall-x" onClick={() => setDismissed(props.health)} {...labelTip('Dismiss')}>✕</button>
+      <button className="eui-stall-x" onClick={() => setDismissed(props.health)} {...labelTip('Dismiss')}><DclClose size={16} /></button>
     </div>
   )
 }
@@ -371,14 +379,14 @@ function InspectorStallNotice(props: { onLogs: () => void }): JSX.Element {
   if (dismissed) return <></>
   return (
     <div className="eui-stall-notice">
-      <span className="ic">⚠</span>
+      <span className="ic"><DclWarning /></span>
       <div className="msg">
         <b>Editor tools couldn’t load for this scene.</b>
         <span>The live view is shown, but the hierarchy and inspector didn’t attach. Reloading the editor usually fixes this.</span>
       </div>
       <LinkButton className="act" onClick={reloadEditor}>Reload editor</LinkButton>
       <LinkButton className="act" onClick={props.onLogs}>View logs</LinkButton>
-      <button className="eui-stall-x" onClick={() => setDismissed(true)} {...labelTip('Dismiss')}>✕</button>
+      <button className="eui-stall-x" onClick={() => setDismissed(true)} {...labelTip('Dismiss')}><DclClose size={16} /></button>
     </div>
   )
 }

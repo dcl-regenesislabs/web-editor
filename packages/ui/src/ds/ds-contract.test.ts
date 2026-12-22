@@ -334,8 +334,10 @@ describe('ds contract', () => {
     const hits: string[] = []
     for (const f of CSS) {
       read(f).split('\n').forEach((line, i) => {
-        for (const m of line.matchAll(/var\(\s*(--[a-z0-9-]+)/g)) {
-          if (!declared.has(m[1])) hits.push(`${rel(f)}:${i + 1} — ${m[1]}`)
+        for (const m of line.matchAll(/var\(\s*(--[a-z0-9-]+)\s*(,?)/g)) {
+          // the design system's names are declared by the page, so what this file owes is the fallback
+          const named = m[1].startsWith('--dcl-') ? m[2] === ',' : declared.has(m[1])
+          if (!named) hits.push(`${rel(f)}:${i + 1} — ${m[1]}`)
         }
       })
     }
@@ -368,6 +370,22 @@ describe('ds contract', () => {
       'CONVENTIONS.md "Styling" — class prefixes are ownership. A primitive gets a size/variant prop, or the caller passes ' +
         'className and styles its OWN class'
     ).toEqual([])
+  })
+
+  it('R16 no focus rule is drawn in the brand colour', () => {
+    // The brand ruby and the error red are two steps apart, so a field focused in
+    // ruby looks invalid. Focus is --focus-border.
+    const hits: string[] = []
+    for (const f of CSS) {
+      const text = read(f).replace(/\/\*[\s\S]*?\*\//g, '')
+      for (const m of text.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+        const [, sel, body] = m
+        if (/:focus/.test(sel) && /(?:border|outline|box-shadow)[^;]*var\(--(?:primary|brand)/.test(body)) {
+          hits.push(`${rel(f)} — ${sel.trim().replace(/\s+/g, ' ').slice(0, 80)}`)
+        }
+      }
+    }
+    expect(hits, 'focus takes --focus-border: ruby on a field reads as the error red').toEqual([])
   })
 
   it('ALLOWED_LEGACY is shrink-only — no stale exemptions', () => {

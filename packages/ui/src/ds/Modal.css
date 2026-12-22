@@ -1,6 +1,17 @@
-/* header ✕ (hide/close) — same recipe the publish modal shipped with */
-.eui-modal-x { border: 0; background: none; color: var(--text-3); cursor: pointer; font-size: 13px; padding: 4px 6px; border-radius: var(--r-control); }
-.eui-modal-x:hover { color: var(--text); background: var(--paper-hi); }
+/* header ✕ (hide/close) — the design system's 32px plain close */
+.eui-modal-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: -4px 0; padding: 0; border: 0; border-radius: var(--r-control); background: none; color: var(--text); cursor: pointer; }
+.eui-modal-x:hover { background: var(--paper-hi); }
+.eui-modal .eui-link:not(.inline) { font-size: var(--label-sm); }
+.eui-modal .eui-link:not(.inline, .danger) { color: var(--text-2); }
+.eui-modal .eui-link:not(.inline, .danger):hover { color: var(--text); }
+.eui-modal .eui-link.danger:hover { text-decoration: underline; }
+/* opaque, since rows slide under it */
+.eui-modal .eui-shelf-head { background: color-mix(in srgb, var(--surface) 40%, var(--surface-brand)); color: var(--text-2); font-size: var(--label-sm); }
+/* a quiet button has no edge of its own, and on violet it read as a line of text */
+.eui-modal-body .eui-btn:not(.icon, .primary) { background: var(--input); }
+/* ruby measures 3.4:1 on the dialog's violet: text and glyphs there are white */
+.eui-modal .eui-link.inline { color: var(--text); text-decoration: underline; }
+.eui-modal .eui-ds-state-icon:not(.success, .error) { background: var(--input); color: var(--text); }
 
 /* Dialog text is content, not chrome: it must wrap, be selectable, and never
    start a native element drag. `min-width: 0` on the children is the flexbox

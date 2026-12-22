@@ -22,7 +22,7 @@ export function GameConfigModal(props: { onClose: () => void }): JSX.Element {
   const cKey = componentKey(ROOT, GAME_CONFIG_COMPONENT)
   return (
     <Modal
-      title={<span className="eui-title">Game Config</span>}
+      title="Game Config"
       className="eui-gameconfig-modal"
       onClose={props.onClose}
       closeX

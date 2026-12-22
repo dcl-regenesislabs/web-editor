@@ -2,24 +2,20 @@
 // All DS-reuse: .eui-ctx/.eui-menu-item, useOutsideClose.
 import { useRef, useState } from 'react'
 import { labelTip, useOutsideClose } from '../../ds'
+import { DclPerson } from '../../dcl-icons'
 import { useAuth, type AuthState } from './auth'
 
 export const shortWallet = (w: string): string => `${w.slice(0, 6)}…${w.slice(-4)}`
 
-const PersonIcon = (): JSX.Element => (
-  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-    <circle cx="8" cy="5" r="2.6" stroke="currentColor" strokeWidth="1.4" />
-    <path d="M3 13.5c0-2.5 2.2-4 5-4s5 1.5 5 4" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-  </svg>
-)
-
 function Avatar(props: { face: string | null; size: number }): JSX.Element {
   const style = { width: props.size, height: props.size }
-  return props.face !== null ? (
-    <img className="eui-avatar" src={props.face} crossOrigin="anonymous" alt="" style={style} />
+  // a profile names its picture before the picture exists: a new guest's answers 404
+  const [missing, setMissing] = useState<string | null>(null)
+  return props.face !== null && props.face !== missing ? (
+    <img className="eui-avatar" src={props.face} crossOrigin="anonymous" alt="" style={style} onError={() => setMissing(props.face)} />
   ) : (
     <span className="eui-avatar fallback" style={style}>
-      ◆
+      <DclPerson size={Math.round(props.size * 0.6)} />
     </span>
   )
 }
@@ -35,7 +31,7 @@ function AccountMenu(props: { auth: AuthState; onAccount?: () => void; onClose: 
     })
   }
   return (
-    <div className="eui-ctx eui-account-menu" onClick={(e) => e.stopPropagation()}>
+    <div className="eui-ctx roomy eui-account-menu" onClick={(e) => e.stopPropagation()}>
       <div className="eui-account-menu-id">
         <Avatar face={auth.profile?.face256 ?? null} size={36} />
         <div className="meta">
@@ -90,7 +86,7 @@ export function AccountBadge(props: { size?: 'sm' | 'lg'; onAccount?: () => void
 
   return (
     <span className={`eui-topbar-signin ${size}`} data-tip="Not signed in. Sign in to Decentraland to publish.">
-      <PersonIcon />
+      <DclPerson size={16} />
       <span>Signed out</span>
     </span>
   )

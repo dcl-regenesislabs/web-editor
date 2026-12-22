@@ -3,7 +3,7 @@
    heading, a table header) it must not be squeezed by a long sibling until its
    own label ellipsises to "Blo…". `max-width` still caps it against a narrow
    card, so it shrinks to the container and no further. */
-.eui-ds-chip { font: 600 10px/1 var(--font-family); letter-spacing: 0.04em; color: var(--text-2); background: var(--surface); border: 1px solid var(--divider); border-radius: var(--r-pill); padding: 4px 8px; flex: none; max-width: 100%; }
+.eui-ds-chip { font: 600 var(--fs-xs)/1 var(--font-family); color: var(--text-2); background: var(--surface); border: 1px solid var(--divider); border-radius: var(--r-pill); padding: 4px 8px; flex: none; max-width: 100%; }
 .eui-ds-chip.live { color: var(--success); border-color: var(--success); }
 .eui-ds-chip.soon { color: var(--text-3); border-style: dashed; }
 .eui-ds-chip.primary { color: var(--text); border-color: var(--primary-border); background: var(--primary-selected); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
@@ -13,7 +13,7 @@
 /* client/server colour language (MULTIPLAYER-PLAN §8): green = the server owns
    this value, blue = the client decides it. Both are tokens — --success and
    --client-blue. */
-.eui-ds-chip.server { color: var(--success); border-color: rgba(68, 182, 0, 0.5); background: rgba(68, 182, 0, 0.12); }
+.eui-ds-chip.server { color: var(--success); border-color: color-mix(in srgb, var(--success) 50%, transparent); background: color-mix(in srgb, var(--success) 12%, transparent); }
 .eui-ds-chip.client { color: var(--client-blue); border-color: rgba(78, 163, 255, 0.5); background: rgba(78, 163, 255, 0.12); }
 /* xs — tree-row scale, so a marker can sit in a 28px row without setting its height */
 /* size sets METRICS ONLY — colour belongs to the tone, and a size rule that also

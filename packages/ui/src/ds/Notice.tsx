@@ -3,6 +3,7 @@
 // see Notice.css for why.
 import type { ReactNode } from 'react'
 import css from './Notice.css?inline'
+import { DclClose } from '../dcl-icons'
 import { labelTip } from './label-tip'
 import { registerCss } from './styles/registry'
 
@@ -25,7 +26,7 @@ export function Notice(props: {
       <div className="body">{props.children}</div>
       {props.onDismiss !== undefined && (
         <button className="x" {...labelTip(props.dismissTip ?? 'Dismiss')} onClick={props.onDismiss}>
-          ✕
+          <DclClose size={14} />
         </button>
       )}
     </div>

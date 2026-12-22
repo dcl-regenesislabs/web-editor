@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { state } from '@scene/state'
 import { Button, Chip } from '../../ds'
+import { DclAlert, DclChevronDown, DclClose, DclWarning } from '../../dcl-icons'
 import { IconBot, IconFolder, IconFrame, IconPrefab } from '../../icons'
 import { useUnusedFiles } from '../../unused-files'
 import { REVIEW_UNUSED_ACTION, reviewUnusedFiles, unusedFilesFinding } from './unused-finding'
@@ -136,17 +137,16 @@ export function SceneChecksCard(): JSX.Element | null {
       <div className="eui-checks-head">
         <button className="bar" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           <span className="ic" aria-hidden="true">
-            {summary.blocking > 0 ? '✖' : '⚠'}
+            {summary.blocking > 0 ? <DclAlert /> : <DclWarning />}
           </span>
           <b>{summary.text}</b>
-          <span className="caret" aria-hidden="true">
-            {open ? '▾' : '▸'}
+          <span className={open ? 'caret open' : 'caret'} aria-hidden="true">
+            <DclChevronDown size={16} />
           </span>
         </button>
         {fixable.length > 0 && (
           <Button
             variant="primary"
-            size="xs"
             tip={fixable.length > 1 ? 'Ask the assistant to fix all of these' : 'Ask the assistant to fix it'}
             onClick={() => askAssistant(fixRequest(fixable))}
           >
@@ -155,16 +155,16 @@ export function SceneChecksCard(): JSX.Element | null {
           </Button>
         )}
         {summary.blocking > 0 && (
-          <button
-            className="eui-link"
-            data-tip="Run the scene without fixing this"
+          <Button
+            variant="ghost"
+            tip="Run the scene without fixing this"
             onClick={() => {
               allowBlockedPlay()
               void uiPlay()
             }}
           >
             Play anyway
-          </button>
+          </Button>
         )}
         <button
           className="eui-stall-x"
@@ -172,7 +172,7 @@ export function SceneChecksCard(): JSX.Element | null {
           data-tip="Dismiss until this changes"
           onClick={() => setDismissed(signature)}
         >
-          ✕
+          <DclClose size={16} />
         </button>
       </div>
       {open && (
@@ -182,20 +182,20 @@ export function SceneChecksCard(): JSX.Element | null {
             return (
               <li key={findingKey(finding, index)} className={finding.level}>
                 <div className="top">
-                  <Chip size="xs" tone={finding.level === 'warning' ? 'warning' : 'danger'}>
+                  <Chip tone={finding.level === 'warning' ? 'warning' : 'danger'}>
                     {LEVEL_LABEL[finding.level]}
                   </Chip>
                   <b>{finding.title}</b>
                   {(fix !== undefined || fixable.includes(finding)) && (
                     <span className="act">
                       {fix !== undefined && (
-                        <Button variant={fixable.includes(finding) ? 'secondary' : 'primary'} size="xs" onClick={() => runFix(finding)}>
+                        <Button variant={fixable.includes(finding) ? 'secondary' : 'primary'} onClick={() => runFix(finding)}>
                           {FIX_ICON[fix.action]}
                           {fix.label}
                         </Button>
                       )}
                       {fixable.includes(finding) && (
-                        <Button variant="primary" size="xs" tip="Ask the assistant to fix it" onClick={() => askAssistant(fixRequest([finding]))}>
+                        <Button variant="primary" tip="Ask the assistant to fix it" onClick={() => askAssistant(fixRequest([finding]))}>
                           <IconBot />
                           Fix
                         </Button>

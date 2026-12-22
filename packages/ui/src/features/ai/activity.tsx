@@ -3,7 +3,7 @@
 // run so a long turn doesn't bury its actual edits.
 import { useState } from 'react'
 import { Spinner } from '../../ds'
-import { CheckIcon } from './icons'
+import { DclCheckmark, DclChevronDown } from '../../dcl-icons'
 
 export interface ToolUse {
   tool: string
@@ -107,12 +107,12 @@ export function ActivityGroup(props: { items: ToolUse[]; running: boolean }): JS
   return (
     <div className={`eui-ai-activity ${open ? 'open' : ''}`}>
       <button className="eui-ai-activity-head" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        <span className="ti">{props.running ? <Spinner size="xs" /> : <CheckIcon />}</span>
+        <span className="ti">{props.running ? <Spinner size="xs" /> : <DclCheckmark size={16} />}</span>
         <span className="lbl">{label}</span>
         {props.items.length > 1 && <span className="ct">{props.items.length} steps</span>}
-        <svg className="chev" viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
-          <path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        <span className="chev">
+          <DclChevronDown size={16} />
+        </span>
       </button>
       {open && (
         <div className="eui-ai-activity-list">
