@@ -1,6 +1,8 @@
 import { createFileTools, isFileTool, sameBytes, type FileReads } from '@ui/ai/file-tools'
 import ts from 'typescript'
-import { ASSISTANT_MAX_FILE_BYTES, object, type BrowserToolCall } from '@dcl-editor/contract'
+import { ASSISTANT_MAX_FILE_BYTES, isCatalogSearch, object, type BrowserToolCall } from '@dcl-editor/contract'
+import { withActiveViewport } from '@ui/engine/viewport-activity'
+import { attachablePath } from '@ui/script/template'
 import { sceneInspection } from './scene-inspection'
 import { motionEvidence } from './motion-evidence'
 import { runtimeMaster, runtimeMasterPath } from '@ui/prefabs/runtime-masters'
@@ -52,6 +54,14 @@ function newScriptImports(path: string, content: string, existing: ReadonlyMap<s
   return result
 }
 
+function needsViewport({ tool, args }: BrowserToolCall): boolean {
+  if (tool === 'scene_request') return !isCatalogSearch(tool, args)
+  if (tool === 'view') return args.target !== 'mobile'
+  // A script write can refresh components on entities using the script.
+  if (tool === 'write_file' || tool === 'edit_file') return typeof args.path === 'string' && attachablePath(args.path) === args.path
+  return tool === 'build' || tool === 'ui_layout' || tool === 'mobile_check'
+}
+
 export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
   const prefix = 'src/scripts/runtime/'
   const files = createFileTools({
@@ -66,7 +76,7 @@ export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
     write: (path, bytes, expected, signal) => project.write(path, bytes, expected, signal),
     ...(project.written === undefined ? {} : { written: project.written })
   }, reads)
-  return async (call: BrowserToolCall, signal: AbortSignal): Promise<string> => {
+  async function execute(call: BrowserToolCall, signal: AbortSignal): Promise<string> {
     signal.throwIfAborted()
     const { tool, args } = call
     if (tool === 'playtest') {
@@ -116,4 +126,6 @@ export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
     }
     return files(tool, args, signal)
   }
+  return (call: BrowserToolCall, signal: AbortSignal): Promise<string> =>
+    needsViewport(call) ? withActiveViewport(() => execute(call, signal), signal) : execute(call, signal)
 }

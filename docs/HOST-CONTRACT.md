@@ -51,11 +51,16 @@ signedFetch(url, init?: { method?; headers?; body?; metadata?: Record<string, un
 
 ## Viewport activity (still `version: 1`, additive)
 
-`setViewportActive?(active: boolean): void` reduces the engine to at most 5 FPS while another
-preview covers the editor viewport. Editing and console requests remain available. Restoring
-activity uses the current graphics setting; the temporary cap never writes that setting.
-The editor restores activity on preview close/unmount or pop-out to another tab; the host also restores it on exit.
-Older hosts can omit this method. Hidden browser tabs are throttled independently by the engine.
+`setViewportActive?(active: boolean, backgroundFrames?: boolean): void` normally caps the engine at
+5 FPS when another preview covers the editor viewport or the tab is hidden. Restoring
+activity uses the current graphics setting. The editor restores activity when the preview
+closes or pops out, and the host restores it on exit.
+
+While an Assistant tool needs the engine, the editor passes `(true, true)`. If the tab is
+hidden or becomes hidden, the host advances pending frames at up to 10 FPS, respecting
+lower graphics settings. Visible tabs continue to use the configured frame rate.
+Omitting the second argument disables this behavior. The last tool to finish or abort
+restores the current preview setting. Older hosts can ignore the extra argument.
 
 ## v1.4: analytics (still `version: 1`, additive)
 

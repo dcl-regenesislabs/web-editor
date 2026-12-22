@@ -3,8 +3,9 @@ import type { AiEvent, AssistantClientMessage, AssistantMemoryRef, PhonePreviewS
 import { ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX } from '@dcl-editor/contract'
 import { createBrowserAssistant } from './client'
 
-const { trackCreator } = vi.hoisted(() => ({ trackCreator: vi.fn() }))
+const { trackCreator, viewport } = vi.hoisted(() => ({ trackCreator: vi.fn(), viewport: vi.fn() }))
 vi.mock('@ui/analytics', () => ({ trackCreator }))
+vi.mock('@ui/engine/hosted', () => ({ getHost: () => ({ setViewportActive: viewport }) }))
 
 class Socket {
   static OPEN = 1
@@ -58,7 +59,7 @@ function setup(fetch = async () => new Response(JSON.stringify({ token: 'test-ti
   return { assistant, events, scene, assets, kept, read, mobilePreview, switchProject() { projectId = 'second' } }
 }
 
-afterEach(() => { Socket.instances = []; vi.unstubAllGlobals() })
+afterEach(() => { Socket.instances = []; viewport.mockClear(); vi.unstubAllGlobals() })
 
 it('sends fresh mobile availability on each turn without its launch URL', async () => {
   const { assistant, mobilePreview, events } = setup()
@@ -145,6 +146,34 @@ it('runs each tool call once and refuses requests after the browser project chan
   } finally { assistant.dispose() }
 })
 
+it('requests background frames only while tools need the scene', async () => {
+  const { assistant, scene } = setup()
+  const edit = deferred<void>()
+  scene.mockImplementationOnce(async () => { await edit.promise; return { id: '512' } })
+  try {
+    const { turnId } = await assistant.shell.aiSend({ provider: 'claude', text: 'Make a door' })
+    const ws = Socket.instances[0]
+    ws.receive({ kind: 'call', turnId, callId: 'files', tool: 'list_files', args: {} })
+    ws.receive({ kind: 'call', turnId, callId: 'source', tool: 'write_file', args: { path: 'src/index.ts', content: '', revision: null } })
+    await vi.waitFor(() => expect(ws.sent).toContainEqual(expect.objectContaining({ callId: 'source', ok: true })))
+    expect(viewport).not.toHaveBeenCalled()
+    ws.receive({ kind: 'call', turnId, callId: 'scene', tool: 'scene_request', args: { request: { type: 'createEntity', name: 'Door' } } })
+    await vi.waitFor(() => expect(scene).toHaveBeenCalledOnce())
+    expect(viewport).toHaveBeenLastCalledWith(true, true)
+    edit.resolve()
+    await vi.waitFor(() => expect(ws.sent).toContainEqual(expect.objectContaining({ callId: 'scene' })))
+    expect(viewport).toHaveBeenLastCalledWith(true)
+    viewport.mockClear()
+    ws.receive({ kind: 'call', turnId, callId: 'build', tool: 'build', args: {} })
+    await vi.waitFor(() => expect(ws.sent).toContainEqual(expect.objectContaining({ callId: 'build' })))
+    expect(viewport.mock.calls).toEqual([[true, true], [true]])
+    viewport.mockClear()
+    ws.receive({ kind: 'call', turnId, callId: 'script', tool: 'write_file', args: { path: 'src/scripts/Door.ts', content: '', revision: null } })
+    await vi.waitFor(() => expect(ws.sent).toContainEqual(expect.objectContaining({ callId: 'script', ok: true })))
+    expect(viewport.mock.calls).toEqual([[true, true], [true]])
+  } finally { edit.resolve(); assistant.dispose() }
+})
+
 it('gives up on a scene request the editor never finishes, says why, and runs the next call', async () => {
   const { assistant, scene } = setup()
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -167,6 +196,7 @@ it('gives up on a scene request the editor never finishes, says why, and runs th
       text: expect.stringMatching(/^The scene request did not answer within 240 s; .+\. A batch may have applied part of its requests: check with outline what landed before sending any of it again\.$/)
     }))
     expect(scene.mock.calls[0][1].aborted).toBe(true)
+    expect(viewport).toHaveBeenLastCalledWith(true)
     expect(warn).toHaveBeenCalledWith('[assistant] gave up on a tool call', 'scene_request', 'after 240 s:', expect.any(String))
     expect(ws.sent).toContainEqual(expect.objectContaining({ kind: 'result', callId: 'next', ok: true }))
   } finally { vi.useRealTimers(); warn.mockRestore(); assistant.dispose() }
@@ -209,6 +239,7 @@ it('cancels queued tools, drains an in-flight action, and ignores messages from 
     let drained = false
     const reset = assistant.reset().then(() => { drained = true })
     expect(scene.mock.calls[0][1].aborted).toBe(true)
+    expect(viewport).toHaveBeenLastCalledWith(true)
     await Promise.resolve()
     expect(drained).toBe(false)
     action.resolve()

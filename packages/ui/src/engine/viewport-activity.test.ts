@@ -14,7 +14,7 @@ it('keeps overlapping desktop work active until both operations finish', async (
   const b = withActiveViewport(() => second)
   finishFirst()
   await a
-  expect(host.setViewportActive).toHaveBeenLastCalledWith(true)
+  expect(host.setViewportActive).toHaveBeenLastCalledWith(true, true)
   finishSecond()
   await b
   expect(host.setViewportActive).toHaveBeenLastCalledWith(false)
@@ -29,7 +29,7 @@ it('restores the current preview policy after rejection, including changes durin
   expect(host.setViewportActive).toHaveBeenLastCalledWith(true)
   await withActiveViewport(async () => {
     setViewportCovered(true)
-    expect(host.setViewportActive).toHaveBeenLastCalledWith(true)
+    expect(host.setViewportActive).toHaveBeenLastCalledWith(true, true)
   })
   expect(host.setViewportActive).toHaveBeenLastCalledWith(false)
 })
