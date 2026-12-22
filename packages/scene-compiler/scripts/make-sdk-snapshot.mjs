@@ -32,22 +32,18 @@ const SPECIFIER =
   /\brequire\(\s*['"]([^'"\n]+)['"]\s*\)|\b(?:import|export)\b[^'"\n;]*?\bfrom\s*['"]([^'"\n]+)['"]|\bimport\s*\(?\s*['"]([^'"\n]+)['"]/g
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
+const scenePackageName = (name) => name.replace(/^@dcl-regenesislabs\/(sdk|ecs|js-runtime|react-ecs|sdk-commands)$/, '@dcl/$1')
 
 // The templates pin the scene SDK; npm may install it under an alias directory.
 export function locatePinnedSdk(repoRoot = REPO_ROOT) {
-  const pinned = readJson(path.join(TEMPLATE_DIR, 'package.json')).devDependencies['@dcl/sdk']
-  const scope = path.join(repoRoot, 'node_modules/@dcl')
-  const sdkDir = fs
-    .readdirSync(scope)
-    .map((name) => path.join(scope, name))
-    .find((dir) => {
-      const file = path.join(dir, 'package.json')
-      if (!fs.existsSync(file)) return false
-      const pkg = readJson(file)
-      return pkg.name === '@dcl/sdk' && pkg.version === pinned
-    })
-  if (sdkDir === undefined) throw new Error(`@dcl/sdk@${pinned} (pinned by templates/starter) is not installed`)
-  const fromSdk = createRequire(path.join(sdkDir, 'package.json'))
+  const spec = readJson(path.join(TEMPLATE_DIR, 'package.json')).devDependencies['@dcl/sdk']
+  const fromKit = createRequire(path.join(repoRoot, 'packages/kit/package.json'))
+  const manifest = fromKit.resolve('@dcl/sdk/package.json')
+  const { name, version: pinned } = readJson(manifest)
+  if (scenePackageName(name) !== '@dcl/sdk' || spec !== (name === '@dcl/sdk' ? pinned : `npm:${name}@${pinned}`))
+    throw new Error(`@dcl/sdk@${spec} (pinned by templates/starter) is not installed`)
+  const sdkDir = path.dirname(manifest)
+  const fromSdk = createRequire(manifest)
   const sdkCommandsDir = path.dirname(fromSdk.resolve('@dcl/sdk-commands/package.json'))
   const fromCommands = createRequire(path.join(sdkCommandsDir, 'package.json'))
   const inspectorDir = path.dirname(fromCommands.resolve('@dcl/inspector/package.json'))
@@ -106,14 +102,14 @@ export function installChain(realFile, p = path) {
 // Keeps the installed nesting, naming each directory after its package.json name.
 function virtualPath(realFile) {
   const { dirs, inner } = installChain(realFile)
-  const names = dirs.map((dir) => 'node_modules/' + readJson(path.join(dir, 'package.json')).name)
+  const names = dirs.map((dir) => 'node_modules/' + scenePackageName(readJson(path.join(dir, 'package.json')).name))
   return [...names, inner].join('/')
 }
 
 // sdk-commands keeps these generators private: run its module with them exposed.
 async function readToolchain(sdkCommandsDir) {
   const file = path.join(sdkCommandsDir, 'dist/logic/bundle.js')
-  const source = fs.readFileSync(file, 'utf8') + '\nmodule.exports.__private = { getEntrypointCode, prepareRuntimeCode, generateVirtualModuleContent }'
+  const source = fs.readFileSync(file, 'utf8') + '\nmodule.exports.__private = { getEntrypointCode, prepareRuntimeCode, generateVirtualModuleContent, generateScriptStubModuleContent }'
   const mod = { exports: {} }
   vm.runInThisContext(Module.wrap(source), { filename: file })(
     mod.exports,
@@ -122,15 +118,13 @@ async function readToolchain(sdkCommandsDir) {
     file,
     path.dirname(file)
   )
-  const { getEntrypointCode, prepareRuntimeCode, generateVirtualModuleContent } = mod.exports.__private
+  const { getEntrypointCode, prepareRuntimeCode, generateVirtualModuleContent, generateScriptStubModuleContent } = mod.exports.__private
   const runtime = await prepareRuntimeCode({ readFile: (p, encoding) => fs.promises.readFile(p, encoding) })
+  const scripts = (editorScene) => generateVirtualModuleContent(PLACEHOLDERS.scriptImports, runtime, PLACEHOLDERS.scriptsArray, editorScene)
   return {
     placeholders: PLACEHOLDERS,
-    entrypoint: {
-      scene: getEntrypointCode(PLACEHOLDERS.entrypoint, false, false),
-      editorScene: getEntrypointCode(PLACEHOLDERS.entrypoint, false, true)
-    },
-    scriptUtils: generateVirtualModuleContent(PLACEHOLDERS.scriptImports, runtime, PLACEHOLDERS.scriptsArray)
+    entrypoint: getEntrypointCode(PLACEHOLDERS.entrypoint, false),
+    scriptUtils: { stub: generateScriptStubModuleContent(), scene: scripts(false), editorScene: scripts(true) }
   }
 }
 
@@ -150,7 +144,7 @@ export async function buildSnapshot(repoRoot = REPO_ROOT) {
     if (packages.has(packageDir)) return
     const pkg = readJson(path.join(packageDir, 'package.json'))
     const list = runtimeFiles(packageDir, PRUNED_TOP_DIRS[pkg.name] ?? [])
-    packages.set(packageDir, { name: pkg.name, version: pkg.version, files: list.length, bytes: 0 })
+    packages.set(packageDir, { name: scenePackageName(pkg.name), version: pkg.version, files: list.length, bytes: 0 })
     const wanted = new Map(Object.keys(pkg.dependencies ?? {}).map((dep) => [dep, path.join(packageDir, 'package.json')]))
     for (const file of list) {
       const text = fs.readFileSync(file, 'utf8')
@@ -172,7 +166,7 @@ export async function buildSnapshot(repoRoot = REPO_ROOT) {
   }
   visit(sdk.sdkDir)
 
-  // every bundle requires @dcl/asset-packs; this no-op covers projects without one
+  // Supply a no-op @dcl/asset-packs to scripts in projects without one.
   const stubDir = path.join(TEMPLATE_DIR, 'vendor/asset-packs-stub')
   for (const file of runtimeFiles(stubDir, [])) {
     add('node_modules/@dcl/asset-packs/' + path.relative(stubDir, file).split(path.sep).join('/'), fs.readFileSync(file, 'utf8'))

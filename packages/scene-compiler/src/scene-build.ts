@@ -48,7 +48,9 @@ const fail = (message: string): SceneBuildOutcome => ({
 // "src/scripts/my-script.ts" -> "script_src_scripts_my_script"
 const scriptImportName = (path: string): string => 'script_' + path.replace(/\.tsx?$/, '').replace(/[^a-zA-Z0-9]/g, '_')
 
-function scriptUtilsModule(snapshot: SdkSnapshot, scripts: Map<string, ScriptInstance[]>): string {
+function scriptUtilsModule(snapshot: SdkSnapshot, scripts: Map<string, ScriptInstance[]>, editorScene: boolean): string {
+  const { placeholders, scriptUtils } = snapshot.meta
+  if (!editorScene && scripts.size === 0) return scriptUtils.stub
   const imports: string[] = []
   const entries: string[] = []
   for (const [path, instances] of scripts) {
@@ -56,8 +58,7 @@ function scriptUtilsModule(snapshot: SdkSnapshot, scripts: Map<string, ScriptIns
     imports.push(`import * as ${name} from ${JSON.stringify('./' + path)}`)
     for (const instance of instances) entries.push(`  { ...${JSON.stringify(instance)}, module: ${name} }`)
   }
-  const { placeholders, scriptUtils } = snapshot.meta
-  return scriptUtils
+  return (editorScene ? scriptUtils.editorScene : scriptUtils.scene)
     .replace(placeholders.scriptImports, () => imports.join('\n'))
     .replace(placeholders.scriptsArray, () => (scripts.size === 0 ? '[]' : `[\n${entries.join(',\n')}\n]`))
 }
@@ -125,7 +126,8 @@ export class SceneBuildSession {
     const diagnostics: BuildDiagnostic[] = []
     const { meta } = this.snapshot
     const project = mountProject(this.snapshot, files, this.packages)
-    const pinnedSdk = project.dependencies['@dcl/sdk']
+    const spec = project.dependencies['@dcl/sdk']
+    const pinnedSdk = typeof spec === 'string' ? spec.replace(/^npm:@dcl-regenesislabs\/sdk@/, '') : undefined
     if (typeof pinnedSdk === 'string' && /^\d/.test(pinnedSdk) && pinnedSdk !== meta.sdkVersion) {
       diagnostics.push({
         severity: 'warning',
@@ -149,7 +151,7 @@ export class SceneBuildSession {
       resolver: project.resolver,
       virtualModules: {
         'sdk-composite': `export const compositeFromLoader = {${composites.compositeLines.join(',')}}`,
-        'sdk-scripts': scriptUtilsModule(this.snapshot, composites.scripts)
+        'sdk-scripts': scriptUtilsModule(this.snapshot, composites.scripts, editorScene)
       }
     }
 
@@ -181,7 +183,7 @@ export class SceneBuildSession {
       logOverride: { 'import-is-undefined': 'silent' },
       logLevel: 'silent',
       stdin: {
-        contents: (editorScene ? meta.entrypoint.editorScene : meta.entrypoint.scene)
+        contents: meta.entrypoint
           .split(JSON.stringify(meta.placeholders.entrypoint))
           .join(JSON.stringify(join(PROJECT_ROOT, ENTRY))),
         resolveDir: join(PROJECT_ROOT, dirname(ENTRY)),

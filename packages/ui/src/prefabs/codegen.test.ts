@@ -9,7 +9,7 @@ import {
   type SpawnableSource
 } from './codegen'
 import { existsSync, readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 import { readPrefabFile } from './builtin-fixtures'
 import { ALLOWED_COMPONENTS } from '@scene/allowed-components'
 import type { PrefabComposite, PrefabData } from './format'
@@ -19,8 +19,9 @@ const ECS_DECLARATIONS = ['dist/index.d.ts', 'dist/components/generated/global.g
 /** Every component @dcl/sdk/ecs declares a const export for, read off the installed pin. */
 function sdkComponentDeclarations(): Set<string> {
   const names = new Set<string>()
+  const fromKit = createRequire(new URL('../../../kit/package.json', import.meta.url))
   for (const rel of ECS_DECLARATIONS) {
-    const file = fileURLToPath(new URL(`../../../../node_modules/@dcl/ecs/${rel}`, import.meta.url))
+    const file = fromKit.resolve(`@dcl/ecs/${rel}`)
     if (!existsSync(file)) throw new Error(`@dcl/ecs is not installed — cannot check ${rel}`)
     for (const m of readFileSync(file, 'utf8').matchAll(/export declare const (\w+):/g)) names.add(m[1])
   }

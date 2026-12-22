@@ -124,7 +124,7 @@ Rules for modules in this folder:
 | `playerMarkers` | a coloured badge over any player's head (team, role, rank) that phones draw too, unlike AvatarNametag; client only |
 
 `spawner.ts` reproduces `@dcl/sdk-commands/dist/logic/runtime-script.js` (the
-templates' pin, installed in the repo under `@dcl/sdk-auth`) so a clone's scripts
+same pin as the templates and editor scene) so a clone's scripts
 start exactly the way a placed entity's do. That file is pinned per-commit and moves
 without notice, which is why `packages/kit/src/runtime-spawner.test.ts` asserts the
 expressions `spawner.ts` copies from it and pins the runner's version and sha256 in
