@@ -18,8 +18,27 @@ beforeEach(() => {
   })
 })
 
+it('renders a clear sky or drifting painted clouds and separate light below and along the horizon', async () => {
+  const sky = { zenith: '#112233', horizon: '#abcdee', nadir: '#0033ff', rim: '#ff6600' }
+  await lightScene({ sky: { ...sky, clouds: { opacity: 0, speed: 0 } } })
+  expect(state.snapshot['0'].Skybox).toMatchObject({
+    clouds: { opacity: 0, speed: 0 },
+    skyColors: { nadir: { keys: [{ color: { b: 1 } }] }, rim: { keys: [{ color: { r: 1 } }] } }
+  })
+  await lightScene({ sky: { ...sky, clouds: { opacity: 0.4, speed: -0.03, color: '#8000ff' } } })
+  expect(state.snapshot['0'].Skybox).toMatchObject({
+    clouds: { opacity: 0.4, speed: -0.03, color: { keys: [{ color: { r: 128 / 255, g: 0, b: 1 } }] } }
+  })
+  const saved = structuredClone(state.snapshot)
+  await expect(lightScene({ hour: 23, sky: { ...sky, clouds: { opacity: 2 } } })).rejects.toThrow('opacity')
+  expect(state.snapshot).toEqual(saved)
+})
+
 it('keeps the mood of a scene when only its hour changes', async () => {
   await lightScene({ hour: 13, ambient: '#8090c0', brightness: 0.6 })
+  expect(state.snapshot['0'].GlobalLight).toMatchObject({
+    ambientColor: { r: expect.closeTo(0.21586, 5), g: expect.closeTo(0.27889, 5), b: expect.closeTo(0.52712, 5) }
+  })
   await lightScene({ hour: 14 })
   expect(currentLight()).toEqual({ hour: 14, ambient: '#8090c0', brightness: 0.6 })
 })

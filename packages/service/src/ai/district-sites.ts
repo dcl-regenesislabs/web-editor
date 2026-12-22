@@ -39,7 +39,7 @@ export function districtSites(plan: DistrictPlan, result: Record<string, unknown
       })),
       trees: trees.map(([x, y, z], i) => ({ at: [x, y - 0.05, z], face: [round(x + Math.cos(i * 2.4)), round(z + Math.sin(i * 2.4))] })),
       // a world built before the ground reported them has only the path's heights
-      lamps: districtLamps(plan).map(({ x, y, z, faceX }, i) => ({ at: [round(x), lamps[i]?.[1] ?? round(y), round(z)], face: [round(faceX), round(z)] }))
+      lamps: districtLamps(plan).map(({ x, y, z, faceX, faceZ }, i) => ({ at: [round(x), lamps[i]?.[1] ?? round(y), round(z)], face: [round(faceX), round(faceZ)] }))
     }
   }
 }
@@ -50,7 +50,16 @@ interface SitedModel {
 }
 interface Placement {
   at: number[]; face?: number[]; brief: string; triangles: number; collisions?: 'none' | 'model'
+  cover?: Cover
   also?: { into: string; at: number[]; face: number[]; collisions?: 'none' | 'model' }[]
+}
+
+export interface Cover { spec: DistrictPlan['spec']; seed: number; triangles: number }
+
+export function placedSource(code: string, cover?: Cover): string {
+  if (!cover) return code
+  const { spec, seed, triangles } = cover
+  return code + '\n;addons.strew(root, variants, ' + JSON.stringify(spec) + ', ' + JSON.stringify({ count: 600, near: 0.75, seed, triangles }) + ')'
 }
 
 /** The spots, footprint and share of the scene's triangles of each model that names a site, by its row. */
@@ -74,9 +83,10 @@ export function siteModels(models: SitedModel[], sites: DistrictSites | undefine
       const triangles = Math.min(STREW_TRIANGLES, model.triangles ?? Math.round(share / peers.length))
       return {
         at: [0, 0, 0], collisions: 'none', triangles,
-        brief: `${model.brief}\nThis model dresses all the open ground at once. Begin the script with this line:\nconst district = ${JSON.stringify(sites.spec)};\n` +
-          `Make 2 to 6 variants, each a THREE.Group standing on y=0 at its own origin: a clump 0.5 to 1.2 m across that reads from 10 m away, simple enough to repeat hundreds of times (about 15 to 50 triangles, single-sided cones or blades, no thin planes seen edge-on). Share at most 3 materials. ` +
-          `Then call addons.strew(root, variants, district, {count:600, near:0.75, triangles:${triangles}}). It turns, scales and spreads them clear of paths and buildings and merges them. Add nothing else to root.`
+        cover: { spec: sites.spec, seed: peers.indexOf(model), triangles },
+        brief: `${model.brief}\nDeclare const variants = [...] at script scope. Make 2 to 6 distinct clumps, each a THREE.Group standing on y=0 at its own origin, 0.5 to 1.2 m across. ` +
+          'Vary silhouette, height and accents. Use about 15 to 50 triangles per clump and share up to 3 materials. ' +
+          'The editor appends the scatter call and places them around paths and buildings. Leave root empty. Do not call strew or return.'
       }
     }
     const spots = sites.spots[site].filter((_, i) => i % peers.length === peers.indexOf(model))

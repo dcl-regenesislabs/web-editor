@@ -1,6 +1,7 @@
 import { object, planDistrict } from '@dcl-editor/contract'
 import { Matrix, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { inspectModel } from '@ui/model-info'
+import { generatedModelPath } from '@ui/ai/generated-model-path'
 import { terrainHeight } from '../shell/terrain-height'
 import { COMPOSITE_CANDIDATES, parseSceneJson } from '../shell/scene-json'
 
@@ -93,8 +94,9 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>) {
   const ground = pads(files)
   // a sky dome or a merged ground dressing spans the land, so its box says nothing about placement
   const scenery = (src: string) => {
-    const script = files.get(src.replace(/^models\/(.+)-[0-9a-f]{8}\.glb$/i, 'models/src/$1.js'))
-    return script !== undefined && /\b(atmosphere|strew)\(/.test(new TextDecoder().decode(script))
+    const model = generatedModelPath(src)
+    const script = model && files.get('models/src/' + model.slug + '.js')
+    return !!script && /\b(atmosphere|strew)\s*\(/.test(new TextDecoder().decode(script))
   }
   const sightline = playerSightline(files)
   let checked = 0,

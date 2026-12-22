@@ -314,6 +314,34 @@ it('names the copies of a refused building and keeps its lot size and triangles 
   expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { into: '700', also: others } })
 })
 
+it('keeps the cover passable and its triangle target through a same-turn repair', async () => {
+  const sites = village()
+  const write = async () => ({ text: 'const variants = [plant()]', usage })
+  const call = vi.fn(async (_tool: string, _args: Record<string, unknown>) =>
+    JSON.stringify({ id: '700', model: 'models/reeds.glb', stats: { triangles: 3500 } }))
+    .mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '700' } }] }))
+    .mockRejectedValueOnce(Error('The model script failed: wrong height'))
+    .mockRejectedValueOnce(Error('The model script failed: wrong height'))
+    .mockRejectedValueOnce(Error('The model script failed: wrong height'))
+  const revise = async () => ({ text: JSON.stringify({ finding: 'Height', edits: [] }), usage })
+  const builds = createModelBuilds({ call, write, revise, sites: () => sites })
+  const order = async (into: string, first = false) => {
+    await builds.tool.execute('order', { style: 'Paper', models: [
+      { into, brief: 'Reeds', ...(first ? { site: 'cover' as const, triangles: 2000 } : {}) }
+    ] }, undefined, undefined, {} as never)
+    await builds.settled()
+    return builds.takeReport()?.text
+  }
+  expect(await order('Reeds', true)).toContain('into "700"')
+  await order('700')
+  const script = expect.stringContaining('addons.strew(root, variants, ' + JSON.stringify(sites.spec))
+  expect(call.mock.calls[1][1].request).toMatchObject({ code: script })
+  expect(call.mock.calls.slice(-2).map(([, args]) => args.request)).toMatchObject([
+    { into: '700', type: 'buildModel', collisions: 'none', code: script },
+    { into: '700', type: 'optimizeModel', triangles: 2000 }
+  ])
+})
+
 it('defaults the coordinator and model writer to Decentraland texture sizes even in high detail', async () => {
   // the coordinator reads the script rules on demand, before writing model code itself
   expect(WEB_ASSISTANT_PROMPT).toContain('read model-building/script.md')

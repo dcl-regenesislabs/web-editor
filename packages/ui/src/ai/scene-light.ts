@@ -10,7 +10,11 @@ export function currentLight(): SceneLight {
   const time = object(root.SkyboxTime) ? root.SkyboxTime.fixedTime : undefined
   const light = object(root.GlobalLight) ? root.GlobalLight : {}
   const c = light.ambientColor
-  const hex = (n: unknown) => Math.round((typeof n === 'number' ? Math.min(1, Math.max(0, n)) : 1) * 255).toString(16).padStart(2, '0')
+  const hex = (n: unknown) => {
+    const v = typeof n === 'number' ? Math.min(1, Math.max(0, n)) : 1
+    const srgb = v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055
+    return Math.round(srgb * 255).toString(16).padStart(2, '0')
+  }
   return {
     hour: typeof time === 'number' ? time / 3600 : 12,
     ambient: object(c) ? '#' + hex(c.r) + hex(c.g) + hex(c.b) : '#ffffff',
@@ -18,14 +22,18 @@ export function currentLight(): SceneLight {
   }
 }
 
-// Bevy's procedural sky decodes sRGB in its shader. Fog and direct light take linear RGB.
-function gradient(hex: string, space: 'srgb' | 'linear') {
+// Bevy's procedural sky decodes sRGB in its shader. Fog and lighting take linear RGB.
+function rgb(hex: string, space: 'srgb' | 'linear') {
   const channel = (start: number) => {
     const v = parseInt(hex.slice(start, start + 2), 16) / 255
     if (space === 'srgb') return v
     return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
   }
-  return { keys: [{ time: 0, color: { r: channel(1), g: channel(3), b: channel(5), a: 1 } }] }
+  return { r: channel(1), g: channel(3), b: channel(5) }
+}
+
+function gradient(hex: string, space: 'srgb' | 'linear') {
+  return { keys: [{ time: 0, color: { ...rgb(hex, space), a: 1 } }] }
 }
 
 export async function lightScene(input: Partial<Record<keyof SceneLight | 'sky', unknown>>) {
@@ -42,17 +50,19 @@ export async function lightScene(input: Partial<Record<keyof SceneLight | 'sky',
   }
   if (input.hour !== undefined) await patch('SkyboxTime', { fixedTime: Math.round((light.hour % 24) * 3600) })
   const fields: Record<string, unknown> = {}
-  if (input.ambient !== undefined) {
-    const n = parseInt(light.ambient.slice(1), 16)
-    fields.ambientColor = { r: (n >> 16) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 }
-  }
+  if (input.ambient !== undefined) fields.ambientColor = rgb(light.ambient, 'linear')
   if (input.brightness !== undefined) fields.ambientBrightness = light.brightness
   if (Object.keys(fields).length) await patch('GlobalLight', fields)
   if (!sky) return light
   const horizon = gradient(sky.horizon, 'srgb')
+  const { color: cloudColor, ...clouds } = sky.clouds ?? {}
   await patch('Skybox', {
-    skyColors: { zenith: gradient(sky.zenith, 'srgb'), horizon },
-    clouds: { color: horizon },
+    skyColors: {
+      zenith: gradient(sky.zenith, 'srgb'), horizon,
+      ...(sky.rim ? { rim: gradient(sky.rim, 'srgb') } : {}),
+      ...(sky.nadir ? { nadir: gradient(sky.nadir, 'srgb') } : {})
+    },
+    clouds: { ...clouds, color: cloudColor ? gradient(cloudColor, 'srgb') : horizon },
     stars: { brightness: sky.stars * 4.62 }
   })
   await patch('EnvironmentFog', {

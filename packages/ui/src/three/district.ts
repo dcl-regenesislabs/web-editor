@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { districtLamps, districtSample, planDistrict, type DistrictPlan, type DistrictLayer } from '@dcl-editor/contract'
+import { districtLamps, districtSample, laneDistance, planDistrict, type DistrictPlan, type DistrictLayer } from '@dcl-editor/contract'
 import { STREW_TRIANGLES } from '../../../contract/src/model-budget'
 import { craft } from './craft'
 import { architecture, type Surface } from './district-architecture'
@@ -221,18 +221,19 @@ function weather(root: T.Group, clips: unknown[], plan: DistrictPlan) {
 }
 
 // Open ground clear of the trail, the lots, the pond and the landmark, most of it where players walk.
-function openGround(plan: DistrictPlan, height: Terrain['heightAt'], seed: number) {
+function openGround(plan: DistrictPlan, height: Terrain['heightAt'], seed: number, terrain?: ReturnType<typeof terrainField>) {
   const { spec, route, pathWidth, lots, pond, arrival } = plan
   const random = seededRandom(spec.seed ^ seed)
-  const field = spec.map && terrainField(districtOptions(plan))
+  const field = spec.map && (terrain ?? terrainField(districtOptions(plan)))
   const target = route[route.length - 1]
-  const stop = target.z - target.radius
+  const lamps = districtLamps(plan)
   const free = (x: number, z: number, room: number) => {
     if (Math.min(x, z, spec.width - x, spec.depth - z) <= room) return false
     if (field) return field.areas.every(a => field.distance(a, x, z) > room) &&
-      field.sample(x, z).onPath < -room && (field.edgeKind !== 'sea' || height(x, z) > field.seaLevel + room)
+      field.segments.every(s => field.along(x, z, s).d > s.w / 2 + 0.75 + room) && (field.edgeKind !== 'sea' || height(x, z) > field.seaLevel + room)
     return Math.hypot(x - target.x, z - target.z) > target.radius + room &&
-      (z > stop || Math.abs(x - districtSample(route, z).x) > pathWidth / 2 + room) &&
+      laneDistance(route, x, z) > pathWidth / 2 + room &&
+      lamps.every(l => Math.hypot(x - l.x, z - l.z) > room + 0.4) &&
       (!pond || Math.hypot(x - pond.x, z - pond.z) > pond.radius + 1 + room) &&
       lots.every((l) => Math.abs(x - l.x) > (l.yaw ? l.depth : l.width) / 2 + room || Math.abs(z - l.z) > (l.yaw ? l.width : l.depth) / 2 + room)
   }
@@ -265,12 +266,13 @@ function openGround(plan: DistrictPlan, height: Terrain['heightAt'], seed: numbe
   }
 }
 
-/** Repeats small authored pieces over a district's open ground, merged into one mesh per variant part. */
-export function strew(root: T.Group, variants: T.Object3D[], input: unknown, options: { count?: number; near?: number; triangles?: number } = {}) {
+/** Repeats small authored pieces over a district's open ground, merged by material and UV layout. */
+export function strew(root: T.Group, variants: T.Object3D[], input: unknown, options: { count?: number; near?: number; triangles?: number; seed?: number } = {}) {
   const plan = planDistrict(input)
   count(variants.length, 'strewn variants', 1, 8)
   const wanted = count(options.count ?? 400, 'strewn copies', 1, 3000)
-  const limit = count(options.triangles ?? 24000, 'strewn triangles', 100, STREW_TRIANGLES)
+  const limit = count(options.triangles ?? 24000, 'strewn triangles', 50, STREW_TRIANGLES)
+  const seed = count(options.seed ?? 0, 'strewn seed', 0, 2147483647)
   const parts = variants.map((variant) => {
     variant.removeFromParent()
     variant.updateMatrixWorld(true)
@@ -287,44 +289,68 @@ export function strew(root: T.Group, variants: T.Object3D[], input: unknown, opt
   })
   const cost = parts.map((meshes) => meshes.reduce((n, { geometry: g, material }) =>
     n + ((g.index?.count ?? g.getAttribute('position').count) / 3) * (material.side === T.DoubleSide ? 2 : 1), 0))
-  const total = Math.min(wanted, Math.max(variants.length, Math.floor(limit / (cost.reduce((a, b) => a + b) / cost.length))))
-  const { heightAt } = terrainField(districtOptions(plan))
-  const spots = openGround(plan, heightAt, 7717)(total, 0.35, 0, bounded(options.near ?? 0.75, 'near', 0, 1))
-  const random = seededRandom(plan.spec.seed ^ 409)
-  const poses = spots.map((at) => new T.Matrix4().compose(new T.Vector3(...at),
-    new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), random() * Math.PI * 2), new T.Vector3().setScalar(0.75 + random() * 0.5)))
-  const point = new T.Vector3()
-  const turned = new T.Matrix3()
-  parts.forEach((meshes, v) => {
-    const mine = poses.filter((_, i) => i % parts.length === v)
-    if (!mine.length) return
+  const eligible = cost.flatMap((n, i) => n > 0 && n <= limit ? [i] : [])
+  if (!eligible.length) throw Error('No strewn variant fits the triangle allowance. Simplify the clumps.')
+  let remaining = limit
+  const order: number[] = []
+  while (order.length < wanted && eligible.length) {
+    const i = eligible.shift()!
+    if (cost[i] > remaining) continue
+    order.push(i)
+    remaining -= cost[i]
+    eligible.push(i)
+  }
+  const field = terrainField(districtOptions(plan))
+  const spots = openGround(plan, field.heightAt, 7717 ^ seed, field)(order.length, 0.35, 0, bounded(options.near ?? 0.75, 'near', 0, 1))
+  const random = seededRandom(plan.spec.seed ^ 409 ^ seed)
+  const poses = parts.map(() => [] as T.Matrix4[])
+  spots.forEach((at, i) => poses[order[i]].push(new T.Matrix4().compose(new T.Vector3(...at),
+    new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), random() * Math.PI * 2), new T.Vector3().setScalar(0.75 + random() * 0.5))))
+
+  type Batch = { material: T.Material; pieces: { geometry: T.BufferGeometry; copies: T.Matrix4[] }[] }
+  const batches = new Map<string, Batch>()
+  parts.forEach((meshes, i) => {
+    if (!poses[i].length) return
     for (const { geometry, material } of meshes) {
-      const p = geometry.getAttribute('position'),
-        n = geometry.getAttribute('normal'),
-        t = geometry.getAttribute('uv')
-      const corners = geometry.index ? Array.from(geometry.index.array) : Array.from({ length: p.count }, (_, i) => i)
-      const position = new Float32Array(p.count * 3 * mine.length),
-        normal = new Float32Array(position.length),
-        uv = new Float32Array(p.count * 2 * mine.length)
-      const index: number[] = []
-      mine.forEach((pose, copy) => {
-        turned.getNormalMatrix(pose)
-        const from = copy * p.count
-        for (let i = 0; i < p.count; i++) {
-          point.fromBufferAttribute(p, i).applyMatrix4(pose).toArray(position, (from + i) * 3)
-          point.fromBufferAttribute(n, i).applyMatrix3(turned).normalize().toArray(normal, (from + i) * 3)
-          if (t) uv.set([t.getX(i), t.getY(i)], (from + i) * 2)
-        }
-        for (const c of corners) index.push(from + c)
-      })
-      const field = new T.BufferGeometry().setIndex(index)
-      field.setAttribute('position', new T.BufferAttribute(position, 3))
-      field.setAttribute('normal', new T.BufferAttribute(normal, 3))
-      if (t) field.setAttribute('uv', new T.BufferAttribute(uv, 2))
-      field.userData = { ...geometry.userData }
-      root.add(new T.Mesh(field, material))
+      const key = material.uuid + ':' + geometry.hasAttribute('uv') + ':' + !!geometry.userData.keepUVs
+      const batch = batches.get(key) ?? { material, pieces: [] }
+      batch.pieces.push({ geometry, copies: poses[i] })
+      batches.set(key, batch)
     }
   })
+  for (const { material, pieces } of batches.values()) {
+    const vertices = pieces.reduce((sum, p) => sum + p.geometry.getAttribute('position').count * p.copies.length, 0)
+    const indices = pieces.reduce((sum, p) => sum + (p.geometry.index?.count ?? p.geometry.getAttribute('position').count) * p.copies.length, 0)
+    if (vertices > STREW_TRIANGLES * 3) throw Error('Remove unused vertices from the strewn variants.')
+    const position = new Float32Array(vertices * 3)
+    const normal = new Float32Array(position.length)
+    const uv = pieces[0].geometry.hasAttribute('uv') ? new Float32Array(vertices * 2) : undefined
+    const index = vertices < 65536 ? new Uint16Array(indices) : new Uint32Array(indices)
+    let from = 0, cursor = 0
+    const point = new T.Vector3()
+    for (const { geometry, copies } of pieces) {
+      const p = geometry.getAttribute('position'), n = geometry.getAttribute('normal'), t = geometry.getAttribute('uv')
+      const corners = geometry.index?.array
+      for (const pose of copies) {
+        for (let i = 0; i < p.count; i++) {
+          point.fromBufferAttribute(p, i).applyMatrix4(pose).toArray(position, (from + i) * 3)
+          point.fromBufferAttribute(n, i).transformDirection(pose).toArray(normal, (from + i) * 3)
+          if (uv) {
+            uv[(from + i) * 2] = t.getX(i)
+            uv[(from + i) * 2 + 1] = t.getY(i)
+          }
+        }
+        for (let i = 0; i < (corners?.length ?? p.count); i++) index[cursor++] = from + (corners ? corners[i] : i)
+        from += p.count
+      }
+    }
+    const mesh = new T.BufferGeometry().setIndex(new T.BufferAttribute(index, 1))
+    mesh.setAttribute('position', new T.BufferAttribute(position, 3))
+    mesh.setAttribute('normal', new T.BufferAttribute(normal, 3))
+    if (uv) mesh.setAttribute('uv', new T.BufferAttribute(uv, 2))
+    mesh.userData = { ...pieces[0].geometry.userData }
+    root.add(new T.Mesh(mesh, material))
+  }
   return spots.length
 }
 
@@ -394,7 +420,7 @@ function ownGround(root: T.Group, plan: DistrictPlan, make: Ground, surface: Sur
   root.add(land.group)
   if (plan.spec.map && plan.spec.map.edge !== 'open') root.add(gamePerimeter(plan, land.group, materials.ground!))
   const count = plan.spec.map ? plan.spec.canopy ?? 0 : plan.spec.canopy || 16
-  const trees = openGround(plan, land.heightAt, 2203)(Math.min(30, count), plan.spec.map ? 1.8 : 1.6, 3.6, 0.7)
+  const trees = openGround(plan, land.heightAt, 2203)(Math.min(30, count), 1.8, 3.6, 0.7)
   return {
     trees: trees.map((at) => at.map((n) => Math.round(n * 10) / 10)),
     // the ground beside a sloping path is not at the path's height

@@ -237,6 +237,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       let request = ''
       // set by the creator's request alone: a plan the model records on its own never locks an edit or grows the land
       let awaitingDesign = false
+      let imageCount = 0
       const colors: SceneStyle = {}
       let district: ReturnType<typeof districtDirection>
       function applyDistrict(text: string) {
@@ -387,6 +388,9 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           try {
             checks = checkDesign(args, planned, awaitingDesign && !args.revise)
             if (awaitingDesign) checkAssignments(args)
+            for (const model of models ?? []) {
+              if (model.referenceImage > imageCount) throw Error(`referenceImage ${model.referenceImage} is absent from the current creator message.`)
+            }
             if (jobs !== undefined) modules.check(jobs)
             world = gameWorld(args, planned, building)
             resolvedPlan = checkMotions(args, awaitingDesign, design?.source?.avatarClips)
@@ -445,6 +449,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           review.plan()
           awaitingDesign = false
           design = matches ? { ...resolved, text: resolved.text + matches } : resolved
+          const palette = readPalette(args.palette)
+          const direction = readDirection(args.direction)
+          if (palette) colors.palette = palette
+          if (direction) colors.direction = direction
           let next = ''
           if (jobs !== undefined) {
             const started = await modules.tool.execute(id, jobs, signal, update, context)
@@ -468,6 +476,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             }
           }
           const details = {
+            ...(palette ? { palette } : {}), ...(direction ? { direction } : {}),
             ...(args.retry === true || args.revise || resolvedPlan !== args ? { resolvedPlan } : {}),
             ...(environment ? { world: environment.data, sites: [...(district?.sites?.used ?? [])] } : {})
           }
@@ -657,6 +666,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
           const run = async () => {
             builds.resetImages(images)
+            imageCount = images?.length ?? 0
             acceptingBuilds = true
             close?.signal.addEventListener('abort', stopBuilds, { once: true })
             try {

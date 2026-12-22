@@ -27,9 +27,11 @@ specific prompt. The mood should survive when the HUD is hidden.
 - Set `sky` with `zenith`, `horizon`, `mist` (0–1), `hour` (0–24),
   `ambient` and `brightness` (0.2–2). Optional `mistColor` and `stars` (0–1)
   control the air. Mist near 0.15 reads clear, 0.4 hazy, 0.7 dense.
-  Hour controls the sun. Use 9–15 for neutral light and color the sky for
-  evening or night. For night try a dark zenith, cool ambient and brightness
-  0.5–0.8. Choose `weather` from clear, rain, snow or leaves.
+  Choose the hour for the light direction. Match `sun` color and intensity,
+  the horizon band (`sky.rim`) and the lower sky (`sky.nadir`) to the setting.
+  Control clouds with `clouds:{color,opacity,speed}` in the sky. Opacity 0
+  clears them. Speed 0 holds them still. Choose `weather` from clear, rain,
+  snow or leaves.
 - Place `spawn:[x,z]` in the first area and `face:[x,z]` toward the first action.
   The editor sets the starting height and camera. Reserve standing room.
 - Omit `paths` for gentle bends through successive areas, or set `winding:false`

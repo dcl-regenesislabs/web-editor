@@ -132,7 +132,10 @@ game's map. Include a model with `site: "trees"` for tall scenery and one
 with `site: "cover"` to scatter small clusters. The editor keeps the areas
 and their connecting paths free of both. `world.canopy` sets the number of
 tall pieces, up to 30. These jobs share the first art order with the playable
-pieces. Use `world: "existing"` to keep authored land or `world: "interior"`
+pieces. Set `palette` (base, trim, accent, metal, light) and `direction`
+(forms, materials, lighting, surfaces, motifs, motion) on the plan. Later model
+orders inherit them. Use `referenceImage` on each relevant model to select
+an attachment from this turn, starting at 1. Use `world: "existing"` to keep authored land or `world: "interior"`
 for an enclosed setting. Saved scripts from earlier versions still run.
 
 The terrain carries an invisible perimeter just inside the four edges, even when
@@ -168,12 +171,23 @@ Pieces that share a site split its spots. Each kind of piece gets a share of the
 the same whether the kit is ordered in one call or several. A site takes one set of pieces:
 refine them through their saved scripts, or place more with `at`.
 
+For cover, the writer defines a top-level `variants` array of small groups.
+The editor appends the scatter call with the saved map, seed and triangle allowance.
+Reuse materials between variants so compatible pieces can share one mesh.
+Each copy counts its actual triangles, including back faces on double-sided materials.
+
 The editor applies `world.sky` on the scene root. In Bevy, `SkyboxTime` sets the
 hour, `Skybox` colors the sky and the light reflected onto surfaces, and
 `GlobalLight` tints and scales that ambient light. The optional `sun` object
 controls `Sun`. Its `color` tints the direct light, `intensity` scales it
 relative to the hour, and `visible: false` hides the disc and flare while
-keeping the light. Stars appear at night.
+keeping the light. Stars appear at night. Set `sky.rim` to color the thin
+horizon band and `sky.nadir` for the lower sky. The separate `world.rim` sets
+the terrain height at the edges. For clouds use
+`clouds: { color: "#ffd7af", opacity: 0.5, speed: 0.01 }`. Speed is in radians
+per second. Zero holds clouds still, negative values reverse drift, and zero
+opacity clears the sky. Specify colors in sRGB hex. The editor converts light
+and fog colors to linear RGB for Bevy.
 
 `EnvironmentFog` fades objects with distance from the camera. Set `mist` from
 0 (clear) to 1 (dense fog). The fog takes its color from `mistColor` or the

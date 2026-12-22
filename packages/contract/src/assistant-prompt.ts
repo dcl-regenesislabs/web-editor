@@ -300,7 +300,7 @@ scene_request accepts one request:
 - {type:"optimizeModel",into:"entity id",source:"models/<original-build>.glb",triangles:3000} reduces a copy
   of a placed generated model for a measured triangle limit. Compare its preview and clips. Reuse the returned
   model for matching instances. Restore the master with setComponent GltfContainer patch:{src:sourceModel}.
-- {type:"sceneLight",hour:19.5,ambient:"#c890a8",brightness:0.8} lights the scene. Pass sky:{zenith,horizon,mist,mistColor,stars,sun:{color,intensity,visible}} to replace the sky and fog. Omit sky to keep them.
+- {type:"sceneLight",hour:19.5,ambient:"#c890a8",brightness:0.8} lights the scene. Pass sky:{zenith,horizon,rim,nadir,mist,mistColor,stars,clouds:{color,opacity,speed},sun:{color,intensity,visible}} to replace the sky and fog. Only zenith and horizon are required inside sky. Omit sky to keep them.
 - {type:"findSounds",query:"splash",kind:"effect"} searches library sounds; kind (effect, voice, ambience or music,
   the last two loops) narrows it, alone lists it.
 - {type:"addSound",name:"coin"} copies a library sound into assets/audio/library/<name>.mp3 (once) and answers {path,

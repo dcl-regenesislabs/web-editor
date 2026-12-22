@@ -1,5 +1,6 @@
 import { avatarMotions, withWorkMotion } from './plan-motion.ts'
 import { GAME_WORLD } from './game-world.ts'
+import { artBrief, directionSchema, paletteSchema, readDirection, readPalette } from './scene-palette.ts'
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
 import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
@@ -69,7 +70,9 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     action: section('ID in bindings.actions that implements this change.')
   }, { description: 'Required for new games. Work through the easiest solution before choosing the world size. For free play describe a discovery.' })),
   loop: section(SECTIONS.loop), content: section(SECTIONS.content), session: section(SECTIONS.session), feedback: section(SECTIONS.feedback),
-  look: section(SECTIONS.look),
+  look: section('One visual language for the place, objects, characters and HUD. Describe what makes this particular world recognizable.'),
+  palette: Type.Optional(paletteSchema),
+  direction: Type.Optional(directionSchema),
   world: Type.Optional(GAME_WORLD),
   place: section('How the environment transforms play from the opening view to the payoff. Include camera and scale.'),
   screen: section(SECTIONS.screen),
@@ -117,7 +120,8 @@ const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look an
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
 export const GAME_PLAN_RULE = `Call plan_game before implementing a new game or substantial redesign.
-Design the whole setting in world in the same plan as gameplay, look, models and modules. Every fresh outdoor game, including a one-area game, needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}. Use #rrggbb colors from the same palette as the figures and props. Choose the air, light, landforms and weather for the requested mood. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Use mistColor for colored air, stars at night and sun:{color,intensity,visible} to tint or soften direct light. Let exploration include hidden destinations.
+For a new visual theme set palette and direction here so parallel writers share exact colors, proportions, finish and a recurring motif. Vary the silhouettes and the way that motif appears across pieces. Put the most detail where the player acts. When the creator attaches references, set referenceImage on each relevant model.
+Design the whole setting in world in the same plan as gameplay, look, models and modules. Every fresh outdoor game, including a one-area game, needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}. Use #rrggbb colors from the same palette as the figures and props. Choose the air, light, landforms and weather for the requested mood. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Use mistColor for colored air, sky.clouds for cloud tint and motion (opacity:0 clears them), sky.rim for a horizon glow, stars at night and sun:{color,intensity,visible} to tint or soften direct light. Let exploration include hidden destinations.
 Put spawn:[x,z] within the first area and face:[x,z] toward the first action. Supply paths between named areas for forks and loops. Use winding:true for curves. Use site:"trees" in models for tall forms and site:"cover" for ground detail designed for this place. Give them their own silhouettes and finishes. Use surroundings:true with at for hand-placed scenery. The editor builds this world and places site models automatically. Never order another ground, sky, district or sceneLight for it.
 Use world:"existing" to preserve authored land and world:"interior" only for enclosed play. The blank card meadow is fresh land.
 For a small change inspect the existing scene and revise only affected decisions. Preserve everything else.
@@ -180,6 +184,8 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     const heading = key === 'session' && plan.session === undefined ? 'A ROUND' : SECTIONS[key]
     sections.push(`${heading}. ${value}`)
   }
+  const art = artBrief('', { palette: readPalette(plan.palette), direction: readDirection(plan.direction) }).trim()
+  if (art) sections.push(art)
   if (Array.isArray(plan.assumptions)) sections.push('ASSUMPTIONS. ' + JSON.stringify(plan.assumptions))
   if (object(plan.playthrough)) sections.push('PLAYTHROUGH. Implement the change and payoff. Show the cue before the player commits. ' + JSON.stringify(plan.playthrough))
   if (object(plan.bindings)) sections.push('SHARED BINDINGS. Use these names and values for scripts and HUD. ' + JSON.stringify(plan.bindings))

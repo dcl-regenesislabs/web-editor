@@ -89,6 +89,29 @@ it('keeps spots for tall pieces when the assistant turns the built-in trees off'
   expect(ground({ seed: 7, canopy: 0, custom }).trees.length).toBeGreaterThan(8)
 })
 
+it('keeps lamps, crowns and undergrowth out of angled lanes and away from each other', () => {
+  const input = { seed: 7, layout: 'switchback', canopy: 30, custom, alignedEntry: true }
+  const field = terrainField(districtOptions(planDistrict(input)))
+  const { trees, lamps } = ground(input)
+  expect(lamps.length).toBeGreaterThan(2)
+  const clearance = (x: number, z: number) => Math.min(...field.segments.map(s => field.along(x, z, s).d - s.w / 2))
+  for (const [x, , z] of lamps) expect(clearance(x, z)).toBeGreaterThan(0.4)
+  for (const [x, , z] of trees) {
+    expect(clearance(x, z)).toBeGreaterThan(1.7)
+    for (const [lx, , lz] of lamps) expect(Math.hypot(lx - x, lz - z)).toBeGreaterThan(2.05)
+  }
+  const root = new T.Group()
+  strew(root, [new T.Mesh(new T.CircleGeometry(0.1, 3), paint())], input, { count: 500 })
+  const p = (root.children[0] as T.Mesh).geometry.getAttribute('position')
+  for (let i = 0; i < p.count; i += 5) expect(clearance(p.getX(i), p.getZ(i))).toBeGreaterThan(0.3)
+})
+
+it('rejects an underwater game plan before changing the scene', () => {
+  const isle = { name: 'Isle', x: 8, z: 8, radius: 4, height: 1 }
+  const map = { edge: 'sea', areas: [isle] }
+  expect(() => planDistrict({ setting: 'landscape', custom, map })).toThrow(/Isle.*3\.3/)
+})
+
 it('takes each surface from the world: a color, a library texture or a material written for it', () => {
   const input = { seed: 7, custom }
   expect(ground(input).used).toEqual(['metal-plate', 'metal-plate'])
@@ -124,7 +147,7 @@ it('merges strewn pieces into one mesh per material on open ground within the tr
   const placed = strew(root, variants, input, { count: 500, triangles: 4000 })
   const meshes = root.children.filter((n): n is T.Mesh<T.BufferGeometry> => n instanceof T.Mesh)
   expect(placed).toBeGreaterThan(100)
-  expect(meshes).toHaveLength(4)
+  expect(meshes).toHaveLength(2)
   expect(meshes.reduce((sum, m) => sum + m.geometry.index!.count / 3, 0)).toBeLessThanOrEqual(4000)
   const p = meshes[0].geometry.getAttribute('position')
   for (let i = 0; i < p.count; i += 7) {
@@ -132,6 +155,21 @@ it('merges strewn pieces into one mesh per material on open ground within the tr
     expect(Math.abs(y - height(x, z))).toBeLessThan(0.8)
     if (z < plan.route[3].z - 8) expect(Math.abs(x - districtSample(plan.route, z).x)).toBeGreaterThan(plan.pathWidth / 2)
   }
+})
+
+it('counts each variant and its back faces and gives cover orders distinct, reproducible positions', () => {
+  const scatter = (seed: number) => {
+    const root = new T.Group()
+    const material = new T.MeshStandardMaterial({ side: T.DoubleSide })
+    const variants = [47, 9].map(sides => new T.Mesh(new T.CircleGeometry(0.1, sides), material))
+    const count = strew(root, variants, { seed: 7, custom }, { triangles: 100, seed })
+    const meshes = root.children.filter((node): node is T.Mesh<T.BufferGeometry> => node instanceof T.Mesh)
+    expect(count).toBe(1)
+    expect(meshes.reduce((n, mesh) => n + mesh.geometry.index!.count * 2 / 3, 0)).toBe(94)
+    return meshes[0].geometry.getAttribute('position').array
+  }
+  expect(scatter(5)).toEqual(scatter(5))
+  expect(scatter(6)).not.toEqual(scatter(5))
 })
 
 it('reports lamp spots at the height of the ground beside a steep path', () => {

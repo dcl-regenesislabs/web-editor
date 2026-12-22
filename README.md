@@ -196,6 +196,8 @@ tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to
 Decentraland and use the assistant when the hosting service has enabled it.
 For a new game the assistant plans the opening, world, actions, progression and art together.
+Describe the mood, materials and silhouettes you want, or attach a reference image.
+The first models can share a palette and art direction that carry over to later edits.
 It checks the build and scene in edit mode. Play and phone previews stay under your control.
 Parcel changes load the new preview during the same turn, so it can keep building.
 Its art guidance covers the assembled gameplay view, construction and object contact,
@@ -384,7 +386,8 @@ when the player has fog enabled. A separate perimeter keeps the player on the te
 Single-scene Bevy realms hide the surrounding landscape for these closed maps.
 Use `world.edge: "open"`
 when the game leads onto adjoining land. The same design supplies
-the palette and camera to the art writers. Choose `world: "interior"` for
+the palette and camera to the art writers. Set `world.sky.clouds.opacity` to 0
+for a clear sky, or give clouds a color, opacity and drift speed. Choose `world: "interior"` for
 enclosed play or `world: "existing"` to keep authored land. Planning without
 jobs and revising a recorded design leave the scene intact.
 For a new interactive prop it can place a catalog prefab and build the visual under that

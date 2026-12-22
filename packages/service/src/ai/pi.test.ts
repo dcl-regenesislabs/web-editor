@@ -754,15 +754,18 @@ const textOf = (messages: Parameters<FauxResponseFactory>[0]['messages']) => mes
  * each reply, the model writers it started, what each writer was sent and the tool calls that failed.
  */
 async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, args: Record<string, unknown>) => string | Promise<string> = answered, restore: unknown[] = [],
-  logger?: { info(message: string): void }, text = 'Update the current scene.') {
+  logger?: { info(message: string): void }, text = 'Update the current scene.', images?: { name: string; dataUrl: string }[]) {
   const faux = registerTestModel()
   let writers = 0
   const briefs: string[] = []
+  const references: string[][] = []
   const moduleBriefs: string[] = []
   faux.setResponses(Array.from({ length: responses.length + 8 }, (): FauxResponseFactory => (context, options, state, model) => {
     if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('You write one three.js model script'))) {
       writers++
       briefs.push(textOf(context.messages.filter(message => message.role !== 'system')))
+      references.push(context.messages.flatMap(m => Array.isArray(m.content)
+        ? m.content.flatMap(part => part.type === 'image' ? [part.data] : []) : []))
       return fauxAssistantMessage('root.clear()')
     }
     if (context.messages.some(message => message.role === 'system' && JSON.stringify(message.content).includes('Write one new TypeScript file'))) {
@@ -773,7 +776,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
     return typeof next === 'function' ? next(context, options, state, model) : next
   }))
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, logger)
-  const params = { provider: 'claude' as const, model: 'test', text }
+  const params = { provider: 'claude' as const, model: 'test', text, images }
   let answer = ''
   const agent = await factory.create(params, async (tool, args) => browser(tool, args), event => { answer += event.text }, restore.length === 0 ? undefined : [...restore])
   try {
@@ -784,7 +787,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
     })
     const errors = (snapshot as FileEntry[]).slice(restore.length).flatMap(entry =>
       entry.type === 'message' && entry.message.role === 'toolResult' && entry.message.isError ? [JSON.stringify(entry.message.content)] : [])
-    return { answer, followUps, writers, briefs, moduleBriefs, errors, snapshot, unasked: responses.length, timing: agent.takeTiming?.() }
+    return { answer, followUps, writers, briefs, references, moduleBriefs, errors, snapshot, unasked: responses.length, timing: agent.takeTiming?.() }
   } finally { agent.dispose() }
 }
 
@@ -1730,9 +1733,11 @@ it('builds the designed game world once before the first art order, including on
     ground: '#91cf85', path: '#ffdda2', sky: { zenith: '#77bcdf', horizon: '#ffddb1', mist: 0.25, hour: 14, ambient: '#ffe9d1', brightness: 1 },
     spawn: [32, 10], face: [32, 14], weather: 'leaves'
   }
-  const cart = { into: 'Tea cart', area: 'Picnic', at: [0, 0, 0], brief: 'Painted berry cart', surroundings: true }
+  const cart = { into: 'Tea cart', area: 'Picnic', at: [0, 0, 0], brief: 'Painted berry cart', surroundings: true, referenceImage: 1 }
+  const palette = { base: '#955342', trim: '#f3db98', accent: '#ac1d32', metal: '#947538', light: '#ffeba9' }
+  const direction = { motifs: 'Twin scallops framing a tiny berry', materials: 'Glazed terracotta with brass edge bands' }
   const { world: _world, ...base } = DESIGN
-  const draft = { ...base, footprint: { width: 128, depth: 128 }, areas, models: [cart], defer: { modules: 'Kit' } }
+  const draft = { ...base, palette, direction, footprint: { width: 128, depth: 128 }, areas, models: [cart], defer: { modules: 'Kit' } }
   const events: string[] = []
   const turn = await gameTurn([...asks([
     ['plan_game', draft],
@@ -1754,13 +1759,16 @@ it('builds the designed game world once before the first art order, including on
       }
     }
     return answered(tool, args)
-  }, [], undefined, 'Make me a cozy game.')
+  }, [], undefined, 'Make me a cozy game.', [{ name: 'cart.png', dataUrl: 'data:image/png;base64,Y2FydA==' }])
   expect(turn.errors).toEqual([expect.stringContaining('world')])
   expect(events).toEqual(['fit', 'world', 'targets'])
+  expect(turn.references).toEqual([['Y2FydA=='], []])
   expect(turn.briefs).toHaveLength(2)
   for (const brief of turn.briefs) {
     expect(brief).toContain(world.ground)
     expect(brief).toContain(world.sky.horizon)
+    expect(brief).toContain(palette.accent)
+    expect(brief).toContain(direction.motifs)
     expect(brief).not.toContain('district landmark')
   }
   expect(recordedDesign(turn.snapshot)?.text).toContain(world.sky.ambient)
@@ -1772,6 +1780,9 @@ it('builds the designed game world once before the first art order, including on
   expect(edit.errors).toEqual([expect.stringContaining('already have their pieces')])
   expect(edit.briefs).toHaveLength(1)
   expect(edit.briefs[0]).toContain(world.sky.horizon)
+  expect(edit.briefs[0]).toContain(palette.trim)
+  expect(edit.briefs[0]).toContain(direction.materials)
+  expect(edit.references).toEqual([[]])
 })
 
 it('keeps a world plan read-only until building and does not replace edited terrain on retry', async () => {

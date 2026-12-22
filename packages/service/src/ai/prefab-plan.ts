@@ -30,6 +30,9 @@ export const modelBehavior = Type.Optional(Type.Object({
 export const modelDetail = Type.Optional(Type.Literal('high', {
   description: 'Only for an explicit AAA, high detail or hero asset request. Apply per focal piece, including revisions. Omit draft.'
 }))
+export const modelReference = Type.Optional(Type.Integer({
+  minimum: 1, maximum: 4, description: '1-based attachment number in the current creator message. Select only a desired design reference for this asset.'
+}))
 export const modelMotion = {
   autoplay: Type.Optional(Type.Boolean({ description: 'Set false for script-controlled actions. Otherwise the first clip loops on new targets.' })),
   requiredClips: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 16, uniqueItems: true }))
@@ -55,7 +58,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
     })),
     at: Type.Optional(modelPosition), area: modelArea, face: modelFace, placePrefab: modelBehavior,
     also: Type.Optional(Type.Array(newModelCopy, { maxItems: MAX_MODEL_COPIES })),
-    collisions: Type.Optional(COLLISIONS), detail: modelDetail, ...modelMotion
+    collisions: Type.Optional(COLLISIONS), detail: modelDetail, referenceImage: modelReference, ...modelMotion
   }, { additionalProperties: false }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS,
     description: 'Start build_models alongside modules for ready NEW visuals, including the setting visible behind the action. Use exact target names, positions and briefs with dimensions, silhouette, surface finish and moving parts. Writers share look, place and firstTenSeconds. Use placePrefab for new behaviors with known params. Give distinct playable structures their own geometry. Reserve also for identical copies. Use further batches as needed. At most 200 new targets in all, copies included. Omit for edits.'

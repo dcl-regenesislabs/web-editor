@@ -4,8 +4,8 @@ import { dataLayerListFiles, dataLayerReadFileBytes } from '../engine/datalayer'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import type { SceneSettingsEditor } from './scene'
 
-// said where the assistant decides what to commission
-const next = (kinds: string[]) => `The land is bare. Commission pieces for ${kinds.join(', ')}, and the landmark, in one build_models call with site on each. No coordinates or copies for those.`
+const next = (kinds: string[], landmark: number[]) =>
+  `In one build_models call commission pieces with site for ${kinds.join(', ')} (no coordinates or copies), plus a separate landmark with at:${JSON.stringify(landmark)} and no site.`
 
 const DESIGN_IT = 'A village or city is designed for its request. Send the same district with custom:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}} in this place\'s own colors, then commission its buildings.'
 
@@ -112,7 +112,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
   const land = () => {
     if (!sites) return {}
     const free = { ...sites, trees: trees.length, cover: 1 }
-    return { trees, lamps, sites: free, next: plan.art.map ? undefined : next(Object.entries(free).flatMap(([kind, count]) => (count > 0 ? [kind] : []))) }
+    return { trees, lamps, sites: free, next: plan.art.map ? undefined : next(Object.entries(free).flatMap(([kind, count]) => (count > 0 ? [kind] : [])), plan.landmark) }
   }
   let decoration: { failed: string; error: string; pending: string[]; retry?: unknown[] } | undefined
   const PLAYING = 'Play started during the district build. Stop it, then send retry and request any other pending layer.'
@@ -182,6 +182,10 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     }
   }
   signal.throwIfAborted()
+  const settings = {
+    spawnPoints: [plan.spawn],
+    ...(plan.art.map && plan.art.map.edge !== 'open' ? { landscapeTerrain: false } : {})
+  }
   if (plan.art.weather !== 'clear') {
     try {
       if (!host.editing()) throw Error(PLAYING)
@@ -194,7 +198,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
         saved.has(WEATHER_SCRIPT) && saved.has(texture) && host.occupied(WEATHER_NAME)
           ? [
               { type: 'attachScript', to: WEATHER_NAME, script: WEATHER_SCRIPT },
-              { type: 'sceneSettings', spawnPoints: [plan.spawn] }
+              { type: 'sceneSettings', ...settings }
             ]
           : undefined
       return {
@@ -210,10 +214,6 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     }
   }
   signal.throwIfAborted()
-  const settings = {
-    spawnPoints: [plan.spawn],
-    ...(plan.art.map && plan.art.map.edge !== 'open' ? { landscapeTerrain: false } : {})
-  }
   const retrySettings = [...(decoration?.retry ?? []), { type: 'sceneSettings', ...settings }]
   if (!host.editing()) {
     return {

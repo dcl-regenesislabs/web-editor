@@ -4,7 +4,8 @@ import { districtSpec, LAND_EDGES, LANDMARK_SHAPES } from '../../../contract/src
 import type { RecordedDesign } from './game-plan.ts'
 import type { BrowserCall } from './types.ts'
 
-const shade = Type.String({ pattern: '^#[A-Fa-f0-9]{6}$' })
+const pattern = '^#[A-Fa-f0-9]{6}$'
+const shade = Type.String({ pattern })
 const point = Type.Array(Type.Number(), { minItems: 2, maxItems: 2 })
 const unit = Type.Number({ minimum: 0, maximum: 1 })
 const options = { additionalProperties: false }
@@ -17,6 +18,12 @@ export const GAME_WORLD = Type.Union([
     }, { ...options, description: 'Only for realistic scanned finishes. Omit for painted, soft or bright worlds.' })),
     sky: Type.Object({
       zenith: shade, horizon: shade, mist: unit, mistColor: Type.Optional(shade), stars: Type.Optional(unit),
+      rim: Type.Optional(Type.String({ pattern, description: 'Thin band of color on the horizon.' })),
+      nadir: Type.Optional(Type.String({ pattern, description: 'Sky below the horizon and light reflected up from the ground.' })),
+      clouds: Type.Optional(Type.Object({
+        color: Type.Optional(shade), opacity: Type.Optional(unit),
+        speed: Type.Optional(Type.Number({ minimum: -Math.PI, maximum: Math.PI }))
+      }, { ...options, description: 'Set opacity to 0 for a clear sky. Speed in radians per second, 0 for still, 0.01 for a gentle drift, negative to reverse.' })),
       sun: Type.Optional(Type.Object({
         color: Type.Optional(shade), intensity: Type.Optional(Type.Number({ minimum: 0, maximum: 65504 })),
         visible: Type.Optional(Type.Boolean())

@@ -100,10 +100,14 @@ it('warns when a transformed model spans the player start even without a camera 
   expect(warnings(height + 4)).toHaveLength(0)
 })
 
-it.each(['addons.atmosphere(root, {})', 'addons.strew(root, variants, district)'])('does not measure a piece that spans the land: %s', (script) => {
+it.each([
+  ['addons.atmosphere(root, {})', ''],
+  ['addons.strew(root, variants, district)', ''],
+  ['addons.strew (root, variants, district)', '-optimized-' + 'f'.repeat(64)]
+])('does not measure a piece that spans the land: %s', (script, suffix) => {
   const files = sample()
   const rows = JSON.parse(new TextDecoder().decode(files.get('assets/scene/main.composite')))
-  const src = 'models/around-1a2b3c4d.glb'
+  const src = 'models/around-1a2b3c4d' + suffix + '.glb'
   rows.components[0].data[513].json.src = src
   files.set('assets/scene/main.composite', bytes(rows))
   files.set(src, model)

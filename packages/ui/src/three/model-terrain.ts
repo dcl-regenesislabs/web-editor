@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
-import { LAND_EDGES, LANDMARK_SHAPES, maxPathBend, MAX_CANOPY, MAX_PATH_GRADE } from '../../../contract/src/district'
+import { DEFAULT_SEA_LEVEL, SEA_CLEARANCE, LAND_EDGES, LANDMARK_SHAPES, maxPathBend, MAX_CANOPY, MAX_PATH_GRADE } from '../../../contract/src/district'
 import { MODEL_LIMITS } from './protocol'
 import { treeKind, type TreeKind } from './model-nature'
 
@@ -81,7 +81,7 @@ export function terrainField(options: TerrainOptions) {
   const rim = edgeKind !== 'rim' || options.rim === false ? null : options.rim ?? { height: 12, width: Math.min(10, Math.min(W, D) / 6) }
   if (rim !== null) { bounded(rim.height, 'rim height', 0, 40); bounded(rim.width, 'rim width', 1, Math.min(W, D) / 2) }
   // the sea stands well above 0 so its water has depth over the seabed
-  const seaLevel = bounded(options.sea?.level ?? 3, 'sea level', 0.2, 10)
+  const seaLevel = bounded(options.sea?.level ?? DEFAULT_SEA_LEVEL, 'sea level', 0.2, 10)
   const coast = bounded(options.sea?.width ?? Math.min(W, D) / 3, 'sea width', 2, Math.min(W, D) / 2)
   // land must stand clear of the sea, and a drop needs height to fall from
   const floor = edgeKind === 'sea' ? seaLevel + 0.8 : edgeKind === 'drop' ? 3 : 0
@@ -117,7 +117,7 @@ export function terrainField(options: TerrainOptions) {
   const byName = new Map(areas.map((a) => [a.name, a]))
   if (byName.size !== areas.length) throw new Error(`Each area needs its own name: ${areas.find((a, k) => areas.findIndex((b) => b.name === a.name) !== k)?.name} is used twice.`)
   if (edgeKind === 'sea') {
-    for (const a of areas) if (a.height < seaLevel + 0.3) throw new Error(`Area ${a.name} at ${a.height} m is under the sea, whose level is ${seaLevel} m: raise it above ${seaLevel + 0.3} m.`)
+    for (const a of areas) if (a.height < seaLevel + SEA_CLEARANCE) throw new Error(`Area ${a.name} at ${a.height} m is under the sea, whose level is ${seaLevel} m: raise it to at least ${seaLevel + SEA_CLEARANCE} m.`)
   }
   const routeRandom = seededRandom((options.seed ?? 1) ^ 0x18a65)
   const segments = (options.paths ?? []).map((p) => {

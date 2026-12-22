@@ -111,14 +111,15 @@ it('keeps successful models and reports failed weather attachment', async () => 
     vi.mocked(dataLayerListFiles).mockResolvedValue(['assets/weather/snow.png', 'src/scripts/DistrictWeather.ts'])
     throw Error('attachment failed')
   })
-  const result = await buildDistrict({ setting: 'landscape', weather: 'snow' }, host, signal)
+  const map = { areas: [{ name: 'Lift', x: 16, z: 12, radius: 6, height: 2 }], spawn: [16, 9], face: [17, 12] }
+  const result = await buildDistrict({ setting: 'landscape', weather: 'snow', custom, map }, host, signal)
   expect(result).toMatchObject({
     failed: 'District weather',
     pending: ['District weather'],
     spawnApplied: false,
     retry: [
       { type: 'attachScript', to: 'District weather', script: 'src/scripts/DistrictWeather.ts' },
-      { type: 'sceneSettings', spawnPoints: [result.spawn] }
+      { type: 'sceneSettings', spawnPoints: [result.spawn], landscapeTerrain: false }
     ]
   })
   expect(host.settings).not.toHaveBeenCalled()
@@ -188,6 +189,7 @@ it('asks only for the kinds of piece an invented wilderness has room for', async
   const result = await buildDistrict({ seed: 7, setting: 'landscape', custom }, host, signal)
   expect(result).toMatchObject({ sites: { lots: 0 }, next: expect.stringContaining('trees') })
   expect(result).toMatchObject({ next: expect.not.stringContaining('lots') })
+  expect(result).toMatchObject({ next: expect.stringContaining('at:' + JSON.stringify(result.landmark)) })
 })
 
 it('builds one terrain and applies the game sky and fog through scene lighting', async () => {

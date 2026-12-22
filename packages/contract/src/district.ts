@@ -54,12 +54,25 @@ function skyFields(value: unknown): Record<string, unknown> {
   return { ...value }
 }
 
+function cloudLayer(value: unknown) {
+  if (typeof value !== 'object' || !value || Array.isArray(value)) throw Error('sky.clouds needs cloud settings')
+  const clouds: Record<string, unknown> = { ...value }
+  return {
+    ...(clouds.color === undefined ? {} : { color: color(clouds.color, '') }),
+    ...(clouds.opacity === undefined ? {} : { opacity: field(clouds.opacity, 1, 0, 1, 'sky.clouds.opacity') }),
+    ...(clouds.speed === undefined ? {} : { speed: field(clouds.speed, 0.01, -Math.PI, Math.PI, 'sky.clouds.speed') })
+  }
+}
+
 export function sceneSky(value: unknown) {
   const o = skyFields(value)
   if (o.zenith === undefined || o.horizon === undefined) throw Error('custom.sky needs zenith and horizon colors')
   return {
     zenith: color(o.zenith, ''),
     horizon: color(o.horizon, ''),
+    ...(o.rim === undefined ? {} : { rim: color(o.rim, '') }),
+    ...(o.nadir === undefined ? {} : { nadir: color(o.nadir, '') }),
+    ...(o.clouds === undefined ? {} : { clouds: cloudLayer(o.clouds) }),
     mist: field(o.mist, 0.3, 0, 1, 'custom.sky.mist'),
     ...(o.mistColor === undefined ? {} : { mistColor: color(o.mistColor, '') }),
     ...(o.sun === undefined ? {} : { sun: sunlight(o.sun) }),
@@ -110,6 +123,8 @@ export const LANDMARK_SHAPES = ['volcano', 'mesa', 'spire', 'crater'] as const
 export const LAND_EDGES = ['rim', 'sea', 'drop', 'open'] as const
 export const maxPathBend = (gap: number) => Math.min(Math.max(0, gap) * 0.2, 12)
 export const MAX_PATH_GRADE = 0.4
+export const DEFAULT_SEA_LEVEL = 3
+export const SEA_CLEARANCE = 0.3
 
 function gameMap(input: unknown, width: number, depth: number) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Supply a game map.')
@@ -121,6 +136,8 @@ function gameMap(input: unknown, width: number, depth: number) {
       ![a.x, a.z, a.radius, a.height].every(Number.isFinite)) throw Error('Each area needs a unique name, x, z, height and radius.')
     const area = { name: a.name, x: field(a.x, 0, 0, width, 'x'), z: field(a.z, 0, 0, depth, 'z'),
       height: field(a.height, 0, 0, 60, 'height'), radius: field(a.radius, 1, 1, 200, 'radius') }
+    if (map.edge === 'sea' && area.height < DEFAULT_SEA_LEVEL + SEA_CLEARANCE)
+      throw Error(`Raise ${area.name} to at least ${DEFAULT_SEA_LEVEL + SEA_CLEARANCE} m above the parcel base for a sea edge.`)
     names.set(area.name, area)
     return area
   })
@@ -375,15 +392,36 @@ export function districtSample(route: DistrictPoint[], z: number) {
   return { x: last.x, z, height: last.height }
 }
 
-/** Where lamps stand along the route: alternating sides, clear of the walking lane. */
-export function districtLamps({ route, pathWidth, spec }: DistrictPlan) {
+export function laneDistance(route: DistrictPoint[], x: number, z: number) {
+  // Keep the arrival lane clear all the way to the parcel edge.
+  let nearest = z < route[0].z ? (x - route[0].x) ** 2 : Infinity
+  for (let i = 1; i < route.length; i++) {
+    const a = route[i - 1], b = route[i]
+    const dx = b.x - a.x, dz = b.z - a.z
+    const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)))
+    nearest = Math.min(nearest, (x - a.x - dx * t) ** 2 + (z - a.z - dz * t) ** 2)
+  }
+  return Math.sqrt(nearest)
+}
+
+export function districtLamps({ route, pathWidth, spec, lots, pond }: DistrictPlan) {
   const target = route[route.length - 1]
-  const lamps: { x: number; y: number; z: number; faceX: number }[] = []
+  const lamps: { x: number; y: number; z: number; faceX: number; faceZ: number }[] = []
   if (spec.map) return lamps
   for (let z = route[0].z + 3; z < target.z - target.radius && lamps.length < 16; z += Math.max(4.5, spec.depth / 14)) {
     const at = districtSample(route, z)
-    const side = lamps.length % 2 ? 1 : -1
-    lamps.push({ x: at.x + side * (pathWidth / 2 + 0.8), y: at.height, z, faceX: at.x })
+    const i = route.findIndex(point => point.z >= z)
+    const dx = route[i].x - route[i - 1].x, dz = route[i].z - route[i - 1].z
+    const scale = (pathWidth / 2 + 0.8) / Math.hypot(dx, dz)
+    for (const side of lamps.length % 2 ? [1, -1] : [-1, 1]) {
+      const x = at.x + side * dz * scale, pz = z - side * dx * scale
+      if (Math.min(x, spec.width - x, pz, spec.depth - pz) < 0.4 || laneDistance(route, x, pz) < pathWidth / 2 + 0.5) continue
+      if (Math.hypot(x - target.x, pz - target.z) < target.radius + 0.4 || (pond && Math.hypot(x - pond.x, pz - pond.z) < pond.radius + 1)) continue
+      if (lots.some(l => Math.abs(x - l.x) < (l.yaw ? l.depth : l.width) / 2 + 0.4 && Math.abs(pz - l.z) < (l.yaw ? l.width : l.depth) / 2 + 0.4)) continue
+      if (lamps.some(l => Math.hypot(x - l.x, pz - l.z) < 1)) continue
+      lamps.push({ x, y: at.height, z: pz, faceX: at.x, faceZ: z })
+      break
+    }
   }
   return lamps
 }

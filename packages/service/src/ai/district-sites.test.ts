@@ -33,7 +33,8 @@ it('shares every lot between the buildings, each facing the path, within the sce
   const copies = (p: typeof tower) => 1 + (p!.also?.length ?? 0)
   const spent = [tower, hut, coral, lamp, dressing].reduce((sum, p) => sum + p!.triangles * copies(p), 0)
   expect(spent + 20_000).toBeLessThan(160_000 * 0.9)
-  expect(dressing!.brief).toContain(JSON.stringify(plan.spec))
+  expect(dressing!.brief).not.toContain(JSON.stringify(plan.spec))
+  expect(dressing!.brief).toContain('const variants')
 })
 
 it('keeps a site for one set of pieces and explains what it cannot place', () => {

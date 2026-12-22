@@ -1,8 +1,8 @@
-import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelDetail, modelFace, modelMotion, modelPosition, newModelCopy, type TargetSpec } from './prefab-plan.ts'
+import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelDetail, modelFace, modelMotion, modelPosition, modelReference, newModelCopy, type TargetSpec } from './prefab-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
 import { bindActionClip, stationArt } from './station-art.ts'
 import { placementTargets, resolvedCopies, type CopyTarget } from './model-copies.ts'
-import { siteModels, SITES, type DistrictSites, type Site } from './district-sites.ts'
+import { placedSource, siteModels, SITES, type Cover, type DistrictSites, type Site } from './district-sites.ts'
 import { applyReview } from './craft.ts'
 import { normalizeContext, uuidv7, type Api, type ImageContent, type Model } from '@earendil-works/pi-ai'
 import { Type } from 'typebox'
@@ -149,7 +149,9 @@ export function createModelBuilds(options: {
   const building = new Set<string>()
   let creatorImages: ImageContent[] = []
   const stations = stationArt()
-  const rejectedSources = new Map<string, { code: string; reason: string; detail?: 'high'; placedBrief?: string }>()
+  const rejectedSources = new Map<string, Pick<ModelSpec, 'detail' | 'triangles' | 'collisions'> & {
+    code: string; reason: string; placedBrief?: string; cover?: Cover
+  }>()
   const previews = new Map<string, FocalExport & { id: string; script: string; ready: boolean }>()
 
   function remember(into: string, parsed: unknown, ready = true): ModelPreview | undefined {
@@ -235,7 +237,7 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, detail: level, placePrefab, actionClip, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [], site }: ModelSpec, style: string,
+  async function build({ into, brief, detail: level, placePrefab, actionClip, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [], site, cover }: ModelSpec & { cover?: Cover }, style: string,
     design: Pick<RecordedDesign, 'look' | 'place' | 'source'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
@@ -243,10 +245,13 @@ export function createModelBuilds(options: {
     const art = design === undefined ? '' : `The game's look, word for word from its design:\n${design.look}\n\nSetting and gameplay camera:\n${design.place}\n\n` +
       (typeof opening === 'string' ? `Opening view for context only:\n${opening}\n\n` : '')
     const motion = requiredClips.length === 0 ? '' : `\nRequired animation clips (exact names): ${requiredClips.join(', ')}. Include a resting pose as specified in the brief.`
-    const high = level === 'high'
-    const quality = high ? { detail: level } : {}
-    const instructions = high ? `\n\n${HIGH_DETAIL_PROMPT}` : ''
     const retry = !script && into === target ? rejectedSources.get(target) : undefined
+    cover ??= retry?.cover
+    collisions ??= retry?.collisions
+    triangles ??= retry?.triangles
+    const high = (level ?? retry?.detail) === 'high'
+    const quality = high ? { detail: 'high' as const } : {}
+    const instructions = high ? `\n\n${HIGH_DETAIL_PROMPT}` : ''
     // a correction cannot name its site again: the spots are taken, so the footprint and triangles come from the first order
     const placedBrief = site ? brief : retry?.placedBrief
     if (retry?.placedBrief) brief += `\n\nThe first order, whose size and triangle limits still hold:\n${retry.placedBrief}`
@@ -348,7 +353,7 @@ export function createModelBuilds(options: {
       try {
         const offset = placePrefab?.slug === 'builtin:work-station' ? placePrefab.offset : undefined
         const request = { type: 'buildModel', into: target, ...quality,
-          ...(offset ? { position: { x: offset[0], y: offset[1], z: offset[2] } } : {}), ...(nearSpawn ? { nearSpawn: true } : {}), ...(showcase ? { showcase: true } : {}), ...(autoplay === false ? { autoplay } : {}), ...(script === undefined ? { code } : { script }), ...(collisions === undefined ? {} : { collisions }), ...(also.length === 0 ? {} : { also }) }
+          ...(offset ? { position: { x: offset[0], y: offset[1], z: offset[2] } } : {}), ...(nearSpawn ? { nearSpawn: true } : {}), ...(showcase ? { showcase: true } : {}), ...(autoplay === false ? { autoplay } : {}), ...(script === undefined ? { code: placedSource(code, cover) } : { script }), ...(collisions === undefined ? {} : { collisions }), ...(also.length === 0 ? {} : { also }) }
         const result = await options.call('scene_request', { request, label: `Building ${into}`.slice(0, 80) }, signal, WRITER_ONLY)
         placed = true
         const parsed: unknown = JSON.parse(result)
@@ -375,7 +380,7 @@ export function createModelBuilds(options: {
             reviewMs += Math.round(performance.now() - since)
             inspection = '; visual review: ' + edit.finding
             if (edit.code !== code) {
-              const update = { type: 'buildModel', into: parsed.id ?? into, ...quality, code: edit.code, ...(autoplay === false ? { autoplay } : {}),
+              const update = { type: 'buildModel', into: parsed.id ?? into, ...quality, code: placedSource(edit.code, cover), ...(autoplay === false ? { autoplay } : {}),
                 reviewOf: { model: parsed.model, sourceHash: parsed.sourceHash, clips: parsed.clips,
                   moving: Array.isArray(parsed.clipDetails) ? parsed.clipDetails.filter(object).filter(c => c.changing === true).map(c => c.name) : [] },
                 ...(collisions === undefined ? {} : { collisions }) }
@@ -420,7 +425,7 @@ export function createModelBuilds(options: {
       /^[1-9]\d*$/.test(target) && detail.includes('The model script failed:')) {
       const oldest = rejectedSources.keys().next()
       if (rejectedSources.size >= MAX_MODEL_BUILDS && !oldest.done) rejectedSources.delete(oldest.value)
-      rejectedSources.set(target, { code: rejectedDraft, reason: detail, ...quality, ...(placedBrief ? { placedBrief } : {}) })
+      rejectedSources.set(target, { code: rejectedDraft, reason: detail, ...quality, triangles, collisions, placedBrief, cover })
       return finish({ into, ok: false, detail: 'the editor refused its script: ' + detail, retryTarget: target,
         ms: Date.now() - started, attempts })
     }
@@ -484,7 +489,7 @@ export function createModelBuilds(options: {
           description: 'Optional allocation for a known scene constraint. Omit on a first-pass playable or focal piece unless the creator specified a limit.' })),
         ...modelMotion,
         script: Type.Optional(Type.String({ description: 'Saved models/src/<name>.js source to refine; omit for a new model.' })),
-        referenceImage: Type.Optional(Type.Integer({ minimum: 1, maximum: 4, description: "1-based attachment number in the current creator message. Select only a desired design reference for this asset." })),
+        referenceImage: modelReference,
         usePreview: Type.Optional(Type.Boolean({ description: "For a correction with script, attach this target's most recent studio export from this creator turn." })),
         collisions: Type.Optional(COLLISIONS),
         also: Type.Optional(Type.Array(Type.Union([Type.String({ minLength: 1 }), Type.Object({
@@ -520,7 +525,7 @@ export function createModelBuilds(options: {
       const { placements: spots, taken } = siteModels(validated, sites)
       const design = options.design?.()
       const models = validated.map((item, i) => {
-        const spec = modelAssignment({ ...item, ...spots[i] }, design)
+        const spec = modelAssignment({ ...item, ...spots[i], cover: spots[i]?.cover }, design)
         return bindActionClip({ ...spec, actionClip: undefined }, stations.forModel(spec))
       })
       if (models.some(m => m.showcase !== undefined && (typeof m.showcase !== 'boolean' ||
