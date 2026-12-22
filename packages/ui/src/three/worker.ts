@@ -172,9 +172,9 @@ const addons = {
     const edge = options.edge ?? theme?.edge
     const kind = treeKind(options.tree ?? theme?.tree)
     const [wide, tall] = scatteredTreeSize(kind)
-    const trunk = libraryMaterial('bark', { color: theme?.bark })
+    let trunk: THREE.Material | undefined
     const canopyWidth = kind === 'broadleaf' && options.grove ? 1.27 : wide
-    const leaves = kind === 'broadleaf' ? leafMaterial(theme?.leaves, 'sprig') : leavesFor(kind, theme?.leaves)
+    let leaves: THREE.Material | undefined
     return terrain({ ...options, edge, style: options.style ?? theme?.style }, {
       ground: options.materials?.ground ?? libraryMaterial(options.ground ?? theme?.ground ?? 'grass', { color: colors.ground }),
       rock: options.materials?.rock ?? libraryMaterial(options.rock ?? theme?.rock ?? 'rock', { color: colors.rock }),
@@ -185,6 +185,8 @@ const addons = {
       foam: foamMaterial(),
       haze: hazeMaterial(colors.horizon ?? (edge === 'sea' ? '#cfe6ee' : '#d9d4c8')),
       tree: (o, triangles) => {
+        trunk ??= libraryMaterial('bark', { color: theme?.bark })
+        leaves ??= kind === 'broadleaf' ? leafMaterial(theme?.leaves, 'sprig') : leavesFor(kind, theme?.leaves)
         const variant = scatteredTree({
           ...o, kind, width: o.width * canopyWidth, height: o.height * tall, trunkMaterial: trunk, leafMaterial: leaves
         }, triangles)
@@ -242,7 +244,7 @@ async function build({ code, name: model, surface, detail, avatar }: Extract<Thr
   namer = partNamer(model)
   const root = new THREE.Group()
   const clips: unknown[] = []
-  runScript(code, { ...addons, canvas: modelCanvas(detail) }, root, clips, () => { notes.length = 0 })
+  runScript(code, { ...addons, canvas: modelCanvas(detail) }, root, clips)
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
   expandVectorTracks(root, animations)
