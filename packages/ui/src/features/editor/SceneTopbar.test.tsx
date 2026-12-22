@@ -33,17 +33,21 @@ function shell(more: Partial<EditorShell> = {}): void {
 }
 
 describe('the entry-mode top bar', () => {
-  it('offers Play while the scene is paused, since entry mode has no toolbar', () => {
+  it('always has Play, off until the scene can take it', () => {
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry />)
+    const play = view.byText('Play', 'button')
+    const off = (): boolean => play instanceof HTMLButtonElement && play.disabled
+    expect(off()).toBe(true)
     run(() => {
       state.status = 'ready'
       state.frozen = true
     })
-    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry />)
-    expect(view.byText('Play', 'button')).not.toBeNull()
+    expect(off()).toBe(false)
     run(() => {
-      state.frozen = false
+      state.status = 'loading-snapshot'
     })
-    expect(view.byText('Play', 'button')).toBeNull()
+    expect(off()).toBe(true)
+    expect(view.byText('Play', 'button')).toBe(play)
     view.unmount()
   })
 

@@ -124,8 +124,14 @@ export function SceneTopbar(props: {
       )}
       {/* two buttons, not one that changes: Stop must not inherit the focus Play got from
           the click, or the first jump (Space) would stop the game */}
-      {entry && canPlay && (
-        <button key="play" className="eui-topbar-btn wide eui-topbar-play" data-tip="Play the scene as a player" onClick={() => void uiPlay()}>
+      {entry && props.playing !== true && (
+        <button
+          key="play"
+          className="eui-topbar-btn wide eui-topbar-play"
+          data-tip={canPlay ? 'Play the scene as a player' : 'The scene is loading'}
+          disabled={!canPlay}
+          onClick={() => void uiPlay()}
+        >
           <DclPlay size="sm" /> Play
         </button>
       )}
@@ -187,7 +193,15 @@ export function SceneTopbar(props: {
                 {host !== null && (
                   <button className="eui-menu-item" onClick={() => host.exit()}>Back to Decentraland</button>
                 )}
-                <button className="eui-menu-item" onClick={reloadEditor}>Reload editor</button>
+                <button
+                  className="eui-menu-item"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    reloadEditor()
+                  }}
+                >
+                  Reload editor
+                </button>
               </div>
             </>
           )}

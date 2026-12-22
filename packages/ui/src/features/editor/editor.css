@@ -131,6 +131,9 @@
   background: var(--paper); color: var(--text); cursor: pointer;
 }
 .eui-topbar-home:hover, .eui-topbar-btn:hover { background: var(--raised); }
+/* the ground stays solid over the world: only what is written on it dims */
+.eui-topbar-btn:disabled { color: var(--text-3); cursor: default; }
+.eui-topbar-btn:disabled:hover { background: var(--paper); }
 .eui-topbar-btn.on { border-color: var(--ink-45); background: var(--raised); }
 /* labeled variant (the Preview dropdown trigger) — same chrome, own width */
 .eui-topbar-btn.wide { width: auto; padding: 0 14px; gap: 6px; font: 600 var(--fs-body)/1 var(--font-family); white-space: nowrap; }

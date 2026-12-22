@@ -270,6 +270,9 @@ behind Cloudflare. It stores projects and runs the assistant on the team's Claud
 - **Simple mode has one loading screen, from the open to the scene** (`features/editor/SceneOpening.tsx`). `SceneLoader`
   mounts it beside the editor, which attaches behind it. It leaves once the scene is paused and the camera has reached the
   avatar, or 3 s after the scene first draws if attaching takes longer. An error's own screen replaces it.
+- **"Reload editor" attaches to the same scene again** (`reattachScene`), without reloading the page: the page asks the
+  editor scene for the live scenes and takes the one it is editing (`engine/current-scene-web.ts`). While it does,
+  Simple mode's Play stays on the bar, off.
 - **A broken build is the assistant's in Simple mode.** The scene keeps running the last build that
   worked and no banner says otherwise; a turn that ended early leaves the error to the next message's
   context (`brokenBuild` in `ai/view-note.ts`). A scene that never built still shows its own screen, with the chat.
