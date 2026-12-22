@@ -391,7 +391,7 @@ export function DclModal(props: DclModalProps) {
           <UiEntity uiTransform={{ width: 4, height: '100%', pointerFilter: 'none' }} uiBackground={{ color: mark }} />
         </UiEntity>}
         <DclText id={`${props.id}-title`} value={layout.titleText} size={sizes.title * landing.scale} width={titleWidth}
-          height={layout.title} align={align} wrap font={art?.fonts.title} {...inkColor(art?.title, palette.title)} />
+          height={layout.title} align={banner !== null ? 'middle-center' : align} wrap font={art?.fonts.title} {...inkColor(art?.title, palette.title)} />
         {mark !== null && (art?.heading === 'rule' || art?.heading === 'stripe') && <UiEntity uiTransform={{ elementId: `${props.id}-rule`, positionType: 'absolute',
           position: { left: art.heading === 'rule' ? (titleWidth - ruleWidth) / 2 : 0, top: layout.title + sizes.textGap / 2 - 3 },
           width: ruleWidth, height: art.heading === 'rule' ? 4 : 6, pointerFilter: 'none' }} uiBackground={{ color: mark }} />}
