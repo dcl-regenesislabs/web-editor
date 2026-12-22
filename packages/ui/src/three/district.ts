@@ -251,7 +251,7 @@ function openGround(plan: DistrictPlan, height: Terrain['heightAt'], seed: numbe
   }
 }
 
-/** Repeats small authored pieces over a district's open ground, merged into one mesh per material. */
+/** Repeats small authored pieces over a district's open ground, merged into one mesh per variant part. */
 export function strew(root: T.Group, variants: T.Object3D[], input: unknown, options: { count?: number; near?: number; triangles?: number } = {}) {
   const plan = planDistrict(input)
   count(variants.length, 'strewn variants', 1, 8)
@@ -349,12 +349,12 @@ function ownGround(root: T.Group, plan: DistrictPlan, make: Ground, surface: Sur
       materials[kind] = plain
     }
   }
-  const options = districtOptions(plan)
-  const land = make({ ...options, materials })
+  const land = make({ ...districtOptions(plan), materials })
   const { wash } = craft(new T.Group(), [])
   land.group.traverse((node) => {
-    const shade = node instanceof T.Mesh ? washes.get(node.material) : undefined
-    if (shade) wash(node as T.Mesh, shade)
+    if (!(node instanceof T.Mesh)) return
+    const shade = washes.get(node.material)
+    if (shade) wash(node, shade)
   })
   root.add(land.group)
   const trees = openGround(plan, land.heightAt, 2203)(Math.min(30, plan.spec.canopy || 16), 1.6, 3.6, 0.7)

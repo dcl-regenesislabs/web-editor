@@ -14,7 +14,8 @@ const PER_PARCEL = 10_000
 const round = (n: number) => Math.round(n * 100) / 100
 
 /** The free spots of a custom district: what stands there is up to the models commissioned for it. */
-export function districtSites({ spec, lots, ...plan }: DistrictPlan, result: Record<string, unknown>): DistrictSites | undefined {
+export function districtSites(plan: DistrictPlan, result: Record<string, unknown>): DistrictSites | undefined {
+  const { spec, lots } = plan
   if (!spec.custom) return
   const trees = (Array.isArray(result.trees) ? result.trees : []).filter((p): p is number[] =>
     Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))
@@ -29,7 +30,7 @@ export function districtSites({ spec, lots, ...plan }: DistrictPlan, result: Rec
         at: [round(x), round(height), round(z)], face: [round(x - Math.sin(yaw)), round(z - Math.cos(yaw))], width, depth
       })),
       trees: trees.map(([x, y, z], i) => ({ at: [x, y - 0.05, z], face: [round(x + Math.cos(i * 2.4)), round(z + Math.sin(i * 2.4))] })),
-      lamps: districtLamps({ spec, lots, ...plan }).map(({ x, y, z, faceX }) => ({ at: [round(x), round(y), round(z)], face: [round(faceX), round(z)] }))
+      lamps: districtLamps(plan).map(({ x, y, z, faceX }) => ({ at: [round(x), round(y), round(z)], face: [round(faceX), round(z)] }))
     }
   }
 }

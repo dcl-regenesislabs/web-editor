@@ -4,7 +4,7 @@ import { point } from './craft-surfaces'
 import { sculptGeometry } from './craft-sculpt'
 import type { basics } from './craft'
 
-export type Shade = T.ColorRepresentation | T.ColorRepresentation[]
+type Shade = T.ColorRepresentation | T.ColorRepresentation[]
 type Tools = Pick<ReturnType<typeof basics>, 'mesh' | 'group'>
 interface Area { at: Point3; size: Point3; shade?: Shade; nap?: number; flow?: Point3 }
 interface Face { eye?: Shade; size?: number; spread?: number; height?: number; cheeks?: Shade | null; mouth?: boolean }
@@ -258,14 +258,14 @@ export function soft(tools: Tools) {
 
   /** Repaints ground in one shade, with broad tone changes that never repeat like a tile. */
   function wash(mesh: T.Mesh, shade: Shade) {
-    const p = (mesh.geometry as T.BufferGeometry).getAttribute('position')
-    const painted = smooth(new T.Group(), shade, mesh.geometry, undefined, undefined, (i) => {
+    const p = mesh.geometry.getAttribute('position')
+    const washed = smooth(new T.Group(), shade, mesh.geometry, undefined, undefined, (i) => {
       const x = p.getX(i),
         z = p.getZ(i)
       return 0.5 + 0.22 * Math.sin(x * 0.42 + Math.sin(z * 0.31) * 1.6) * Math.cos(z * 0.37) + 0.08 * Math.sin(x * 1.1 + z * 0.9)
     })
-    mesh.geometry = painted.geometry
-    mesh.material = painted.material
+    mesh.geometry = washed.geometry
+    mesh.material = washed.material
   }
 
   return { smooth, plush, wash }

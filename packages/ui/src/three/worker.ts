@@ -156,7 +156,8 @@ const addons = {
   note, craft,
   architecture: (input: unknown) => architecture(input, libraryMaterial),
   district: (root: THREE.Group, clips: unknown[], input: unknown, layer: DistrictLayer, looks?: Looks): ReturnType<typeof generateDistrict> =>
-    generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial, looks), strew, atmosphere,
+    generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial, looks),
+  strew, atmosphere,
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
   material: libraryMaterial, palette,
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,

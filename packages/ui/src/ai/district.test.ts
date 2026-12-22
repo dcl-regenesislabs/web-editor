@@ -167,6 +167,10 @@ it('keeps the free spots of a custom world, and what to send again, when its lig
     spawnApplied: false, trees: [[1, 0, 2]], sites: { trees: 1 }, pending: ['Scene light', 'District weather'],
     retry: [{ type: 'sceneLight', hour: 20, ambient: '#8090c0', brightness: 0.6 }]
   })
+  const skyless = fixture()
+  skyless.build.mockResolvedValueOnce({ id: '512', model: 'Terrain' }).mockRejectedValueOnce(Error('no canvas'))
+  expect(await buildDistrict({ seed: 7, custom }, skyless, signal)).toMatchObject({ failed: 'Atmosphere', pending: ['Atmosphere'], spawnApplied: true })
+  expect(skyless.light).toHaveBeenCalledOnce()
   const broken = fixture()
   broken.build.mockRejectedValueOnce(Error('save failed'))
   expect(await buildDistrict({ seed: 7, custom }, broken, signal)).not.toHaveProperty('sites')

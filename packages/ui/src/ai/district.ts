@@ -141,15 +141,6 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
         stats,
         elapsedMs: Math.round(performance.now() - started)
       })
-      if (layer !== 'sky' || !plan.art.custom) continue
-      const { hour, ambient, brightness } = plan.art.custom.sky
-      try {
-        if (!host.editing()) throw Error(PLAYING)
-        await host.light({ hour, ambient, brightness })
-      } catch (error) {
-        signal.throwIfAborted()
-        decoration = { failed: 'Scene light', error: String(error), pending: ['Scene light'], retry: [{ type: 'sceneLight', hour, ambient, brightness }] }
-      }
     } catch (error) {
       signal.throwIfAborted()
       if (layer !== 'ground') {
@@ -166,6 +157,22 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
           ...(plan.art.weather === 'clear' ? [] : [WEATHER_NAME])
         ],
         spawnApplied: false
+      }
+    }
+  }
+  signal.throwIfAborted()
+  if (plan.art.custom) {
+    const { hour, ambient, brightness } = plan.art.custom.sky
+    try {
+      if (!host.editing()) throw Error(PLAYING)
+      await host.light({ hour, ambient, brightness })
+    } catch (error) {
+      signal.throwIfAborted()
+      decoration = {
+        failed: decoration?.failed ?? 'Scene light',
+        error: [decoration?.error, String(error)].filter(Boolean).join(' / '),
+        pending: [...(decoration?.pending ?? []), 'Scene light'],
+        retry: [{ type: 'sceneLight', hour, ambient, brightness }]
       }
     }
   }

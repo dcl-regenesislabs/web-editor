@@ -36,7 +36,7 @@ function color(value: unknown, fallback: string) {
   return value
 }
 
-export const LANDS = ['hills', 'flat', 'dunes', 'ridges', 'terraces'] as const
+const LANDS = ['hills', 'flat', 'dunes', 'ridges', 'terraces'] as const
 
 function customSky(value: unknown) {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw Error('custom needs sky with zenith and horizon colors')
