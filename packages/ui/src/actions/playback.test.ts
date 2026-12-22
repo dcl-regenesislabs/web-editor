@@ -1,8 +1,10 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { state } from '@scene/state'
 import { flushPendingSave } from '../core/autosave'
-import { playBlockingFindings } from '../features/editor/scene-checks'
-import { uiPause, uiPlay, uiStop } from './playback'
+import { playBlockingFindings, revealSceneChecks } from '../features/editor/scene-checks'
+import { entryMode } from '../features/editor/entry-mode'
+import { aiStore } from '../panels/ai-store'
+import { playback, uiPause, uiPlay, uiStop } from './playback'
 
 const host = vi.hoisted(() => ({ reload: vi.fn(), hide: vi.fn(), play: vi.fn(), restart: vi.fn(), track: vi.fn() }))
 vi.mock('@scene/inspector', () => ({
@@ -15,10 +17,12 @@ vi.mock('../engine/bus', () => ({ sendToScene: vi.fn() }))
 vi.mock('../core/autosave', () => ({ flushPendingSave: vi.fn(), refreshDerivedScripts: async () => {} }))
 vi.mock('../features/editor/scene-health', () => ({ awaitFreshBundle: vi.fn(), flushServerRestart: vi.fn(), noteSceneUpToDate: vi.fn(), sceneNeedsReload: vi.fn(), wireSceneHealth: vi.fn() }))
 vi.mock('../features/editor/scene-checks', () => ({ consumePlayOverride: vi.fn(), playBlockingFindings: vi.fn(), revealSceneChecks: vi.fn() }))
+vi.mock('../features/editor/entry-mode', () => ({ entryMode: vi.fn(() => false) }))
+vi.mock('../panels/ai-store', () => ({ aiStore: { turnRunning: false } }))
 vi.mock('../panels/authored-ids', () => ({ refreshAuthoredIds: vi.fn() }))
 vi.mock('./selection', () => ({ uiSetCamera: vi.fn() }))
 vi.mock('../boot/boot', () => ({ moveToSpawn: vi.fn(), restartScene: (opts: unknown) => { host.restart(opts); state.frozen = true; return Promise.resolve() } }))
-vi.mock('../analytics', () => ({ trackCreator: (event: string) => host.track(event) }))
+vi.mock('../analytics', () => ({ trackCreator: (...args: unknown[]) => host.track(...args) }))
 
 beforeEach(() => { host.reload.mockReset(); host.hide.mockReset(); host.restart.mockReset(); host.track.mockReset(); state.snapshot = {} })
 
@@ -64,4 +68,48 @@ it('collapses a second Stop pressed during the first into one restart', async ()
   state.frozen = false
   await Promise.all([uiStop(), uiStop()])
   expect(host.restart).toHaveBeenCalledTimes(1)
+})
+
+describe('a scene check that blocks Play', () => {
+  beforeEach(() => {
+    state.frozen = true
+    host.play.mockReset().mockImplementation(async () => { state.frozen = false })
+    vi.mocked(revealSceneChecks).mockReset()
+    vi.mocked(flushPendingSave).mockResolvedValue({ pending: false, ok: true })
+    vi.mocked(playBlockingFindings).mockReturnValue([{ id: 'b', level: 'blocker', title: 'Nothing picked', detail: 'Pick a prefab' }])
+  })
+  afterEach(() => {
+    vi.mocked(entryMode).mockReturnValue(false)
+    aiStore.turnRunning = false
+  })
+
+  it('holds Play in the whole editor, where the card says why', async () => {
+    await uiPlay()
+    expect(host.play).not.toHaveBeenCalled()
+    expect(revealSceneChecks).toHaveBeenCalled()
+  })
+
+  it('counts who played and whether a turn ran in Simple mode only', async () => {
+    vi.mocked(playBlockingFindings).mockReturnValue([])
+    aiStore.turnRunning = true
+    await uiPlay()
+    expect(host.track).toHaveBeenLastCalledWith('play_started', { forced: false })
+  })
+
+  it('holds nothing in Simple mode, which has no card to wave it through', async () => {
+    vi.mocked(entryMode).mockReturnValue(true)
+    aiStore.turnRunning = true
+    await uiPlay()
+    expect(host.play).toHaveBeenCalledTimes(1)
+    expect(revealSceneChecks).not.toHaveBeenCalled()
+    expect(playback.by).toBe('creator')
+    expect(host.track).toHaveBeenCalledWith('play_started', { forced: false, by: 'creator', during_turn: true })
+  })
+
+  it('knows the assistant\'s Play from the creator\'s', async () => {
+    vi.mocked(entryMode).mockReturnValue(true)
+    await uiPlay('assistant')
+    expect(playback.by).toBe('assistant')
+    expect(host.track).toHaveBeenCalledWith('play_started', { forced: false, by: 'assistant', during_turn: false })
+  })
 })

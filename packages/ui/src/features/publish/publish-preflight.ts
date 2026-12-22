@@ -4,8 +4,9 @@
 import type { EditorShell } from '@dcl-editor/contract'
 import { worldsServer } from '../worlds/endpoints'
 import { fetchWorldPermissions } from '../worlds/inventory'
+import { titleUnset } from '../editor/scene-check-title'
 import { footprintOf, type Footprint } from './publish-conflict'
-import { parcelPermissionMessage, worldPermissionMessage } from './publish-copy'
+import { listingGap, parcelPermissionMessage, worldPermissionMessage, type ListingGap } from './publish-copy'
 
 // A shell that cannot publish gets no Publish entry point.
 export function canPublish(shell: EditorShell | undefined): boolean {
@@ -23,6 +24,19 @@ export async function readLocalFootprint(dir: string): Promise<Footprint | null>
     const parcels = footprintOf(s.parcels)
     if (parcels.length === 0) return null
     return { base: footprintOf([s.base])[0] ?? parcels[0], parcels }
+  } catch {
+    return null
+  }
+}
+
+// What the scene's listing still lacks, or null when nothing is missing or it
+// can't be read. Advice: it never holds the publish.
+export async function readListingGap(dir: string): Promise<ListingGap | null> {
+  const read = window.editorShell?.sceneSettings
+  if (read === undefined) return null
+  try {
+    const { title, thumbnailPath } = await read(dir)
+    return listingGap(titleUnset(title) ? title : null, thumbnailPath !== null)
   } catch {
     return null
   }

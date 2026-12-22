@@ -52,7 +52,7 @@ import { uiResyncScene } from '../actions/assets'
 import { runRequestText, type PlacementRun } from './requests'
 import { batchAnswer, type BatchAnswer, type BatchOutcome } from './batch-answer'
 import { createInOnePass, creationRun, engineJson, ownRun } from './batch-runs'
-import { playChangeSettled } from './play-change'
+import { needEditMode, takeScene } from './edit-mode'
 import { resolveEntityRef } from './request-format'
 import { sceneOutline } from './roster'
 import { invalidateSceneCheckCache, refreshSceneChecks } from '../features/editor/scene-check-context'
@@ -308,17 +308,6 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
   return asAssistant(() => editScene(request, signal, settings))
 }
 
-// Edits made while it runs would be the running instance's only, gone on Stop. The calls of one message are not
-// sure to run in the order written, so a stop sent beside the edit may not have run yet: the refusal says so.
-async function needEditMode(signal: AbortSignal): Promise<void> {
-  await playChangeSettled(signal)
-  signal.throwIfAborted()
-  if (!state.frozen) {
-    throw new Error('The scene is playing. Run playtest stop in a message of its own, wait for its answer, then make this change again: ' +
-      'a stop sent in the same message as the change can run after it.')
-  }
-}
-
 async function editScene(request: Record<string, unknown>, signal: AbortSignal, settings?: SceneSettingsEditor): Promise<unknown> {
   if (request.type === 'addIcon') {
     if (typeof request.id !== 'string') throw new Error('addIcon needs id, as findIcons answered it.')
@@ -374,7 +363,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       terrain: state.snapshot[entity('Terrain')]?.GltfContainer,
       occupied: name => Object.keys(state.snapshot).some(id => nameKey(entityName(state.snapshot, id) ?? '') === nameKey(name)),
       // a district takes minutes: a layer placed after Play started would be runtime-only and gone on Stop
-      editing: () => state.frozen,
+      editing: () => takeScene(signal),
       build: part => buildModel(part, signal, settings, false),
       weather: async spec => {
         const { texture, source, svg } = weatherSource(spec)
@@ -681,6 +670,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   if (!mapped) {
     warnings.push('The model or its shared textures will appear after the next scene build.')
   }
+  // before the scene is read: a running game's entities are not the ones the model goes on
+  await takeScene(signal)
   const into = request.into === undefined ? undefined : entity(request.into)
   const earlier = earlierCopies(into, slug, rel, request.collisions)
   // the old build stays: undo can still point the entity back at it, and Assets can delete it

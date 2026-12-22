@@ -5,8 +5,11 @@ import { pauseScene, playScene, resetGameView, stepScene, saveCompositeDirect, r
 import { type CameraMode } from '@scene/bridge-protocol'
 import { cmd } from '../engine/cmd'
 import { flushPendingSave, refreshDerivedScripts } from '../core/autosave'
+import { reactive } from '../core/store'
+import { entryMode } from '../features/editor/entry-mode'
 import { awaitFreshBundle, flushServerRestart, noteSceneUpToDate, sceneNeedsReload, wireSceneHealth } from '../features/editor/scene-health'
 import { consumePlayOverride, playBlockingFindings, revealSceneChecks } from '../features/editor/scene-checks'
+import { aiStore } from '../panels/ai-store'
 import { refreshAuthoredIds } from '../panels/authored-ids'
 import { autoHideSceneUi, releaseAutoHiddenSceneUi } from '../engine/scene-ui'
 import { trackCreator } from '../analytics'
@@ -122,11 +125,16 @@ async function waitForFreshBuild(): Promise<void> {
   state.saveStatus = ''
 }
 
-export const uiPlay = (): Promise<void> => exclusive((gen) => play(gen))
+// Who pressed Play last. In Simple mode the assistant takes the scene back from a creator's game when it has to
+// edit (ai/edit-mode.ts), while its own playtest is its own to stop.
+export type PlayedBy = 'creator' | 'assistant'
+export const playback = reactive<{ by: PlayedBy | null }>({ by: null })
+
+export const uiPlay = (by: PlayedBy = 'creator'): Promise<void> => exclusive((gen) => play(gen, by))
 
 export const uiTogglePlay = (): Promise<void> => (state.frozen ? uiPlay() : uiPause())
 
-async function play(gen: number): Promise<void> {
+async function play(gen: number, by: PlayedBy): Promise<void> {
   // persist edit-mode changes before the scene starts running — once playing,
   // edits become runtime-only (not saved), so this is the last authored save
   await flushPendingSave()
@@ -134,7 +142,9 @@ async function play(gen: number): Promise<void> {
   if (superseded(gen)) return
   // Authoring problems the scene cannot run through. The card's "Play anyway"
   // waves exactly one press past this, so a wrong rule never traps a creator.
-  const blocking = playBlockingFindings()
+  // Simple mode has no card to say why or to wave it through, so nothing holds Play there.
+  const simple = entryMode()
+  const blocking = simple ? [] : playBlockingFindings()
   if (blocking.length > 0 && !consumePlayOverride()) {
     revealSceneChecks()
     state.saveStatus = `Play is blocked — ${blocking[0].title}`
@@ -154,8 +164,10 @@ async function play(gen: number): Promise<void> {
   await releaseAutoHiddenSceneUi()
   await moveToSpawn()
   if (superseded(gen)) return
+  playback.by = by
   await run(playScene(), false)
-  if (!state.frozen) trackCreator('play_started', { forced: blocking.length > 0 })
+  if (state.frozen) return
+  trackCreator('play_started', { forced: blocking.length > 0, ...(simple ? { by, during_turn: aiStore.turnRunning } : {}) })
 }
 
 export const uiStep = async (count = 1): Promise<void> => {

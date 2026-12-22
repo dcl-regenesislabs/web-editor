@@ -194,7 +194,7 @@ export function restartSceneServer(): void {
   hostV1()?.previewChanged?.()
 }
 
-// the build error or runtime crash on show now, for the assistant's build tool
+// the build error or runtime crash now, for the assistant's next turn
 export function currentSceneHealth(): SceneHealth | null {
   return health
 }

@@ -261,6 +261,12 @@ behind Cloudflare. It stores projects and runs the assistant on the team's Claud
   The creator's Stop (toolbar, Simple mode's top bar, play bar, F5: `uiStop`) restarts it too,
   with no build, so the game starts over; the assistant's playtest and a code save reload the
   client only.
+- **The creator and the assistant share one running scene.** In Simple mode an assistant edit that needs
+  edit mode stops a game the creator started, as their Stop would (`takeScene` in `ai/edit-mode.ts`, `playback.by`),
+  and the play bar says so while a turn runs. Its own playtest it has to stop itself.
+- **A broken build is the assistant's in Simple mode.** The scene keeps running the last build that
+  worked and no banner says otherwise; a turn that ended early leaves the error to the next message's
+  context (`brokenBuild` in `ai/view-note.ts`). A scene that never built still shows its own screen, with the chat.
 - **Services follow the session's base domain,** not the page's host; `?worldsServer=` is ignored
   for deployments so a link can't redirect them (bevy-explorer #1441).
 - **A published link needs `&position=<base>`:** a World holds several scenes and otherwise
