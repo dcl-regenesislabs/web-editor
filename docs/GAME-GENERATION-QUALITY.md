@@ -1409,3 +1409,26 @@ three pairs where the assistant had written the draft itself. One observatory pa
 without it the turn was cut at the 480 s limit of the test, at $3.36.
 
 Not measured: whole games, a person's judgement, and the medium review of a simple prop on its own.
+
+## 2026-12-22: Fast Models returns, always on
+
+#238 removed Fast Models for quality. Whole turns show what that costs in waiting, so two of its three parts are back,
+without a flag: the assistant writes the first draft of a single simple prop, and a model writer's first text-only draft
+runs at low effort. The review of a simple prop stays at medium: it took 5.5 s at low and 7.6 s at medium.
+
+Main at `024889af` with the deployed flags against the head of #238, Opus 5.5, through the editor's tools in headless
+Chrome without the engine. Three pairs per prop, one per scene; median turn time and cost:
+
+| Request | With Fast Models | #238 | What #238 added to the picture |
+| --- | --- | --- | --- |
+| Desk lamp | 27 s, $0.11 | 54 s, $0.22 | little |
+| Telescope | 30 s, $0.12 | 79 s, $0.25 | little |
+| Arcade cabinet | 37 s, $0.13 | 175 s, $0.51 | a drawn game, a lettered sign, side art |
+| Motorcycle | 30 s, $0.12 | 190 s, $0.49 | a believable engine and frame |
+| Bernese Mountain Dog | 27 s, $0.14 | 35 s, $0.18 | nothing visible |
+| Ramen shop | 75 s, $0.76 | 226 s, $1.46 | a fuller exterior |
+| Campsite | 162 s, $1.29 | 200 s, $1.70 | no clear winner |
+
+The last column is one unblinded reading by Claude. In the first four rows the assistant wrote every draft itself, which
+skips a writer call with a median of 79 s. One turn each with this change: lamp 28 s, dog 30 s, motorcycle 40 s.
+Detailed props are the known cost: they look plainer than in #238.

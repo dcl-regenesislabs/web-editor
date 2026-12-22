@@ -469,7 +469,7 @@ function registerTestModel(contextWindow = 40_000, reasoning = false) {
   return faux
 }
 
-it('sends the provider medium effort for everything but a short model repair', async () => {
+it('sends the provider low effort only for a first text-only model draft and a short repair', async () => {
   const faux = registerTestModel(400_000, true)
   const image = (await readFile(new URL('./avatar-lineup.jpg', import.meta.url))).toString('base64')
   const prompts = { repair: REVISION_PROMPT, review: REVIEW_PROMPT, module: MODULE_PROMPT, model: MODEL_WRITER_PROMPT }
@@ -499,7 +499,7 @@ it('sends the provider medium effort for everything but a short model repair', a
   try {
     await agent.prompt(params)
     expect(new Set(efforts.assistant)).toEqual(new Set(['medium']))
-    expect(efforts).toMatchObject({ model: ['medium', 'medium'], repair: ['low'], review: ['medium'], module: ['medium'] })
+    expect(efforts).toMatchObject({ model: ['low', 'medium'], repair: ['low'], review: ['medium'], module: ['medium'] })
   } finally { agent.dispose() }
 })
 

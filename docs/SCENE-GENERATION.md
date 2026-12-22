@@ -38,6 +38,7 @@ scene, and reload the editor after changing the bundle.
 - Model writers get construction guidance, and eligible generated previews get a review. A review
   can edit the generated source. The editor checks the source hash, model path and animation
   tracks before applying the revision. A failed review leaves the first export available.
+- A writer's first text-only draft uses low reasoning effort, except for a high-detail model.
 - A correction can use a short patch against a saved script or a rejected draft. An ambiguous patch falls back to a full draft.
   After two script errors, the report can offer a retry on a confirmed entity ID. Request
   that ID again in the same turn without a new placement or saved script to patch the
@@ -73,6 +74,12 @@ model can enlarge the new display instance uniformly. The editor uses the export
 bounds, aiming for a longest side of 1.65 m with up to 8× magnification. The GLB
 retains its authored size. Set the instance scale back to 1 to use it at that size.
 Omit this field for real-scale requests, copies, characters, game items or animations.
+
+`build_models` accepts a first JavaScript `draft` of up to 6,000 characters for one new
+static display prop with `nearSpawn`. This lets the coordinator write a small piece directly.
+The browser runs the same sandbox, export and review workflow. A rejection still goes to
+the repair writer. Count the first draft in coordinator time. Leave the field out for
+animations, references, revisions, batches and gameplay assets.
 
 Edit the generated script in `models/src/` to revise a mesh. The deployed GLB uses a hash in
 its filename so a different export gets a new path. Materials from the shared library refer to

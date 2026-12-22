@@ -178,7 +178,7 @@ it('scopes high detail to the requested model and still delivers an explicit tri
   await builds.settled()
   expect(write.mock.calls[0][0][0].text).toContain('400000 triangles')
   expect(write.mock.calls[1][0][0].text).not.toContain('400000 triangles')
-  expect(write.mock.calls[1][2]).toBeUndefined()
+  expect(write.mock.calls[1][2]).toBe('low')
   expect(call.mock.calls.map(([, args]) => args.request)).toEqual([
     { type: 'buildModel', into: 'Range', code: 'root.add(mesh)', detail: 'high' },
     { type: 'optimizeModel', into: master.id, source: master.model, triangles: 120000 },

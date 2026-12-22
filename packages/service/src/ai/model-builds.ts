@@ -27,7 +27,7 @@ export type WriterTurn = { role: 'user'; text: string; images?: ImageContent[] }
 export type ModelWriter = (turns: WriterTurn[], signal: AbortSignal, effort?: 'low') => Promise<{ text: string; usage: WriterUsage }>
 
 export const MODEL_BUILDS_RULE = `For an explicit request for AAA, high detail or hero asset quality, use build_models even for a single model.
-Set detail:"high" on each requested focal piece in build_models or the game plan. Describe its defining shapes, construction, materials, motion and closest view.
+Set detail:"high" on each requested focal piece in build_models or the game plan. Omit draft. Describe its defining shapes, construction, materials, motion and closest view.
 Keep detail:"high" on its retries, revisions and any direct scene_request buildModel. Omit detail on ordinary models and background pieces.
 Use build_models for custom assets. Include at for new targets.
 Order independent pieces together. Reuse GLBs with also. Keep behavior and collision on stable roots.
@@ -68,7 +68,7 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
 type CopyTarget = ModelCopy & { at?: number[]; area?: string; face?: number[] }
-type ModelSpec = TargetSpec & { brief: string; detail?: 'high'; actionClip?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | CopyTarget> }
+type ModelSpec = TargetSpec & { brief: string; detail?: 'high'; actionClip?: string; draft?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | CopyTarget> }
 
 function placementTargets(models: ModelSpec[]): TargetSpec[] {
   const targets: TargetSpec[] = [...models]
@@ -288,7 +288,7 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, detail: level, placePrefab, actionClip, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
+  async function build({ into, brief, detail: level, placePrefab, actionClip, draft, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [] }: ModelSpec, style: string,
     design: Pick<RecordedDesign, 'look' | 'place' | 'source'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
@@ -302,7 +302,7 @@ export function createModelBuilds(options: {
     const turns: WriterTurn[] = [imageTurn(`${art}Style and materials, shared by every piece: ${style}\n\nBuild: ${into}. ${brief}${motion}${instructions}`, images)]
     let revision: string | undefined
     let original: string | undefined
-    const retry = !script && into === target ? rejectedSources.get(target) : undefined
+    const retry = !script && !draft && into === target ? rejectedSources.get(target) : undefined
     rejectedSources.delete(target)
     if (retry) options.logger?.info('assistant model retry from rejected source')
     let rejectedDraft = retry?.code
@@ -350,6 +350,10 @@ export function createModelBuilds(options: {
       let code = ''
       const writerStart = performance.now()
       try {
+        if (attempt === 1 && draft) {
+          code = scriptOf(draft)
+          options.logger?.info('assistant model draft from coordinator')
+        }
         const source = attempt === 1 && original ? original : rejectedDraft
         if (source && options.revise && attempt <= ATTEMPTS) {
           const correction = attempt === 1 && original ? 'Saved source' : `Fix the editor rejection: ${detail}\nRejected source`
@@ -374,7 +378,9 @@ export function createModelBuilds(options: {
         }
         if (!code) {
           if (attempt === 1 && retry) turns.push({ role: 'assistant', text: retry.code }, refusalTurn(retry.reason))
-          const reply = await options.write([...turns], signal)
+          // a first text-only draft trades detail for time: the review and any rewrite keep the assistant's effort
+          const quick = !high && !source && turns.length === 1 && turns[0].role === 'user' && !turns[0].images?.length
+          const reply = await options.write([...turns], signal, quick ? 'low' : undefined)
           charge(reply.usage)
           writerTokens += reply.usage.output
           code = scriptOf(reply.text)
@@ -501,7 +507,7 @@ export function createModelBuilds(options: {
     name: 'build_models', label: 'Build models',
     description: 'Have several models built in code at once, each by its own writer, while you go on working. ' +
       'For a NEW target use nearSpawn:true for a single standalone display piece on level ground or include at:[x,y,z] and optional area or parent. The editor creates it. For existing targets omit placement. ' +
-      'For explicit AAA, high detail or hero assets set detail:"high" per requested piece. ' +
+      'For explicit AAA, high detail or hero assets set detail:"high" per requested piece and omit draft. ' +
       'Gameplay visuals use an empty child of the stable gameplay root; keep collision on a separate entity. models: one {into, brief, detail?, triangles?, script?, referenceImage?, usePreview?, requiredClips?, collisions?, also?} per distinct model; ' +
       'brief says what it is, size in metres, distinctive silhouette and working surfaces from the gameplay camera, viewing angle, distance and facing (-z is front), in two ' +
       'or three sentences: the writer sees the brief, style, recorded look and camera, and only the images selected for this piece. For functional props include moving parts, ' +
@@ -523,6 +529,8 @@ export function createModelBuilds(options: {
       palette: Type.Optional(paletteSchema), direction: Type.Optional(directionSchema),
       styleFrom: Type.Optional(Type.String({ minLength: 1, description: 'Name or entity ID of a completed focal model from this creator turn. Send its studio export to every writer in this batch as a visual style reference.' })),
       models: Type.Array(Type.Object({ into: Type.String(), brief: Type.String(),
+        draft: Type.Optional(Type.String({ minLength: 1, maxLength: 6000,
+          description: 'First JavaScript model script for a single new static display prop with nearSpawn. Omit for batches, animations, games, references and revisions.' })),
         showcase: Type.Optional(Type.Boolean({ description: 'Enlarge only the display instance of a small static nearSpawn prop. Omit for requested dimensions, real-world scale, animation and gameplay.' })),
         nearSpawn: Type.Optional(Type.Boolean({ description: 'Place one new model on level ground facing the starting camera. Use instead of at, parent or area.' })),
         at: Type.Optional(modelPosition), area: modelArea, face: modelFace,
@@ -568,6 +576,15 @@ export function createModelBuilds(options: {
       if (models.some(m => m.showcase !== undefined && (typeof m.showcase !== 'boolean' ||
         (m.showcase && (!m.nearSpawn || m.requiredClips?.length || m.also?.length || options.design?.()))))) {
         throw Error('Use showcase only for a standalone static nearSpawn prop.')
+      }
+      if (models.some(m => m.draft !== undefined)) {
+        const [m] = models
+        if (m.detail === 'high') throw Error('Omit draft for high-detail models. The specialist writer builds them from the brief.')
+        if (models.length !== 1 || !m.nearSpawn || m.script || m.referenceImage || m.usePreview ||
+          m.requiredClips?.length || m.also?.length || args.styleFrom !== undefined || options.design?.() ||
+          typeof m.draft !== 'string' || m.draft.length > 6000 || !scriptOf(m.draft)) {
+          throw Error('Use draft only for a single new static nearSpawn display piece. Otherwise omit draft.')
+        }
       }
       const targetsOf = (spec: ModelSpec): string[] => [spec.into, ...(modelCopies(spec.also) ?? []).map((copy) => copy.into)]
       const named = new Set<string>()

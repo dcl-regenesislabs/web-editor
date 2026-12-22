@@ -339,8 +339,10 @@ Use explicit coordinates for sloped terrain, existing objects and groups. Select
 occlusion, roughness and metalness maps. The preview includes a magnified front view and
 three samples per clip for up to two moving clips. Generated models default to looping the first clip
 when the entity has no Animator. Set `autoplay: false` for script-controlled actions.
-The assistant, its writers and its reviewers use medium reasoning effort. A correction first asks, at low effort, for up to
-three unique replacements on the saved script or rejected model draft. An explicit retry on the reported entity ID
+The assistant writes the first draft of a single simple prop itself, and a model writer drafts every other model.
+A writer's first text-only draft uses low reasoning effort. High-detail models, reference images, full rewrites and every
+visual review use medium. A correction first asks, at low effort, for up to three unique replacements on the saved
+script or rejected model draft. An explicit retry on the reported entity ID
 can still patch a failed draft during the same turn. When the requested change needs a full script or the patch is
 ambiguous, it uses the full writer.
 For the paired test procedure see [browser scene generation](docs/SCENE-GENERATION.md).
