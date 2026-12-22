@@ -3,6 +3,7 @@
 import { state } from '@scene/state'
 import { pauseScene, playScene, resetGameView, stepScene, saveCompositeDirect, reloadSnapshot } from '@scene/inspector'
 import { type CameraMode } from '@scene/bridge-protocol'
+import { REBUILDING_FOR_PLAY } from '@scene/notices'
 import { cmd } from '../engine/cmd'
 import { flushPendingSave, refreshDerivedScripts } from '../core/autosave'
 import { reactive } from '../core/store'
@@ -98,9 +99,6 @@ const RELOAD_SETTLE_MS = 2_100
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
-
-// held on screen until the rebuild ends: a press during it would otherwise look ignored
-export const REBUILDING_FOR_PLAY = 'rebuilding the scene before play…'
 
 // Play must never resume a scene instance older than the code it is about to run.
 // Unfreezing only continues the instance the engine already has, and a script

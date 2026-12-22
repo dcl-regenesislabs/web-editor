@@ -1,3 +1,4 @@
+import { PLAY_FAILED } from '../notices'
 import { cmd } from '../cmd'
 import { isFrozenStatus } from '../commands'
 import { state } from '../state'
@@ -110,11 +111,11 @@ export async function playScene(): Promise<void> {
         await restoreGameView()
         return
       } catch (e2) {
-        state.saveStatus = `play failed: ${String(e2)}`
+        state.saveStatus = `${PLAY_FAILED}: ${String(e2)}`
         return
       }
     }
-    state.saveStatus = `play failed: ${msg}`
+    state.saveStatus = `${PLAY_FAILED}: ${msg}`
     console.error('unfreeze_scene failed:', e)
   }
 }

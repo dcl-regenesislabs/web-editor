@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
 import { mount, run, type Mounted } from './test/render'
 import { aiStore, prefillAssistant } from './panels/ai-store'
+import { PLAY_FAILED } from '@scene/notices'
 import { state } from '@scene/state'
 import type { EditorShell, PhonePreviewState } from '@dcl-editor/contract'
 import { chrome, setAssistantOpen, setRightOpen } from './core/chrome'
@@ -127,4 +128,17 @@ describe('the chat in entry mode', () => {
     expect(chrome.assistantOpen).toBe(true)
     expect(shown(chat())).toBe(true)
   })
+})
+
+it('leaves the routine notices out of Simple mode, and says there what went wrong in plain words', () => {
+  setHost(null)
+  ui = mount(<App />)
+  const says = (notice: string): string | null | undefined => {
+    run(() => (state.saveStatus = notice))
+    return ui?.find('.eui-toast')?.textContent
+  }
+  expect(says('saved → assets/scene/main.composite')).toBeUndefined()
+  expect(says('restarted')).toBeUndefined()
+  expect(says(`${PLAY_FAILED}: Error: rpc timed out`)).toBe('Your scene could not start. Press Play to try again.')
+  run(() => (state.saveStatus = ''))
 })

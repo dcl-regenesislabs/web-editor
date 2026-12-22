@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { state } from '@scene/state'
 import { useStore } from './core/store'
 import { useEditorShortcuts } from './shortcuts'
-import { REBUILDING_FOR_PLAY } from './actions/playback'
+import { REBUILDING_FOR_PLAY } from '@scene/notices'
 import { getBootPhase, isViewportReady } from './boot/boot'
 import { Toolbar } from './panels/Toolbar'
 import { HierarchyPanel } from './panels/HierarchyPanel'
@@ -28,6 +28,7 @@ import { IconSidebarLeft, IconSidebarRight } from './icons'
 import { PhonePreviewPane } from './features/preview/PhonePreviewPane'
 import { useAuth } from './features/account/auth'
 import { entryMode, showAdvanced } from './features/editor/entry-mode'
+import { isFailure, simpleNotice } from './features/editor/simple-notice'
 
 // Draggable right edge of the left dock.
 function LeftResize(props: { width: number; onResize: (w: number) => void }): JSX.Element {
@@ -284,11 +285,10 @@ export function App(props: { playing?: boolean }): JSX.Element {
   )
 }
 
-const FAILURE = /fail|could not|not saved|blocked|⚠/i
-
 function Toast(): JSX.Element | null {
   const msg = useStore(() => state.saveStatus)
   const saveFailed = useStore(() => state.frozen && autoSaveStatus() === 'error')
+  const simple = useStore(entryMode)
   useEffect(() => {
     if (msg === '' || msg === 'saving…' || msg === REBUILDING_FOR_PLAY) return
     const t = setTimeout(() => {
@@ -299,5 +299,6 @@ function Toast(): JSX.Element | null {
   // outlives the 5s toast: the edits stay unsaved until a later save succeeds
   if (saveFailed) return <DsToast alert>Save failed — your latest changes are not saved. Your next edit tries again.</DsToast>
   if (msg === '' || msg === 'saving…') return null
-  return <DsToast alert={FAILURE.test(msg)}>{msg}</DsToast>
+  const said = simple ? simpleNotice(msg) : msg
+  return said === null ? null : <DsToast alert={isFailure(msg)}>{said}</DsToast>
 }

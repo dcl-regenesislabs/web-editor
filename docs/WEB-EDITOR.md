@@ -267,6 +267,9 @@ behind Cloudflare. It stores projects and runs the assistant on the team's Claud
 - **Simple mode has no Stop: its top bar has an Edit | Play switch** (`EditPlaySwitch` in `SceneTopbar.tsx`), with the side
   the creator is in marked. Edit is `uiStop`, so the scene starts over. It offers no logs either: what they say reaches
   the assistant. Do not call the two sides "modes" in the interface: Simple and Advanced are.
+- **The notice at the bottom (`state.saveStatus`) is written for the whole editor.** Simple mode leaves the routine ones out
+  and words the scene's failures its own way (`features/editor/simple-notice.ts`). A new failure a creator can meet goes in
+  `packages/scene/src/notices.ts` and in its table; until then it is shown as it comes.
 - **Simple mode's chat is only the creator's to hide.** The top bar's assistant button does it at any time, playing
   included, and is remembered (`chrome.assistantOpen`); Play, Stop and a turn leave it as it is. What hands the
   assistant a request ("Ask the assistant") opens it. The whole editor's dock still gives way to a game.
