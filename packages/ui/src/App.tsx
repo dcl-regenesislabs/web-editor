@@ -231,11 +231,13 @@ export function App(props: { playing?: boolean }): JSX.Element {
       />
       {!ready ? (
         <div className="eui-boot">
-          {phase === 'waiting-engine'
-            ? 'Editor — waiting for engine…'
-            : viewport
-              ? 'Attaching editor tools…'
-              : 'Editor — waiting for scene…'}
+          {entry
+            ? 'Loading the scene…'
+            : phase === 'waiting-engine'
+              ? 'Editor — waiting for engine…'
+              : viewport
+                ? 'Attaching editor tools…'
+                : 'Editor — waiting for scene…'}
         </div>
       ) : (
         <>

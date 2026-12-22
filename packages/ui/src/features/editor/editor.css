@@ -60,6 +60,35 @@
 /* the compiler's own error lines — short, so no fixed well of emptiness */
 .eui-loading-log.err { height: auto; max-height: 260px; min-height: 0; color: var(--error); }
 
+/* ---- Simple mode's loading screen (SceneOpening.tsx) ----
+   The Create page's violet goes on until the scene is there, then it fades. */
+.eui-opening {
+  /* on violet the panel greys measure under 4.6:1, as in a dialog */
+  --text-2: var(--dcl-text-secondary-on-brand, #cfcdd4);
+  pointer-events: auto;
+  position: fixed; inset: 0; z-index: 90;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3);
+  padding: var(--space-7); text-align: center;
+  background:
+    radial-gradient(70% 90% at 0% 100%, color-mix(in srgb, var(--glow) 34%, transparent) 0%, transparent 100%),
+    radial-gradient(60% 60% at 100% 0%, color-mix(in srgb, var(--glow) 12%, transparent) 0%, transparent 100%),
+    var(--surface-brand);
+  color: var(--text); font-family: var(--font-family);
+  transition: opacity var(--dur-mid) ease;
+}
+.eui-opening.leaving { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .eui-opening { transition: none; }
+}
+.eui-opening-thumb {
+  /* the Create page's card, whose picture this is */
+  width: min(360px, 70vw); aspect-ratio: 500 / 329; object-fit: cover; flex: none;
+  border-radius: var(--r-panel); box-shadow: var(--shadow-modal); margin-bottom: var(--space-3);
+}
+.eui-opening-title { font-size: var(--fs-2xl); font-weight: 700; line-height: 1.2; max-width: min(720px, 86vw); overflow-wrap: anywhere; }
+.eui-opening-line { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-md); color: var(--text-2); }
+.eui-opening-actions { display: flex; gap: var(--space-3); margin-top: var(--space-4); }
+
 /* ---- in-scene topbar: solid, opaque — priority is legibility over the 3D
    view, so no gradient or translucency ---- */
 .eui-topbar {

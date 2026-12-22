@@ -205,7 +205,8 @@ export function Editor(props: { params: URLSearchParams; preview?: number }): JS
       {booting && (health !== null ? (
         <SceneCodeErrorOverlay health={health} project={props.params.get('project')} />
       ) : (
-        <EngineInitOverlay />
+        // Simple mode's loading screen is SceneOpening, over the editor: only a failure is said here
+        (!entry || status === 'error' || status === 'scene-broken') && <EngineInitOverlay />
       ))}
       {!ready && !everReady && stalled && <InspectorStallNotice onLogs={() => openLogs()} />}
       {/* in Simple mode a broken build is the assistant's to fix: the next message carries it (view-note.ts) */}
