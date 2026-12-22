@@ -9,7 +9,7 @@ import { BuiltModelCard } from './BuiltModelCard'
 import type { BuiltModel } from './built-models'
 import { ThumbnailCard } from './ThumbnailCard'
 import type { BuiltThumbnail } from './built-thumbnails'
-import { clockTime, EXAMPLES, formatDuration } from './chat-helpers'
+import { clockTime, EXAMPLES, formatDuration, SIMPLE_EXAMPLES } from './chat-helpers'
 
 export type ChatMsg =
   | { role: 'user'; text: string; images?: string[] }
@@ -51,20 +51,26 @@ export function AiSetup(props: {
   )
 }
 
-export function AiEmpty(props: { current?: AiProviderInfo; studio: boolean; onExample: (text: string) => void }): JSX.Element {
+export function AiEmpty(props: { current?: AiProviderInfo; studio: boolean; simple: boolean; onExample: (text: string) => void }): JSX.Element {
   return (
     <div className="eui-ai-empty">
       <div className="eui-ai-empty-icon">
         <IconBot />
       </div>
-      <p className="eui-ai-empty-title">Edit your scripts by chatting</p>
+      <p className="eui-ai-empty-title">{props.simple ? 'What do you want to build?' : 'Edit your scripts by chatting'}</p>
       <p className="eui-ai-empty-sub">
-        Works with the project open in your browser.
-        {props.studio ? ' Select code in the editor and it rides along with your next message.' : ' Select an entity and I’ll scope the code to it.'}
+        {props.simple ? (
+          'Describe it and I’ll make it in your scene. Then press Play to try it.'
+        ) : (
+          <>
+            Works with the project open in your browser.
+            {props.studio ? ' Select code in the editor and it rides along with your next message.' : ' Select an entity and I’ll scope the code to it.'}
+          </>
+        )}
       </p>
       {!props.studio && (
         <div className="eui-ai-examples">
-          {EXAMPLES.map((ex) => (
+          {(props.simple ? SIMPLE_EXAMPLES : EXAMPLES).map((ex) => (
             <button key={ex} className="eui-ai-example" onClick={() => props.onExample(ex)}>
               {ex}
             </button>

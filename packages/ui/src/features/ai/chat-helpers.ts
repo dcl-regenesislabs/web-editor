@@ -28,6 +28,14 @@ export const EXAMPLES = [
   'Add a dog that wags its tail',
 ]
 
+// Simple mode has no entity to select and no script to read: these start from nothing
+export const SIMPLE_EXAMPLES = [
+  'Build a stone tower with a wooden spiral staircase',
+  'Make a game: find 10 hidden coins before time runs out',
+  'Add a door that opens when a player clicks it',
+  'Add a dog that wags its tail'
+]
+
 // One-tap prompts shown when a code range is attached (for creators who don't read TS).
 export const QUICK_ACTIONS: Array<[string, string]> = [
   ['Explain', 'Explain what the selected code does, in plain language.'],
@@ -37,10 +45,10 @@ export const QUICK_ACTIONS: Array<[string, string]> = [
 ]
 
 // Install + sign-in steps shown when a provider's CLI isn't available.
-export function composerPlaceholder(available: boolean, hasSelection: boolean): string {
+export function composerPlaceholder(available: boolean, hasSelection: boolean, simple: boolean): string {
   if (!available) return 'Assistant unavailable'
   if (hasSelection) return 'Ask about the selected code…'
-  return 'Describe what you want it to do…'
+  return simple ? 'Describe what you want to build…' : 'Describe what you want it to do…'
 }
 
 // The CLI reports paths its own way (backslashes, ./ prefixes) — match them

@@ -13,8 +13,15 @@ vi.mock('../../actions/playback', async (importOriginal) => ({
   uiStop
 }))
 
+const restarting = vi.hoisted(() => ({ now: false }))
+vi.mock('../../boot/boot', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../boot/boot')>()),
+  isRestarting: () => restarting.now
+}))
+
 afterEach(() => {
   run(() => {
+    restarting.now = false
     state.status = 'logging-in'
     state.frozen = false
     aiStore.turnRunning = false
@@ -51,37 +58,68 @@ describe('the entry-mode top bar', () => {
     view.unmount()
   })
 
-  it('puts Stop in for Play while the scene plays', () => {
+  const side = (view: ReturnType<typeof mount>, name: 'Edit' | 'Play'): HTMLButtonElement | null => {
+    const button = view.byText(name, 'button')
+    return button instanceof HTMLButtonElement ? button : null
+  }
+  const marked = (view: ReturnType<typeof mount>): string[] =>
+    view.all('.eui-topbar-mode button[aria-pressed="true"]').map((b) => b.textContent?.trim() ?? '')
+
+  it('has Edit and Play always in sight, with the side the creator is in marked', () => {
     run(() => {
       state.status = 'ready'
       state.frozen = true
     })
     const bar = (playing: boolean): JSX.Element => <SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing={playing} fullScreen={playing} />
     const view = mount(bar(false))
-    const play = view.byText('Play', 'button')
-    const place = play?.nextElementSibling
-    expect(view.byText('Stop', 'button')).toBeNull()
+    expect(marked(view)).toEqual(['Edit'])
+    view.click(side(view, 'Edit'))
+    expect(uiPlay).not.toHaveBeenCalled()
+    view.click(side(view, 'Play'))
+    expect(uiPlay).toHaveBeenCalledTimes(1)
     run(() => {
       state.frozen = false
     })
     view.render(bar(true))
-    const stop = view.byText('Stop', 'button')
-    expect(view.byText('Play', 'button')).toBeNull()
-    expect(stop).not.toBeNull()
-    expect(stop).not.toBe(play)
-    expect(stop?.nextElementSibling).toBe(place)
-    expect(view.find('.eui-topbar.stop-only')).not.toBeNull()
-    view.click(stop)
+    expect(marked(view)).toEqual(['Play'])
+    expect(view.find('.eui-topbar.in-play')).not.toBeNull()
+    // the second click of a double click on Play lands on Play again
+    view.click(side(view, 'Play'))
+    expect(uiPlay).toHaveBeenCalledTimes(1)
+    expect(uiStop).not.toHaveBeenCalled()
+    view.click(side(view, 'Edit'))
     expect(uiStop).toHaveBeenCalledTimes(1)
     view.unmount()
   })
 
-  it('does not stop on the second click of a double click on Play', () => {
-    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing fullScreen />)
+  it('is back in Edit while the scene starts over, and takes no press until it has', () => {
     run(() => {
-      view.byText('Stop', 'button')?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
+      state.status = 'ready'
+      state.frozen = false
+      restarting.now = true
     })
-    expect(uiStop).not.toHaveBeenCalled()
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing fullScreen />)
+    expect(marked(view)).toEqual(['Edit'])
+    expect(side(view, 'Play')?.disabled).toBe(true)
+    // it would not pause: the scene is still playing
+    run(() => {
+      restarting.now = false
+      state.frozen = true
+      state.frozen = false
+    })
+    expect(marked(view)).toEqual(['Play'])
+    expect(side(view, 'Edit')?.disabled).toBe(false)
+    view.unmount()
+  })
+
+  it('does not keep the focus of a mouse press on the switch, for a jump (Space) to press again', () => {
+    const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry playing fullScreen />)
+    const play = side(view, 'Play')
+    play?.focus()
+    run(() => {
+      play?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    })
+    expect(document.activeElement).not.toBe(play)
     view.unmount()
   })
 
@@ -116,10 +154,10 @@ describe('the entry-mode top bar', () => {
       state.frozen = true
     })
     const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} />)
-    expect(view.byText('Play', 'button')).toBeNull()
+    expect(view.find('.eui-topbar-mode')).toBeNull()
     expect(view.find('.eui-topbar-assistant')).toBeNull()
     view.render(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} playing />)
-    expect(view.byText('Stop', 'button')).toBeNull()
+    expect(view.find('.eui-topbar-mode')).toBeNull()
     view.unmount()
   })
 })

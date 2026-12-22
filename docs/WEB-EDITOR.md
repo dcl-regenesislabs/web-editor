@@ -258,12 +258,15 @@ behind Cloudflare. It stores projects and runs the assistant on the team's Claud
 - **The scene server restarts after builds:** the editor calls `previewChanged()` once the bundles
   stop coming for 3 s (an assistant batch saves every second or two), and at once on Play or a
   build's run (`features/editor/scene-health.ts`). It boots on the client's backends (`__bevyBootConfig`).
-  The creator's Stop (toolbar, Simple mode's top bar, play bar, F5: `uiStop`) restarts it too,
+  The creator's Stop (toolbar, play bar, F5, and Edit in Simple mode's top bar: `uiStop`) restarts it too,
   with no build, so the game starts over; the assistant's playtest and a code save reload the
   client only.
 - **The creator and the assistant share one running scene.** In Simple mode an assistant edit that needs
   edit mode stops a game the creator started, as their Stop would (`takeScene` in `ai/edit-mode.ts`, `playback.by`),
   and the play bar says so while a turn runs. Its own playtest it has to stop itself.
+- **Simple mode has no Stop: its top bar has an Edit | Play switch** (`EditPlaySwitch` in `SceneTopbar.tsx`), with the side
+  the creator is in marked. Edit is `uiStop`, so the scene starts over. It offers no logs either: what they say reaches
+  the assistant. Do not call the two sides "modes" in the interface: Simple and Advanced are.
 - **Simple mode's chat is only the creator's to hide.** The top bar's assistant button does it at any time, playing
   included, and is remembered (`chrome.assistantOpen`); Play, Stop and a turn leave it as it is. What hands the
   assistant a request ("Ask the assistant") opens it. The whole editor's dock still gives way to a game.

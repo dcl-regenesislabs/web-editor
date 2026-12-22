@@ -22,7 +22,7 @@ export async function needEditMode(signal: AbortSignal): Promise<void> {
   if (await takeScene(signal)) return
   if (mayStop()) {
     throw new Error('The creator\'s game was stopped for this change, but the scene would not pause, so nothing was changed. ' +
-      'Ask them to press Stop at the top right, then make this change again.')
+      'Ask them to press Edit at the top right, then make this change again.')
   }
   throw new Error('The scene is playing. Run playtest stop in a message of its own, wait for its answer, then make this change again: ' +
     'a stop sent in the same message as the change can run after it.')

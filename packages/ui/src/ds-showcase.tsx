@@ -360,7 +360,8 @@ function Selection(): JSX.Element {
 
 function SegDemo(): JSX.Element {
   const [v, setV] = useState<'scene' | 'ui'>('scene')
-  return <Segmented value={v} onChange={setV} options={[{ value: 'scene', label: 'Scene' }, { value: 'ui', label: 'UI' }]} />
+  const options = [{ value: 'scene', label: 'Scene' }, { value: 'ui', label: 'UI' }] as const
+  return <>{(['sm', 'md', 'lg'] as const).map((size) => <Segmented key={size} size={size} value={v} onChange={setV} options={options} />)}</>
 }
 
 function MultiSelectDemo(): JSX.Element {

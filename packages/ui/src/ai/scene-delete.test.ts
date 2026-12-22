@@ -141,7 +141,7 @@ describe('the assistant deleting an entity', () => {
     state.frozen = false
     playback.by = 'creator'
     vi.mocked(stopPlay).mockResolvedValue()
-    await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal)).rejects.toThrow('Ask them to press Stop')
+    await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal)).rejects.toThrow('Ask them to press Edit')
     expect(deleteRecursive).not.toHaveBeenCalled()
   })
 

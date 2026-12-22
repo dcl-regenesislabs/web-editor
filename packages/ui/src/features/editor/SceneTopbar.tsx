@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Spinner, labelTip } from '../../ds'
+import { Button, Segmented, Spinner, labelTip } from '../../ds'
 import { cx } from '../../ds/cx'
 import { useAuth } from '../account/auth'
 import { usePublish } from '../publish/publish-flow'
@@ -12,9 +12,10 @@ import { SceneSettingsModal } from '../scene-settings/SceneSettingsModal'
 import { PhoneLinkModal } from '../preview/PhoneLinkModal'
 import { BACK_LABEL, backToProjects, reloadEditor, useLeaving } from './nav'
 import { openCodeEditor } from '../../panels/ai-store'
-import { IconCode } from '../../icons'
-import { DclAssistant, DclBack, DclPhone, DclPlay, DclSettings, DclStop } from '../../dcl-icons'
+import { IconCode, IconEdit } from '../../icons'
+import { DclAssistant, DclBack, DclPhone, DclPlay, DclSettings } from '../../dcl-icons'
 import { uiPlay, uiStop } from '../../actions/playback'
+import { isRestarting } from '../../boot/boot'
 import { SyncChip } from '../sync/SyncChip'
 import { getHost } from '../../engine/hosted'
 import { useRevealNearPointer } from './topbar-reveal'
@@ -50,12 +51,43 @@ function AssistantToggle(): JSX.Element {
   )
 }
 
+// Entry mode's way in and out of the game: both sides always in sight, the one the creator is in marked.
+function EditPlaySwitch(props: { playing: boolean; canPlay: boolean }): JSX.Element {
+  // back in Edit from the press on, though the scene takes a moment to start over
+  const restarting = useStore(isRestarting)
+  const playing = props.playing && !restarting
+  return (
+    // a mouse press would leave the focus here, and the game's keys with it
+    <div className="eui-topbar-mode" onClick={(e) => { if (e.detail > 0 && e.target instanceof Element) e.target.closest('button')?.blur() }}>
+      <Segmented
+        size="md"
+        aria-label="Edit or play the scene"
+        value={playing ? 'play' : 'edit'}
+        disabled={!playing && (!props.canPlay || restarting)}
+        onChange={(to) => {
+          if (to === 'play' && !playing) void uiPlay()
+          if (to === 'edit' && playing) void uiStop()
+        }}
+        options={[
+          { value: 'edit', label: <><IconEdit /> Edit</>, tip: playing ? 'Back to editing. The scene starts over (F5)' : undefined },
+          {
+            value: 'play',
+            label: <><span className={cx('eui-topbar-live', playing && 'on')}><DclPlay size="sm" /></span> Play</>,
+            tip: playing ? undefined : props.canPlay ? 'Play the scene as a player' : 'The scene is loading'
+          }
+        ]}
+      />
+    </div>
+  )
+}
+
 // Slim top bar over the viewport: scene name on the left, settings + back-to-
 // home on the right. Replaces the old floating ⌂ button. In entry mode it keeps only what a
 // creator building by asking needs: back, Publish, the phone preview, the chat's toggle, the settings
 // menu (the only way to rename there) and the way to the whole editor, always shown and with no band of
 // its own over the world.
-// While its scene plays full screen, entry mode's bar is Stop and the chat's toggle, together at the right edge.
+// While its scene plays full screen, entry mode's bar is the Edit | Play switch and the chat's toggle, together
+// at the right edge.
 export function SceneTopbar(props: {
   logsOpen: boolean
   onToggleLogs: () => void
@@ -89,7 +121,6 @@ export function SceneTopbar(props: {
   }, [project, publishing])
   const barRef = useRef<HTMLDivElement>(null)
   useRevealNearPointer(barRef)
-  // entry mode has no toolbar: Play is here, and Stop takes its place
   const canPlay = useStore(() => state.status === 'ready' && state.frozen)
   const modeSwitch = canAskAssistant() && advancedOffered() && (
     <button
@@ -101,7 +132,7 @@ export function SceneTopbar(props: {
     </button>
   )
   return (
-    <div className={cx('eui-topbar', entry && 'entry', entry && props.fullScreen === true && 'stop-only')} ref={barRef}>
+    <div className={cx('eui-topbar', entry && 'entry', entry && props.fullScreen === true && 'in-play')} ref={barRef}>
       <button className="eui-topbar-home" {...labelTip(leaving ? 'Saving…' : BACK_LABEL)} onClick={home} disabled={leaving} aria-busy={leaving}>
         {leaving ? <Spinner size="xs" /> : <DclBack />}
       </button>
@@ -122,30 +153,7 @@ export function SceneTopbar(props: {
           onPhoneLink={() => setPhoneLinkOpen(true)}
         />
       )}
-      {/* two buttons, not one that changes: Stop must not inherit the focus Play got from
-          the click, or the first jump (Space) would stop the game */}
-      {entry && props.playing !== true && (
-        <button
-          key="play"
-          className="eui-topbar-btn wide eui-topbar-play"
-          data-tip={canPlay ? 'Play the scene as a player' : 'The scene is loading'}
-          disabled={!canPlay}
-          onClick={() => void uiPlay()}
-        >
-          <DclPlay size="sm" /> Play
-        </button>
-      )}
-      {entry && props.playing === true && (
-        <button
-          key="stop"
-          className="eui-topbar-btn wide eui-topbar-play stop"
-          data-tip="Stop and go back to editing (F5)"
-          // the second click of a double click on Play can land here
-          onClick={(e) => { if (e.detail < 2) void uiStop() }}
-        >
-          <DclStop size="sm" /> Stop
-        </button>
-      )}
+      {entry && <EditPlaySwitch playing={props.playing === true} canPlay={canPlay} />}
       {entry ? modeSwitch : null}
       {canPublish(window.editorShell) && project !== null && (
         <Button

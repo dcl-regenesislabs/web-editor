@@ -530,7 +530,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
     <div className="eui-ai-chat">
       <div className="eui-ai-body" ref={scrollRef}>
         {!available && <AiSetup providers={providers} current={current} anyAvailable={anyAvailable} onRecheck={recheck} rechecking={rechecking} />}
-        {available && messages.length === 0 && history.length === 0 && <AiEmpty current={current} studio={mode === 'studio'} onExample={send} />}
+        {available && messages.length === 0 && history.length === 0 && <AiEmpty current={current} studio={mode === 'studio'} simple={entry && mode !== 'studio'} onExample={send} />}
         {history.length > 0 && (
           <>
             <div className="eui-ai-note">Earlier conversation — the assistant doesn’t remember it</div>
@@ -544,6 +544,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
       </div>
       <Composer
         available={available}
+        simple={entry && mode !== 'studio'}
         busy={busy}
         input={input}
         onInput={setInput}
