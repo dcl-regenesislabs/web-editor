@@ -103,10 +103,19 @@ export function movementBindings(files: Map<string, ts.SourceFile>) {
     return fields
   }
 
+  function strings(expression: ts.Expression) {
+    return values(expression).filter(ts.isStringLiteralLike).map(value => value.text)
+  }
+
   function animation(expression: ts.Expression) {
     for (const src of field(expression, 'src')) {
       assigned = true
-      for (const value of values(src)) if (ts.isStringLiteralLike(value)) paths.add(value.text)
+      for (const value of values(src)) {
+        if (ts.isStringLiteralLike(value)) paths.add(value.text)
+        if (!ts.isElementAccessExpression(value)) continue
+        const entries = strings(value.argumentExpression).flatMap(key => field(value.expression, key))
+        for (const path of entries.flatMap(strings)) paths.add(path)
+      }
     }
   }
 

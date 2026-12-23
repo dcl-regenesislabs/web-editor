@@ -290,11 +290,20 @@ it('traces movement clips to the player and checks release even in a separate cl
   expect(check(start, '// ' + end)).toEqual([expect.stringContaining('deleteFrom')])
   expect(check(start, 'AvatarMovement.deleteFrom(npc)')).toHaveLength(1)
   expect(check(start)).toEqual([])
+  const hide = 'AvatarModifierArea.create(zone, {modifiers: [AvatarModifierType.AMT_HIDE_AVATARS]})'
+  expect(check(start + '\n' + hide)).toEqual([expect.stringContaining('AMT_HIDE_AVATARS')])
+  expect(check(start + '\n' + hide.replace('modifiers:', 'excludeIds: [playerId], modifiers:'))).toEqual([])
+  expect(check(start + '\n// ' + hide)).toEqual([])
   expect(check('const player = engine.PlayerEntity; AvatarMovement.getMutable(player).animation = { src }')).toEqual([])
   const table = 'const clips = { air: src, idle: "other.glb" } as const\n'
   expect(check(table + start.replace('{ src }', '{ src: clips.air }'))).toEqual([])
   expect(check(table + start.replace('{ src }', '{ src: clips.idle }'))).toHaveLength(1)
   expect(check(table + start.replace('{ src }', '{ src: clips["air"] }'))).toEqual([])
+  const keyed = (expression: string) => check(table + 'const pose: keyof typeof clips = ' + expression + '\n' +
+    start.replace('{ src }', '{ src: clips[pose] }'))
+  expect(keyed('jump ? "air" : "idle"')).toEqual([])
+  expect(keyed('"idle"')).toHaveLength(1)
+  expect(keyed('currentAction()')).toHaveLength(1)
   expect(check('const choose = () => src\n' + start.replace('{ src }', '{ src: choose() }'))).toEqual([])
   expect(check(`
     class Rider {
