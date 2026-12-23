@@ -505,7 +505,9 @@ motions. For other physical actions the editor imports a matching catalog
 clip or [builds a custom pose](docs/EMOTES.md) on the player's rig.
 For controlled travel the writer gets a [motion controller](docs/MOTION.md)
 that coordinates movement on surfaces, a follow camera and contact cues with
-the player's pose. Games with their own physics can use `createMovementClock()`
+the player's pose. [Wheeled movement](docs/MOTION.md#wheeled-movement)
+adds speed-dependent steering, powerslides and optional skid marks.
+Games with their own physics can use `createMovementClock()`
 from `./runtime/ride` to step with the time reported by the engine.
 Use `avatar: "walk"` for standard travel, `"ui"` for menu commands and
 `"world"` for automatic events. Writers receive the clip paths, equipment

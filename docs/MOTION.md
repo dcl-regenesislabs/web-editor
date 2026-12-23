@@ -41,6 +41,31 @@ For a guided run pass `target: { x: turn * 4, z: 7 }` in place of `drive`. While
 
 Use `mountGear` from `./runtime/motion` for a collider-free visual at the soles. Run its cleanup, restore any input overrides and call `exit` on dismount or teardown. For a restart, reposition first and call `pilot.reset(heading)`. Keep standard movement available on clients without moving avatar poses. The server still owns rewards and shared outcomes.
 
+## Wheeled movement
+
+Use a positive `tune.turnRadius` to steer by distance travelled. The default of zero keeps the existing turn rate controls. Use the same track for the road mesh and the controller.
+
+```ts
+import { createMotionController } from './runtime/motion'
+import { makeCourse } from './runtime/pure/course'
+import { courseSurface } from './runtime/pure/courseSurface'
+
+const track = makeCourse([[12, 12, 5], [12, 9, 32, 4], [31, 5, 60, 3], [35, 2, 85, -6]])
+const road = courseSurface(track, 10)
+const pilot = createMotionController({
+  ...road,
+  heading: track.at(0).heading,
+  footHeight: 0.15,
+  tune: { turnRadius: 12, slideAngle: 42, grip: 17, drag: 0.008, friction: 0.23 },
+  skidMarks: { track: 0.24, rear: 0.43, width: 0.055 }
+})
+```
+
+- Start with the player's feet `footHeight` metres above the road. The returned position follows the contact surface. Keep the board at the soles.
+- Pass `drive`, `turn`, `brake`, `tuck` and `slide` to `pilot.update`. At full lean the radius is in metres. Available grip and `turnRate` limit cornering at speed. Reversing reverses steering. A stationary board cannot pivot.
+- Turn and slide together to swing out the deck and scrub speed. The default `slideAngle` is 42° and must be below 90°. Use `frame.sliding` to select the avatar's pose through recovery. The view follows `frame.travelHeading` while the deck faces `frame.heading`.
+- For marks on a solid surface, match the wheel spacing, rear axle offset and tyre width in metres to the model. The marks use up to 48 pooled, collider-free segments. They stop over gaps and disappear on reset or exit. Omit `skidMarks` for other surfaces.
+
 ## Change one part
 
 - **Surface** defaults to the entry height. Return `{ height, dx, dz, rise, grip, material }` from `surface(x, z, seconds)`. Only height is required. The derivatives are slopes along X and Z and vertical speed at a fixed point. Grip multiplies the steering grip. Return `undefined` over a gap. Sample the same surface for the visible mesh.
@@ -71,6 +96,20 @@ Run `npm test -- motion-runtime` from the repository root. The replay checks the
 ## Camera checks in Play
 
 An early road test recorded one 2.89 m camera displacement between updates. The camera now limits yaw and has a test for a reversal across ±180°. In the final keyboard run with a jump, rail contact, landing and slide, the largest step after the first 12 updates was 0.27 m. Scripted snow and road runs peaked at 0.32 m and 0.39 m. These are distances between scene updates. Input timing varied and the initial spike lacked a trace, so its cause remains uncertain.
+
+## Longboard trial
+
+I adapted a copy of Freewheel, keeping its road, board and five avatar clips. The solo time trial omits the pacer and traffic. This checks the controller on an existing course. A fresh generation may choose different mechanics.
+
+| Original race | Time trial |
+| --- | --- |
+| ![The original first bend with a rival and particles](motion/coast-original.jpg) | ![Turning right with two rear wheel marks in the imported scene](motion/coast-skid.jpg) |
+
+The automated rider followed the centre of the 490 m course and requested slides on four bends. It reached the finish with four slide events, zero impacts and zero airborne updates. Peak speed was 68 km/h. The largest measured gap between the player's soles and the intended clearance was 4.9 cm. The [second turn](motion/coast-bend.jpg) shows the view following the road as the deck swings across it.
+
+In a separate keyboard check I exported and reimported the time trial. E starts or restarts, A and D carve, Space with a turn slides, W tucks, S brakes and F dismounts. Coasting through the first turn without steering took the rider to the outside rail and back onto the road. F restored the default camera and idle animation.
+
+Run `npm test -- motion-runtime` to reproduce the bank, slide and rail checks. Before the banking fix a 350-step test reported 104 airborne steps. The same test now stays grounded throughout.
 
 ## Surfing trial
 

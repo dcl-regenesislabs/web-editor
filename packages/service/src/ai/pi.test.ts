@@ -884,6 +884,8 @@ it('waits for real avatar clips before dispatch and restores paths without the p
   expect(turn.moduleBriefs[0]).toContain(path)
   expect(turn.moduleBriefs[0]).toContain('AvatarMovement.createOrReplace(engine.PlayerEntity')
   expect(turn.moduleBriefs[0]).toContain('createMotionController')
+  expect(turn.moduleBriefs[0]).toContain('tune.turnRadius')
+  expect(turn.moduleBriefs[0]).toContain('skidMarks:{track,rear,width}')
   expect(turn.moduleBriefs[0]).toContain('...f.movement')
   expect(turn.moduleBriefs[0]).toContain('pilot.stop()')
   expect(turn.moduleBriefs[0]).toContain('mountGear(visual, localOffset)')

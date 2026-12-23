@@ -46,7 +46,10 @@ export interface MotionOptions {
   tune?: Partial<typeof defaults>
 }
 
-const defaults = { gravity: 9.81, acceleration: 7, response: 9, braking: 12, turnRate: 100, grip: 14, drag: 0.018, friction: 0.45, jumpSpeed: 5, maxSpeed: 32 }
+const defaults = {
+  gravity: 9.81, acceleration: 7, response: 9, braking: 12, turnRate: 100, turnRadius: 0, slideAngle: 42,
+  grip: 14, drag: 0.018, friction: 0.45, jumpSpeed: 5, maxSpeed: 32
+}
 const rad = Math.PI / 180
 const clamp = (v: number, limit = 1) => Math.max(-limit, Math.min(limit, v))
 const zero = () => ({ x: 0, y: 0, z: 0 })
@@ -61,12 +64,14 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
   for (const [key, value] of Object.entries(tune)) {
     if (!Number.isFinite(value) || value < 0) throw Error('Invalid motion tuning for ' + key)
   }
+  if (tune.slideAngle >= 90) throw Error('Slide angle must be below 90 degrees.')
   const body: MotionState = { position: zero(), velocity: zero(), heading: 0, lean: 0, grounded: false, time: 0 }
   const contacts: Contact[] = []
   let base = 0
   const surface: SurfaceAt = options.surface ?? (() => ({ height: base }))
   let jumping = false
   let sliding = false
+  let drift = 0
   let tuck = false
   let lastWall = -Infinity
 
@@ -81,6 +86,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     body.time = time
     body.grounded = grounded
     body.lean = 0
+    drift = 0
     lastWall = -Infinity
     jumping = sliding = tuck = false
     contacts.length = 0
@@ -90,26 +96,46 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     contacts.push({ kind, point: { ...point }, normal: direction, material, strength: clamp(speed / 9), time: body.time })
   }
 
+  function steerWheels(dt: number, grip: number, slide: boolean) {
+    const { heading, lean, velocity: v } = body
+    const steering = heading - drift
+    const along = v.x * Math.sin(steering * rad) + v.z * Math.cos(steering * rad)
+    const speed = Math.abs(along)
+    // Limit lateral acceleration (speed × yaw) before the wheels run out of grip.
+    const yaw = Math.min(tune.turnRate * rad, speed / tune.turnRadius, grip / Math.max(speed, 0.01))
+    const angle = slide ? tune.slideAngle * lean * clamp(speed / 6) : 0
+    drift += (angle - drift) * (1 - Math.exp(-dt * 9))
+    return steering + Math.sign(along) * lean * yaw * dt / rad
+  }
+
   function step(dt: number, input: MotionInput) {
     const p = body.position, v = body.velocity
     const floor = body.grounded && surface(p.x, p.z, body.time)
     const turn = clamp(input.turn ?? 0)
-    const slip = !!floor && !!input.slide
     const target = floor && input.target
+    const rolling = tune.turnRadius > 0 && !input.target
+    const slip = !!floor && !!input.slide
     const thrust = options.force?.(body, input)
     const jump = !!floor && input.jump && !jumping && tune.jumpSpeed > 0
     jumping = !!input.jump
     body.time += dt
     body.lean += (turn - body.lean) * (1 - Math.exp(-dt * 9))
-    body.heading += body.lean * tune.turnRate * dt * (floor ? 1 : 0.25)
-    const sin = Math.sin(body.heading * rad), cos = Math.cos(body.heading * rad)
+    const gripScale = slip ? (rolling ? 0.35 : 0.12) : 1
+    const traction = floor ? Math.max(0, floor.grip ?? 1) * gripScale : 0
+    const grip = tune.grip * traction
+    if (!rolling) drift = 0
+    const steering = rolling
+      ? steerWheels(dt, grip, slip && !jump)
+      : body.heading + body.lean * tune.turnRate * dt * (floor ? 1 : 0.25)
+    body.heading = steering + drift
+    const sin = Math.sin(steering * rad), cos = Math.cos(steering * rad)
+    let skidding = !rolling && slip
     if (floor) {
       const n = normal(floor)
       const push = target ? 0 : clamp(input.drive ?? 0) * tune.acceleration
       v.x += (push * sin + tune.gravity * n.y * n.x) * dt
       v.z += (push * cos + tune.gravity * n.y * n.z) * dt
       const speed = Math.hypot(v.x, v.z)
-      const traction = Math.max(0, floor.grip ?? 1) * (slip ? 0.12 : 1)
       const brake = Math.max(0, clamp(input.brake ?? 0))
       if (target) {
         const response = 1 - Math.exp(-dt * tune.response * traction)
@@ -117,22 +143,26 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
         v.z += (target.z * (1 - brake) - v.z) * response
       } else if (speed > 0) {
         const reverse = v.x * sin + v.z * cos < 0
-        const error = body.heading * rad + (reverse ? Math.PI : 0) - Math.atan2(v.x, v.z)
-        const grip = tune.grip * traction
+        const error = steering * rad + (reverse ? Math.PI : 0) - Math.atan2(v.x, v.z)
         const delta = clamp(Math.atan2(Math.sin(error), Math.cos(error)), grip * dt / speed)
         const angle = Math.atan2(v.x, v.z) + delta
-        const loss = tune.friction + tune.braking * brake + (slip ? 2 : 0)
+        const scrub = rolling ? 5 * Math.abs(Math.sin(drift * rad)) : (slip ? 2 : 0)
+        const loss = tune.friction + tune.braking * brake + scrub
         const remaining = Math.max(0, speed - loss * dt)
         v.x = remaining * Math.sin(angle)
         v.z = remaining * Math.cos(angle)
       }
-      if (slip && !sliding && speed > 0.5) emit('slide', p, n, floor.material ?? 'ground', speed)
+      if (rolling) {
+        const sideways = Math.abs(v.x * Math.cos(body.heading * rad) - v.z * Math.sin(body.heading * rad))
+        skidding = !jump && speed > 1 && sideways > (sliding ? 0.2 : 0.6)
+      }
+      if (skidding && !sliding && speed > 0.5) emit('slide', p, n, floor.material ?? 'ground', speed)
       if (jump) {
         v.y += tune.jumpSpeed
         emit('jump', p, n, floor.material ?? 'ground', tune.jumpSpeed)
       }
     }
-    sliding = slip
+    sliding = skidding
     v.x += (thrust?.x ?? 0) * dt
     v.z += (thrust?.z ?? 0) * dt
     v.y += ((thrust?.y ?? 0) - tune.gravity) * dt
@@ -153,6 +183,21 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
         const impulse = approach * (1 + Math.max(0, clamp(wall.bounce ?? 0)))
         v.x += impulse * n.x
         v.z += impulse * n.z
+        if (floor && !jump) {
+          // A horizontal rail impulse also changes vertical speed on a bank.
+          const dx = floor.dx ?? 0, dz = floor.dz ?? 0
+          v.y += impulse * (n.x * dx + n.z * dz)
+          next.y += (wall.point.x - next.x) * dx + (wall.point.z - next.z) * dz
+          if (rolling) {
+            const forward = v.x * sin + v.z * cos
+            if (Math.abs(forward) > 0.5) {
+              // Steer along the deflection now and let the deck catch up as the skid settles.
+              const deflection = Math.atan((v.x * cos - v.z * sin) / forward) / rad
+              drift = clamp(drift - deflection, 50)
+              body.heading = steering + deflection + drift
+            }
+          }
+        }
         next.x = wall.point.x
         next.z = wall.point.z
         if (approach > 0.5 && body.time - lastWall > 0.12) {
@@ -193,7 +238,8 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     const bank = -Math.atan(dx * cos - dz * sin) / rad
     const slip = v.x * cos - v.z * sin
     return { position, velocity: { ...v }, heading, speed, lean, grounded, time: time + remainder,
-      downhill, bank, slip, sliding, tuck, material: support?.material, contacts: contacts.splice(0) }
+      downhill, bank, slip, sliding: grounded && sliding, tuck, travelHeading: tune.turnRadius ? heading - drift : undefined,
+      material: support?.material, contacts: contacts.splice(0) }
   }
   return { reset, step, sample, body, surface }
 }

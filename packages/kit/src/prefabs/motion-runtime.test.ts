@@ -10,6 +10,8 @@ const sdk = vi.hoisted(() => ({
   next: 21,
   systems: new Set<(dt: number) => void>(),
   transform: vi.fn(),
+  mark: vi.fn(),
+  hide: vi.fn(),
   remove: vi.fn(),
   sound: vi.fn(),
   burst: vi.fn()
@@ -18,7 +20,9 @@ vi.mock('../../runtime-modules/juice', () => ({ burst: sdk.burst }))
 vi.mock('@dcl/sdk/ecs', () => ({
   engine: { PlayerEntity: 1, CameraEntity: 2, addEntity: () => sdk.next++, removeEntity: sdk.remove,
     addSystem: (f: (dt: number) => void) => sdk.systems.add(f), removeSystem: (f: (dt: number) => void) => sdk.systems.delete(f) },
-  Transform: { getOrNull: () => ({ position: sdk.position }), createOrReplace: sdk.transform },
+  Transform: { getOrNull: () => ({ position: sdk.position }), createOrReplace: sdk.transform, deleteFrom: sdk.hide },
+  MeshRenderer: { setBox: sdk.mark },
+  Material: { setPbrMaterial: vi.fn() },
   AvatarMovementInfo: { getOrNull: () => ({ ...sdk.info, previousStepTime: sdk.time }) },
   MainCamera: { getOrNull: () => sdk.camera, createOrReplace: (_: number, value: typeof sdk.camera) => { sdk.camera = value } },
   VirtualCamera: { get: () => sdk.lens, getMutable: () => sdk.lens, create: (_: number, value: typeof sdk.lens) => { sdk.lens = value } },
@@ -68,6 +72,37 @@ it('replays one takeoff and landing at different render rates and emits one matc
   expect(sdk.burst.mock.calls[0][2].amount).toBeGreaterThan(1)
   expect(sdk.sound.mock.calls[0][1].volume).toBeGreaterThan(0.5)
   expect(sdk.camera.virtualCameraEntity).toBe(8)
+})
+
+it('lays a bounded pair of wheel tracks on the bank only during slip and clears them on exit', () => {
+  const pilot = createMotionController({
+    camera: false, footHeight: 0.15, skidMarks: { track: 0.24, rear: 0.43, width: 0.05 },
+    surface: (x, z) => ({ height: x * 0.1 - z * 0.04, dx: 0.1, dz: -0.04 }),
+    tune: { turnRadius: 10 }
+  })
+  sdk.time = 1 / 60
+  sdk.position.y = 0.15
+  function ride(turn = 0, slide = false, jump = false) {
+    const frame = pilot.update(sdk.time, { drive: 1, turn, slide, jump })!
+    sdk.position = { ...frame.position, y: frame.position.y + 0.15 }
+    return frame
+  }
+  expect(ride(0, true).grounded).toBe(true)
+  for (let i = 0; i < 90; i++) ride()
+  expect(sdk.mark).not.toHaveBeenCalled()
+  for (let i = 0; i < 240; i++) ride(0.7, true)
+  expect(sdk.transform.mock.calls.length).toBeGreaterThan(100)
+  expect(sdk.mark).toHaveBeenCalledTimes(48)
+  for (const [, { position: p }] of sdk.transform.mock.calls) {
+    expect(p.y).toBeCloseTo(p.x * 0.1 - p.z * 0.04 + 0.012, 5)
+  }
+  sdk.transform.mockClear()
+  for (let i = 0; i < 20; i++) ride(1, true, true)
+  expect(sdk.transform).not.toHaveBeenCalled()
+  for (let i = 0; i < 120; i++) ride()
+  expect(sdk.hide).toHaveBeenCalledTimes(48)
+  pilot.stop()
+  expect(sdk.remove).toHaveBeenCalledTimes(48)
 })
 
 it('unwinds a bank gradually on takeoff while responding to a jump on the first step', () => {

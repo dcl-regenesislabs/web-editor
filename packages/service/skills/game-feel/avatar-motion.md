@@ -107,6 +107,10 @@ For guided travel, pass target:{x,z} in m/s instead of drive. Tune
 response for cutbacks and set turnRate:0 to lean without yaw. Use `surface` for the playable profile, `force` for
 extra acceleration and `sweep` for obstacles. The same controller handles
 steering, grip, braking, jump edges, recovery and a damped follow camera.
+For rolling gear use a full-lean radius in metres, e.g. `tune: {turnRadius:12, slideAngle:42}`.
+Use `footHeight` for sole clearance and match `skidMarks: {track, rear, width}` to
+wheel spacing, rear axle offset and tyre width in metres. Choose the slide pose
+from `frame.sliding` so it follows grip and recovery.
 For changes of stance use `camera.offset` on the same sample, e.g.
 `offset: f => ({ up: f.tuck ? -0.6 : 0, side: -0.2 * f.lean })`.
 Use `camera:false` for an independent view. For a track, share one

@@ -35,7 +35,7 @@ export function createFollowCamera(options: FollowOptions = {}) {
     const start = !anchor
     const ease = (seconds: number) => start ? 1 : blend(dt, seconds)
     const lateral = v.x * Math.cos(heading * rad) - v.z * Math.sin(heading * rad)
-    const desired = heading + 24 * lateral / Math.max(speed, 4)
+    const desired = frame.travelHeading ?? (heading + 24 * lateral / Math.max(speed, 4))
     const turn = delta(desired - yaw) * ease(lag * 1.5)
     const limitYaw = (options.turnRate ?? 140) * Math.min(dt, 1 / 15)
     yaw += start ? turn : Math.max(-limitYaw, Math.min(limitYaw, turn))

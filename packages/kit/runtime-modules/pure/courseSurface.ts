@@ -37,10 +37,16 @@ export function courseSurface(track: ReturnType<typeof makeCourse>, width: numbe
   }
 
   function surface(x: number, z: number) {
-    const { distance, right, sin, cos, p } = locate(x, z)
-    const along = -Math.tan(p.downhill * rad)
-    const across = -Math.tan(p.bank * rad) / Math.cos(p.downhill * rad)
-    return { height: track.at(distance, right).y, dx: along * sin + across * cos, dz: along * cos - across * sin, material }
+    const { distance, right, p } = locate(x, z)
+    // A change of bank raises one edge and lowers the other. Sample the rider's line.
+    const a = track.at(distance - 0.1, right), b = track.at(distance + 0.1, right)
+    const lane = track.at(distance, 1)
+    const fx = b.x - a.x, fy = b.y - a.y, fz = b.z - a.z
+    const rx = lane.x - p.x, ry = lane.y - p.y, rz = lane.z - p.z
+    const det = rx * fz - rz * fx
+    const height = p.y + right * ry
+    if (Math.abs(det) < 1e-8) return { height, dx: 0, dz: 0, material }
+    return { height, dx: (ry * fz - rz * fy) / det, dz: (rx * fy - ry * fx) / det, material }
   }
 
   function sweep(_from: Vec3, to: Vec3) {

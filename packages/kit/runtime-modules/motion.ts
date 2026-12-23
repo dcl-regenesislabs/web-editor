@@ -6,6 +6,7 @@ import { createFollowCamera, type FollowOptions } from './pure/follow'
 import { createSurfaceMotion, type Contact, type MotionInput, type MotionOptions } from './pure/motion'
 import { createSpring } from './pure/spring'
 import { createMovementClock, rideFrame } from './ride'
+import { createSkidMarks, type SkidMarks } from './skidMarks'
 
 export { mountGear } from './ride'
 
@@ -16,6 +17,9 @@ interface Cue {
 }
 export interface ControllerOptions extends MotionOptions {
   heading?: number
+  /** Distance from the ride surface to the player's soles, in metres. */
+  footHeight?: number
+  skidMarks?: SkidMarks
   camera?: FollowOptions | false
   onContact?: (event: Contact) => Cue | void
 }
@@ -38,6 +42,7 @@ function retireCameras(dt: number) {
 export function createMotionController(options: ControllerOptions = {}) {
   const sim = createSurfaceMotion(options)
   const clock = createMovementClock()
+  const marks = options.skidMarks && createSkidMarks(options.skidMarks, sim.surface)
   const pitch = createSpring(), roll = createSpring()
   const follow = options.camera === false ? undefined : createFollowCamera(options.camera)
   let camera: Entity | undefined
@@ -65,6 +70,7 @@ export function createMotionController(options: ControllerOptions = {}) {
   function reset(facing = options.heading ?? 0) {
     heading = facing
     clock.reset()
+    marks?.clear()
     follow?.reset()
     active = heldJump = queuedJump = false
   }
@@ -85,8 +91,9 @@ export function createMotionController(options: ControllerOptions = {}) {
   }
 
   function update(dt: number, input: MotionInput) {
-    const at = Transform.getOrNull(engine.PlayerEntity)?.position
-    if (!at) return
+    const player = Transform.getOrNull(engine.PlayerEntity)?.position
+    if (!player) return
+    const at = options.footHeight ? { ...player, y: player.y - options.footHeight } : player
     const info = AvatarMovementInfo.getOrNull(engine.PlayerEntity)
     const body = sim.body
     const distance = Math.hypot(at.x - body.position.x, at.y - body.position.y, at.z - body.position.z)
@@ -122,6 +129,7 @@ export function createMotionController(options: ControllerOptions = {}) {
     })
     if (tick.discontinuity) {
       sim.reset(at, body.heading, undefined, body.time)
+      marks?.clear()
       follow?.reset()
       queuedJump = false
     }
@@ -137,7 +145,7 @@ export function createMotionController(options: ControllerOptions = {}) {
       groundDirection: { x: 0, y: -1, z: 0 }
     }
     if (follow) {
-      const view = follow.update({ ...frame, position: at }, tick.elapsed, sim.surface)
+      const view = follow.update({ ...frame, position: player }, tick.elapsed, sim.surface)
       if (camera === undefined) {
         previous = MainCamera.getOrNull(engine.CameraEntity)?.virtualCameraEntity
         camera = engine.addEntity()
@@ -148,6 +156,7 @@ export function createMotionController(options: ControllerOptions = {}) {
       const lens = VirtualCamera.get(camera)
       if (Math.abs((lens.fov ?? 60) - view.fov) > 0.1) VirtualCamera.getMutable(camera).fov = view.fov
     }
+    marks?.update(frame, at)
     for (const event of frame.contacts) cue(event)
     return { ...frame, movement }
   }

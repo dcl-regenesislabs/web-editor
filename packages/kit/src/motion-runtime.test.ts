@@ -34,6 +34,104 @@ it('keeps a banked downhill run on the same profile as the model and makes braki
   expect(run(hill, { brake: 1 }).speed).toBeLessThan(1)
 })
 
+it('matches the slope under each wheel while a bend changes its banking', () => {
+  const track = makeCourse([[0, 15, 0], [10, 10, 26, 9], [12, 4, 55, -8], [2, 0, 82]])
+  const { surface } = courseSurface(track, 12)
+  for (const right of [-5, 5]) {
+    const at = track.at(42, right)
+    const a = track.at(41.9, right), b = track.at(42.1, right)
+    const floor = surface(at.x, at.z)
+    expect(floor.dx * (b.x - a.x) + floor.dz * (b.z - a.z)).toBeCloseTo(b.y - a.y, 4)
+  }
+})
+
+it('stays in contact beside a rail instead of repeatedly landing on a continuous bend', () => {
+  const track = makeCourse([[0, 18, 0], [11, 12, 27, 4], [35, 6, 53, 3], [43, 2, 79, -6], [31, 0, 101, -5]])
+  const road = courseSurface(track, 10.64)
+  const sim = createSurfaceMotion({ ...road, tune: { turnRadius: 12, drag: 0, friction: 0 } })
+  const start = track.at(35, -5)
+  sim.reset(start, start.heading - 10, { x: 7, y: 0, z: 13 })
+  let airborne = 0
+  for (let i = 0; i < 350; i++) {
+    sim.step(1 / 120, {})
+    if (!sim.body.grounded) airborne++
+  }
+  expect(airborne).toBe(0)
+  expect(sim.sample().contacts.filter(c => c.kind === 'land')).toHaveLength(0)
+})
+
+it('realigns the wheels after a glancing hit instead of pushing against the rail', () => {
+  const road = courseSurface(makeCourse([[0, 0, 0], [0, 0, 50]]), 8)
+  const sim = createSurfaceMotion({ ...road, tune: { turnRadius: 8 } })
+  sim.reset({ ...origin, x: 3.8 }, 30, { x: 6, y: 0, z: 10.4 })
+  for (let i = 0; i < 120; i++) sim.step(1 / 120, {})
+  const recovered = sim.sample()
+  expect(recovered.contacts.filter(c => c.kind === 'impact')).toHaveLength(1)
+  expect(recovered.position.x).toBeLessThan(4)
+  expect(Math.abs(recovered.heading)).toBeLessThan(5)
+  expect(recovered.sliding).toBe(false)
+  expect(recovered.velocity.z).toBeGreaterThan(7)
+})
+
+it('steers rolling equipment by distance, with no pivot at rest or in midair', () => {
+  const sim = createSurfaceMotion({ tune: { turnRadius: 8, drag: 0, friction: 0 } })
+  for (const speed of [0, 2, 4, -2]) {
+    sim.reset(origin, 0, { ...origin, z: speed })
+    sim.body.lean = 1
+    for (let i = 0; i < 120; i++) sim.step(1 / 120, { turn: 1 })
+    expect(sim.sample().heading).toBeCloseTo(speed / 8 * 180 / Math.PI, 4)
+  }
+  sim.reset(origin)
+  for (let i = 0; i < 60; i++) sim.step(1 / 120, { slide: true, turn: -1 })
+  expect(sim.sample()).toMatchObject({ sliding: false, contacts: [], heading: 0 })
+  sim.reset(origin, 0, { ...origin, z: 10 })
+  sim.step(1 / 120, { jump: true })
+  for (let i = 0; i < 45; i++) sim.step(1 / 120, { turn: 1, slide: true })
+  expect(sim.sample()).toMatchObject({ grounded: false, heading: 0, sliding: false })
+})
+
+it('tunes the slide separately from steering and lets the rider countersteer', () => {
+  const sim = createSurfaceMotion({ tune: { turnRadius: 10, slideAngle: 25 } })
+  sim.reset(origin, 0, { ...origin, z: 16 })
+  for (const turn of [1, -1]) {
+    for (let i = 0; i < 100; i++) sim.step(1 / 120, { turn, slide: true })
+    const frame = sim.sample()
+    expect(frame.heading - frame.travelHeading!).toBeCloseTo(turn * 25, 0)
+    expect(frame.slip * turn).toBeLessThan(0)
+  }
+  expect(() => createSurfaceMotion({ tune: { slideAngle: 90 } })).toThrow(/angle/)
+})
+
+it('holds a controlled slide, scrubs speed and regains traction without swinging the camera', () => {
+  const config = { tune: { turnRadius: 8, drag: 0, friction: 0 } }
+  const sim = createSurfaceMotion(config)
+  sim.reset(origin, 0, { ...origin, z: 16 })
+  const camera = createFollowCamera({ lag: 0 })
+  let peak = 0
+  for (let i = 0; i < 210; i++) {
+    sim.step(1 / 120, { turn: 1, slide: true })
+    const { heading, velocity } = sim.body
+    const travel = Math.atan2(velocity.x, velocity.z) * 180 / Math.PI
+    peak = Math.max(peak, Math.abs(heading - travel))
+  }
+  const skid = sim.sample()
+  expect(peak).toBeGreaterThan(25)
+  expect(peak).toBeLessThan(55)
+  expect(skid.sliding).toBe(true)
+  expect(skid.contacts.map(c => c.kind)).toEqual(['slide'])
+  expect(skid.speed).toBeLessThan(13)
+  const view = camera.update(skid, 1 / 60, sim.surface)
+  expect(view.yaw).toBeCloseTo(Math.atan2(skid.velocity.x, skid.velocity.z) * 180 / Math.PI, 1)
+  for (let i = 0; i < 100; i++) sim.step(1 / 120, {})
+  const grip = sim.sample()
+  expect(grip.sliding).toBe(false)
+  expect(Math.abs(grip.slip)).toBeLessThan(0.05)
+  expect(grip.contacts).toEqual([])
+  expect(grip.velocity.z).toBeGreaterThan(0)
+  sim.reset(origin)
+  expect(sim.sample()).toMatchObject({ heading: 0, slip: 0, contacts: [] })
+})
+
 it('carries momentum across ice and loses grip while skidding, then regains control', () => {
   const turn = { turn: 0.5 }
   const ice = run({ surface: () => ({ height: 0, grip: 0.08, material: 'ice' }) }, turn)

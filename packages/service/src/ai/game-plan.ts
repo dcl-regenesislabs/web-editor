@@ -213,6 +213,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     if (plan.avatarClips.some(c => object(c) && c.playback === 'movement')) {
       sections.push('One local movement owner. Align the player with the starting surface before entry. Import { createMotionController } from "./runtime/motion". Create once, tune the feel and extend only missing mechanics. ' +
         'pilot = createMotionController({heading:0,tune:{acceleration:7,response:9,braking:12,turnRate:100,grip:14,drag:.018,friction:.45,gravity:9.81,jumpSpeed:5,maxSpeed:32},camera:{distance:4.8,height:2.4,lag:.09,fov:58,widen:12}}). ' +
+        'For wheeled travel set tune.turnRadius (full-lean metres) and tune.slideAngle (degrees below 90). Use drive, turn and slide. Set footHeight to sole clearance, skidMarks:{track,rear,width} to wheel spacing, rear offset and tyre width in metres. ' +
         'For dynamic framing use camera.offset: f => ({up:f.tuck?-.6:0,side:-.2*f.lean,back:0}) in metres, already damped. Keep the shared camera for follow views. Heading degrees from +Z, positive right. Default floor is flat at entry. ' +
         'For varied ground or water pass surface(x,z,seconds) returning {height,dx,dz,rise,grip,material} (height derivatives per metre X,Z and per second, grip multiplier) or undefined over gaps. ' +
         'Optional force(body,input) returns extra acceleration {x,y,z}. sweep(from,to,time) returns a blocking {point,normal,material,bounce} or undefined. ' +
