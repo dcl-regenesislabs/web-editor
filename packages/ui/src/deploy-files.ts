@@ -1,5 +1,6 @@
 // What a deployment weighs file by file, and which of those files the published scene does without: what the
 // assistant reads to make a scene fit where it is published, and the only files it may delete.
+import { flushPendingSave } from './core/autosave'
 import { log } from './log'
 import { deleteProjectFile, olderBuilds, unplacedMasters, unusedModelFiles } from './project-file-use'
 import { measurePublished } from './scene-budget'
@@ -24,6 +25,9 @@ async function spareFiles(): Promise<Map<string, SpareUse>> {
 }
 
 async function published(): Promise<{ bytes: number; files: number; sizes: ReadonlyMap<string, number>; contents: ReadonlyMap<string, string> }> {
+  // The host measures the saved scene, as a publish does, and which versions of a model it leaves out is read off
+  // the saved composite: one that waits in the save's debounce would count the models of a moment ago.
+  if (!(await flushPendingSave()).ok) throw new Error('The scene could not be saved, so what a publish uploads cannot be measured. Try again.')
   const measured = await measurePublished()
   if (measured?.sizes === undefined) throw new Error('This editor cannot measure what a publish uploads.')
   return { bytes: measured.bytes, files: measured.files, sizes: measured.sizes, contents: measured.contents ?? new Map() }

@@ -1,9 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { files, removed, texts, failing, same } = vi.hoisted(() => ({
+const { files, removed, texts, failing, same, save } = vi.hoisted(() => ({
   files: new Map<string, number>(), removed: [] as string[][], texts: new Map<string, string>(), failing: new Set<string>(),
   // paths that hold the same bytes as another, by a content id they share
-  same: new Map<string, string>()
+  same: new Map<string, string>(),
+  // an edit still waiting to be saved, and whether saving works
+  save: { pending: null as (() => void) | null, ok: true }
+}))
+vi.mock('./core/autosave', () => ({
+  flushPendingSave: async () => {
+    if (save.ok) save.pending?.()
+    save.pending = null
+    return { pending: true, ok: save.ok }
+  }
 }))
 vi.mock('./engine/datalayer', () => ({
   dataLayerListFiles: async () => [...files.keys()],
@@ -30,6 +39,7 @@ const SIGN = 'models/sign.glb'
 
 beforeEach(() => {
   files.clear(); removed.length = 0; texts.clear(); failing.clear(); same.clear()
+  save.pending = null; save.ok = true
   for (const [path, size] of [[MASTER, 30 * MB], [COPY, 2 * MB], [PRIOR, 20 * MB], [ORPHAN, 5 * MB], [SIGN, 1536], ['src/index.ts', 100], ['scene.json', 10]] as const) files.set(path, size)
   texts.set('src/index.ts', `GltfContainer.create(e, { src: '${SIGN}' })`)
   state.snapshot = { '512': { GltfContainer: { src: COPY } } }
@@ -71,6 +81,15 @@ describe('what a deployment weighs', () => {
     expect(size.deletable.files.map((file) => file.path)).toEqual([MASTER, PRIOR, ORPHAN, TWIN, SPARE_SIGN])
     expect([size.megabytes, size.files, size.deletable.megabytes]).toEqual([57, 8, 55])
     expect((await deleteSpareFiles([MASTER, PRIOR, ORPHAN, TWIN, SPARE_SIGN])).megabytes).toBe(2)
+  })
+
+  it('measures the scene as last edited, not as last saved', async () => {
+    // a file the host does not see until the pending save writes it
+    save.pending = () => files.set('assets/scene/main.composite', 3 * MB)
+    expect((await deploySize()).megabytes).toBe(60)
+    save.pending = () => files.set('assets/scene/main.composite', 4 * MB)
+    save.ok = false
+    await expect(deploySize()).rejects.toThrow('could not be saved')
   })
 
   it('says how many deletable files it left out of a long list', async () => {
