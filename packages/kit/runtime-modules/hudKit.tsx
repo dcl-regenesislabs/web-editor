@@ -25,7 +25,7 @@
 // The pieces move on their own (./uiMotion): a chip's value kicks when it changes and a whole number counts up
 // (`still` turns that off, as the timer does).
 // A chip without `width` grows from 200 to hold its label and value on one line, up to HUD_COLUMN_WIDTH: past
-// that a long label wraps.
+// that a short label can sit above the value and a long label wraps.
 import ReactEcs, { UiEntity, type UiTransformProps } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
@@ -61,7 +61,10 @@ function toneColor(theme: UiTheme, tone: HudTone | undefined): UiColor {
   return theme.text
 }
 
-export function hudChipHeight(): number {
+type HudChipProps = { value: string; label?: string; icon?: string; tone?: HudTone; width?: number; id?: string; theme?: UiTheme; still?: boolean }
+
+export function hudChipHeight(props?: HudChipProps): number {
+  if (props !== undefined) return chipLayout(props).height
   const size = uiSizes('hud')
   return labelHeight(1, size.text, BODY_LINE) + 2 * size.pad
 }
@@ -71,34 +74,46 @@ export function formatClock(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
 }
 
-export function HudChip(props: { value: string; label?: string; icon?: string; tone?: HudTone; width?: number; id?: string; theme?: UiTheme; still?: boolean }) {
+function chipLayout(props: HudChipProps) {
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('hud')
-  const height = hudChipHeight()
-  const iconSize = height - 2 * size.pad
+  const iconSize = labelHeight(1, size.text, BODY_LINE)
   const pad = sidePad(theme.art, 'chip', props.width ?? HUD_COLUMN_WIDTH, size.pad * 1.5)
   const fit = hudChipWidth({ label: props.label, value: props.value, icon: props.icon !== undefined }, { ...size, pad: pad / 1.5 }, iconSize, props.width ?? HUD_COLUMN_WIDTH,
     { label: fontWidth(theme.art?.fonts.body), value: fontWidth(theme.art?.fonts.button) })
+  const labelBox = fit.stacked ? labelHeight(1, size.small, BODY_LINE) : iconSize
+  const height = iconSize + 2 * size.pad + (fit.stacked ? labelBox : 0)
+  return { theme, size, pad, iconSize, fit, labelBox, height }
+}
+
+export function HudChip(props: HudChipProps) {
+  const { theme, size, pad, iconSize, fit, labelBox, height } = chipLayout(props)
   // a changed value kicks and a whole number counts up to it (./uiMotion)
   const key = props.id ?? `hud-chip:${props.label ?? ''}`
   const shown = props.still === true ? props.value : countedValue(key, props.value)
   const kick = props.still === true ? 1 : kickScale(changedFor(key, props.value))
   const face = chipFace(theme, theme.panel)
-  // a fixed width leaves the label its share: past that both shrink rather than run into each other
+  const inset = fit.stacked ? size.pad : 0
   const total = props.width ?? fit.width
   const free = total - 2 * pad - (props.icon === undefined ? 0 : iconSize + size.gap) - (props.label === undefined ? 0 : size.gap)
   const bodyFont = theme.art?.fonts.body
   const valueFace = { font: theme.art?.fonts.button, mono: true }
-  const labelRoom = props.label === undefined ? 0 : Math.round(Math.min(lineRoom(props.label, size.small, { font: bodyFont }), Math.max(free * 0.5, free - lineRoom(props.value, size.text, valueFace),
-    // both short of room: the value gives way down to its least size before the label is cut
-    Math.min(lineRoom(props.label, leastText(size.small), { font: bodyFont }), free - lineRoom(props.value, leastText(size.text), valueFace)))))
-  return <ThemedEntity uiTransform={{ width: total, height, flexDirection: 'row', alignItems: 'center', padding: { left: pad, right: pad },
+  let labelRoom = fit.label
+  if (props.label !== undefined && !fit.stacked) {
+    const minimum = Math.min(lineRoom(props.label, leastText(size.small), { font: bodyFont }), free - lineRoom(props.value, leastText(size.text), valueFace))
+    const available = Math.max(free * 0.5, free - lineRoom(props.value, size.text, valueFace), minimum)
+    labelRoom = Math.round(Math.min(lineRoom(props.label, size.small, { font: bodyFont }), available))
+  }
+  return <ThemedEntity uiTransform={{ width: total, height, flexDirection: fit.stacked ? 'column' : 'row', alignItems: 'center',
+    padding: { left: pad, right: pad, top: inset, bottom: inset },
     ...face.shape, flexShrink: 0, pointerFilter: 'none' }} uiBackground={face.background}>
     {props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
       uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: toneColor(theme, props.tone) }} />}
-    {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={iconSize} room={labelRoom} font={theme.art?.fonts.body} uiTransform={{ margin: { right: size.gap }, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
-    <UiText value={shown} color={toneColor(theme, props.tone)} size={size.text * kick} height={iconSize} mono room={free - labelRoom} font={theme.art?.fonts.button}
-      align={props.label === undefined && props.icon === undefined ? 'middle-center' : 'middle-right'}
+    {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={labelBox} room={labelRoom} font={bodyFont}
+      align={fit.stacked ? 'middle-center' : 'middle-left'}
+      uiTransform={{ margin: { right: fit.stacked ? 0 : size.gap }, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
+    <UiText value={shown} color={toneColor(theme, props.tone)} size={size.text * kick} height={iconSize} mono room={fit.stacked ? fit.value : free - labelRoom} font={theme.art?.fonts.button}
+      align={fit.stacked || (props.label === undefined && props.icon === undefined) ? 'middle-center' : 'middle-right'}
       uiTransform={props.id === undefined ? undefined : { elementId: props.id }} />
   </ThemedEntity>
 }

@@ -1,7 +1,21 @@
 import { expect, it } from 'vitest'
-import { applyAssistantSettings, applySettings, compositeFixes, extractSettings, saveSettings } from './scene-json'
+import { applyAssistantSettings, applySettings, compositeFixes, extractSettings, previewLayout, saveSettings } from './scene-json'
 
 const raw = { display: { title: 'Tower' }, scene: { parcels: ['0,0'], base: '0,0' }, main: 'bin/index.js' }
+
+it('refreshes the preview when landscape visibility changes on the same parcels', () => {
+  const closed = applyAssistantSettings(raw, { landscapeTerrain: false })
+  expect(previewLayout(closed)).not.toEqual(previewLayout(raw))
+  expect(previewLayout(applyAssistantSettings(closed, { title: 'Valley' }))).toEqual(previewLayout(closed))
+  expect(previewLayout(applyAssistantSettings(closed, { landscapeTerrain: true }))).toEqual(previewLayout(raw))
+})
+
+it('hides the surrounding landscape for a closed map and preserves it on later edits', () => {
+  const enclosed = applyAssistantSettings(raw, { landscapeTerrain: false })
+  expect(enclosed).toEqual({ ...raw, landscapeTerrain: false })
+  expect(applyAssistantSettings(enclosed, { title: 'Valley' }).landscapeTerrain).toBe(false)
+  expect(() => applyAssistantSettings(raw, { landscapeTerrain: 'false' })).toThrow('landscapeTerrain')
+})
 
 it('lets the assistant grow the scene into one connected area, keeping its base and the rest of scene.json', () => {
   expect(applyAssistantSettings(raw, { parcels: ['0,0', '1,0', '0,1', '1,1'] })).toEqual({

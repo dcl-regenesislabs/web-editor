@@ -46,7 +46,7 @@ import { webBuiltinPrefabs } from './builtin-prefabs'
 import { runtimeTypes } from './bundled'
 import { newSceneFiles } from './template-models'
 import { type ProjectFiles, createPrefabLibrary, parseRef } from './prefab-library'
-import { type Preview, browserSecret, createPreviews, previewMachineId } from './preview'
+import { type Preview, browserSecret, clearClosedPreviews, createPreviews, previewMachineId } from './preview'
 import { createPhonePreview, mobilePreviewEntry, previewEnvironment } from './phone-preview'
 import { createPhoneTunnel } from './phone-tunnel'
 import { waitForPreviewLayout } from './preview-layout'
@@ -67,6 +67,7 @@ import {
   imageDataUrl,
   laysOutLand,
   parseSceneJson,
+  previewLayout,
   sceneJsonBytes,
   saveSettings,
   spawnWorldPosition
@@ -170,12 +171,10 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
   }
 
   // a preview realm is readable by any scene on this origin: drop what no open project needs
-  async function clearPreviews(keep: string | null): Promise<void> {
+  async function clearPreviews(): Promise<void> {
     const root = new URL('preview/', host.pageDir).href
     const cache = await caches.open(PREVIEW_CACHE_NAME)
-    for (const request of await cache.keys()) {
-      if (request.url.startsWith(root) && (keep === null || !request.url.startsWith(keep))) await cache.delete(request)
-    }
+    await clearClosedPreviews(cache, root, store)
   }
   // opens and closes run one at a time; a newer one makes an older one's answer moot
   let generation = 0
@@ -190,19 +189,18 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       assets: createAssetRequests({ files: () => open.files, write: (path, bytes, expected, signal) => writeFile(open.id, path, bytes, { expected, signal }) }),
       scene: (request, signal) =>
         browserSceneRequest(request, signal, async (settings) => {
-          const layout = (raw: ReturnType<typeof parseSceneJson>) => JSON.stringify([raw?.scene?.parcels, raw?.scene?.base])
           await flushPendingSave()
-          const before = layout(parseSceneJson(await readFile(open.id, 'scene.json')))
+          const before = previewLayout(parseSceneJson(await readFile(open.id, 'scene.json')))
           const side = laysOutLand(settings) ? await publisher?.guestLandSide() : null
           await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings, open.files, side ?? undefined))
           const raw = parseSceneJson(await readFile(open.id, 'scene.json'))
           // state.scene is what the engine loaded: patch the new name so the top bar shows it now
           if (state.scene !== undefined && raw?.display?.title !== undefined && raw.display.title !== state.scene.title) state.scene = { ...state.scene, title: raw.display.title }
-          const moved = layout(raw) !== before
+          const layoutChanged = previewLayout(raw) !== before
           const parcels = raw?.scene?.parcels ?? []
           const previewParcels = parcels.map(p => p.split(',').map(Number).join(','))
           const live = state.scene?.parcels.map(p => `${p.x},${p.y}`).sort().join(';')
-          if (moved || live !== [...previewParcels].sort().join(';')) {
+          if (layoutChanged || live !== [...previewParcels].sort().join(';')) {
             if (!(await open.flush())) throw new Error(`The scene did not build${open.failure() === null ? '' : `: ${open.failure()}`}. Fix that and retry sceneSettings to load the new parcels.`)
             signal.throwIfAborted()
             const realmId = await previewIdOf(open.id)
@@ -366,7 +364,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     notify()
     void assistantOffer.probe()
     void sync.refresh(true)
-    void clearPreviews(currentRealm).catch((error: unknown) => console.warn('[editor] could not clear the previews', error))
+    void clearPreviews().catch((error: unknown) => console.warn('[editor] could not clear the previews', error))
   }, ACCOUNT_POLL_MS)
   // a tab being hidden may be a tab being closed: send what is waiting
   const onHidden = (): void => {
@@ -591,7 +589,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         leave()
         emit({ type: 'sessionStarted' })
         log('■ Scene closed')
-        await clearPreviews(null).catch((error: unknown) => console.warn('[editor] could not clear the previews', error))
+        await clearPreviews().catch((error: unknown) => console.warn('[editor] could not clear the previews', error))
       }),
     getState: async (): Promise<HostState> => {
       const records = await store.list()

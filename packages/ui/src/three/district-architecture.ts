@@ -6,7 +6,7 @@ import type { LibraryName } from './materials'
 
 export type Surface = (
   name: LibraryName,
-  options?: { color?: T.ColorRepresentation; roughness?: number }
+  options?: { color?: T.ColorRepresentation; roughness?: number; metalness?: number }
 ) => T.MeshStandardMaterial
 type Parent = T.Object3D
 export function architecture(input: unknown, surface: Surface) {

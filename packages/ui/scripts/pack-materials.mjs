@@ -80,7 +80,10 @@ for (const [name, id] of Object.entries({ ...SETS, ...POLY_HAVEN })) {
         for (let i = 0; i < px.data.length; i += 4) for (let c = 0; c < 3; c++) px.data[i + c] = Math.min(255, (px.data[i + c] * 0.4) / mean)
         g.putImageData(px, 0, 0)
       }
-      return jpg(canvas, 0.85)
+      const total = [0, 0, 0]
+      for (let i = 0; i < px.data.length; i += 4) for (let c = 0; c < 3; c++) total[c] += px.data[i + c]
+      const hex = total.map((t) => Math.round(t / (px.data.length / 4)).toString(16).padStart(2, '0')).join('')
+      return { file: await jpg(canvas, 0.85), mean: '#' + hex }
     }
     const average = async (src) => {
       if (src === null) return 0
@@ -105,8 +108,9 @@ for (const [name, id] of Object.entries({ ...SETS, ...POLY_HAVEN })) {
     let finish = ''
     for (const byte of finishBytes) finish += String.fromCharCode(byte)
     // relief carries geometry, not colour: 512 px is enough, but it needs a higher quality than colour
+    const large = await colour(1024)
     return {
-      color: { 1024: await colour(1024), 512: await colour(512) },
+      color: { 1024: large.file, 512: (await colour(512)).file }, mean: large.mean,
       normal: await jpg((await draw(normal, 512))[0], 0.92),
       roughness: await average(rough), metalness: await average(metal), finish: btoa(finish)
     }
@@ -121,7 +125,7 @@ for (const [name, id] of Object.entries({ ...SETS, ...POLY_HAVEN })) {
   }
   const finish = bytes(packed.finish)
   fs.writeFileSync(path.join(out, `T_${pascal(name)}_RM.png`), finish)
-  properties[name] = { roughness: packed.roughness, metalness: packed.metalness }
+  properties[name] = { roughness: packed.roughness, metalness: packed.metalness, average: packed.mean }
   console.log(name, id, `${Math.round((color.length + normal.length + finish.length) / 1024)} KB`, `finish ${Math.round(finish.length / 1024)} KB`)
 }
 if (!values['finish-only']) fs.writeFileSync(path.join(out, 'properties.json'), `${JSON.stringify(properties, null, 2)}\n`)
@@ -139,8 +143,8 @@ The original 21 sets are from [ambientCG](https://ambientcg.com), released under
 [Poly Haven](https://polyhaven.com/a/white_oak_veneer), also [CC0](https://polyhaven.com/license). Each supplies:
 \`T_<Name>_D.jpg\` (colour, 1024 px unless the pair would pass 700 KB, then 512) and \`T_<Name>_N.jpg\`
 (relief, 512 px), plus \`T_<Name>_RM.png\` (512 px, roughness in green, metalness in blue, linear data).
-The scan's roughness and metalness also have scalar fallbacks in \`properties.json\`, and a dark
-scan's colour is lifted to a mid brightness.
+The scan's roughness and metalness also have scalar fallbacks in \`properties.json\`, next to
+the average colour. A dark scan's colour is lifted to a mid brightness.
 Regenerate with \`node packages/ui/scripts/pack-materials.mjs\`; \`--finish-only\` preserves existing color and normal maps.
 Use \`--cdp http://localhost:9222\` to connect to a dedicated test browser.
 

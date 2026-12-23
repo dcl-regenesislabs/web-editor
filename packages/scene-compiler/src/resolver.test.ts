@@ -34,9 +34,9 @@ describe('resolving a scene against the SDK snapshot', () => {
       ['@dcl/sdk', '/scene/src', 'import', `${sdk}/index.js`],
       ['@dcl/sdk/ecs', '/scene/src', 'import', `${sdk}/ecs.js`],
       ['@dcl/sdk/react-ecs', '/scene/src', 'import', `${sdk}/react-ecs.js`],
-      ['@dcl/ecs/dist-cjs/engine/entity', '/scene', 'require', `${sdk}/node_modules/@dcl/ecs/dist-cjs/engine/entity.js`],
-      ['protobufjs/minimal', `${sdk}/node_modules/@dcl/ecs/dist/serialization`, 'import', `${sdk}/node_modules/protobufjs/minimal.js`],
-      ['react', `${sdk}/node_modules/@dcl/react-ecs/dist`, 'import', '/scene/node_modules/react/index.js'],
+      ['@dcl/ecs/dist-cjs/engine/entity', '/scene', 'require', '/scene/node_modules/@dcl/ecs/dist-cjs/engine/entity.js'],
+      ['protobufjs/minimal', '/scene/node_modules/@dcl/ecs/dist/serialization', 'import', '/scene/node_modules/protobufjs/minimal.js'],
+      ['react', '/scene/node_modules/@dcl/react-ecs/dist', 'import', '/scene/node_modules/react/index.js'],
       ['@dcl/asset-packs', '/scene', 'require', '/scene/vendor/asset-packs-stub/dist/index.js'],
       ['@dcl/asset-packs/dist/scene-entrypoint', '/scene/src', 'import', '/scene/vendor/asset-packs-stub/dist/scene-entrypoint.js']
     ]

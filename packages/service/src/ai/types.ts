@@ -24,7 +24,7 @@ export interface TurnClose {
   sentBack(): void
 }
 
-/** Answers a tool that did not run because its turn is closing. */
+/** A refused tool never reached the editor. */
 export class ToolRefused extends Error {}
 
 export interface AssistantAgent {

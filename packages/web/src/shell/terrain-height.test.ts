@@ -45,6 +45,13 @@ it.each([5123, 5125])('checks an existing low spawn and raises new assistant spa
   expect(sceneInspection(files)).toMatchObject({ hints: [] })
 })
 
+it('raises a buried game spawn on the exported district terrain too', () => {
+  const files = project(5123)
+  files.set('models/src/terrain.js', new TextEncoder().encode('const district = {"map":{"areas":[]}}\nconst spots = addons.district(root, clips, district, "ground")'))
+  const next = applyAssistantSettings({}, input, files)
+  expect(next.spawnPoints?.map(p => p.position)).toEqual([{ ...below, y: 1.1 }, above, outside])
+})
+
 it('preserves manual spawn settings, unrelated edits, custom terrain and unreadable surfaces', () => {
   const files = project(5123)
   expect(applyAssistantSettings(input, { permissions: [] }, files).spawnPoints).toEqual(input.spawnPoints)

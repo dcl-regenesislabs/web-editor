@@ -2,8 +2,8 @@
 // builds it (dcl-catalyst-client's DeploymentBuilder): the files the ignore rules
 // leave, each named by its content hash, listed in an entity file whose own hash
 // is the entity id the wallet signs.
-import { LOCK_FILE, publishableFiles } from '@dcl-editor/scene-compiler'
 import { contentCid } from '@dcl-editor/contract/cid'
+import { publishedPaths } from '../shell/published-paths'
 import { type RawSceneJson, parseSceneJson } from '../shell/scene-json'
 import { PublishError } from './errors'
 
@@ -37,17 +37,16 @@ const invalid = (message: string): PublishError => new PublishError('invalid-sce
 
 // The files a deployment carries: the project's and the build's, minus what
 // .dclignore and sdk-commands' own rules leave out, and minus the package lock.
-function deployableFiles(
+async function deployableFiles(
   files: ReadonlyMap<string, Uint8Array>,
   outputs: ReadonlyMap<string, Uint8Array>
-): Map<string, Uint8Array> {
+): Promise<Map<string, Uint8Array>> {
   const all = new Map([...files, ...outputs])
-  const dclignore = files.get('.dclignore')
-  const kept = publishableFiles(all.keys(), dclignore === undefined ? undefined : new TextDecoder().decode(dclignore))
+  const kept = await publishedPaths(all)
   const out = new Map<string, Uint8Array>()
   for (const path of kept.sort()) {
     const bytes = all.get(path)
-    if (bytes !== undefined && path !== LOCK_FILE) out.set(path, bytes)
+    if (bytes !== undefined) out.set(path, bytes)
   }
   return out
 }
@@ -108,7 +107,7 @@ export async function buildDeployment(input: {
   const scene = parseSceneJson(input.files.get('scene.json'))
   if (scene === null) throw invalid('scene.json is missing or is not valid JSON.')
   if (scene.worldConfiguration?.name !== input.world) throw invalid(`scene.json does not name ${input.world} as its world.`)
-  const content = deployableFiles(input.files, input.outputs)
+  const content = await deployableFiles(input.files, input.outputs)
   const pointers = checkScene(scene, content)
   // the version the build used, never one an imported scene.json claims
   const { sdkVersion: _claimed, ...described } = scene

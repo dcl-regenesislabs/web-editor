@@ -1,7 +1,36 @@
 import type { SceneBuildEvent } from '@dcl-editor/contract'
 import * as compiler from '@dcl-editor/scene-compiler'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createPreviews } from './preview'
+import { memoryProfile } from '../store/memory-backend'
+import { ProjectStore } from '../store/project-store'
+import { clearClosedPreviews, createPreviews } from './preview'
+
+it('cleans closed previews without taking a running game offline in another tab', async () => {
+  const backend = memoryProfile()
+  const editing = new ProjectStore(backend)
+  const closing = new ProjectStore(backend)
+  const { id } = await editing.create('Festival', [])
+  await editing.patch(id, { previewId: 'festival' })
+  await editing.open(id)
+  const train = await closing.create('Train', [])
+  await closing.open(train.id)
+  const root = 'https://editor.test/app/preview/'
+  const keys = new Set(['festival/manifest', 'festival/content/scene', train.id + '/manifest', 'obsolete/manifest', '/another/preview/manifest']
+    .map(path => new URL(path, root).href))
+  const cache = {
+    keys: async () => [...keys].map(url => new Request(url)),
+    delete: async (request: Request) => keys.delete(request.url)
+  }
+  await clearClosedPreviews(cache, root, closing)
+  expect([...keys]).toEqual([root + 'festival/manifest', root + 'festival/content/scene', root + train.id + '/manifest', 'https://editor.test/another/preview/manifest'])
+  closing.close(train.id)
+  await clearClosedPreviews(cache, root, closing)
+  expect(keys.has(root + train.id + '/manifest')).toBe(false)
+  expect(keys.has(root + 'festival/content/scene')).toBe(true)
+  editing.close(id)
+  await clearClosedPreviews(cache, root, closing)
+  expect([...keys]).toEqual(['https://editor.test/another/preview/manifest'])
+})
 
 // the build worker and the Cache API belong to the browser
 vi.mock('@dcl-editor/scene-compiler', async (importOriginal) => ({

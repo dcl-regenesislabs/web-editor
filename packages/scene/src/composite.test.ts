@@ -1,5 +1,26 @@
 import { describe, it, expect } from 'vitest'
 import { buildComposite, isAuthoredEntity } from './composite'
+import { state } from './state'
+
+it('saves the native environment on the root for Play and reopening', () => {
+  const sky = {
+    SkyboxTime: { fixedTime: 79200 },
+    GlobalLight: { ambientBrightness: 0.6 },
+    Skybox: { stars: { brightness: 2 } },
+    Sun: { visible: false },
+    EnvironmentFog: { density: 0.05 }
+  }
+  const previous = state.componentNames
+  try {
+    state.componentNames = Object.keys(sky)
+    const { components } = JSON.parse(buildComposite({ '0': sky }))
+    for (const [name, json] of Object.entries(sky)) {
+      expect(components).toContainEqual(expect.objectContaining({ name: 'core::' + name, data: { 0: { json } } }))
+    }
+  } finally {
+    state.componentNames = previous
+  }
+})
 
 describe('isAuthoredEntity', () => {
   it('treats the scene root (0) as authored', () => {
