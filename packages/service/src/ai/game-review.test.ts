@@ -22,6 +22,12 @@ function validated() {
   return turn
 }
 
+it('counts saved drawings and applied review fixes as project changes', () => {
+  expect(changesProject('draw_ui_style', {})).toBe(true)
+  expect(changesProject('apply_review', { apply: ['F1'] })).toBe(true)
+  expect(changesProject('apply_review', { skip: [{ id: 'F1', why: 'Already fixed' }] })).toBe(false)
+})
+
 it('records file-only emotes without requesting a picture or build of an unchanged scene', () => {
   const { review, saw } = watched()
   const clip = { type: 'buildModel', avatar: true, name: 'Reach' }

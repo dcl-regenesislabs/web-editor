@@ -81,7 +81,7 @@ Rules for modules in this folder:
 | `upgrades` | each player's upgrade levels, saved in `game.playerData` and published for present players; the script API (`levelOf`, `myLevel`, `onUpgrade`, `setUpgradeLevel`); the Shop and the Resource Node start it |
 | `pure/upgradeRules` | upgrades: the "Name > price / price" list, buying the next level (checks, spend, raise, refund), and how much faster a level makes a gather |
 | `dailyReward` | Daily Rewards: each pays a player once every `hours` into their Wallet, the next of its rewards for each day in a row and day 1 again after a missed one; the server settles each claim and keeps streaks in player data; the script API (`dailyStatusOf`, `claimDaily`, `onDailyClaim`) and the chest's prompt, line and toasts (`mountDailyRewardHud`); the Daily Reward registers into it |
-| `gameScreens` | ready-made game screens on `dclKit`'s modal: results (`mountResults`, `ResultsScreen`), a reward (`showReward`), a countdown (`showCountdown`), a dialog (`showDialog`) and a leaderboard window (`LeaderboardScreen`); `.tsx` |
+| `gameScreens` | ready-made game screens on `dclKit`'s modal: results (`mountResults`, `ResultsScreen`), a reward (`showReward`), a countdown (`showCountdown`, `closeCountdown`), a dialog (`showDialog`) and a leaderboard window (`LeaderboardScreen`); `.tsx` |
 | `pure/gameScreens` | the screens' sizes, a countdown's steps and a dialog's lines |
 | `pure/dailyRules` | a claim's order (record, pay, undo), the streak and the countdown, and the rewards list |
 | `pure/walletRules` | the wallet rules: earn up to a ceiling, spend all or nothing, repair of what storage or the wire returns, and the Sell Point's price list |
@@ -99,6 +99,7 @@ Rules for modules in this folder:
 | `pure/uiMotion` | the curves and timings: a window unfolding (brackets, panel, landing title) and its staggered content, a press's dip, a hover's lift, a main button's shimmer, a value's kick and count-up, a toast's drop-in |
 | `screenWindow` | the Window prefab's windows: title, text, image and up to three buttons, drawn as dcl-one's Modal with `dclKit`, opened on start, on entering a zone or from a script (`openWindow`, `closeWindow`, `isWindowOpen`, `onWindowButton`), every box a fixed size; client only; `.tsx` |
 | `dclKit` | dcl-one's UI components ported to React-ECS, each sizing itself from its props: `DclModal` (title, description, image, actions, close), `DclButton`, `DclCloseButton`, `DclTag`, `DclProgressBar`, `DclToast` and `showDclToast`, `DclSwitch`, `DclCheckbox`, `DclTabs` (pill, underline), `DclDropdown`, `DclInput`, in Decentraland's brand colors or the scene's UI Theme; client only; `.tsx` |
+| `windowShape`, `pure/windowShape` | the scroll, sign and shield windows of a drawn UI Theme style, and the objects beside them; the kit's modals and windows use them |
 | `pure/dclModalLayout` | the measurements of dcl-one's Modal for desktop and phone, and `dclModalLayout`, which sizes each part of a modal from its content |
 | `pure/dclUi` | Decentraland's design tokens (semantic colors, the palette under them, radii, spacing) generated from dcl-one `library/ui/foundations` by `scripts/sync-dcl-ui.mjs` |
 | `hudLayout` | the one screen layout every HUD shares: stacking columns clear of the phone touch controls (the right one ends above the action buttons), full-screen windows that hide them, the touch buttons the scene declares, and an elementId on every item for the mobile check; `.tsx` |
@@ -124,7 +125,7 @@ Rules for modules in this folder:
 | `playerMarkers` | a coloured badge over any player's head (team, role, rank) that phones draw too, unlike AvatarNametag; client only |
 
 `spawner.ts` reproduces `@dcl/sdk-commands/dist/logic/runtime-script.js` (the
-templates' pin, installed in the repo under `@dcl/sdk-auth`) so a clone's scripts
+same pin as the templates and editor scene) so a clone's scripts
 start exactly the way a placed entity's do. That file is pinned per-commit and moves
 without notice, which is why `packages/kit/src/runtime-spawner.test.ts` asserts the
 expressions `spawner.ts` copies from it and pins the runner's version and sha256 in

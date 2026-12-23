@@ -302,7 +302,7 @@ export function createBrowserAssistant(options: {
             `(${side * 16} × ${side * 16} m). Design within that.`])
         ]
         const context = notes.length === 0 ? params.context : [params.context, ...notes].filter(Boolean).join('\n\n')
-        send({ kind: 'prompt', turnId: turn.id, projectId: project.id, params: { ...params, context }, memory })
+        send({ kind: 'prompt', turnId: turn.id, projectId: project.id, params: { ...params, context }, memory, supportsGameWorld: true })
       } catch (error) {
         if (active === turn) finish(false, error instanceof Error ? error.message : 'Could not start the assistant.', 'start_failed')
       }

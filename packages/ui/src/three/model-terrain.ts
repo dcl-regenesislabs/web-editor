@@ -1,18 +1,16 @@
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
-import { MAX_CANOPY } from '../../../contract/src/district'
+import { DEFAULT_SEA_LEVEL, SEA_CLEARANCE, LAND_EDGES, LANDMARK_SHAPES, maxPathBend, MAX_CANOPY, MAX_PATH_GRADE } from '../../../contract/src/district'
 import { MODEL_LIMITS } from './protocol'
 import { treeKind, type TreeKind } from './model-nature'
 
 export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; through?: boolean; lake?: boolean; footprint?: { width: number; depth: number } }
 export interface TerrainPath { from: string; to: string; width?: number; bend?: number }
-const TERRAIN_EDGES = ['rim', 'sea', 'drop', 'open'] as const
 const TERRAIN_STYLES = ['hills', 'dunes', 'ridges', 'terraces'] as const
-const FEATURE_KINDS = ['volcano', 'mesa', 'spire', 'crater'] as const
-export type TerrainEdge = (typeof TERRAIN_EDGES)[number]
+export type TerrainEdge = (typeof LAND_EDGES)[number]
 export type TerrainStyle = (typeof TERRAIN_STYLES)[number]
-export interface TerrainFeature { kind: (typeof FEATURE_KINDS)[number]; x: number; z: number; radius: number; height: number }
+export interface TerrainFeature { kind: (typeof LANDMARK_SHAPES)[number]; x: number; z: number; radius: number; height: number }
 export interface TerrainOptions {
   size: [number, number]
   seed?: number
@@ -56,7 +54,7 @@ export interface Terrain {
 }
 
 // a walkable ramp rises at most this much per metre
-const RAMP = 0.6
+const RAMP = MAX_PATH_GRADE * 1.5
 // Zero slope at both landings keeps the route tangent to the approach.
 const bow = (t: number) => 16 * t * t * (1 - t) * (1 - t)
 
@@ -78,12 +76,12 @@ export function terrainField(options: TerrainOptions) {
   bounded(W, 'size', 8, 512); bounded(D, 'size', 8, 512)
   const rand = seededRandom(options.seed ?? 1)
   const relief = bounded(options.relief ?? 1.2, 'relief', 0, 20)
-  const edgeKind = oneOf(TERRAIN_EDGES, options.edge ?? (options.rim === false ? 'open' : 'rim'), 'edge')
+  const edgeKind = oneOf(LAND_EDGES, options.edge ?? (options.rim === false ? 'open' : 'rim'), 'edge')
   const style = oneOf(TERRAIN_STYLES, options.style ?? 'hills', 'style')
   const rim = edgeKind !== 'rim' || options.rim === false ? null : options.rim ?? { height: 12, width: Math.min(10, Math.min(W, D) / 6) }
   if (rim !== null) { bounded(rim.height, 'rim height', 0, 40); bounded(rim.width, 'rim width', 1, Math.min(W, D) / 2) }
   // the sea stands well above 0 so its water has depth over the seabed
-  const seaLevel = bounded(options.sea?.level ?? 3, 'sea level', 0.2, 10)
+  const seaLevel = bounded(options.sea?.level ?? DEFAULT_SEA_LEVEL, 'sea level', 0.2, 10)
   const coast = bounded(options.sea?.width ?? Math.min(W, D) / 3, 'sea width', 2, Math.min(W, D) / 2)
   // land must stand clear of the sea, and a drop needs height to fall from
   const floor = edgeKind === 'sea' ? seaLevel + 0.8 : edgeKind === 'drop' ? 3 : 0
@@ -96,7 +94,7 @@ export function terrainField(options: TerrainOptions) {
   const features = options.features ?? []
   count(features.length, 'features', 0, 12)
   for (const f of features) {
-    oneOf(FEATURE_KINDS, f.kind, "A feature's kind")
+    oneOf(LANDMARK_SHAPES, f.kind, "A feature's kind")
     if (!inside(f.x, f.z)) throw new Error(`The ${f.kind} at ${f.x}, ${f.z} lies outside the terrain's ${W} x ${D} m.`)
     bounded(f.radius, 'feature radius', 2, 200); bounded(f.height, 'feature height', 1, 80)
   }
@@ -119,7 +117,7 @@ export function terrainField(options: TerrainOptions) {
   const byName = new Map(areas.map((a) => [a.name, a]))
   if (byName.size !== areas.length) throw new Error(`Each area needs its own name: ${areas.find((a, k) => areas.findIndex((b) => b.name === a.name) !== k)?.name} is used twice.`)
   if (edgeKind === 'sea') {
-    for (const a of areas) if (a.height < seaLevel + 0.3) throw new Error(`Area ${a.name} at ${a.height} m is under the sea, whose level is ${seaLevel} m: raise it above ${seaLevel + 0.3} m.`)
+    for (const a of areas) if (a.height < seaLevel + SEA_CLEARANCE) throw new Error(`Area ${a.name} at ${a.height} m is under the sea, whose level is ${seaLevel} m: raise it to at least ${seaLevel + SEA_CLEARANCE} m.`)
   }
   const routeRandom = seededRandom((options.seed ?? 1) ^ 0x18a65)
   const segments = (options.paths ?? []).map((p) => {
@@ -128,7 +126,7 @@ export function terrainField(options: TerrainOptions) {
     const w = bounded(p.width ?? 4, 'path width', 1, 20)
     const length = Math.hypot(b.x - a.x, b.z - a.z)
     const run = Math.max(0, length - a.radius - b.radius)
-    const limit = Math.min(run * 0.2, 12)
+    const limit = maxPathBend(run)
     const requested = p.bend === undefined ? undefined : bounded(p.bend, 'path bend', -limit, limit)
     const offset = requested ?? (options.winding && run > 7 ? (routeRandom() < 0.5 ? -1 : 1) * limit * (0.6 + routeRandom() * 0.4) : 0)
     const clear = (bend: number) => {
@@ -261,18 +259,25 @@ export function terrainField(options: TerrainOptions) {
   }
 
   // Use the same diagonal as the mesh, including partial cells at the far edges.
-  function heightAt(x: number, z: number) {
-    if (!inside(x, z)) return sample(x, z).h
+  function interpolate(x: number, z: number, key: 'h' | 'onPath') {
+    if (!inside(x, z)) return sample(x, z)[key]
     const i = Math.min(nx - 1, Math.floor(x / step)), j = Math.min(nz - 1, Math.floor(z / step))
     const u = (x - i * step) / Math.min(step, W - i * step)
     const v = (z - j * step) / Math.min(step, D - j * step)
-    const left = vertex(i, j + 1).h, right = vertex(i + 1, j).h
+    const left = vertex(i, j + 1)[key], right = vertex(i + 1, j)[key]
     return u + v <= 1
-      ? (1 - u - v) * vertex(i, j).h + u * right + v * left
-      : (u + v - 1) * vertex(i + 1, j + 1).h + (1 - u) * left + (1 - v) * right
+      ? (1 - u - v) * vertex(i, j)[key] + u * right + v * left
+      : (u + v - 1) * vertex(i + 1, j + 1)[key] + (1 - u) * left + (1 - v) * right
+  }
+  const heightAt = (x: number, z: number) => interpolate(x, z, 'h')
+  const pathAt = (x: number, z: number) => segments.length ? interpolate(x, z, 'onPath') : -Infinity
+  function verge(s: (typeof segments)[number], t: number, offset: number) {
+    const length = Math.hypot(s.b.x - s.a.x, s.b.z - s.a.z) || 1
+    const run = Math.max(0, length - s.a.radius - s.b.radius)
+    return trailPoint(s.a, s.b, length, s.a.radius + run * t, s.bend * bow(t) + offset)
   }
   return { W, D, rand, areas, features, segments, along, distance, sample, steepestPath, edgeKind, base, seaLevel, cliff,
-    step, nx, nz, vertex, heightAt }
+    step, nx, nz, vertex, heightAt, pathAt, verge }
 }
 
 export function terrain(options: TerrainOptions, materials: TerrainMaterials): Terrain {

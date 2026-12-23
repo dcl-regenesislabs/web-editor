@@ -271,7 +271,9 @@ const serviceServer = await getUnderlyingServer(serviceProgram.components.server
 const serviceOrigin = `http://127.0.0.1:${serviceServer.address().port}`
 service = createFakeService({ hash: contentCid, baseUrl: `${serviceOrigin}/svc` })
 
-const browser = await chromium.launch({ args: process.env.SMOKE_CDP_PORT ? [`--remote-debugging-port=${process.env.SMOKE_CDP_PORT}`] : [] })
+const args = ['--mute-audio']
+if (process.env.SMOKE_CDP_PORT) args.push(`--remote-debugging-port=${process.env.SMOKE_CDP_PORT}`)
+const browser = await chromium.launch({ headless: true, args })
 const problems = []
 
 // A page with the fake host and the editor loaded into it. `signedIn`: a v1 host
@@ -935,6 +937,14 @@ async function checkSignedEditor() {
   const oneHome = homeOf(first)
   await oneHome.getByText('Synced with your account.').waitFor()
   await oneHome.getByRole('button', { name: '+ New scene' }).click()
+  const modes = one.locator('.eui-topbar-mode')
+  await modes.getByRole('button', { name: 'Play' }).click({ timeout: 120_000 })
+  await one.locator('.eui-play-bar.simple').waitFor()
+  for (const control of [modes, one.locator('.eui-topbar-assistant')]) {
+    assert.ok(await control.evaluate(el => el.getBoundingClientRect().top > innerHeight / 2), 'Play controls leave the score visible')
+  }
+  await modes.getByRole('button', { name: 'Edit' }).click()
+  await one.locator('.eui-play-bar').waitFor({ state: 'hidden' })
   await wholeEditor(first, one)
   await one.locator('.eui-topbar .eui-autosave', { hasText: 'Synced' }).waitFor()
   await checkTopbar(first)

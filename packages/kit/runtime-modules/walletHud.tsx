@@ -8,6 +8,8 @@
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { DclText, dclKitPalette, dclKitSizes, dclTextWidth, showDclToast } from './dclKit'
 import { addHudItem } from './hudLayout'
+import { pictureFace, sidePad } from './styleFace'
+import { sceneUiShape } from './uiTheme'
 import { changedFor, countedValue } from './uiMotion'
 import { kickScale } from './pure/uiMotion'
 import { dclPalette } from './pure/dclUi'
@@ -26,26 +28,28 @@ function MoneyPill(props: { amount: number; label: string }) {
   const sizes = dclKitSizes()
   const height = sizes.toast.min
   const font = sizes.text
+  const art = sceneUiShape().art
   const pad = sizes.tag.pad
+  const side = sidePad(art, 'chip', 240, pad)
   // a change kicks the coin and the amount and counts the amount to its new value
   const value = countedValue(`${ID}-value`, String(props.amount))
   const kick = kickScale(changedFor(`${ID}-value`, String(props.amount)))
   const coin = Math.round(height * 0.5)
   const coinShown = Math.round(coin * kick)
   const name = props.label.toUpperCase()
-  const valueWidth = Math.max(dclTextWidth(value, font), dclTextWidth(String(props.amount), font)) * kick
-  const nameWidth = dclTextWidth(name, font)
-  const width = pad + coin + pad + valueWidth + pad / 2 + nameWidth + pad
+  const valueWidth = Math.ceil(Math.max(dclTextWidth(value, font, art?.fonts.button), dclTextWidth(String(props.amount), font, art?.fonts.button)) * kick)
+  const nameWidth = dclTextWidth(name, font, art?.fonts.body)
+  const width = side + coin + pad + valueWidth + pad / 2 + nameWidth + side
   return <UiEntity uiTransform={{ elementId: ID, width, height, flexShrink: 0, flexDirection: 'row', alignItems: 'center',
-    padding: { left: pad, right: pad }, borderRadius: Math.round(height / 2), pointerFilter: 'none' }}
-    uiBackground={{ color: palette.surface }}>
+    padding: { left: side, right: side }, ...(art === undefined ? { borderRadius: Math.round(height / 2) } : {}), pointerFilter: 'none' }}
+    uiBackground={art === undefined ? { color: palette.surface } : pictureFace(art, 'chip')}>
     <UiEntity uiTransform={{ width: coin, height: coin, flexShrink: 0, margin: { right: pad }, alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>
       <UiEntity uiTransform={{ elementId: `${ID}-coin`, positionType: 'absolute', position: { left: (coin - coinShown) / 2, top: (coin - coinShown) / 2 },
         width: coinShown, height: coinShown, borderRadius: Math.round(coinShown / 2), pointerFilter: 'none' }} uiBackground={{ color: dclPalette.brand.yellow }} />
     </UiEntity>
-    <DclText id={`${ID}-value`} value={value} size={font * kick} color={palette.title} width={valueWidth} height={height} align="middle-left" />
+    <DclText id={`${ID}-value`} value={value} size={font * kick} color={palette.title} width={valueWidth} height={height} align="middle-left" font={art?.fonts.button} />
     <UiEntity uiTransform={{ elementId: `${ID}-label-box`, width: nameWidth, height, flexShrink: 0, margin: { left: pad / 2 }, pointerFilter: 'none' }}>
-      <DclText id={`${ID}-label`} value={name} size={font} color={palette.text} width={nameWidth} height={height} align="middle-left" />
+      <DclText id={`${ID}-label`} value={name} size={font} color={palette.text} width={nameWidth} height={height} align="middle-left" font={art?.fonts.body} />
     </UiEntity>
   </UiEntity>
 }

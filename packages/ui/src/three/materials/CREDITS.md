@@ -5,8 +5,8 @@ The original 21 sets are from [ambientCG](https://ambientcg.com), released under
 [Poly Haven](https://polyhaven.com/a/white_oak_veneer), also [CC0](https://polyhaven.com/license). Each supplies:
 `T_<Name>_D.jpg` (colour, 1024 px unless the pair would pass 700 KB, then 512) and `T_<Name>_N.jpg`
 (relief, 512 px), plus `T_<Name>_RM.png` (512 px, roughness in green, metalness in blue, linear data).
-The scan's roughness and metalness also have scalar fallbacks in `properties.json`, and a dark
-scan's colour is lifted to a mid brightness.
+The scan's roughness and metalness also have scalar fallbacks in `properties.json`, next to
+the average colour. A dark scan's colour is lifted to a mid brightness.
 Regenerate with `node packages/ui/scripts/pack-materials.mjs`; `--finish-only` preserves existing color and normal maps.
 Use `--cdp http://localhost:9222` to connect to a dedicated test browser.
 

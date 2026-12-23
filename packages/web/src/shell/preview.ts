@@ -26,6 +26,28 @@ import { shippedMasters } from '@ui/prefabs/runtime-masters'
 import { runtimeImportsOf } from '@ui/prefabs/vendoring'
 import { parseSceneJson } from './scene-json'
 import type { SceneCompilerFiles } from '../workers'
+import type { ProjectStore } from '../store/project-store'
+
+export async function clearClosedPreviews(cache: Pick<Cache, 'keys' | 'delete'>, root: string, store: ProjectStore): Promise<void> {
+  const realms = new Map<string, Request[]>()
+  for (const request of await cache.keys()) {
+    if (!request.url.startsWith(root)) continue
+    const realm = request.url.slice(root.length).split('/')[0]
+    const requests = realms.get(realm) ?? []
+    requests.push(request)
+    realms.set(realm, requests)
+  }
+  if (!realms.size) return
+  const projects = new Map((await store.list()).map(project => [project.previewId ?? project.id, project.id]))
+  for (const [realm, requests] of realms) {
+    const clear = async () => {
+      for (const request of requests) await cache.delete(request)
+    }
+    const id = projects.get(realm)
+    if (id === undefined) await clear()
+    else await store.ifClosed(id, clear)
+  }
+}
 
 const REBUILD_DEBOUNCE_MS = 150
 const MACHINE_ID_KEY = 'dcl-editor.machineId'

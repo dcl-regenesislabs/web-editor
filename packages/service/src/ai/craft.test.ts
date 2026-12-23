@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest'
+import { planDistrict } from '../../../contract/src/district.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import { applyReview } from './craft.ts'
+import { districtSites } from './district-sites.ts'
 import { createModelBuilds, MODEL_WRITER_PROMPT, type ModelWriter, type WriterTurn } from './model-builds.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 
@@ -223,6 +225,43 @@ it.each(['retry', 'rewrite', 'new turn', 'delete', 'replace', 'another target'])
   }
 )
 
+const vertexCap = 'The model script failed: the script made over 1,000,000 vertices'
+it.each([
+  ['The model script failed: Give one radius per point.', vertexCap, true],
+  [vertexCap, 'The model exceeds the authoring limits (triangles 328655 > 100000)', true],
+  [vertexCap, vertexCap, false],
+  [vertexCap, 'The model script failed: Invalid path', false]
+] as const)('repairs a draft only when it progresses from %s to %s', async (first, second, progresses) => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'draw(8)', usage }))
+  const revise = vi.fn<ModelWriter>(async () => ({ text: JSON.stringify({ finding: 'Reduce radial segments', edits: [['4', '2']] }), usage }))
+    .mockResolvedValueOnce({ text: JSON.stringify({ finding: 'Use one radius', edits: [['8', '4']] }), usage })
+  const call = vi.fn(async () => JSON.stringify({ id: '512', model: 'models/island.glb', clips: [] }))
+    .mockRejectedValueOnce(Error(first)).mockRejectedValueOnce(Error(second))
+  const builds = createModelBuilds({ call, write, revise })
+  await builds.tool.execute('order', { style: 'rock', models: [{ into: 'Shore', brief: 'Island cliffs' }] }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(call).toHaveBeenCalledTimes(3)
+  expect(write).toHaveBeenCalledTimes(progresses ? 1 : 2)
+  expect(revise).toHaveBeenCalledTimes(progresses ? 2 : 1)
+})
+
+it.each([102000, 160000])('uses a second small edit only after a measured improvement to %i triangles', async triangles => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make(24)', usage })).mockResolvedValueOnce({ text: 'make(72)', usage })
+  const revise = vi.fn<ModelWriter>(async () => ({ text: JSON.stringify({ finding: 'fewer segments', edits: [['48', '40']] }), usage }))
+    .mockResolvedValueOnce({ text: JSON.stringify({ finding: 'fewer segments', edits: [['72', '48']] }), usage })
+  const refused = (n: number) => Error(`The model exceeds the authoring limits (triangles ${n} > 100000); simplify it and build again.`)
+  const call = vi.fn(async (_tool: string, _args: Record<string, unknown>) => JSON.stringify({ id: '512', model: 'models/lamp.glb', clips: [] }))
+    .mockRejectedValueOnce(refused(160000)).mockRejectedValueOnce(refused(triangles))
+  const builds = createModelBuilds({ call, write, revise })
+  await builds.tool.execute('order', { style: 'brass', models: [{ into: 'Lamp', brief: 'Night lantern' }] }, undefined, undefined, {} as never)
+  await builds.settled()
+  const progress = triangles < 160000
+  expect(write).toHaveBeenCalledTimes(progress ? 1 : 2)
+  expect(revise).toHaveBeenCalledTimes(progress ? 2 : 1)
+  expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { code: progress ? 'make(40)' : 'make(24)' } })
+  expect(builds.takeReport()?.text).toContain('built')
+})
+
 it.each(['standard', 'high', 'rewrite'])('tries a focused correction before a full retry (%s)', async mode => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'make(2)', usage }))
     .mockResolvedValueOnce({ text: 'make(5)', usage })
@@ -238,11 +277,109 @@ it.each(['standard', 'high', 'rewrite'])('tries a focused correction before a fu
   await builds.tool.execute('call', { style: 'steel', models: [{ into: 'Part', detail, brief: 'A wheel' }] }, undefined, undefined, {} as never)
   await builds.settled()
   expect(revise).toHaveBeenCalledOnce()
-  expect(revise.mock.calls[0][2]).toBe('low')
   expect(call.mock.calls[1][1]).toMatchObject({ request: { code: 'make(3)' } })
   expect(write).toHaveBeenCalledTimes(mode === 'rewrite' ? 2 : 1)
   expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { code: mode === 'rewrite' ? 'make(2)' : 'make(3)' } })
   expect(builds.takeReport()?.text).toContain('built')
+})
+
+const village = () => districtSites(planDistrict({
+  seed: 7, alignedEntry: true, custom: { ground: '#8ac0a0', path: '#e0c8a0', sky: { zenith: '#101828', horizon: '#c05020' } }
+}), { trees: [[8, 0, 8]] })!
+
+it('reserves a district’s lots before concurrent orders can place a second set of houses', async () => {
+  const sites = village()
+  const batches: number[] = []
+  const builds = createModelBuilds({
+    sites: () => sites, write: async () => ({ text: 'make(0)', usage }),
+    call: async (_, args) => {
+      const request = args.request as { type: string; requests: unknown[] }
+      if (request.type !== 'batch') return JSON.stringify({ id: '700', model: 'models/hut.glb', clips: [] })
+      batches.push(request.requests.length)
+      return JSON.stringify({ results: request.requests.map((_, i) => ({ ok: true, result: { id: String(700 + i) } })) })
+    }
+  })
+  const order = (into: string) => builds.tool.execute(into, {
+    style: 'paint', models: [{ into, brief: 'a house', site: 'lots' }]
+  }, undefined, undefined, {} as never)
+  const first = order('Cottage')
+  await expect(order('Lodge')).rejects.toThrow(/lots/)
+  await first
+  await builds.settled()
+  expect(batches).toEqual([sites.spots.lots.length])
+})
+
+it('releases failed sites for another order and only records placed sites', async () => {
+  const sites = village()
+  const call = vi.fn(async () => JSON.stringify({ id: '700', model: 'models/tree.glb', clips: [] }))
+    .mockRejectedValueOnce(Error('offline'))
+    .mockResolvedValueOnce(JSON.stringify({ results: [
+      { ok: true, result: { id: '700' } }, ...sites.spots.lots.map(() => ({ ok: false, error: 'placement failed' }))
+    ] }))
+  const builds = createModelBuilds({ sites: () => sites, call, write: async () => ({ text: 'make(0)', usage }) })
+  const order = () => builds.tool.execute('kit', { style: 'paint', models: [
+    { into: 'Tree', brief: 'an oak', site: 'trees' }, { into: 'House', brief: 'a hut', site: 'lots' }
+  ] }, undefined, undefined, {} as never)
+  await expect(order()).rejects.toThrow('offline')
+  expect((await order()).details).toMatchObject({ sites: ['trees'] })
+  await builds.settled()
+  expect(sites.used.has('lots')).toBe(false)
+})
+
+it('names the copies of a refused building and keeps its lot size and triangles for the correction', async () => {
+  const plan = planDistrict({ seed: 7, alignedEntry: true, custom: { ground: '#8ac0a0', path: '#e0c8a0', sky: { zenith: '#101828', horizon: '#c05020' } } })
+  const sites = districtSites(plan, {})
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make(0)', usage }))
+  const revise = vi.fn<ModelWriter>(async () => ({ text: JSON.stringify({ finding: 'Range', edits: [] }), usage }))
+  const call = vi.fn(async (_tool: string, _args: Record<string, unknown>) => JSON.stringify({ id: '700', model: 'models/hut.glb', clips: [] }))
+    .mockResolvedValueOnce(JSON.stringify({ results: plan.lots.map((_, i) => ({ ok: true, result: { id: String(700 + i) } })) }))
+    .mockRejectedValueOnce(Error('The model script failed: too small'))
+    .mockRejectedValueOnce(Error('The model script failed: too small'))
+    .mockRejectedValueOnce(Error('The model script failed: too small'))
+  const builds = createModelBuilds({ call, write, revise, sites: () => sites })
+  async function order(model: Record<string, unknown>) {
+    await builds.tool.execute('order', { style: 'paint', models: [model] } as never, undefined, undefined, {} as never)
+    await builds.settled()
+    return builds.takeReport()?.text
+  }
+  const others = plan.lots.slice(1).map((_, i) => String(701 + i))
+  expect(others.length).toBeGreaterThan(1)
+  expect(await order({ into: 'Hut', brief: 'A round hut', site: 'lots' })).toContain(`also:${JSON.stringify(others)}`)
+  await order({ into: '700', brief: 'A round hut', also: others })
+  const correction = revise.mock.calls.at(-1)![0][0].text
+  expect(correction).toMatch(/Keep its walls within .* build it in at most \d+ triangles/s)
+  expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { into: '700', also: others } })
+})
+
+it.each([
+  'The model script failed: wrong height',
+  'The model exceeds the authoring limits (materials 20 > 16); simplify it and build again.'
+])('keeps cover passable and its triangle target through a same-turn repair of %s', async reason => {
+  const sites = village()
+  const write = async () => ({ text: 'const variants = [plant()]', usage })
+  const call = vi.fn(async (_tool: string, _args: Record<string, unknown>) =>
+    JSON.stringify({ id: '700', model: 'models/reeds.glb', stats: { triangles: 3500 } }))
+    .mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '700' } }] }))
+    .mockRejectedValueOnce(Error(reason))
+    .mockRejectedValueOnce(Error(reason))
+    .mockRejectedValueOnce(Error(reason))
+  const revise = async () => ({ text: JSON.stringify({ finding: 'Height', edits: [] }), usage })
+  const builds = createModelBuilds({ call, write, revise, sites: () => sites })
+  const order = async (into: string, first = false) => {
+    await builds.tool.execute('order', { style: 'Paper', models: [
+      { into, brief: 'Reeds', ...(first ? { site: 'cover' as const, triangles: 2000 } : {}) }
+    ] }, undefined, undefined, {} as never)
+    await builds.settled()
+    return builds.takeReport()?.text
+  }
+  expect(await order('Reeds', true)).toContain('into "700"')
+  await order('700')
+  const script = expect.stringContaining('addons.strew(root, variants, ' + JSON.stringify(sites.spec))
+  expect(call.mock.calls[1][1].request).toMatchObject({ code: script })
+  expect(call.mock.calls.slice(-2).map(([, args]) => args.request)).toMatchObject([
+    { into: '700', type: 'buildModel', collisions: 'none', code: script },
+    { into: '700', type: 'optimizeModel', triangles: 2000 }
+  ])
 })
 
 it('defaults the coordinator and model writer to Decentraland texture sizes even in high detail', async () => {

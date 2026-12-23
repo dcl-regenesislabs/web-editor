@@ -149,10 +149,11 @@ async function reviewedTurn(mode: CodeReviewMode | undefined, script: (reviewEnd
 }
 
 const asks = (name: string, args: Parameters<typeof fauxToolCall>[1]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' })
+const writeKitchen = () => asks('write_file', { intent: 'edit', path: 'src/game.ts', content: KITCHEN, revision: null })
 
 it('reviews the game beside a live turn in shadow, the factory\'s mode when given none: its reads are the reviewer\'s steps, its request the reviewer\'s own, and only the turn\'s record keeps what it found', async () => {
   const { turn, reviewer, told, calls } = await reviewedTurn(undefined, (reviewEnded) => [
-    asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
+    writeKitchen(),
     asks('build', {}),
     // the reply waits for the review: in shadow nothing else does, and the turn's end would cut it off
     async () => {
@@ -177,7 +178,7 @@ it('reviews the game beside a live turn in shadow, the factory\'s mode when give
 
 it('counts a review whose request failed in the live turn\'s usage, as a call whose usage is unknown', async () => {
   const { turn } = await reviewedTurn('shadow', (reviewEnded) => [
-    asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
+    writeKitchen(),
     asks('build', {}),
     async () => {
       await Promise.race([reviewEnded, new Promise((resolve) => setTimeout(resolve, 2_000))])
@@ -198,7 +199,7 @@ const REVIEW_FIX = 'Review fix: a refused action leaves the game blocked'
 
 it('hands the review to a live turn\'s assistant with the next tool result, and sends the edits it applies before the build it asks for beside it', async () => {
   const { turn, told, calls, store } = await reviewedTurn('on', (reviewEnded) => [
-    asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
+    writeKitchen(),
     asks('build', {}),
     async () => {
       await Promise.race([reviewEnded, new Promise((resolve) => setTimeout(resolve, 2_000))])
@@ -225,7 +226,7 @@ it('hands the review to a live turn\'s assistant with the next tool result, and 
 
 it('waits at the end of a live turn for the review and sends the assistant back once to decide its findings', async () => {
   const { turn, told, calls, reply, store } = await reviewedTurn('on', () => [
-    asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
+    writeKitchen(),
     asks('build', {}),
     fauxAssistantMessage('The kitchen is built.'),
     asks('apply_review', {}),
@@ -251,7 +252,7 @@ it('waits at the end of a live turn for the review and sends the assistant back 
 
 it('tells the creator in the reply which break a live turn was shown and ends without deciding', async () => {
   const { turn, reply } = await reviewedTurn('on', (reviewEnded) => [
-    asks('write_file', { path: 'src/game.ts', content: KITCHEN, revision: null }),
+    writeKitchen(),
     asks('build', {}),
     async () => {
       await Promise.race([reviewEnded, new Promise((resolve) => setTimeout(resolve, 2_000))])

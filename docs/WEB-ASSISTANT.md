@@ -173,7 +173,7 @@ components; see the [service README](../packages/service/README.md).
   images it resizes in `models/src/` with the script. The assistant’s studio previews and the scene
   use the exported textures. Check decals and fine lettering at the intended viewing distance.
   A revision or repair at either detail level first asks for up to three unique, non-overlapping replacements.
-  The patch writer uses low reasoning effort. The full writer takes over for ambiguous or missing edits,
+  The patch writer uses medium reasoning effort. The full writer takes over for ambiguous or missing edits,
   or if the last patch fails to build.
   These limits apply to authoring. Preview, delivery and publication have their own checks.
   The editor writes `models/<name>-<hash>.glb`, the script
@@ -257,13 +257,15 @@ components; see the [service README](../packages/service/README.md).
   and without the session tells the creator it is unavailable. The assistant offers one after the
   first build of a new game, and Scene checks warns about a built scene without one.
 - `draw_ui_style` (runs on the service, where an image model is signed in): the image model
-  draws a UI style of the game's own (window, banner, buttons, chip, close button, emblem) as one sheet over
-  a layout template the browser sends. The browser (`packages/ui/src/ai/ui-sheet.ts`) cuts it into the kit's
+  draws a UI style of the game's own (window, banner, buttons, chip, close button, emblem, two objects) as one
+  sheet over a layout template the browser sends. The assistant picks the window's shape (Frame, Scroll, Sign or
+  Shield), which has a template of its own. The browser (`packages/ui/src/ai/ui-sheet.ts`) cuts it into the kit's
   nine-slices, evens the sides that stretch and checks it: pieces in place, a calm solid middle, text that
   reads, a main button that stands out. A failed sheet saves nothing and is drawn again with the problems
   named, three times at most; then the assistant falls back to a baked Own style. The pictures are saved as
-  `assets/images/ui-styles/drawn-<id>-*.png` and the UI Theme's `ownStyle.drawing` names them. Each drawing
-  counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 10 per wallet, 0 turns the tool off), apart from
+  `assets/images/ui-styles/drawn-<id>-*.png` and the UI Theme's `ownStyle.drawing` names them, with
+  the shape in `ownStyle.window`. Each drawing
+  counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 30 per wallet, 0 turns the tool off), apart from
   thumbnails.
   There is no shell, package installation, deletion or publishing tool.
 - `plan_game` records an editable design. The [game design skill](../packages/service/skills/game-design/SKILL.md)

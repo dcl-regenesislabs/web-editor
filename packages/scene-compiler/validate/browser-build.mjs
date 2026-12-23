@@ -128,10 +128,10 @@ async function runBundle(code, logged = []) {
     subscribe: async () => ({}),
     unsubscribe: async () => ({})
   }
-  const anyModule = new Proxy({}, { get: () => async () => ({}) })
+  const anyModule = new Proxy({}, { get: (_, key) => async () => key === 'getExplorerInformation' ? { platform: 'web' } : {} })
   const module = { exports: {} }
   const sceneConsole = { ...console, log: (...parts) => logged.push(parts.join(' ')) }
-  const sandbox = { module, exports: module.exports, console: sceneConsole, require: (id) => (id === '~system/EngineApi' ? engineApi : anyModule) }
+  const sandbox = { module, exports: module.exports, TextEncoder, TextDecoder, console: sceneConsole, require: (id) => (id === '~system/EngineApi' ? engineApi : anyModule) }
   vm.runInNewContext(code, sandbox, { filename: 'bin/index.js' })
   const { onStart, onUpdate } = module.exports
   assert.equal(typeof onStart, 'function', 'bundle exports onStart')
@@ -465,9 +465,10 @@ try {
   assert.deepEqual(saved(result.first) && Object.keys(saved(result.first)).sort(), ['buildId', 'bytes', 'file', 'hash', 'ms', 'type'])
   assert.equal(result.manifest.version, 2, 'each publish bumps the manifest version')
   assert.equal(result.manifest.entity.id, result.published.entityId)
-  assert.deepEqual(result.manifest.entity.content.map((entry) => entry.file).sort(), ['bin/index.js', 'scene.json'])
+  const expectedFiles = ['assets/scene/main.composite', 'bin/index.js', 'main.crdt', 'scene.json']
+  assert.deepEqual(result.manifest.entity.content.map((entry) => entry.file).sort(), expectedFiles)
   assert.ok(Buffer.from(result.storedBundle, 'base64').equals(browserBundle), 'the stored bundle is the built one')
-  assert.equal(result.keys.length, 3, 'manifest + one entry per content file, nothing stale')
+  assert.equal(result.keys.length, expectedFiles.length + 1, 'manifest + one entry per content file, nothing stale')
   console.log(`published to ${result.published.realmUrl} as ${result.published.entityId} (${result.keys.length} cache entries)`)
   await page.close()
   if (process.env.SKIP_LIVE_REGISTRY === '1') console.log('packages from the real registry: skipped')

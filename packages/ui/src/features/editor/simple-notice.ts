@@ -5,6 +5,9 @@ import {
 
 export const isFailure = (notice: string): boolean => /fail|could not|not saved|blocked|⚠/i.test(notice)
 
+export const lostPreview = (notice: string): boolean =>
+  notice.startsWith(PLAY_FAILED) && /no scene matching|inspection scene no longer exists/i.test(notice)
+
 const STILL_PLAYING = 'The scene is still playing. Press Edit to try again.'
 
 const PLAIN: ReadonlyArray<[notice: string, plain: string]> = [
@@ -22,6 +25,7 @@ const PLAIN: ReadonlyArray<[notice: string, plain: string]> = [
 // ("saved → assets/scene/main.composite", "restarted", "Placed …") name files and panels, and are on screen already:
 // the sync chip, the Edit | Play switch and the chat say them. A failure nobody worded for it is shown as it comes.
 export function simpleNotice(notice: string): string | null {
+  if (lostPreview(notice)) return 'The preview lost your scene. Wait for changes to save, then reload the page.'
   const plain = PLAIN.find(([start]) => notice.startsWith(start))
   if (plain !== undefined) return plain[1]
   return isFailure(notice) ? notice : null

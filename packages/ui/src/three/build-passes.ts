@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { pascal } from './materials'
 import { HIGH_DETAIL_CANVAS_SIZE, MODEL_LIMITS } from '../../../contract/src/model-budget'
-import { HIGH_DETAIL_PIXELS, type ModelDetail } from './protocol'
+import { HIGH_DETAIL_PIXELS, modelLimits, modelVertexLimit, type ModelDetail } from './protocol'
 
 const powerOfTwo = (n: number): boolean => Number.isInteger(n) && n >= 1 && (n & (n - 1)) === 0
 
@@ -68,17 +68,20 @@ export function stripVertexColors(root: THREE.Object3D): string[] {
   return parts === 0 ? [] : [`Removed vertex colours from ${parts} part${parts === 1 ? '' : 's'}: Decentraland ignores them. Colour parts with materials instead.`]
 }
 
-// the same surface facing the other way: reversed winding, and normals turned unless a transform already did
-export function flipped(geometry: THREE.BufferGeometry, turnNormals = true): THREE.BufferGeometry {
-  const out = geometry.clone()
+function reverseWinding(out: THREE.BufferGeometry, start = 0, count?: number) {
   if (out.index === null) out.setIndex([...Array(out.getAttribute('position').count).keys()])
-  const index = out.index
-  if (index === null) return out
-  for (let i = 0; i + 2 < index.count; i += 3) {
+  const index = out.index!
+  const end = count === undefined ? index.count : start + count
+  for (let i = start; i + 2 < end; i += 3) {
     const b = index.getX(i + 1)
     index.setX(i + 1, index.getX(i + 2))
     index.setX(i + 2, b)
   }
+}
+
+export function flipped(geometry: THREE.BufferGeometry, turnNormals = true): THREE.BufferGeometry {
+  const out = geometry.clone()
+  reverseWinding(out)
   const normal = out.getAttribute('normal')
   if (turnNormals && normal !== undefined) {
     for (let i = 0; i < normal.count; i++) normal.setXYZ(i, -normal.getX(i), -normal.getY(i), -normal.getZ(i))
@@ -124,7 +127,8 @@ export function toSceneAxes(root: THREE.Object3D, clips: readonly THREE.Animatio
       for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i))
     }
     // lines and points have no faces to turn, and their vertex order is their shape
-    out = faces ? flipped(copy, false) : copy
+    if (faces) reverseWinding(copy)
+    out = copy
     done.set(key, out)
     return out
   }
@@ -263,6 +267,67 @@ function animatedNodes(root: THREE.Object3D, clips: readonly THREE.AnimationClip
   return held
 }
 
+// Only rescue models over the material limit. A constant UV samples one swatch on every face.
+export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationClip[], detail?: ModelDetail): void {
+  const materials = new Set<THREE.Material>()
+  const uses = new Map<THREE.BufferGeometry, number>()
+  root.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return
+    uses.set(node.geometry, (uses.get(node.geometry) ?? 0) + 1)
+    if (Array.isArray(node.material)) for (const m of node.material) materials.add(m)
+    else materials.add(node.material)
+  })
+  if (materials.size <= modelLimits(detail).materials) return
+  const held = animatedNodes(root, clips)
+  const groups = new Map<string, Map<THREE.MeshStandardMaterial, THREE.Mesh[]>>()
+  root.traverse(node => {
+    if (!(node instanceof THREE.Mesh) || node instanceof THREE.InstancedMesh || node instanceof THREE.SkinnedMesh ||
+        node.name || held.has(node) || !shown(node, root) || Object.keys(node.geometry.morphAttributes).length) return
+    const m = node.material
+    if (!(m instanceof THREE.MeshStandardMaterial) || m.type !== 'MeshStandardMaterial' || m.name ||
+        m.transparent || m.opacity !== 1 || m.emissive.getHex() || m.vertexColors || m.wireframe ||
+        m.color.toArray().some(c => c < 0 || c > 1) || !node.geometry.hasAttribute('position') ||
+        !m.visible || Object.values(m).some(v => v instanceof THREE.Texture)) return
+    const key = [m.metalness, m.roughness, m.side, m.flatShading, m.alphaTest].join(':')
+    const group = groups.get(key) ?? new Map<THREE.MeshStandardMaterial, THREE.Mesh[]>()
+    const meshes = group.get(m) ?? []
+    meshes.push(node)
+    group.set(m, meshes)
+    groups.set(key, group)
+  })
+  const batches = [...groups.values()].filter(g => g.size > 1)
+  const count = batches.reduce((n, g) => n + g.size, 0)
+  if (count === 0) return
+  const columns = THREE.MathUtils.ceilPowerOfTwo(Math.ceil(Math.sqrt(count)))
+  // Keep each pigment in a separate 4x4 compression block.
+  const width = columns * 4
+  if (width > MODEL_LIMITS.largestTexture) return
+  const pixels = new Uint8Array(width * width * 4)
+  const map = new THREE.DataTexture(pixels, width, width)
+  map.colorSpace = THREE.SRGBColorSpace
+  let index = 0
+  for (const batch of batches) {
+    const paint = batch.keys().next().value!.clone()
+    paint.map = map
+    paint.color.set(0xffffff)
+    for (const [m, meshes] of batch) {
+      const x = index % columns * 4, y = Math.floor(index / columns) * 4
+      const hex = m.color.getHex()
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++)
+        pixels.set([hex >> 16, hex >> 8, hex, 255], ((y + i) * width + x + j) * 4)
+      for (const mesh of meshes) {
+        const geometry = uses.get(mesh.geometry) === 1 ? mesh.geometry : mesh.geometry.clone()
+        const uv = new THREE.BufferAttribute(new Float32Array(geometry.getAttribute('position').count * 2), 2)
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + 2) / width, (y + 2) / width)
+        mesh.geometry = geometry.setAttribute('uv', uv)
+        mesh.material = paint
+      }
+      index++
+    }
+  }
+  map.needsUpdate = true
+}
+
 // Each part is a draw call per material, so many static unnamed parts sharing one become one mesh.
 // Merging copies shared geometry, so small groups stay apart: the file would only grow.
 export function mergeStatic(root: THREE.Object3D, clips: readonly THREE.AnimationClip[], least = 5): void {
@@ -286,15 +351,37 @@ export function mergeStatic(root: THREE.Object3D, clips: readonly THREE.Animatio
   const toRoot = root.matrixWorld.clone().invert()
   for (const meshes of groups.values()) {
     if (meshes.length < least) continue
-    const baked = meshes.map((mesh) => {
-      const matrix = toRoot.clone().multiply(mesh.matrixWorld)
-      const geometry = mesh.geometry.clone().applyMatrix4(matrix)
-      // a mirroring transform turned the faces inside out once baked in
-      return matrix.determinant() < 0 ? flipped(geometry, false) : geometry
-    })
-    const merged = mergeGeometries(baked)
+    const parts: THREE.BufferGeometry[] = meshes.map(mesh => mesh.geometry)
+    if (parts.reduce((n, part) => n + part.getAttribute('position').count, 0) > modelVertexLimit('high'))
+      throw Error('Too many vertices to merge. Reduce the detail of repeated pieces.')
+    const merged = mergeGeometries(parts)
     if (merged === null) continue
-    if (baked.every((part) => part.userData.keepUVs === true)) merged.userData.keepUVs = true
+    if (parts.every(part => part.userData.keepUVs === true)) merged.userData.keepUVs = true
+    // Bake in the merged buffers. Cloning each input first counts the same vertices twice.
+    const p = merged.getAttribute('position'), n = merged.getAttribute('normal'), t = merged.getAttribute('tangent')
+    const vector = new THREE.Vector3(), matrix = new THREE.Matrix4(), normal = new THREE.Matrix3()
+    let next = 0, firstIndex = 0
+    for (const mesh of meshes) {
+      matrix.multiplyMatrices(toRoot, mesh.matrixWorld)
+      normal.getNormalMatrix(matrix)
+      const count = mesh.geometry.getAttribute('position').count
+      const length = mesh.geometry.index?.count ?? count
+      if (matrix.determinant() < 0) reverseWinding(merged, firstIndex, length)
+      firstIndex += length
+      const end = next + count
+      for (; next < end; next++) {
+        vector.fromBufferAttribute(p, next).applyMatrix4(matrix)
+        p.setXYZ(next, vector.x, vector.y, vector.z)
+        if (n) {
+          vector.fromBufferAttribute(n, next).applyNormalMatrix(normal)
+          n.setXYZ(next, vector.x, vector.y, vector.z)
+        }
+        if (t) {
+          vector.fromBufferAttribute(t, next).transformDirection(matrix)
+          t.setXYZ(next, vector.x, vector.y, vector.z)
+        }
+      }
+    }
     for (const mesh of meshes) {
       let emptied: THREE.Object3D | null = mesh.parent
       // what hangs below a merged part (a back copy, another material) stays where it is in the world

@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { WorkSurface } from './protocol'
 import { rampOpenings } from './craft-ramp'
 import { boxProjectUVs } from './library-glb'
+import { paintedSheets } from './craft-soft'
 
 export function varies(track: T.KeyframeTrack) {
   const n = track.getValueSize(),
@@ -258,7 +259,7 @@ export function geometryAudit(root: T.Object3D, clips: T.AnimationClip[], statio
     }
     if (Array.isArray(node.material) || remaining <= 0) return
     const map = node.material.map ?? node.material.normalMap ?? node.material.roughnessMap
-    if (!(map instanceof T.Texture)) return
+    if (!(map instanceof T.Texture) || paintedSheets.has(map)) return
     const count = Math.min(
       remaining,
       128,

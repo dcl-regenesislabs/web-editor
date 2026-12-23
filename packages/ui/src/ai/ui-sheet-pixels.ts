@@ -1,27 +1,48 @@
 // The pixels of a UI style sheet an image model drew over our layout template (ui-sheet.ts): the magenta backdrop
 // taken out, each piece found and its stretching strips evened, and what makes a piece unusable named.
-import { UI_STYLE_SLICES, contrastOf, hexColor, hexOf, type UiSlices } from '../../../kit/runtime-modules/pure/uiTheme'
+import { UI_STYLE_SLICES, UI_WINDOW_SHAPES, contrastOf, hexColor, hexOf, type UiSlices, type UiWindowShape } from '../../../kit/runtime-modules/pure/uiTheme'
+import { ROLLER_CAP, SHIELD } from '../../../kit/runtime-modules/pure/windowShape'
 
 export interface Pixels { data: Uint8ClampedArray; width: number; height: number }
 export interface Box { x: number; y: number; w: number; h: number }
-export type SheetPiece = 'frame' | 'title' | 'button' | 'secondary' | 'chip' | 'close' | 'emblem'
-export interface Zone extends Box { out: [number, number]; slices?: UiSlices; round?: true }
+export type SheetPiece = 'frame' | 'title' | 'button' | 'secondary' | 'chip' | 'close' | 'emblem' | 'roller' | 'chain' | 'shield' | 'left' | 'right'
+/** `object`: an object of its own outline, which keeps its proportions; `free`: its size on the sheet may vary;
+ *  `worn`: its torn sides stretch as they are. */
+export interface Zone extends Box { out: [number, number]; slices?: UiSlices; round?: true; object?: true; free?: true; worn?: true }
+export type SheetZones = Partial<Record<SheetPiece, Zone>>
 
 export const SHEET = { width: 1536, height: 1024 }
-/** Where each piece goes on the sheet, and the size of the picture it becomes (the built-in styles' sizes). */
-export const SHEET_ZONES: Record<SheetPiece, Zone> = {
-  frame: { x: 64, y: 64, w: 800, h: 700, out: [320, 280], slices: UI_STYLE_SLICES.frame },
-  title: { x: 64, y: 824, w: 800, h: 137, out: [536, 92], slices: UI_STYLE_SLICES.title },
+const COMMON: SheetZones = {
   button: { x: 960, y: 64, w: 480, h: 128, out: [300, 80], slices: UI_STYLE_SLICES.button },
   secondary: { x: 960, y: 256, w: 480, h: 128, out: [300, 80], slices: UI_STYLE_SLICES.secondary },
   chip: { x: 960, y: 448, w: 480, h: 136, out: [240, 68], slices: UI_STYLE_SLICES.chip },
   close: { x: 960, y: 648, w: 160, h: 160, out: [96, 96], round: true },
-  emblem: { x: 1184, y: 648, w: 288, h: 288, out: [192, 192], round: true }
+  emblem: { x: 1200, y: 664, w: 256, h: 256, out: [192, 192], round: true, object: true, free: true }
 }
+const frame = (x: number, y: number, w: number, h: number): Zone => ({ x, y, w, h, out: [320, 280], slices: UI_STYLE_SLICES.frame })
+// an object is drawn freely, so its circle is set in from its place
+const beside = (x: number, y: number, side: number): Zone => ({ x: x + 10, y: y + 10, w: side - 20, h: side - 20, out: [160, 160], round: true, object: true, free: true })
+const TITLE: Zone = { x: 64, y: 824, w: 800, h: 137, out: [536, 92], slices: UI_STYLE_SLICES.title }
+const ROLLER_SLICES: UiSlices = { top: 0, right: ROLLER_CAP, bottom: 0, left: ROLLER_CAP }
+/** Where each piece of a window shape's sheet goes, and the size of the picture it becomes (the built-in styles' sizes). */
+export const SHEET_ZONES: Record<UiWindowShape, SheetZones> = {
+  Frame: { frame: frame(64, 64, 560, 490), title: TITLE, ...COMMON, left: beside(688, 64, 176), right: beside(688, 304, 176) },
+  Scroll: { frame: { ...frame(64, 232, 560, 490), worn: true }, roller: { x: 64, y: 64, w: 800, h: 104, out: [600, 78], slices: ROLLER_SLICES }, ...COMMON,
+    left: beside(688, 232, 176), right: beside(688, 472, 176) },
+  Sign: { frame: frame(64, 64, 480, 420), title: TITLE, chain: { x: 672, y: 64, w: 96, h: 560, out: [56, 326], free: true }, ...COMMON,
+    left: beside(64, 552, 204), right: beside(340, 552, 204) },
+  Shield: { frame: frame(608, 64, 288, 252), title: TITLE, shield: { x: 64, y: 64, w: SHIELD.width, h: SHIELD.height, out: [SHIELD.width, SHIELD.height] }, ...COMMON,
+    left: beside(608, 376, 164), right: beside(608, 600, 164) }
+}
+export function windowShape(value: unknown): UiWindowShape { return UI_WINDOW_SHAPES.find((shape) => shape === value) ?? 'Frame' }
+
 const NAMES: Record<SheetPiece, string> = {
-  frame: 'window', title: 'title banner', button: 'main button', secondary: 'second button', chip: 'counter chip', close: 'close button', emblem: 'emblem'
+  frame: 'window', title: 'title banner', button: 'main button', secondary: 'second button', chip: 'counter chip', close: 'close button', emblem: 'emblem',
+  roller: 'roller', chain: 'chain', shield: 'shield', left: 'left object', right: 'right object'
 }
 const ZONE_MARGIN = 28
+// an object is cut out whole wherever it reaches; past this it has run into a neighbour
+const OBJECT_MARGIN = 90
 const SPILL_REACH = 4
 const MAX_DRIFT = 0.2
 // a colour step on a stretched line past which it is an ornament, not a faint pattern such as mown stripes
@@ -29,12 +50,59 @@ const ORNAMENT_STEP = 36
 const MAX_UNEVEN = 45
 const MAX_CENTRE_NOISE = 16
 const MIN_TEXT_CONTRAST = 4.5
+// how magenta a pixel is: the backdrop's own, a hole through a piece and what surrounds it, and the least an edge blended with either has
+const BACKDROP = 0.6
+const HOLE = 0.86
+const HOLE_EDGE = 0.75
+const TINGED = 0.3
+const EDGE_REACH = 2
+
+// The backdrop: magenta reached from the sheet's edge, and what is pure magenta inside a piece (a hole through it).
+// Any other pink inside a piece is its own colour, such as a neon button's face, and stays.
+function backdropOf(magenta: Float32Array, width: number, height: number): Uint8Array {
+  const found = new Uint8Array(magenta.length)
+  const queue: number[] = []
+  let least = BACKDROP
+  const visit = (at: number) => {
+    if (found[at] === 1 || magenta[at] <= least) return
+    found[at] = 1
+    queue.push(at)
+  }
+  for (let x = 0; x < width; x++) { visit(x); visit((height - 1) * width + x) }
+  for (let y = 0; y < height; y++) { visit(y * width); visit(y * width + width - 1) }
+  const spread = () => {
+    for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+      const x = at % width
+      if (x > 0) visit(at - 1)
+      if (x < width - 1) visit(at + 1)
+      if (at >= width) visit(at - width)
+      if (at < magenta.length - width) visit(at + width)
+    }
+  }
+  spread()
+  least = HOLE_EDGE
+  for (let at = 0; at < magenta.length; at++) if (magenta[at] > HOLE) visit(at)
+  spread()
+  return found
+}
 
 /** Makes the magenta backdrop transparent, in place, and takes its light off the pieces' edges. */
 export function clearBackdrop({ data, width, height }: Pixels): void {
-  for (let i = 0; i < data.length; i += 4) {
-    const magenta = Math.max(0, Math.min(data[i], data[i + 2]) - data[i + 1]) / 255
-    const alpha = magenta > 0.85 ? 0 : magenta < 0.3 ? 1 : 1 - (magenta - 0.3) / 0.55
+  const magenta = new Float32Array(width * height)
+  for (let at = 0; at < magenta.length; at++) magenta[at] = Math.max(0, Math.min(data[at * 4], data[at * 4 + 2]) - data[at * 4 + 1]) / 255
+  const backdrop = backdropOf(magenta, width, height)
+  const beside = (at: number) => {
+    const x = at % width
+    const y = (at - x) / width
+    for (let row = Math.max(0, y - EDGE_REACH); row <= Math.min(height - 1, y + EDGE_REACH); row++) {
+      for (let col = Math.max(0, x - EDGE_REACH); col <= Math.min(width - 1, x + EDGE_REACH); col++) if (backdrop[row * width + col] === 1) return true
+    }
+    return false
+  }
+  for (let at = 0; at < magenta.length; at++) {
+    const i = at * 4
+    const tinged = magenta[at] >= TINGED && (backdrop[at] === 1 || beside(at))
+    const alpha = !tinged ? 1 : magenta[at] > 0.85 ? 0 : 1 - (magenta[at] - TINGED) / 0.55
     if (alpha > 0 && alpha < 1) {
       data[i] = (data[i] - 255 * (1 - alpha)) / alpha
       data[i + 1] = data[i + 1] / alpha
@@ -61,18 +129,27 @@ export function clearBackdrop({ data, width, height }: Pixels): void {
   }
 }
 
-/** The box of what was drawn in a zone (a model may miss it by a few pixels), or null for an empty one. */
-export function findPiece({ data, width, height }: Pixels, zone: Box): (Box & { spills: boolean }) | null {
-  const x0 = Math.max(0, zone.x - ZONE_MARGIN)
-  const y0 = Math.max(0, zone.y - ZONE_MARGIN)
-  const w = Math.min(width, zone.x + zone.w + ZONE_MARGIN) - x0
-  const h = Math.min(height, zone.y + zone.h + ZONE_MARGIN) - y0
-  const cols = new Uint32Array(w)
-  const rows = new Uint32Array(h)
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    if (data[((y0 + y) * width + x0 + x) * 4 + 3] <= 128) continue
+/** The box of what was drawn in a zone, or null for an empty one: whatever is joined to what the zone holds, so a piece
+ *  the model drew a little past its place is whole, and a neighbour's reaching near it is left out. */
+export function findPiece({ data, width, height }: Pixels, zone: Box & { object?: true }): (Box & { spills: boolean }) | null {
+  const seen = new Uint8Array(width * height)
+  const queue: number[] = []
+  const visit = (at: number) => {
+    if (seen[at] === 1 || data[at * 4 + 3] <= 128) return
+    seen[at] = 1
+    queue.push(at)
+  }
+  const cols = new Uint32Array(width)
+  const rows = new Uint32Array(height)
+  for (let y = zone.y; y < zone.y + zone.h; y++) for (let x = zone.x; x < zone.x + zone.w; x++) visit(y * width + x)
+  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+    const x = at % width
     cols[x]++
-    rows[y]++
+    rows[(at - x) / width]++
+    if (x > 0) visit(at - 1)
+    if (x < width - 1) visit(at + 1)
+    if (at >= width) visit(at - width)
+    if (at < seen.length - width) visit(at + width)
   }
   const span = (counts: Uint32Array): [number, number] | null => {
     const first = counts.findIndex((count) => count >= 3)
@@ -86,7 +163,10 @@ export function findPiece({ data, width, height }: Pixels, zone: Box): (Box & { 
   if (across === null || down === null) return null
   const [left, right] = across
   const [top, bottom] = down
-  return { x: x0 + left, y: y0 + top, w: right - left, h: bottom - top, spills: left === 0 || top === 0 || right === w || bottom === h }
+  const margin = zone.object === true ? OBJECT_MARGIN : ZONE_MARGIN
+  const spills = left <= Math.max(0, zone.x - margin) || top <= Math.max(0, zone.y - margin) ||
+    right >= Math.min(width, zone.x + zone.w + margin) || bottom >= Math.min(height, zone.y + zone.h + margin)
+  return { x: left, y: top, w: right - left, h: bottom - top, spills }
 }
 
 /** Replaces the lines of a nine-slice's stretching sides that carry an ornament by their median, blended into the
@@ -149,26 +229,34 @@ function middle({ width, height }: Pixels, across: number, down: number): Box {
   return { x: (width - w) >> 1, y: (height - h) >> 1, w, h }
 }
 
+// a shield's text area, less the edge of it, where the shield's own border may round in
+function shieldMiddle({ width, height }: Pixels): Box {
+  const { side, top, foot } = SHIELD.safe
+  const inset = 0.03
+  return { x: Math.round(width * (side + inset)), y: Math.round(height * (top + inset)), w: Math.round(width * (1 - 2 * (side + inset))), h: Math.round(height * (1 - top - foot - 2 * inset)) }
+}
+
+const NO_TEXT: SheetPiece[] = ['close', 'emblem', 'roller', 'chain', 'left', 'right']
+
 /** What is wrong with where a piece was drawn, as an instruction for the next drawing. */
-export function placeProblem(piece: SheetPiece, box: ReturnType<typeof findPiece>): string | null {
-  const zone = SHEET_ZONES[piece]
+export function placeProblem(piece: SheetPiece, zone: Zone, box: ReturnType<typeof findPiece>): string | null {
   if (box === null) return `The ${NAMES[piece]} is missing from its place.`
   if (box.spills) return `The ${NAMES[piece]} spills out of its place: keep flat magenta all round it.`
   const drift = Math.max(Math.abs(box.w - zone.w) / zone.w, Math.abs(box.h - zone.h) / zone.h)
-  return drift > MAX_DRIFT && piece !== 'emblem' ? `The ${NAMES[piece]} is ${box.w}x${box.h}, not ${zone.w}x${zone.h}: fill its grey shape exactly.` : null
+  return drift > MAX_DRIFT && zone.free !== true ? `The ${NAMES[piece]} is ${box.w}x${box.h}, not ${zone.w}x${zone.h}: fill its grey shape exactly.` : null
 }
 
 /** Evens a cut piece's sides, in place, and names what keeps it from being used with text in `text`. */
-export function finishPiece(piece: SheetPiece, picture: Pixels, text: string): { problems: string[]; color: string } {
-  const zone = SHEET_ZONES[piece]
+export function finishPiece(piece: SheetPiece, zone: Zone, picture: Pixels, text: string): { problems: string[]; color: string } {
   const problems: string[] = []
-  if (zone.slices !== undefined && evenSides(picture, zone.slices) > MAX_UNEVEN) {
+  if (zone.slices !== undefined && zone.worn !== true && evenSides(picture, zone.slices) > MAX_UNEVEN) {
     problems.push(`The ${NAMES[piece]}'s sides carry ornaments in their middle: keep every ornament in the corners and the sides plain.`)
   }
-  const face = areaOf(picture, piece === 'frame' ? middle(picture, 0.4, 0.4) : middle(picture, 0.5, 0.3))
-  if (piece === 'close' || piece === 'emblem') return { problems, color: face.color }
+  const panel = piece === 'frame' || piece === 'shield'
+  const face = areaOf(picture, piece === 'shield' ? shieldMiddle(picture) : panel ? middle(picture, 0.4, 0.4) : middle(picture, 0.5, 0.3))
+  if (NO_TEXT.includes(piece)) return { problems, color: face.color }
   if (face.clear > 0.02) problems.push(`The ${NAMES[piece]}'s middle is see-through: it must be solid.`)
-  if (piece === 'frame' && face.noise > MAX_CENTRE_NOISE) problems.push('The window\'s middle is too busy for text: make it one calm surface, any pattern very faint.')
+  if (panel && face.noise > MAX_CENTRE_NOISE) problems.push(`The ${NAMES[piece]}'s middle is too busy for text: make it one calm surface, any pattern very faint.`)
   // the main button's text is black or white, whichever reads: one of the two always passes
   if (piece !== 'button' && contrastOf(hexColor(text), hexColor(face.color)) < MIN_TEXT_CONTRAST) {
     const pale = contrastOf(hexColor(text), hexColor('#000000')) > contrastOf(hexColor(text), hexColor('#FFFFFF'))

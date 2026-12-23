@@ -139,6 +139,7 @@ it('leaves the routine notices out of Simple mode, and says there what went wron
   }
   expect(says('saved → assets/scene/main.composite')).toBeUndefined()
   expect(says('restarted')).toBeUndefined()
+  expect(says(`${PLAY_FAILED}: no scene matching 'id'`)).toBe('The preview lost your scene. Wait for changes to save, then reload the page.')
   expect(says(`${PLAY_FAILED}: Error: rpc timed out`)).toBe('Your scene could not start. Press Play to try again.')
   run(() => (state.saveStatus = ''))
 })

@@ -1,3 +1,4 @@
+import { districtSurfaces, type DistrictSurfaces } from '@dcl-editor/contract'
 import { modelBuildTimeout } from '../../../contract/src/model-budget'
 import { startThreeWorker } from '../three/client'
 import { MODEL_BUDGET, HIGH_DETAIL_GLB_BYTES, modelByteLimit, modelLimits, type ModelDetail, type ModelStats, type ModelTimes, type ThreeReply, type ThreeRequest, type WorkSurface } from '../three/protocol'
@@ -5,7 +6,7 @@ import { isLibraryName, LIBRARY, type LibraryName } from '../three/materials'
 
 // The script ran before the worker answered, so it can forge the answer: nothing in it is trusted
 // beyond what is checked here, and the caller measures the model from the GLB itself.
-function checked(reply: Extract<ThreeReply, { kind: 'built' }>, detail?: ModelDetail): { bytes: Uint8Array<ArrayBuffer>; clips: string[]; library: LibraryName[]; warnings: string[]; notes: string[]; times?: ModelTimes } {
+function checked(reply: Extract<ThreeReply, { kind: 'built' }>, detail?: ModelDetail): { bytes: Uint8Array<ArrayBuffer>; clips: string[]; library: LibraryName[]; warnings: string[]; notes: string[]; times?: ModelTimes; atmosphere?: boolean; surfaces?: DistrictSurfaces } {
   const { glb, clips, library, warnings, notes } = reply
   const limit = modelByteLimit(detail)
   if (!(glb instanceof ArrayBuffer) || glb.byteLength === 0 || glb.byteLength > limit) throw new Error(`The model is missing or over ${detail === 'high' ? limit / 1_000_000 : limit / 1024 ** 2} MB.`)
@@ -20,7 +21,8 @@ function checked(reply: Extract<ThreeReply, { kind: 'built' }>, detail?: ModelDe
   const times = reply.times
   const measured = times && [times.geometry, times.surfaces, times.glb].every(n => Number.isSafeInteger(n) && n >= 0 && n <= modelBuildTimeout(detail === 'high'))
     ? { times: { geometry: times.geometry, surfaces: times.surfaces, glb: times.glb } } : {}
-  return { ...measured, bytes: new Uint8Array(glb), clips: names, library: materials, warnings: changed, notes: reported }
+  const surfaces = reply.surfaces === undefined ? undefined : districtSurfaces(reply.surfaces)
+  return { ...measured, surfaces, bytes: new Uint8Array(glb), clips: names, library: materials, warnings: changed, notes: reported, atmosphere: reply.atmosphere === true }
 }
 
 export { MODEL_BUDGET } from '../three/protocol'
@@ -70,10 +72,10 @@ export async function buildCodeModel(code: string, name: string, signal: AbortSi
   return checked(reply, detail)
 }
 
-export async function optimizeCodeModel(bytes: Uint8Array, ratio: number, signal: AbortSignal, detail?: ModelDetail): Promise<Uint8Array<ArrayBuffer>> {
+export async function optimizeCodeModel(bytes: Uint8Array, ratio: number, signal: AbortSignal, detail?: ModelDetail, fit = false): Promise<Uint8Array<ArrayBuffer>> {
   signal.throwIfAborted()
   if (bytes.byteLength > HIGH_DETAIL_GLB_BYTES) throw new Error(`The model exceeds ${HIGH_DETAIL_GLB_BYTES / 1_000_000} MB.`)
-  const reply = await runModelWorker({ kind: 'optimize', bytes: bytes.slice().buffer, ratio, detail }, signal)
+  const reply = await runModelWorker({ kind: 'optimize', bytes: bytes.slice().buffer, ratio, detail, fit }, signal)
   if (reply.kind !== 'optimized') throw new Error(reply.kind === 'failed' ? reply.error : 'No optimized model was returned.')
   if (!(reply.glb instanceof ArrayBuffer) || reply.glb.byteLength === 0 || reply.glb.byteLength > HIGH_DETAIL_GLB_BYTES) throw new Error('Invalid optimized model.')
   return new Uint8Array(reply.glb)

@@ -24,7 +24,7 @@ vi.mock('./selection', () => ({ uiSetCamera: vi.fn() }))
 vi.mock('../boot/boot', () => ({ moveToSpawn: vi.fn(), restartScene: (opts: unknown) => { host.restart(opts); state.frozen = true; return Promise.resolve() } }))
 vi.mock('../analytics', () => ({ trackCreator: (...args: unknown[]) => host.track(...args) }))
 
-beforeEach(() => { host.reload.mockReset(); host.hide.mockReset(); host.restart.mockReset(); host.track.mockReset(); state.snapshot = {} })
+beforeEach(() => { host.play.mockReset(); host.reload.mockReset(); host.hide.mockReset(); host.restart.mockReset(); host.track.mockReset(); state.snapshot = {} })
 
 it('captures runtime HUD entities on Pause before applying edit-mode UI', async () => {
   state.frozen = false
@@ -41,6 +41,34 @@ it('keeps optimistic edits when asked to pause an already frozen scene', async (
   state.frozen = true
   await uiPause()
   expect(host.reload).not.toHaveBeenCalled()
+})
+
+it('recovers a temporarily missing scene and restores editor controls if the preview is gone', async () => {
+  state.frozen = true
+  state.scene = { hash: 'bafy' } as typeof state.scene
+  vi.mocked(playBlockingFindings).mockReturnValue([])
+  vi.mocked(flushPendingSave).mockResolvedValue({ pending: false, ok: true })
+  const detached = () => { state.saveStatus = "play failed: no scene matching 'bafy'" }
+  host.play.mockReset().mockImplementationOnce(detached).mockImplementationOnce(() => { state.frozen = false })
+  await uiPlay()
+  expect(host.play).toHaveBeenCalledTimes(2)
+  expect(state.frozen).toBe(false)
+  expect(state.saveStatus).toBe('')
+  expect(host.hide).not.toHaveBeenCalled()
+  state.frozen = true
+  host.play.mockReset().mockImplementation(detached)
+  await uiPlay()
+  expect(host.play).toHaveBeenCalledTimes(2)
+  expect(host.hide).toHaveBeenCalledOnce()
+  expect(playback.by).toBeNull()
+  expect(state.saveStatus).toContain('no scene matching')
+  host.play.mockReset().mockImplementation(() => { state.frozen = false })
+  await uiPlay()
+  expect(host.play).toHaveBeenCalledOnce()
+  expect(state.saveStatus).toBe('')
+  host.play.mockReset()
+  state.scene = undefined
+  state.saveStatus = ''
 })
 
 it('starts Play on a later press when an earlier start hung', async () => {

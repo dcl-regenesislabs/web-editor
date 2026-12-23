@@ -208,7 +208,8 @@ with the same look and motion; use them rather than building your own:
 - `mountResults(read)`: the end of a round or a run, with a kicker tag, one big headline (a time, a score), up to
   three stat tiles that count up, a note line and up to three actions (`ResultsScreen` is the window itself);
 - `showReward({ amount, label, icon, title, onClaim })`: "+50 Coins" counting up beside its icon, and a Claim button;
-- `showCountdown(3, { go: 'GO!', title, onDone })`: 3, 2, 1, GO! landing in the middle of the screen;
+- `showCountdown(3, { go: 'GO!', title, onDone })` shows 3, 2, 1, GO! in the centre. On early exit call
+  `closeCountdown()` to dismiss it and cancel the pending `onDone`.
 - `showDialog({ speaker, lines, image, choices, onEnd })`: a character's lines one at a time, then up to three choices;
 - `LeaderboardScreen`: a ranked window, the player's own row highlighted. `HudBoard` from `./runtime/hudKit` is the
   compact board for a side column during play.

@@ -1,7 +1,8 @@
 import { sampleAvatar } from './avatar-motion'
-import { generateDistrict } from './district'
+import { atmosphere, isAtmosphereLayer } from './atmosphere'
+import { generateDistrict, strew, type Looks } from './district'
 import { architecture } from './district-architecture'
-import type { DistrictLayer } from '@dcl-editor/contract'
+import { districtSurfaces, type DistrictLayer, type DistrictSurfaces } from '@dcl-editor/contract'
 import { surfaceTime } from './surface-time'
 import { supplySurfaceTangents } from './surface-tangents'
 import { craft, prepareCraft } from './craft'
@@ -12,8 +13,9 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
-import type { ModelDetail, ThreeReply, ThreeRequest } from './protocol'
+import { modelVertexLimit, type ModelDetail, type ThreeReply, type ThreeRequest } from './protocol'
 import { scriptError } from './script-error'
+import { runScript } from './run-script'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
 import { libraryProjection, externalizeLibraryImages, grainUVs } from './library-glb'
@@ -26,7 +28,7 @@ import { terrain, type TerrainOptions } from './model-terrain'
 import { palette } from './model-palette'
 import { renderModelPreview } from './model-preview'
 import { modelStudio } from './model-studio'
-import { modelCanvas, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
+import { modelCanvas, mergeParts, mergeStatic, packPaint, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
 
 // white at the shore, broken into streaks and fading out to sea
 function foamMaterial(): THREE.MeshBasicMaterial {
@@ -151,11 +153,14 @@ function note(...values: unknown[]): void {
   if (notes.length < MAX_NOTES) notes.push(values.map(text).join(' ').slice(0, 600))
 }
 
+let ground: DistrictSurfaces | undefined
+
 const addons = {
   note, craft,
   architecture: (input: unknown) => architecture(input, libraryMaterial),
-  district: (root: THREE.Group, clips: unknown[], input: unknown, layer: DistrictLayer): ReturnType<typeof generateDistrict> =>
-    generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial),
+  district: (root: THREE.Group, clips: unknown[], input: unknown, layer: DistrictLayer, looks?: Looks): ReturnType<typeof generateDistrict> =>
+    generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial, looks, custom => { ground = districtSurfaces(custom) }),
+  strew, atmosphere,
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
   material: libraryMaterial, palette,
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
@@ -163,25 +168,27 @@ const addons = {
     ...options, trunkMaterial: options.trunkMaterial ?? libraryMaterial('bark'),
     leafMaterial: options.leafMaterial ?? leavesFor(treeKind(options.kind))
   }),
-  terrain: (options: TerrainOptions & { theme?: string; ground?: string; rock?: string; path?: string; shore?: string; colors?: Partial<Record<TerrainColor, string>> }) => {
+  terrain: (options: TerrainOptions & { theme?: string; ground?: string; rock?: string; path?: string; shore?: string; colors?: Partial<Record<TerrainColor, string>>; materials?: Looks }) => {
     const theme = terrainTheme(options.theme)
     const colors = { ...theme?.colors, ...options.colors }
     const edge = options.edge ?? theme?.edge
     const kind = treeKind(options.tree ?? theme?.tree)
     const [wide, tall] = scatteredTreeSize(kind)
-    const trunk = libraryMaterial('bark', { color: theme?.bark })
+    let trunk: THREE.Material | undefined
     const canopyWidth = kind === 'broadleaf' && options.grove ? 1.27 : wide
-    const leaves = kind === 'broadleaf' ? leafMaterial(theme?.leaves, 'sprig') : leavesFor(kind, theme?.leaves)
+    let leaves: THREE.Material | undefined
     return terrain({ ...options, edge, style: options.style ?? theme?.style }, {
-      ground: libraryMaterial(options.ground ?? theme?.ground ?? 'grass', { color: colors.ground }),
-      rock: libraryMaterial(options.rock ?? theme?.rock ?? 'rock', { color: colors.rock }),
-      path: libraryMaterial(options.path ?? theme?.path ?? 'gravel', { color: colors.path }),
-      shore: libraryMaterial(options.shore ?? theme?.shore ?? 'sand', { color: colors.shore }),
+      ground: options.materials?.ground ?? libraryMaterial(options.ground ?? theme?.ground ?? 'grass', { color: colors.ground }),
+      rock: options.materials?.rock ?? libraryMaterial(options.rock ?? theme?.rock ?? 'rock', { color: colors.rock }),
+      path: options.materials?.path ?? libraryMaterial(options.path ?? theme?.path ?? 'gravel', { color: colors.path }),
+      shore: options.materials?.shore ?? libraryMaterial(options.shore ?? theme?.shore ?? 'sand', { color: colors.shore }),
       water: new THREE.MeshStandardMaterial({ color: colors.water ?? (edge === 'sea' ? '#1f8fa6' : '#2f5f6b'), roughness: 0.08, metalness: 0, transparent: true, opacity: 0.8 }),
       lava: new THREE.MeshStandardMaterial({ color: '#ff5a1f', emissive: colors.lava ?? '#ff4a10', emissiveIntensity: 2.5 }),
       foam: foamMaterial(),
       haze: hazeMaterial(colors.horizon ?? (edge === 'sea' ? '#cfe6ee' : '#d9d4c8')),
       tree: (o, triangles) => {
+        trunk ??= libraryMaterial('bark', { color: theme?.bark })
+        leaves ??= kind === 'broadleaf' ? leafMaterial(theme?.leaves, 'sprig') : leavesFor(kind, theme?.leaves)
         const variant = scatteredTree({
           ...o, kind, width: o.width * canopyWidth, height: o.height * tall, trunkMaterial: trunk, leafMaterial: leaves
         }, triangles)
@@ -210,7 +217,7 @@ const reply = (message: ThreeReply, transfer: Transferable[] = []): void => port
 // every geometry three makes, cut shapes included, goes through setAttribute: stopping there ends a
 // runaway script long before it can exhaust memory, well above anything the model budget allows
 function capGeometry(detail?: ModelDetail): void {
-  const maxVertices = detail === 'high' ? 4_000_000 : 1_000_000
+  const maxVertices = modelVertexLimit(detail)
   let vertices = 0
   const setAttribute = THREE.BufferGeometry.prototype.setAttribute
   THREE.BufferGeometry.prototype.setAttribute = function (this: THREE.BufferGeometry, name, attribute) {
@@ -239,7 +246,7 @@ async function build({ code, name: model, surface, detail, avatar }: Extract<Thr
   namer = partNamer(model)
   const root = new THREE.Group()
   const clips: unknown[] = []
-  new Function('THREE', 'addons', 'root', 'clips', code)(THREE, { ...addons, canvas: modelCanvas(detail) }, root, clips)
+  runScript(code, { ...addons, canvas: modelCanvas(detail) }, root, clips)
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
   expandVectorTracks(root, animations)
@@ -247,13 +254,16 @@ async function build({ code, name: model, surface, detail, avatar }: Extract<Thr
   const warnings = stripVertexColors(root)
   singleSided(root)
   const project = libraryProjection()
+  let surrounds = false
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return
+    if (isAtmosphereLayer(node)) surrounds = true
     const name = libraryOf(node)
     if (name !== undefined) node.geometry = project(node.geometry, node.matrixWorld, metresPerTile(name))
   })
   warnings.push(...supplyMissingUVs(root))
   warnings.push(...geometryAudit(root, animations, surface))
+  packPaint(root, animations, detail)
   const output = prepareCraft(root, animations)
   mergeStatic(root, animations)
   supplySurfaceTangents(output, detail)
@@ -264,7 +274,7 @@ async function build({ code, name: model, surface, detail, avatar }: Extract<Thr
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
   const { glb, used } = externalizeLibraryImages(exported)
   const times = { geometry: Math.max(0, Math.round(ready - started - surfaces)), surfaces: Math.round(surfaces), glb: Math.round(now() - ready) }
-  reply({ kind: 'built', glb, times, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])
+  reply({ kind: 'built', glb, times, atmosphere: surrounds, surfaces: ground, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])
 }
 
 function externalUris(glb: ArrayBuffer, given: Record<string, ArrayBuffer>): boolean {

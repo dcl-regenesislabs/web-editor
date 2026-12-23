@@ -2,20 +2,8 @@
 import { AvatarBase, engine, PlayerIdentityData, Transform, type Entity } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 
-// Scene-local positions for every avatar the scene can see.
-//
-// The engine hands a scene two different coordinate frames and does not say so.
-// engine.PlayerEntity's Transform is already scene-local (the renderer subtracts
-// the scene origin before sending it), while every remote avatar entity is
-// parented to the reserved WORLD_ORIGIN entity and carries WORLD coordinates.
-// Comparing the two only looks correct at base parcel 0,0 — which is the only
-// reason the three source games got away with mixing them. Resolving the parent
-// chain converts both frames once, here, and is also correct if a future engine
-// build reparents avatars somewhere else.
-//
-// Positions are FEET, not eyes. Client-side only in practice: a headless server
-// never builds avatar entities, so this returns [] there (see rpc.ts for the
-// authority pattern that actually works server-side).
+// Local feet are scene-relative. Remote transforms may be parented to WORLD_ORIGIN.
+// The server can see a player's identity before their first synced transform.
 
 const MAX_PARENT_DEPTH = 8
 
