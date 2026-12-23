@@ -35,6 +35,12 @@ describe("an Own style's pictures", () => {
     expect(ownStylePlan(snapshot('Own', { ...christmas, drawing: '0badc0de' }), [])).toEqual({ recipe, missing: pictures, stale: [] })
   })
 
+  it('include the pieces of play only where the drawing has them', () => {
+    const names = (recipe: object) => ownStylePlan(snapshot('Own', { ...christmas, drawing: '0badc0de', window: 'Frame', ...recipe }), []).missing.map((file) => JSON.stringify(file)).join()
+    expect(names({ hud: true })).toMatch(/timer[\s\S]*medal|timer[\s\S]*gold/)
+    expect(names({})).not.toContain('timer')
+  })
+
   it('include the pieces of its window shape', () => {
     const { missing } = ownStylePlan(snapshot('Own', { ...christmas, drawing: '0badc0de', window: 'Sign' }), [])
     for (const piece of ['chain', 'left', 'right']) expect(missing).toContain(`assets/images/ui-styles/drawn-0badc0de-${piece}.png`)

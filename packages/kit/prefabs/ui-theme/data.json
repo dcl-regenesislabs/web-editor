@@ -11,8 +11,12 @@
     "hud",
     "design"
   ],
-  "version": "1.9.0",
+  "version": "1.10.0",
   "changelog": [
+    {
+      "version": "1.10.0",
+      "notes": "A style drawn for the game also has its own health and progress bars, clock, coin, medals for the first three places and a banner for wins. They move: a hit flashes the bar and drains it, an earned coin hops, the medals pop in, the clock beats in its last seconds and the banner drops in."
+    },
     {
       "version": "1.9.0",
       "notes": "A style drawn for the game can have windows shaped as a scroll, a hanging sign or a shield, with objects of its theme beside them."

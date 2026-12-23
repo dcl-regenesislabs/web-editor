@@ -11,7 +11,7 @@
 //   punch(entity, size = 1.15): scales an entity up and back in 0.15 s, for a hit, a press or a score kick.
 //     It writes the entity's Transform each frame: punch a local entity, or a child of a synced one.
 //   celebrate(winners, { label?, sound? }): confetti over each winner (wallets), the winner's own avatar
-//     pumps a fist, and everyone gets a toast naming them ("Ana wins!"). label replaces the toast text;
+//     pumps a fist, and everyone gets a banner naming them ("Ana wins!", ./award). label replaces the toast text;
 //     sound is an audio file in the scene played once.
 //
 // A phone on the Low graphics profile draws particles on the CPU and spreads a burst into a trickle; on
@@ -20,7 +20,7 @@ import { AudioSource, engine, ParticleSystem, PBParticleSystem_BlendMode, Transf
 import { Color4, Vector3 } from '@dcl/sdk/math'
 import { triggerEmote } from '~system/RestrictedActions'
 import { playerName, playerPosition, playerPositions } from './playerPositions'
-import { showDclToast } from './dclKit'
+import { showAward } from './award'
 import { BURSTS, MAX_LIVE_BURSTS, burstSeconds, scaledBurst, type BurstName, type BurstPreset } from './pure/juicePresets'
 
 export type { BurstName }
@@ -147,7 +147,7 @@ export function celebrate(winners: string[], options: { label?: string; sound?: 
   if (me !== undefined && ids.includes(me.address)) void triggerEmote({ predefinedEmote: 'fistpump' })
   const names = ids.map((id) => playerName(id) ?? `${id.slice(0, 6)}…`)
   const label = options.label ?? (names.length === 0 ? 'Round over' : `${names.join(' & ')} ${names.length === 1 ? 'wins' : 'win'}!`)
-  showDclToast(label, { seconds: 4 })
+  showAward(label)
   if (options.sound !== undefined) {
     const speaker = engine.addEntity()
     Transform.create(speaker, { position: me?.position ?? Vector3.Zero() })

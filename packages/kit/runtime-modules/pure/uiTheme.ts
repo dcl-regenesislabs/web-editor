@@ -41,6 +41,8 @@ export interface UiStyleRecipe {
   drawing?: string
   /** The drawn style's window shape. A style drawn before there were shapes has none, nor the objects beside it. */
   window?: UiWindowShape
+  /** The drawn style has the pictures of what stays on screen during play too (UI_HUD_PIECES). */
+  hud?: true
 }
 
 interface StyleLook {
@@ -122,10 +124,16 @@ export interface StyleArt {
   emblem?: boolean
   /** A drawn style's window shape. */
   window?: UiWindowShape
+  /** A drawn style's pictures for bars, clocks, coins, medals and wins (./hudArt draws them). */
+  hud?: true
 }
 export const UI_STYLE_DIR = 'assets/images/ui-styles'
 export const UI_STYLE_PIECES = ['frame', 'button', 'secondary', 'chip', 'close'] as const
-export type UiStylePiece = typeof UI_STYLE_PIECES[number] | 'title' | 'ornament' | 'emblem' | 'roller' | 'chain' | 'shield' | 'left' | 'right'
+/** What a drawn style's second sheet holds: a bar's empty frame and its fill, a clock's plaque, a coin, a health mark,
+ *  the three medals, the banner of a win and the plaque over a score board. */
+export const UI_HUD_PIECES = ['bar', 'fill', 'timer', 'coin', 'life', 'gold', 'silver', 'bronze', 'award', 'heading'] as const
+export type UiHudPiece = typeof UI_HUD_PIECES[number]
+export type UiStylePiece = typeof UI_STYLE_PIECES[number] | UiHudPiece | 'title' | 'ornament' | 'emblem' | 'roller' | 'chain' | 'shield' | 'left' | 'right'
 export const UI_STYLE_SLICES: Record<'frame' | 'button' | 'secondary' | 'chip' | 'title', UiSlices> = {
   frame: { top: 0.3, right: 0.3, bottom: 0.3, left: 0.3 },
   button: { top: 0.45, right: 0.2, bottom: 0.45, left: 0.2 },
@@ -207,7 +215,7 @@ export function normalRecipe(value: unknown): UiStyleRecipe {
   const recipe: UiStyleRecipe = {
     shape, panel: color('panel'), button: color('button'), rim: color('rim'), text: color('text'),
     titleFont: family('titleFont'), bodyFont: family('bodyFont'), heading: UI_STYLE_HEADINGS.find((h) => h === raw.heading) ?? base.heading,
-    ...(typeof raw.drawing === 'string' && DRAWING_ID.test(raw.drawing) ? { drawing: raw.drawing, ...windowOf(raw.window) } : {})
+    ...(typeof raw.drawing === 'string' && DRAWING_ID.test(raw.drawing) ? { drawing: raw.drawing, ...windowOf(raw.window), ...(raw.hud === true ? { hud: true as const } : {}) } : {})
   }
   const panel = hexColor(recipe.panel)
   let text = hexColor(recipe.text)
@@ -258,7 +266,7 @@ function drawnArt(recipe: UiStyleRecipe, drawing: string): StyleArt {
     scale: { title: 1.6, body: 1.35, button: 1.5 }, upper: { title: false, button: false }, align: 'center',
     // a scroll's title is written on its paper
     heading: recipe.window === 'Scroll' ? 'rule' : 'ribbon', mark: recipe.button,
-    ornament: false, emblem: true, ...(recipe.window === undefined ? {} : { window: recipe.window })
+    ornament: false, emblem: true, ...(recipe.window === undefined ? {} : { window: recipe.window }), ...(recipe.hud === true ? { hud: true as const } : {})
   }
 }
 
@@ -308,7 +316,7 @@ const WINDOW_PIECES: Record<UiWindowShape, UiStylePiece[]> = {
  *  emblem only for a drawn style. */
 export function stylePieces(art: StyleArt): UiStylePiece[] {
   return [...UI_STYLE_PIECES, ...(art.heading === 'ribbon' ? ['title' as const] : []), ...(art.ornament ? ['ornament' as const] : []), ...(art.emblem === true ? ['emblem' as const] : []),
-    ...(art.window === undefined ? [] : WINDOW_PIECES[art.window])]
+    ...(art.window === undefined ? [] : WINDOW_PIECES[art.window]), ...(art.hud === true ? UI_HUD_PIECES : [])]
 }
 
 function recipeLook(recipe: UiStyleRecipe): StyleLook {

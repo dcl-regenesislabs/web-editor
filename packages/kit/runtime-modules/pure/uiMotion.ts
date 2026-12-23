@@ -65,8 +65,8 @@ export function slam(elapsed: number, delay = 0): { scale: number; opacity: numb
  *  edge to 1 past the right, or null between sweeps. */
 export const SHIMMER = { every: 2.6, cross: 0.7 }
 
-export function shimmer(time: number): number | null {
-  const at = (((time % SHIMMER.every) + SHIMMER.every) % SHIMMER.every) / SHIMMER.cross
+export function shimmer(time: number, every = SHIMMER.every): number | null {
+  const at = (((time % every) + every) % every) / SHIMMER.cross
   return at < 1 ? at : null
 }
 
@@ -93,6 +93,35 @@ export const KICK = { seconds: 0.35, peak: 1.18 }
 export function kickScale(elapsed: number): number {
   if (elapsed < 0 || elapsed >= KICK.seconds) return 1
   return 1 + (KICK.peak - 1) * (1 - easeOut(elapsed / KICK.seconds))
+}
+
+/** A bar whose share of its width changed `elapsed` seconds ago. It slides to a gain; at a `hit` it drops at once, with
+ *  a flash, and what was lost stays pale behind it for a moment before it drains. */
+export const BAR = { gain: 0.45, loss: 0.16, hold: 0.25, drain: 0.45, flash: 0.35, hit: 0.02 }
+export interface BarChange { from: number; to: number; trail: number; hit: boolean }
+
+export function barMotion(change: BarChange, elapsed: number): { share: number; trail: number; flash: number } {
+  const { from, to, trail, hit } = change
+  const share = from + (to - from) * easeOut(elapsed / (to < from ? BAR.loss : BAR.gain))
+  if (!hit) return { share, trail: share, flash: 0 }
+  return { share, trail: Math.max(share, trail + (to - trail) * easeOut((elapsed - BAR.hold) / BAR.drain)), flash: 1 - easeOut(elapsed / BAR.flash) }
+}
+
+/** A coin just earned: how far up it is, as a share of its size. Two hops, the second lower. */
+export function hop(elapsed: number): number {
+  if (elapsed < 0 || elapsed >= 0.55) return 0
+  return elapsed < 0.35 ? 0.45 * Math.sin(Math.PI * elapsed / 0.35) : 0.15 * Math.sin(Math.PI * (elapsed - 0.35) / 0.2)
+}
+
+/** The size of a medal on a board that showed `elapsed` seconds ago: third place pops in first, the winner last. */
+export function medalIn(elapsed: number, rank: number): number {
+  const since = elapsed - 0.3 - (3 - rank) * 0.18
+  return since <= 0 ? 0 : easeBack(since / 0.32)
+}
+
+/** How far above its place a win's banner still is, as a share of its height: it falls in, a little too far, and settles. */
+export function dropIn(elapsed: number): number {
+  return 1 - easeBack(elapsed / 0.45)
 }
 
 /** A number counting from `from` to `to` over `seconds`, whole numbers all the way. */

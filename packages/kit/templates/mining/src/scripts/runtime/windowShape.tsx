@@ -8,24 +8,31 @@ import { ROLLER_ASPECT, ROLLER_CAP, propSpots, type WindowShapeBox } from './pur
 
 interface Spot { left: number; top: number; width: number; height: number }
 
-function Picture(props: { id: string; art: StyleArt; piece: UiStylePiece; spot: Spot; across?: [number, number] }) {
+export function Picture(props: { id: string; art: StyleArt; piece: UiStylePiece; spot: Spot; across?: [number, number] }) {
   const { across } = props
   return <UiEntity uiTransform={{ elementId: props.id, positionType: 'absolute', position: { left: props.spot.left, top: props.spot.top }, width: props.spot.width, height: props.spot.height, pointerFilter: 'none' }}
     uiBackground={{ texture: { src: uiStylePicture(props.art, props.piece) }, textureMode: 'stretch',
       ...(across === undefined ? {} : { uvs: [across[0], 0, across[0], 1, across[1], 1, across[1], 0] }) }} />
 }
 
-/** A scroll's roller: its ends keep their shape at any width, only the rod between them stretches. */
+/** A long picture whose ends, a `cap` share of it each and `end` units wide, keep their shape at any width: only the
+ *  middle between them stretches. */
+export function Strip(props: { id: string; art: StyleArt; piece: UiStylePiece; cap: number; end: number; spot: Spot }) {
+  const { id, art, piece, cap, end, spot } = props
+  const part = (name: string, left: number, size: number, across: [number, number]) =>
+    <Picture id={`${id}-${name}`} art={art} piece={piece} spot={{ left: spot.left + left, top: spot.top, width: size, height: spot.height }} across={across} />
+  return <UiEntity uiTransform={{ elementId: id, positionType: 'absolute', position: { left: 0, top: 0 }, width: spot.left + spot.width, height: 0, pointerFilter: 'none' }}>
+    {spot.width > 2 * end && part('rod', end, spot.width - 2 * end, [cap, 1 - cap])}
+    {part('left', 0, end, [0, cap])}
+    {part('right', spot.width - end, end, [1 - cap, 1])}
+  </UiEntity>
+}
+
+/** A scroll's roller. */
 export function Roller(props: { id: string; art: StyleArt; width: number; height: number; top: number }) {
   const { id, art, width, height, top } = props
-  const cap = Math.min(Math.round(height * ROLLER_ASPECT * ROLLER_CAP), Math.floor(width / 2))
-  const part = (name: string, left: number, size: number, across: [number, number]) =>
-    <Picture id={`${id}-${name}`} art={art} piece="roller" spot={{ left, top, width: size, height }} across={across} />
-  return <UiEntity uiTransform={{ elementId: id, positionType: 'absolute', position: { left: 0, top: 0 }, width, height: 0, pointerFilter: 'none' }}>
-    {part('rod', cap, width - 2 * cap, [ROLLER_CAP, 1 - ROLLER_CAP])}
-    {part('left', 0, cap, [0, ROLLER_CAP])}
-    {part('right', width - cap, cap, [1 - ROLLER_CAP, 1])}
-  </UiEntity>
+  const end = Math.min(Math.round(height * ROLLER_ASPECT * ROLLER_CAP), Math.floor(width / 2))
+  return <Strip id={id} art={art} piece="roller" cap={ROLLER_CAP} end={end} spot={{ left: 0, top, width, height }} />
 }
 
 /** The two chains a sign hangs from, from `top` to `bottom`, `apart` units between them. */

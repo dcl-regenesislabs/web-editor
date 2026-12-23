@@ -13,7 +13,7 @@ export class UiTheme {
     public appearance: 'Dark' | 'Light' = 'Dark',
     /** A whole look for every HUD, window and button: Custom uses Accent Color and Appearance; Racing, Fantasy, Arcade, Cozy and Sci-Fi bring their own colours, corners and pace; Own uses Own Style. */
     public style: 'Custom' | 'Decentraland' | 'Racing' | 'Fantasy' | 'Arcade' | 'Cozy' | 'Sci-Fi' | 'Own' = 'Custom',
-    /** The Own style: one of the styles' shapes in your colours and Google Fonts families. The editor draws its pictures when you save. Drawing is the id of a style the assistant drew; clear it to go back to the shape. Window is the shape of that drawing's windows. */
+    /** The Own style: one of the styles' shapes in your colours and Google Fonts families. The editor draws its pictures when you save. Drawing is the id of a style the assistant drew; clear it to go back to the shape. Window is the shape of that drawing's windows, and Hud says it has pictures for bars, clocks and medals too. */
     public ownStyle: {
       shape: 'Decentraland' | 'Racing' | 'Fantasy' | 'Arcade' | 'Cozy' | 'Sci-Fi'
       panel: ColorHex
@@ -25,7 +25,8 @@ export class UiTheme {
       heading: 'As the shape' | 'Ribbon' | 'Rule' | 'Stripe' | 'Band' | 'None'
       drawing: string
       window: 'Frame' | 'Scroll' | 'Sign' | 'Shield'
-    } = { shape: 'Cozy', panel: '#FFFBEF', button: '#5FA84E', rim: '#E0B465', text: '#6B3F17', titleFont: 'Fredoka', bodyFont: 'Fredoka', heading: 'As the shape', drawing: '', window: 'Frame' }
+      hud: boolean
+    } = { shape: 'Cozy', panel: '#FFFBEF', button: '#5FA84E', rim: '#E0B465', text: '#6B3F17', titleFont: 'Fredoka', bodyFont: 'Fredoka', heading: 'As the shape', drawing: '', window: 'Frame', hud: false }
   ) {}
 
   start(): void {
