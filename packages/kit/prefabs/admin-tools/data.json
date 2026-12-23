@@ -9,8 +9,12 @@
     "video",
     "announcements"
   ],
-  "version": "1.2.0",
+  "version": "1.2.1",
   "changelog": [
+    {
+      "version": "1.2.1",
+      "notes": "Announcements are drawn with the UI kit: they follow the scene's UI Theme, and a long one stays inside its box."
+    },
     {
       "version": "1.2.0",
       "notes": "The Smart Items tab runs the doors, buttons, levers and other script-backed smart items from the Creator Hub, and the Rewards tab is gone, as in the Creator Hub."

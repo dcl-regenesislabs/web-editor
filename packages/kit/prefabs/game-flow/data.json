@@ -16,8 +16,12 @@
     "winners"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "changelog": [
+    {
+      "version": "1.7.0",
+      "notes": "The end of a round tells the Announcer it is a win, so a UI Theme style drawn for the game shows it on its banner. With such a style the countdown is its own clock."
+    },
     {
       "version": "1.6.0",
       "notes": "A game that decides its own winner ends the round with endRound(text) and still gets the results line and the break before the next round."

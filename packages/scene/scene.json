@@ -19,5 +19,6 @@
   "spawnPoints": [],
   "featureToggles": {
     "portableExperiences": "enabled"
-  }
+  },
+  "authoritativeMultiplayer": false
 }

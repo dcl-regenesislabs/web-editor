@@ -5,9 +5,14 @@ import type { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
 import { sceneUiTheme } from './uiTheme'
 import { ThemedEntity as UiEntity, ProgressPips, UiNotice, UiText, uiSizes } from './uiComponents'
-import type { UiTheme } from './pure/uiTheme'
+import { DclText } from './dclText'
+import { titleInk } from './styleFace'
+import { fitText, labelHeight } from './pure/dclModalLayout'
+import { LABEL_SIDES, lineRoom } from './pure/textFit'
+import { fontWidth, type StyleArt, type UiTheme } from './pure/uiTheme'
 import { addHudItem, controlsHint, HUD_COLUMN_WIDTH, HUD_NOTICE_WIDTH } from './hudLayout'
-import { HudChip, HudPanel } from './hudKit'
+import { ArtBar, ArtTimer, artTimerHeight } from './hudArt'
+import { HudChip, HudPanel, HudStatus, hudLineHeight, hudPanelBox } from './hudKit'
 import { DclButton, dclKitPalette } from './dclKit'
 import { ResultsScreen } from './gameScreens'
 
@@ -31,14 +36,17 @@ export function ProgressBar(props: { value: number; maximum: number; accent: Col
   </UiEntity>
 }
 
-function Progress(props: { id: string; label: string; value: number; maximum: number; theme: UiTheme }) {
+function Progress(props: { id: string; label: string; value: number; maximum: number; theme: UiTheme; width: number }) {
   if (props.maximum === 0) return null
+  const font = props.theme.art?.fonts.body
+  const count = Math.round(props.width * 0.4)
   return <UiEntity uiTransform={{ width: '100%', height: 56, flexDirection: 'column', pointerFilter: 'none' }}>
     <UiEntity uiTransform={{ width: '100%', height: 34, pointerFilter: 'none' }}>
-      <UiText value={props.label} color={props.theme.muted} size={18} uiTransform={{ elementId: `${props.id}:label`, width: '65%' }} />
-      <UiText value={`${props.value} / ${props.maximum}`} color={props.theme.text} size={18} align="middle-right" mono uiTransform={{ elementId: `${props.id}:value`, width: '35%' }} />
+      <UiText value={props.label} color={props.theme.muted} size={18} room={props.width - count} font={font} uiTransform={{ elementId: `${props.id}:label` }} />
+      <UiText value={`${props.value} / ${props.maximum}`} color={props.theme.text} size={18} align="middle-right" mono room={count} font={font} uiTransform={{ elementId: `${props.id}:value` }} />
     </UiEntity>
-    <ProgressPips value={props.value} maximum={props.maximum} theme={props.theme} />
+    {props.theme.art?.hud === true ? <ArtBar id={`${props.id}:bar`} art={props.theme.art} value={props.value} max={props.maximum} width={props.width} height={22} />
+      : <ProgressPips value={props.value} maximum={props.maximum} theme={props.theme} />}
   </UiEntity>
 }
 
@@ -69,49 +77,105 @@ function runGoals(props: RunHudProps): string {
   return goals.join('  ·  ')
 }
 
+const PANEL_PAD = 20
+const OBJECTIVE = 18
+
 function RunPanel(props: { run: RunHudProps; theme: UiTheme }) {
   const { run, theme } = props
-  return <HudPanel theme={theme} uiTransform={{ width: HUD_COLUMN_WIDTH, height: 154 + 56 * (Number(run.collectibles > 0) + Number(run.checkpoints > 0)), padding: 20 }}>
-    <UiText uiTransform={{ elementId: 'game:phase' }} value={run.phase === 'ready' ? 'READY TO RUN' : 'RUN IN PROGRESS'} color={theme.accentText} size={uiSizes('hud').small} height={24} />
-    <UiText uiTransform={{ elementId: 'game:title' }} value={run.title} color={theme.text} size={24} height={36} />
-    <UiText uiTransform={{ elementId: 'game:objective' }} value={run.phase === 'ready' ? 'Cross the start to begin' : run.objective} color={theme.muted} size={18} height={52} />
-    <Progress id="game:collected" label="Collected" value={run.collected} maximum={run.collectibles} theme={theme} />
-    <Progress id="game:checkpoint" label="Checkpoint" value={run.checkpoint} maximum={run.checkpoints} theme={theme} />
+  const { art } = theme
+  const small = uiSizes('hud').small
+  const bars = 56 * (Number(run.collectibles > 0) + Number(run.checkpoints > 0))
+  const { inner } = hudPanelBox(HUD_COLUMN_WIDTH, 114 + bars, theme, PANEL_PAD)
+  const objective = fitText(run.phase === 'ready' ? 'Cross the start to begin' : run.objective, inner - LABEL_SIDES, OBJECTIVE * fontWidth(art?.fonts.body), 3)
+  const goal = labelHeight(objective.lines, OBJECTIVE, 1.2)
+  return <HudPanel theme={theme} width={HUD_COLUMN_WIDTH} content={62 + goal + bars} pad={PANEL_PAD}>
+    <UiText uiTransform={{ elementId: 'game:phase' }} value={run.phase === 'ready' ? 'READY TO RUN' : 'RUN IN PROGRESS'} color={theme.accentText} size={small} height={26} room={inner} align="middle-center" font={art?.fonts.body} />
+    <DclText id="game:title" value={run.title} size={24} width={inner} height={36} font={art?.fonts.title} {...titleInk(art, theme.panel, theme.text)} />
+    <UiText uiTransform={{ elementId: 'game:objective' }} value={objective.text} color={theme.muted} size={OBJECTIVE} height={goal} align="middle-center" font={art?.fonts.body} />
+    <Progress id="game:collected" label="Collected" value={run.collected} maximum={run.collectibles} theme={theme} width={inner} />
+    <Progress id="game:checkpoint" label="Checkpoint" value={run.checkpoint} maximum={run.checkpoints} theme={theme} width={inner} />
   </HudPanel>
 }
 
 // Keep the phone card above the joystick.
 function PhoneRunPanel(props: { run: RunHudProps; theme: UiTheme }) {
   const { run, theme } = props
-  const goals = runGoals(run)
-  const health = run.respawnSeconds > 0 ? `Respawning in ${Math.ceil(run.respawnSeconds)}…` : run.health !== null ? `Health ${run.health} / ${run.maxHealth}` : ''
-  return <HudPanel theme={theme} uiTransform={{ width: HUD_COLUMN_WIDTH, height: 16 + 30 + (goals === '' ? 0 : 26) + (health === '' ? 0 : 26), padding: 8 }}>
-    <UiText uiTransform={{ elementId: 'game:title' }} value={run.phase === 'ready' ? 'Cross the start to begin' : run.title} color={theme.text} size={22} height={30} />
-    {goals !== '' && <UiText uiTransform={{ elementId: 'game:goals' }} value={goals} color={theme.muted} size={20} height={26} />}
-    {health !== '' && <UiText uiTransform={{ elementId: 'game:health' }} value={health} color={run.respawnSeconds > 0 ? theme.danger : theme.text} size={20} height={26} />}
+  // a drawn frame leaves no room for both goals on one of a phone's lines
+  const goals = theme.art?.hud === true ? runGoals(run).replace('  ·  ', '\n') : runGoals(run)
+  const goalsHeight = goals === '' ? 0 : 26 * goals.split('\n').length
+  const art = theme.art?.hud === true && run.health !== null && run.respawnSeconds <= 0 ? theme.art : undefined
+  const health = art !== undefined ? '' : run.respawnSeconds > 0 ? `Respawning in ${Math.ceil(run.respawnSeconds)}…` : run.health !== null ? `Health ${run.health} / ${run.maxHealth}` : ''
+  const content = 30 + goalsHeight + (health === '' ? 0 : 26) + (art === undefined ? 0 : 46)
+  const { inner } = hudPanelBox(HUD_COLUMN_WIDTH, content, theme, 8)
+  const font = theme.art?.fonts.body
+  return <HudPanel theme={theme} width={HUD_COLUMN_WIDTH} content={content} pad={8}>
+    <UiText uiTransform={{ elementId: 'game:title' }} value={run.phase === 'ready' ? 'Cross the start to begin' : run.title} color={theme.text} size={22} height={30} room={inner} align="middle-center" font={font} />
+    {goals !== '' && <UiText uiTransform={{ elementId: 'game:goals' }} value={goals} color={theme.muted} size={20} height={goalsHeight} room={inner} align="middle-center" font={font} />}
+    {health !== '' && <UiText uiTransform={{ elementId: 'game:health' }} value={health} color={run.respawnSeconds > 0 ? theme.danger : theme.text} size={20} height={26} room={inner} align="middle-center" font={font} />}
+    {art !== undefined && <HealthBar run={run} art={art} width={inner} height={36} />}
   </HudPanel>
+}
+
+function HealthBar(props: { run: RunHudProps; art: StyleArt; width: number; height: number }) {
+  const { run } = props
+  return <ArtBar id="game:health:bar" labelId="game:health" art={props.art} value={run.health ?? 0} max={run.maxHealth} width={props.width} height={props.height}
+    label={`${run.health ?? 0} / ${run.maxHealth}`} size={isMobile() ? 20 : 16} mark="life" />
+}
+
+// a drawn style's health bar needs no panel round it: it has its own frame
+function ArtLife(props: { run: RunHudProps; theme: UiTheme; art: StyleArt; hint: boolean }) {
+  const { run, theme } = props
+  const line = run.respawnSeconds > 0 ? `Respawning in ${Math.ceil(run.respawnSeconds)}…` : props.hint ? controlsHint() : ''
+  const under = line === '' ? 0 : hudLineHeight(line, HUD_COLUMN_WIDTH, theme)
+  const bar = run.health === null ? 0 : 55
+  const gap = under > 0 && bar > 0 ? 8 : 0
+  return <UiEntity uiTransform={{ width: HUD_COLUMN_WIDTH, height: bar + gap + under, flexDirection: 'column', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+    {bar > 0 && <HealthBar run={run} art={props.art} width={HUD_COLUMN_WIDTH} height={44} />}
+    {under > 0 && <HudStatus id="game:controls" theme={theme} text={line} tone={run.respawnSeconds > 0 ? 'danger' : 'normal'} width={HUD_COLUMN_WIDTH} />}
+  </UiEntity>
 }
 
 function LifePanel(props: { run: RunHudProps; theme: UiTheme; hint: boolean }) {
   const { run, theme } = props
+  if (theme.art?.hud === true) return <ArtLife run={run} theme={theme} art={theme.art} hint={props.hint} />
   const lifeLine = run.health !== null || run.respawnSeconds > 0
-  return <HudPanel theme={theme} uiTransform={{ width: HUD_COLUMN_WIDTH, height: (lifeLine ? 44 : 0) + (props.hint ? 32 : 0) + 32, padding: 16 }}>
+  const font = theme.art?.fonts.body
+  const small = uiSizes('hud').small
+  const { inner } = hudPanelBox(HUD_COLUMN_WIDTH, 76, theme, 16)
+  const keys = fitText(controlsHint(), inner - LABEL_SIDES, small * fontWidth(font), 2)
+  const keysHeight = Math.max(32, labelHeight(keys.lines, small, 1.2))
+  const content = (lifeLine ? 44 : 0) + (props.hint ? keysHeight : 0)
+  return <HudPanel theme={theme} width={HUD_COLUMN_WIDTH} content={content} pad={16}>
     {lifeLine && <UiEntity uiTransform={{ width: '100%', height: 44, flexDirection: 'column', pointerFilter: 'none' }}>
-      <UiText uiTransform={{ elementId: 'game:health' }} value={run.respawnSeconds > 0 ? `Respawning in ${Math.ceil(run.respawnSeconds)}…` : `Health ${run.health} / ${run.maxHealth}`} color={run.respawnSeconds > 0 ? theme.danger : theme.text} size={uiSizes('hud').small} height={30} />
+      <UiText uiTransform={{ elementId: 'game:health' }} value={run.respawnSeconds > 0 ? `Respawning in ${Math.ceil(run.respawnSeconds)}…` : `Health ${run.health} / ${run.maxHealth}`} color={run.respawnSeconds > 0 ? theme.danger : theme.text} size={uiSizes('hud').small} height={30} room={inner} align="middle-center" font={font} />
       {run.health !== null && <ProgressBar value={run.health} maximum={run.maxHealth} accent={run.health <= run.maxHealth * 0.25 ? theme.danger : theme.accent} />}
     </UiEntity>}
-    {props.hint && <UiText uiTransform={{ elementId: 'game:controls' }} value={controlsHint()} color={theme.muted} size={uiSizes('hud').small} height={32} />}
+    {props.hint && <UiText uiTransform={{ elementId: 'game:controls' }} value={keys.text} color={theme.muted} size={small} height={keysHeight} align="middle-center" font={font} />}
   </HudPanel>
 }
+
+const BIG_CLOCK = 300
 
 function BigTimer(props: { run: RunHudProps; theme: UiTheme }) {
   const { run, theme } = props
   const goals = runGoals(run)
-  const stacked = isMobile() && run.checkpoints > 0 && run.collectibles > 0
+  const small = uiSizes('hud').small
+  const row = hudPanelBox(HUD_COLUMN_WIDTH, 118, theme, 16).inner
+  // both goals on one line where they fit, else one under the other
+  const stacked = run.checkpoints > 0 && run.collectibles > 0 && (isMobile() || lineRoom(goals, small, { font: theme.art?.fonts.body }) > row)
   const goalsHeight = goals === '' ? 0 : stacked ? 56 : 28
-  return <HudPanel theme={theme} uiTransform={{ width: HUD_COLUMN_WIDTH, height: 122 + goalsHeight, padding: 16 }}>
-    <UiText uiTransform={{ elementId: 'game:time:value' }} value={formatRunTime(run.elapsedMs)} color={theme.text} size={64} height={88} align="middle-center" mono />
-    {goals !== '' && <UiText uiTransform={{ elementId: 'game:goals' }} value={stacked ? goals.replace('  ·  ', '\n') : goals} color={theme.muted} size={uiSizes('hud').small} height={goalsHeight} align="middle-center" />}
+  const { inner } = hudPanelBox(HUD_COLUMN_WIDTH, 90 + goalsHeight, theme, 16)
+  const { art } = theme
+  if (art?.hud === true) {
+    const line = goals === '' ? 0 : hudLineHeight(goals, HUD_COLUMN_WIDTH, theme)
+    return <UiEntity uiTransform={{ width: HUD_COLUMN_WIDTH, height: artTimerHeight(BIG_CLOCK) + (line > 0 ? 6 + line : 0), flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+      <ArtTimer id="game:time:value" theme={theme} art={art} value={formatRunTime(run.elapsedMs)} width={BIG_CLOCK} />
+      {line > 0 && <HudStatus id="game:goals" theme={theme} text={goals} width={HUD_COLUMN_WIDTH} />}
+    </UiEntity>
+  }
+  return <HudPanel theme={theme} width={HUD_COLUMN_WIDTH} content={90 + goalsHeight} pad={16}>
+    <UiText uiTransform={{ elementId: 'game:time:value' }} value={formatRunTime(run.elapsedMs)} color={theme.text} size={64} height={88} align="middle-center" mono room={inner} font={art?.fonts.title} />
+    {goals !== '' && <UiText uiTransform={{ elementId: 'game:goals' }} value={stacked ? goals.replace('  ·  ', '\n') : goals} color={theme.muted} size={small} height={goalsHeight} align="middle-center" room={inner} font={art?.fonts.body} />}
   </HudPanel>
 }
 
@@ -128,6 +192,8 @@ function Completion(props: { run: RunHudProps }) {
 }
 
 function RunClock(props: { run: RunHudProps; theme: UiTheme }) {
+  const { art } = props.theme
+  if (art?.hud === true) return <ArtTimer id="game:time" theme={props.theme} art={art} value={formatRunTime(props.run.elapsedMs)} />
   return <HudChip label="Time" value={formatRunTime(props.run.elapsedMs)} width={208} id="game:time" theme={props.theme} still />
 }
 

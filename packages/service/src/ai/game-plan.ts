@@ -1,4 +1,6 @@
 import { avatarMotions, withWorkMotion } from './plan-motion.ts'
+import { GAME_WORLD } from './game-world.ts'
+import { artBrief, directionSchema, paletteSchema, readDirection, readPalette } from './scene-palette.ts'
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
 import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
@@ -68,7 +70,10 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     action: section('ID in bindings.actions that implements this change.')
   }, { description: 'Required for new games. Work through the easiest solution before choosing the world size. For free play describe a discovery.' })),
   loop: section(SECTIONS.loop), content: section(SECTIONS.content), session: section(SECTIONS.session), feedback: section(SECTIONS.feedback),
-  look: section(SECTIONS.look),
+  look: section('One visual language for the place, objects, characters and HUD. Describe what makes this particular world recognizable.'),
+  palette: Type.Optional(paletteSchema),
+  direction: Type.Optional(directionSchema),
+  world: Type.Optional(GAME_WORLD),
   place: section('How the environment transforms play from the opening view to the payoff. Include camera and scale.'),
   screen: section(SECTIONS.screen),
   bindings: BINDINGS,
@@ -98,16 +103,6 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   }))
 })
 
-// Catch explicit creation requests before the coordinator has selected a skill.
-export function requestsNewGame(text: string): boolean {
-  const creation = /^\W*(?:(?:please|let['’]?s|can you|could you)\s+)*(?:make|build|create|develop|generate)\s+(?:me\s+)?(?:an?|new|another)\s+/i
-  const start = creation.exec(text)
-  if (!start) return false
-  const subject = text.slice(start[0].length).split(/[.,:;!?(\n]|\s+[-–—]+\s+|\s+(?:for|in|on|with|about|where|like|that|of|using|called)\s+/i, 1)[0]
-  // "a game to find the coins" names its goal after the game; "an easy to learn game" does not end there
-  return /\b(?:game|platformer|simulator|rpg|tycoon|obby)(?:\s+to\s.*)?\s*$/i.test(subject)
-}
-
 export const GAME_PLAN_DESCRIPTION = 'Record the game design before building. Preserve creator decisions. ' +
   'To revise a recorded design, send revise with its revision ID and only changed fields. Replace lists in full.'
 
@@ -115,7 +110,17 @@ const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look an
   'Resolve avatarMotion.blockers after build. Check clip paths, permissions and action bindings in code. ' +
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
-export const GAME_PLAN_RULE = `Call plan_game before implementing a new game or substantial redesign.
+export const VEHICLE_CAMERA_RULE = 'If a chase camera leaves the avatar behind, place the avatar outside the full course, facing the vehicle. Allow launch from there and restore camera and input on exit or failure.'
+
+export const GAME_PLAN_RULE = `Interpret the whole creator request in its language, with the conversation, images and project. Set intent once on the first tool call of each creator message, including a read. Keep it through retries and follow-ups.
+Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design.
+Use "scene" for standalone scenery without gameplay. Design the setting as a district.
+Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
+Use "plan" for advice or design only. Keep the project read-only.
+For a new visual theme set palette and direction here so parallel writers share exact colors, proportions, finish and a recurring motif. Vary the silhouettes and the way that motif appears across pieces. Put the most detail where the player acts. When the creator attaches references, set referenceImage on each relevant model.
+Design the whole setting in world in the same plan as gameplay, look, models and modules. Every fresh outdoor game, including a one-area game, needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}. Use #rrggbb colors from the same palette as the figures and props. Choose the air, light, landforms and weather for the requested mood. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Use mistColor for colored air, sky.clouds for cloud tint and motion (opacity:0 clears them), sky.rim for a horizon glow, stars at night and sun:{color,intensity,visible} to tint or soften direct light. Let exploration include hidden destinations.
+Put spawn:[x,z] within the first area. Set face:[x,z] to a point that frames the opening view. ${VEHICLE_CAMERA_RULE} Supply paths between named areas for forks and loops. Use winding:true for curves. Use site:"trees" for tall silhouettes and one site:"cover" for small, place-specific traces along the route. Echo what happened here with different variants for the first few areas. Leave deliberate empty spaces. Put exact story beats at coordinates with surroundings:true. Choose weather (petals, motes, embers, leaves, rain, snow, blowing dust or rising bubbles) with weatherColor and weatherIntensity (.1 sparse, .5 ordinary, 1 storm) to match the air and motion. Use clear for still air. Set wear:0 for clean graphics. The editor builds this world and places site models automatically. Never order another ground, sky, district or sceneLight for it.
+Use world:"existing" to preserve authored land and world:"interior" only for enclosed play. A new fitted interior starts with a flat floor at y=0. Design the visible floor just above it, the room lighting and what appears through openings. The blank card meadow is fresh land.
 For a small change inspect the existing scene and revise only affected decisions. Preserve everything else.
 Only start work for a build request. For a planning request omit jobs and stop after presenting the design.`
 
@@ -132,8 +137,7 @@ export interface RecordedDesign {
 }
 
 const AREAS_HEADING = 'AREAS, in route order:'
-const AREAS_RECORDED = '\nUse the same area names, positions and heights for terrain, spawn, art and gameplay. ' +
-  'Read world-building for terrain options. Use custom geometry where the terrain helper cannot express the design.'
+const AREAS_RECORDED = '\nUse the same area names, positions and heights for art and gameplay.'
 
 export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = false): string {
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
@@ -152,7 +156,8 @@ export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = fal
 function receipt(design: RecordedDesign | undefined, fitted: boolean): string {
   if (!design?.footprint) return GAME_PLAN_RECORDED
   const { width, depth } = design.footprint
-  if (fitted) return `${GAME_PLAN_RECORDED}\nLand confirmed for ${width} × ${depth} m. Set spawn facing the opening action.`
+  if (fitted) return `${GAME_PLAN_RECORDED}\nLand confirmed for ${width} × ${depth} m.` +
+    (object(design.source?.world) ? '' : ' Set spawn and cameraTarget for the planned opening view.')
   if (object(design.source?.footprint) && design.source.footprint.fit === false) {
     return `${GAME_PLAN_RECORDED}\nKeep the existing parcels. Verify the design fits before placement.`
   }
@@ -167,7 +172,7 @@ const HEADINGS = Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>
 /** A brief an earlier service took is no design: its style sentence was that conversation's first style, not a look to keep. */
 export function designOf(plan: unknown): RecordedDesign | undefined {
   if (!object(plan) || typeof plan.look !== 'string' || typeof plan.place !== 'string') return undefined
-  const { avatarMotions: _motions, modules: _jobs, defer: _defer, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
+  const { intent: _intent, avatarMotions: _motions, modules: _jobs, defer: _defer, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
   const revision = createHash('sha256').update(JSON.stringify(source)).digest('hex').slice(0, 12)
   const sections = ['Design revision ' + revision]
   for (const key of HEADINGS) {
@@ -176,6 +181,8 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     const heading = key === 'session' && plan.session === undefined ? 'A ROUND' : SECTIONS[key]
     sections.push(`${heading}. ${value}`)
   }
+  const art = artBrief('', { palette: readPalette(plan.palette), direction: readDirection(plan.direction) }).trim()
+  if (art) sections.push(art)
   if (Array.isArray(plan.assumptions)) sections.push('ASSUMPTIONS. ' + JSON.stringify(plan.assumptions))
   if (object(plan.playthrough)) sections.push('PLAYTHROUGH. Implement the change and payoff. Show the cue before the player commits. ' + JSON.stringify(plan.playthrough))
   if (object(plan.bindings)) sections.push('SHARED BINDINGS. Use these names and values for scripts and HUD. ' + JSON.stringify(plan.bindings))
@@ -200,6 +207,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   }
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   let place = plan.place
+  if (plan.world !== undefined) sections.push('WORLD. ' + JSON.stringify(plan.world))
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
     for (const area of plan.areas.filter(object)) {
@@ -217,13 +225,13 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     place += '\n' + route
   }
   if (Array.isArray(plan.models)) {
-    const targets = plan.models.filter(object).map(({ into, area, at, face, requiredClips, autoplay, placePrefab, also }) => {
+    const targets = plan.models.filter(object).map(({ into, area, at, face, site, requiredClips, autoplay, placePrefab, also }) => {
       const root = object(placePrefab) ? withWorkMotion({
         name: placePrefab.name, slug: placePrefab.slug, params: placePrefab.params
       }, plan.bindings) : undefined
       // the design goes to every writer: copies keep where they stand, the first 12 of a row, and how many there are
       const copies = Array.isArray(also) ? also.filter(object).map(({ into, area, at }) => ({ into, area, at })) : undefined
-      return { into, area, at, face, requiredClips, autoplay, root, also: copies?.slice(0, 12), copies: copies && copies.length > 12 ? copies.length : undefined }
+      return { into, area, at, face, site, requiredClips, autoplay, root, also: copies?.slice(0, 12), copies: copies && copies.length > 12 ? copies.length : undefined }
     })
     if (targets.length) sections.push('Planned targets. Use root.name for behavior, into for art. ' +
       'At is relative to area when named. Check placement before relying on a target. ' + JSON.stringify(targets))
@@ -288,7 +296,8 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
   const distances: string[] = []
   let farthest = 0
   let metres = 0
-  for (const [index, area] of areas.entries()) {
+  const links = object(plan.world) && Array.isArray(plan.world.paths) ? plan.world.paths : undefined
+  for (const area of areas) {
     if (names.has(area.name.trim().toLowerCase())) throw Error('Duplicate area ' + area.name)
     names.add(area.name.trim().toLowerCase())
     if (outside(area.x, area.z, area.radius)) throw Error(area.name + ' extends outside the planned ground.')
@@ -296,19 +305,22 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
       throw Error(`${area.name} stands at ${figure(area.height)} m, over the ${figure(ceiling)} m a published scene of this footprint shows. ` +
         'Lower it, or widen the footprint if the scene has more land.')
     }
-    const previous = areas[index - 1]
-    if (!previous) continue
-    const distance = Math.hypot(area.x - previous.x, area.z - previous.z)
-    metres += distance
     const start = areas[0]
     farthest = Math.max(farthest, Math.hypot(area.x - start.x, area.z - start.z) - (start.radius ?? 0) - (area.radius ?? 0))
+  }
+  const paths = links ? links.map(link => [areas.find(a => a.name === link.from), areas.find(a => a.name === link.to)])
+    : areas.slice(1).map((a, i) => [areas[i], a])
+  for (const [previous, area] of paths) {
+    if (!area || !previous) throw Error('Use planned area names for every path.')
+    const distance = Math.hypot(area.x - previous.x, area.z - previous.z)
+    metres += distance
     const gap = distance - (area.radius ?? 0) - (previous.radius ?? 0)
     const steep = Math.abs(area.height - previous.height) > gap * 0.4
     distances.push(previous.name + ' to ' + area.name + ' ' + figure(distance) + ' m' +
       (steep ? ' (needs a custom approach for this grade)' : ''))
   }
   if (areas.length === 1 && areas[0].radius) metres = 2 * areas[0].radius
-  if (metres > 0) {
+  if (metres > 0 && (!links || areas.length === 1)) {
     const route = areas.length === 1 ? 'Single area diameter' : 'Route through area centres'
     distances.push(route + ' ' + figure(metres) + ' m, about ' + figure(metres / 10) +
       ' s at 10 m/s before obstacles. Check the shortest playable shortcut too.')

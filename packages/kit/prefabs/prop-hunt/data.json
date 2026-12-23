@@ -17,8 +17,12 @@
   "requiredPermissions": [
     "ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"
   ],
-  "version": "1.0.4",
+  "version": "1.0.5",
   "changelog": [
+    {
+      "version": "1.0.5",
+      "notes": "The prop picker and the hunters' blind wear the scene's UI Theme, frame and fonts, and a long prop name stays inside the panel."
+    },
     {
       "version": "1.0.4",
       "notes": "The hunters' blind holds its seconds at their landing size, so the number is never cut as it lands."

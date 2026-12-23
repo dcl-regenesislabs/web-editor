@@ -43,6 +43,11 @@ export function parseSceneJson(bytes: Uint8Array | undefined): RawSceneJson | nu
 
 export const sceneJsonBytes = (raw: RawSceneJson): Uint8Array => new TextEncoder().encode(JSON.stringify(raw, null, 2) + '\n')
 
+export function previewLayout(raw: RawSceneJson | null) {
+  // Bevy chooses the surrounding landscape once per realm.
+  return JSON.stringify([raw?.scene?.parcels, raw?.scene?.base, raw?.landscapeTerrain !== false])
+}
+
 export function extensionOf(path: string): string {
   const dot = path.lastIndexOf('.')
   return dot === -1 ? '' : path.slice(dot).toLowerCase()
@@ -314,6 +319,10 @@ function span(parcels: string[]): [number, number] {
 // nowhere else (a guest): a layout the assistant grew past it could not be published. One the creator made larger stays.
 export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSettings, files?: ReadonlyMap<string, Uint8Array>, sharedSide?: number): RawSceneJson {
   const next: RawSceneJson = { ...raw }
+  if (s.landscapeTerrain !== undefined) {
+    if (typeof s.landscapeTerrain !== 'boolean') throw new Error('landscapeTerrain must be a boolean')
+    next.landscapeTerrain = s.landscapeTerrain
+  }
   if (s.title !== undefined) {
     // the service refuses control characters and bidi controls in a name
     const title = typeof s.title === 'string' ? s.title.replace(/[\x00-\x1f\x7f]/g, '').replace(new RegExp(BIDI.source, 'g'), '').trim() : ''

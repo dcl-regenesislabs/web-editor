@@ -40,7 +40,8 @@ already has:
   handler. A broadcast from a client reaches nobody.
 - `game.broadcast('announce', { text }, player)` narrows it to one player — only
   that player's client receives it.
-- The payload is `{ text }`; a plain string works too. Longer than 140 characters
+- The payload is `{ text }`; a plain string works too. `{ text, win: true }` is for a
+  win: a UI Theme style drawn for the game shows it on its big win banner. Longer than 140 characters
   is trimmed, and empty text shows nothing.
 - Do NOT register your own `game.onBroadcast('announce', …)`. Broadcast listeners
   are many-per-name, so yours would not replace this prefab's client-side one —

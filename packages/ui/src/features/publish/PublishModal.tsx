@@ -19,6 +19,8 @@ export function PublishModal(props: {
   onManageWorld?: (name: string) => void
   /** puts a request in this scene's assistant composer, unsent, where the caller has one: the listing note offers it */
   onAskAssistant?: (request: string) => void
+  /** sends a request to this scene's assistant, where the caller has one: a failed publish it can fix offers it */
+  onFixWithAssistant?: (request: string) => void
 }): JSX.Element {
   const auth = useAuth()
   const { worlds, status, error: worldsError } = useWorlds()
@@ -72,6 +74,7 @@ export function PublishModal(props: {
     onPick: setPicked,
     onManageWorld: props.onManageWorld,
     onAskAssistant: props.onAskAssistant,
+    onFixWithAssistant: simple ? props.onFixWithAssistant : undefined,
     close
   })
 

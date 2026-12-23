@@ -13,9 +13,11 @@
 //   shownFor(key)          → seconds since it started being drawn (again after it went undrawn for a moment)
 //   markMotion(key)        → remember that something happened to it now; motionSince(key) → seconds since then
 //   changedFor(key, value) → seconds since `value` last changed (a large number before the first change)
+//   barShown(key, share)   → a bar's share as it slides to a new one, the pale trail of a hit and its flash
+//   raisedFor(key)         → seconds since that value last went up, when it is a whole number
 //   countedValue(key, text) → `text`, or while a whole number is changing, the number counting up to it
 import type { ReactEcs } from '@dcl/sdk/react-ecs'
-import { UNFOLD, WINDOW_OPEN, countUp, wholeNumber } from './pure/uiMotion'
+import { BAR, UNFOLD, WINDOW_OPEN, barMotion, clamp01, countUp, wholeNumber, type BarChange } from './pure/uiMotion'
 
 interface Change { value: string; at: number; from: number }
 
@@ -23,6 +25,8 @@ interface MotionState {
   marks: Map<string, number>
   seen: Map<string, number>
   changes: Map<string, Change>
+  /** absent when a prefab's older copy of this module made the state */
+  bars?: Map<string, BarChange & { at: number }>
   /** set while the layout draws a window that is closing: seconds since it began to close */
   leaving: number | null
   /** set while the editor's mobile check measures a window: it is drawn as it looks once open */
@@ -84,6 +88,13 @@ export function changedFor(key: string, value: string): number {
   return now - known.at
 }
 
+/** Seconds since the whole number of a `changedFor` or `countedValue` last went up. */
+export function raisedFor(key: string): number {
+  const change = motion().changes.get(key)
+  const to = change === undefined ? null : wholeNumber(change.value)
+  return change === undefined || to === null || to <= change.from ? NEVER : motionNow() - change.at
+}
+
 function countedNumber(change: Change, now: number): number | null {
   const to = wholeNumber(change.value)
   return to === null ? null : countUp(change.from, to, now - change.at, COUNT_SECONDS)
@@ -95,6 +106,23 @@ export function countedValue(key: string, text: string): string {
   if (change === undefined) return text
   const shown = countedNumber(change, motionNow())
   return shown === null ? text : String(shown)
+}
+
+export function barShown(key: string, value: number): { share: number; trail: number; flash: number } {
+  const state = motion()
+  const share = Number.isFinite(value) ? clamp01(value) : 0
+  const settled = { share, trail: share, flash: 0 }
+  if (state.still) return settled
+  const bars = state.bars ??= new Map()
+  const now = motionNow()
+  const known = bars.get(key)
+  if (known !== undefined && known.to === share) return barMotion(known, now - known.at)
+  const shown = known === undefined ? settled : barMotion(known, now - known.at)
+  // a bar that drains by itself, a countdown's, loses a little every frame: that is no hit
+  const hit = known !== undefined && known.to - share >= BAR.hit
+  const change = { from: shown.share, to: share, trail: shown.trail, hit, at: now }
+  bars.set(key, change)
+  return barMotion(change, 0)
 }
 
 // React calls a component's children only after the component has returned, depth first, within the same frame's

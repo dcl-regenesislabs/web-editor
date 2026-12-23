@@ -195,7 +195,11 @@ Docker is for the deployed service only (below).
 | The service | `npx vitest run packages/service`; against a running one, `scripts/session.ts` and `scripts/socket-idle.ts` |
 | The assistant end to end | [`WEB-ASSISTANT.md`](./WEB-ASSISTANT.md), "Validation" |
 
-The engine needs a real GPU: run gates headed. A Chrome tab in the background doesn't render it.
+The engine needs a real GPU. For background tests, use a muted headless browser with
+WebGPU and background throttling enabled. Hide the tab and wait for frames to stop
+before starting a scene edit and build. Check that both finish with `document.hidden`
+still true and that frames stop again. Repeat with **Run in Background** enabled and
+check that the player setting takes effect again after leaving the editor.
 
 ## The deployed project service
 
@@ -265,7 +269,8 @@ behind Cloudflare. It stores projects and runs the assistant on the team's Claud
   edit mode stops a game the creator started, as their Stop would (`takeScene` in `ai/edit-mode.ts`, `playback.by`),
   and the play bar says so while a turn runs. Its own playtest it has to stop itself.
 - **Simple mode has no Stop: its top bar has an Edit | Play switch** (`EditPlaySwitch` in `SceneTopbar.tsx`), with the side
-  the creator is in marked. Edit is `uiStop`, so the scene starts over. It offers no logs either: what they say reaches
+  the creator is in marked. In full-screen Play the switch and chat toggle move to the bottom right to clear the score.
+  Edit is `uiStop`, so the scene starts over. It offers no logs either: what they say reaches
   the assistant. Do not call the two sides "modes" in the interface: Simple and Advanced are.
 - **The notice at the bottom (`state.saveStatus`) is written for the whole editor.** Simple mode leaves the routine ones out
   and words the scene's failures its own way (`features/editor/simple-notice.ts`). A new failure a creator can meet goes in
@@ -273,6 +278,16 @@ behind Cloudflare. It stores projects and runs the assistant on the team's Claud
 - **Simple mode's chat is only the creator's to hide.** The top bar's assistant button does it at any time, playing
   included, and is remembered (`chrome.assistantOpen`); Play, Stop and a turn leave it as it is. What hands the
   assistant a request ("Ask the assistant") opens it. The whole editor's dock still gives way to a game.
+- **A failed publish that changing the scene's files gets past offers the assistant, in Simple mode.** The shell names
+  those failures (`ScenePublishResult.cause`): `too-large`, its files weigh or number too much, and `build`. Simple
+  mode has no Assets panel or code editor to fix them by hand. A refusal that removing files does not get past keeps
+  its own reason in `publish/errors.ts` and gets no button: too many parcels is `too-many-parcels`, not `too-large`,
+  so the assistant is not sent to delete files for it. "Ask the assistant to fix it" closes the dialog and
+  sends the failure as the creator's message (`fixAsk` in `publish-copy.ts`); for size, the assistant measures with
+  `deploySize` and deletes with `deleteFiles` (`docs/WEB-ASSISTANT.md`). A guest's assistant is also told the shared
+  world's size limit with its land (`[Land]`, from `GET /pool`), so it builds within it. The prompt that teaches the
+  two requests ships with the project service and the requests with the editor: redeploy the service first, or the
+  button asks an assistant that does not know them yet.
 - **Simple mode has one loading screen, from the open to the scene** (`features/editor/SceneOpening.tsx`). `SceneLoader`
   mounts it beside the editor, which attaches behind it. It leaves once the scene is paused and the camera has reached the
   avatar, or 3 s after the scene first draws if attaching takes longer. An error's own screen replaces it.

@@ -18,7 +18,9 @@ On the focal piece make the main outline recognizable in shadow. Give the closes
 material transitions and a distinctive detail visible at play distance. Use mapped finishes on broad
 tactile surfaces and check their UV scale and direction. Preserve intentional clean graphic surfaces.
 Give the working part a recognizable outline and enough of the object's footprint to read at that distance.
-For example, an overhead player sees a range's recessed burners and handled pot before its front controls.
+Anchor scale with a familiar feature. A cart's casters fit into forks under its frame. A broken hull exposes
+ribs following its curve. In nature vary the growth and branching from a shared base. For repeated pieces
+vary the overall profile and spacing first. Fine decoration disappears with distance.
 For an organic actor, shape the rib cage, pelvis and limb profiles around its stance. Let the stride shift weight across
 the planted foot and carry through the hips, shoulders and arms. Overlap rigid joint meshes or clothing through the bend.
 Size curves and bevels for the highlights and outlines visible in play. Author the full silhouette, working parts and finishes for that view. Preserve the shared palette

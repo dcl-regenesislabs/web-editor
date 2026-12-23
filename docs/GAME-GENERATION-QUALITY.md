@@ -1377,7 +1377,8 @@ came on at 5 s, and walking 3 m away turned scoring back on.
 
 `DCL_SCENE_KIT`, `DCL_MODEL_STUDIO`, `DCL_FAST_MODELS` and `DCL_FAST_COORDINATOR` are gone, so the tables above that
 name them describe setups that no longer exist. Scene Kit and Model Studio are always on. The assistant, its writers and
-its reviewers run at medium effort. Only the short patch tried before a model rewrite runs at low (#232).
+its reviewers run at medium effort. The short patch tried before a model rewrite ran at low (#232)
+until #247 set it to medium too.
 
 The deployed service (v0.3.32) ran with the first three set, the "Scene Kit" rows of the 2026-12-17 entry. Against it:
 

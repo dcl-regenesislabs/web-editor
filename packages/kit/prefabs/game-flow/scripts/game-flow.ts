@@ -181,7 +181,7 @@ export class GameFlow {
       // A game that decides its own winner (a team wiped out) ends the round here and still gets the break.
       onRoundEnd((text) => {
         if (this.flow.phase !== 'round') return false
-        game.broadcast(ANNOUNCE, { text: text.trim() === '' ? podiumLine(game.state[this.boardKey], PODIUM_PLACES, this.labels) : text })
+        this.announceEnd(text.trim())
         this.flow = intermissionState(this.flow, this.config, game.now())
         this.publish()
         return true
@@ -255,6 +255,12 @@ export class GameFlow {
     this.publish()
   }
 
+  // `win` puts the line on a drawn UI style's win banner; a round nobody scored in is only a line
+  private announceEnd(own: string): void {
+    const text = own === '' ? podiumLine(game.state[this.boardKey], PODIUM_PLACES, this.labels) : own
+    game.broadcast(ANNOUNCE, { text, ...(text === this.labels.noWinners ? {} : { win: true }) })
+  }
+
   private warnCeiling(): void {
     if (this.warnedCeiling) return
     this.warnedCeiling = true
@@ -264,7 +270,7 @@ export class GameFlow {
   }
 
   private announcePodium(): void {
-    game.broadcast(ANNOUNCE, { text: podiumLine(game.state[this.boardKey], PODIUM_PLACES, this.labels) })
+    this.announceEnd('')
   }
 
   private publish(): void {

@@ -17,6 +17,8 @@ export function createBrowserAssistant(options: {
   mobilePreview?(): Pick<PhonePreviewState, 'mode' | 'ready'>
   // for a guest, the side in parcels of the square their scene is published in; null for any other account
   guestLandSide?(): Promise<number | null>
+  // and the most bytes that shared world takes of their scene; null when it has no limit to say
+  guestSceneBytes?(): Promise<number | null>
   project(): { id: string; tools: BrowserProject }
   // this browser's key to what the service remembers of a project's chat
   memory: {
@@ -294,15 +296,16 @@ export function createBrowserAssistant(options: {
         turn.controller.signal.throwIfAborted()
         const preview = options.mobilePreview?.()
         const side = (await options.guestLandSide?.()) ?? null
+        const room = side === null ? null : ((await options.guestSceneBytes?.()) ?? null)
         turn.controller.signal.throwIfAborted()
         const notes = [
           ...(preview === undefined ? [] : [`[Mobile preview] ${JSON.stringify({ mode: preview.mode, ready: preview.ready })}`]),
           // the plan's footprint grows the land by itself: said before the game is designed around more than can be published
           ...(side === null ? [] : [`[Land] This creator is a guest: their scene is published in a shared world, where it fits in ${side}×${side} parcels ` +
-            `(${side * 16} × ${side * 16} m). Design within that.`])
+            `(${side * 16} × ${side * 16} m)${room === null ? '' : ` and ${Math.floor(room / 1024 / 1024)} MB with the build's own code, which deploySize leaves out`}. Design within that.`])
         ]
         const context = notes.length === 0 ? params.context : [params.context, ...notes].filter(Boolean).join('\n\n')
-        send({ kind: 'prompt', turnId: turn.id, projectId: project.id, params: { ...params, context }, memory })
+        send({ kind: 'prompt', turnId: turn.id, projectId: project.id, params: { ...params, context }, memory, supportsGameWorld: true })
       } catch (error) {
         if (active === turn) finish(false, error instanceof Error ? error.message : 'Could not start the assistant.', 'start_failed')
       }

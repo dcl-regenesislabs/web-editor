@@ -8,7 +8,7 @@
 // The shell publishes by itself (`publishScene`), and only ever adds to a world.
 // Everything that could replace someone's work is decided before it starts.
 import { useSyncExternalStore } from 'react'
-import type { EditorShell, PublishProgress, ScenePublishResult } from '@dcl-editor/contract'
+import type { EditorShell, PublishCause, PublishProgress, ScenePublishResult } from '@dcl-editor/contract'
 import { flushPendingSave } from '../../core/autosave'
 import { canSign, getAccount } from '../account/auth'
 import { worldsServer } from '../worlds/endpoints'
@@ -68,6 +68,7 @@ export interface PublishState {
   review: PublishReview | null
   signing: boolean // the hosting page is asking the creator to confirm the publish
   retry: boolean // publishing the same scene again could work
+  cause: PublishCause | null // a failure the scene has to change for, when the shell named it
   shared: boolean // to a shared world: `world` stays null until the service names it
 }
 
@@ -83,6 +84,7 @@ const IDLE: PublishState = {
   review: null,
   signing: false,
   retry: true,
+  cause: null,
   shared: false
 }
 let publishStore: PublishState = IDLE
@@ -353,7 +355,7 @@ function publishInPage(p: { dir: string; world: string | null; base: string | nu
         finishPublish({ ...IDLE })
       } else {
         const error = result.reason === 'not-signed-in' ? SIGN_IN_TO_PUBLISH : result.message
-        finishPublish({ phase: 'error', error, signing: false, retry: result.retryable })
+        finishPublish({ phase: 'error', error, signing: false, retry: result.retryable, cause: result.cause ?? null })
       }
     })
     .catch((err: unknown) => {

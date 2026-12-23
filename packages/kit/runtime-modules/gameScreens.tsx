@@ -2,7 +2,7 @@
 // Ready-made game screens, built on DclModal (./dclKit): the same brand surface, sizes and opening motion as every
 // other window, so a game's results, rewards, countdowns, dialogs and leaderboards look like one kit. Client only.
 //
-//   import { ResultsScreen, mountResults, showReward, showCountdown, showDialog, LeaderboardScreen } from './runtime/gameScreens'
+//   import { ResultsScreen, mountResults, showReward, showCountdown, closeCountdown, showDialog, LeaderboardScreen } from './runtime/gameScreens'
 //
 // Results, at the end of a round or a run:
 //   mountResults(() => finished ? { title: 'Rooftop Run', kicker: 'Run complete', headline: '0:42.3',
@@ -23,7 +23,8 @@
 // A countdown before a round starts:
 //   showCountdown(3, { go: 'GO!', title: 'Get ready', onDone: startRound })
 //   "3", "2", "1" then "GO!" in the middle of the screen, each landing with a slam; onDone runs as GO shows. The
-//   phone's touch controls are hidden while it counts. A second call restarts it: the first one's onDone never runs.
+//   phone's touch controls are hidden while it counts. Another call replaces it. On early exit, closeCountdown()
+//   cancels the display and any pending onDone.
 //
 // A character speaking, a line at a time:
 //   showDialog({ speaker: 'Quizmaster Mana', lines: ['Welcome!', 'Ready for five questions?'], image: portrait,
@@ -45,7 +46,13 @@ import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
+import { leastText } from './dclText'
+import { fitLabel } from './pure/textFit'
 import { DclModal, DclTag, DclText, dclKitPalette, dclTextWidth, dclModalSize, dclTagSize, type DclAction, type DclModalProps, type DclModalSize } from './dclKit'
+import { RankMedal } from './hudArt'
+import { medalOf } from './pure/hudArt'
+import { titleInk } from './styleFace'
+import { sceneUiShape } from './uiTheme'
 import { mountWindow } from './uiWindow'
 import { addHudItem } from './hudLayout'
 import { countedValue, changedFor, motionNow, shownFor } from './uiMotion'
@@ -58,6 +65,8 @@ export function gameScreenSizes(phone = isMobile()): GameScreenSizes {
 }
 
 // ---------------------------------------------------------------- Results
+
+const TILE_PAD = 6
 
 export interface GameStat { label: string; value: string }
 
@@ -79,8 +88,12 @@ function resultsLayout(view: ResultsView & { id: string }) {
   const gap = sizes.statGap
   const own = resultsContentHeight(sizes, { headline: (view.headline ?? '') !== '', stats: stats.length }, gap)
   const content = kicker + (kicker > 0 && own > 0 ? gap : 0) + own
+  // three stats with long names take a large window, so each name stays whole
+  const body = sceneUiShape().art?.fonts.body
+  const tile = Math.floor((dclModalSize({ id: view.id, size: 'medium' }).inner - Math.max(0, stats.length - 1) * gap) / Math.max(1, stats.length)) - 2 * TILE_PAD
+  const wide = stats.some((stat) => dclTextWidth(stat.label.toUpperCase(), sizes.statLabel, body) > tile)
   const modal: DclModalProps = { id: view.id, title: view.title, description: view.note, actions: view.actions, onClose: view.onClose,
-    size: view.size ?? 'medium', contentHeight: content }
+    size: view.size ?? (wide ? 'large' : undefined), contentHeight: content }
   return { sizes, stats, kicker, gap, modal, inner: dclModalSize(modal).inner }
 }
 
@@ -90,11 +103,13 @@ function StatTile(props: { id: string; stat: GameStat; width: number; sizes: Gam
   const label = labelHeight(1, sizes.statLabel, BODY_LINE)
   const value = labelHeight(1, sizes.statValue, BODY_LINE)
   const kick = kickScale(changedFor(props.id, props.stat.value))
+  const art = sceneUiShape().art
+  const room = props.width - 2 * TILE_PAD
   return <UiEntity uiTransform={{ elementId: props.id, width: props.width, height: statTileHeight(sizes), flexShrink: 0, flexDirection: 'column',
     alignItems: 'center', justifyContent: 'center', borderRadius: 12, pointerFilter: 'none' }} uiBackground={{ color: palette.faint }}>
-    <DclText id={`${props.id}-label`} value={props.stat.label.toUpperCase()} size={sizes.statLabel} color={palette.muted} width={props.width} height={label} />
+    <DclText id={`${props.id}-label`} value={props.stat.label.toUpperCase()} size={sizes.statLabel} color={palette.muted} width={room} height={label} font={art?.fonts.body} />
     <DclText id={`${props.id}-value`} value={countedValue(props.id, props.stat.value)} size={sizes.statValue * kick} color={palette.title}
-      width={props.width} height={value} />
+      width={room} height={value} font={art?.fonts.title} />
   </UiEntity>
 }
 
@@ -102,8 +117,9 @@ export function ResultsScreen(props: ResultsView & { id: string }) {
   const palette = dclKitPalette()
   const { sizes, stats, kicker, gap, modal, inner } = resultsLayout(props)
   const headline = props.headline ?? ''
+  const art = sceneUiShape().art
   // the headline lands just after the window has unfolded, when its peak size still fits across the window
-  const landing = dclTextWidth(headline, sizes.headline * SLAM.from) <= inner ? slam(shownFor(`${props.id}-headline`), 0.35) : { scale: 1, opacity: 1 }
+  const landing = dclTextWidth(headline, sizes.headline * SLAM.from, art?.fonts.title) <= inner ? slam(shownFor(`${props.id}-headline`), 0.35) : { scale: 1, opacity: 1 }
   const headlineHeight = slammedHeight(sizes.headline)
   const tile = stats.length === 0 ? 0 : Math.floor((inner - (stats.length - 1) * gap) / stats.length)
   return <DclModal {...modal}>
@@ -112,7 +128,8 @@ export function ResultsScreen(props: ResultsView & { id: string }) {
     </UiEntity>}
     {headline !== '' && <UiEntity uiTransform={{ elementId: `${props.id}-headline-box`, width: inner, height: headlineHeight, flexShrink: 0,
       margin: { top: kicker > 0 ? gap : 0 }, opacity: landing.opacity, pointerFilter: 'none' }}>
-      <DclText id={`${props.id}-headline`} value={headline} size={sizes.headline * landing.scale} color={palette.title} width={inner} height={headlineHeight} />
+      <DclText id={`${props.id}-headline`} value={headline} size={sizes.headline * landing.scale} width={inner} height={headlineHeight}
+        font={art?.fonts.title} {...titleInk(art, palette.surface, palette.title)} />
     </UiEntity>}
     {stats.length > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-stats`, width: inner, height: statTileHeight(sizes), flexShrink: 0, flexDirection: 'row',
       margin: { top: kicker > 0 || headline !== '' ? gap : 0 }, pointerFilter: 'none' }}>
@@ -174,14 +191,21 @@ export function RewardScreen(props: RewardView & { id: string; onDone(): void })
   const kick = kickScale(since - 0.95)
   const text = `+${amount}${props.label === undefined || props.label === '' ? '' : ` ${props.label}`}`
   const icon = props.icon !== undefined && props.icon !== '' ? sizes.rewardIcon : 0
-  const textWidth = inner - (icon > 0 ? icon + sizes.statGap : 0)
+  const art = sceneUiShape().art
+  // as wide as the full prize takes, so the icon and the amount sit in the middle together and nothing moves while it counts
+  const whole = `+${props.amount}${text.slice(String(amount).length + 1)}`
+  const textWidth = Math.min(inner - (icon > 0 ? icon + sizes.statGap : 0), Math.ceil(dclTextWidth(whole, sizes.amount, art?.fonts.title) * 1.08))
+  // a long prize puts its name under the amount rather than lose digits
+  const fitted = fitLabel(whole, sizes.amount, textWidth, icon > 0 ? icon : sizes.amount * 2.9, sizes.amount * 0.5, { font: art?.fonts.title })
+  const { size } = fitted
+  const shown = fitted.text.includes('\n') ? text.replace(' ', '\n') : text
   return <DclModal {...modal}>
     <UiEntity uiTransform={{ elementId: `${props.id}-prize`, width: inner, height, flexShrink: 0, flexDirection: 'row', alignItems: 'center',
       justifyContent: 'center', pointerFilter: 'none' }}>
       {icon > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-icon`, width: icon, height: icon, flexShrink: 0, margin: { right: sizes.statGap },
         pointerFilter: 'none' }} uiBackground={{ texture: { src: props.icon ?? '' }, textureMode: 'stretch' }} />}
-      <DclText id={`${props.id}-amount`} value={text} size={sizes.amount * kick} color={palette.title} width={textWidth} height={height}
-        align={icon > 0 ? 'middle-left' : 'middle-center'} />
+      <DclText id={`${props.id}-amount`} value={shown} size={size * kick} width={textWidth} height={height}
+        font={art?.fonts.title} {...titleInk(art, palette.surface, palette.title)} align={icon > 0 ? 'middle-left' : 'middle-center'} />
     </UiEntity>
   </DclModal>
 }
@@ -218,6 +242,7 @@ let countdownMounted = false
 
 function CountdownView(props: { id: string; run: Countdown }) {
   const palette = dclKitPalette()
+  const art = sceneUiShape().art
   const sizes = gameScreenSizes()
   const step = countdownStep(motionNow() - props.run.startedAt, props.run.seconds, props.run.go)
   if (step === null) return null
@@ -228,10 +253,11 @@ function CountdownView(props: { id: string; run: Countdown }) {
   const title = props.run.title === '' ? 0 : labelHeight(1, sizes.statValue, BODY_LINE)
   return <UiEntity uiTransform={{ elementId: props.id, width, height: title + number, flexShrink: 0, flexDirection: 'column', alignItems: 'center',
     pointerFilter: 'none' }}>
-    {title > 0 && <DclText id={`${props.id}-title`} value={props.run.title} size={sizes.statValue} color={palette.title} width={width} height={title} />}
+    {title > 0 && <DclText id={`${props.id}-title`} value={props.run.title} size={sizes.statValue} width={width} height={title} font={art?.fonts.title}
+      {...titleInk(art, palette.surface, palette.title)} />}
     <UiEntity uiTransform={{ elementId: `${props.id}-step`, width, height: number, flexShrink: 0, opacity: land.opacity, pointerFilter: 'none' }}>
-      <DclText id={`${props.id}-value`} value={step.text} size={sizes.countdown * land.scale} color={go ? palette.primary : palette.title}
-        width={width} height={number} />
+      <DclText id={`${props.id}-value`} value={step.text} size={sizes.countdown * land.scale} font={art?.fonts.title}
+        {...(go ? { color: palette.primary } : titleInk(art, palette.surface, palette.title))} width={width} height={number} />
     </UiEntity>
   </UiEntity>
 }
@@ -257,6 +283,10 @@ export function showCountdown(seconds: number, options: { go?: string; title?: s
   engine.addSystem(countdownTick)
   addHudItem('modal', () => countdown === null ? null : <CountdownView id="countdown" run={countdown} />,
     { open: () => countdown !== null, centred: true })
+}
+
+export function closeCountdown(): void {
+  countdown = null
 }
 
 // ---------------------------------------------------------------- Dialog
@@ -329,18 +359,24 @@ export function LeaderboardScreen(props: { id: string; title: string; rows: Boar
   const modal: DclModalProps = { id: props.id, title: props.title, description: props.note, onClose: props.onClose, actions: props.actions,
     size: props.size ?? 'medium', contentHeight: height }
   const inner = dclModalSize(modal).inner
-  const name = inner - sizes.rankWidth - sizes.scoreWidth - 2 * sizes.statPad
+  const { art } = sceneUiShape()
+  const body = art?.fonts.body
+  // the scores take what the widest one needs, up to half the row; the name has the rest
+  const free = inner - sizes.rankWidth - 2 * sizes.statPad
+  const score = Math.min(Math.round(free * 0.5), Math.max(sizes.scoreWidth, ...rows.map((row) => dclTextWidth(row.score, sizes.rowText, body))))
+  const name = free - score
   return <DclModal {...modal}>
     {rows.length === 0 && <DclText id={`${props.id}-empty`} value={props.empty ?? 'No scores yet'} size={sizes.rowText} color={palette.muted}
-      width={inner} height={sizes.row} />}
+      width={inner} height={sizes.row} font={body} />}
     {rows.map((row, i) => <UiEntity key={i} uiTransform={{ elementId: `${props.id}-row-${i}`, width: inner, height: sizes.row, flexShrink: 0,
       flexDirection: 'row', alignItems: 'center', padding: { left: sizes.statPad, right: sizes.statPad }, borderRadius: 10, pointerFilter: 'none' }}
       uiBackground={{ color: row.me === true ? palette.faint : { ...palette.faint, a: 0 } }}>
-      <DclText id={`${props.id}-rank-${i}`} value={String(row.rank)} size={sizes.rowText} color={row.rank <= 3 ? palette.primary : palette.muted}
-        width={sizes.rankWidth} height={sizes.row} align="middle-left" />
-      <DclText id={`${props.id}-name-${i}`} value={row.name} size={sizes.rowText} color={palette.title} width={name} height={sizes.row} align="middle-left" />
-      <DclText id={`${props.id}-score-${i}`} value={row.score} size={sizes.rowText} color={palette.title} width={sizes.scoreWidth} height={sizes.row}
-        align="middle-right" />
+      {art?.hud === true && medalOf(row.rank) !== null ? <RankMedal id={`${props.id}-rank-${i}`} art={art} rank={row.rank} width={sizes.rankWidth} height={sizes.row} />
+        : <DclText id={`${props.id}-rank-${i}`} value={String(row.rank)} size={sizes.rowText} color={row.rank <= 3 ? palette.primary : palette.muted}
+        width={sizes.rankWidth} height={sizes.row} align="middle-left" font={body} />}
+      <DclText id={`${props.id}-name-${i}`} value={row.name} size={sizes.rowText} color={palette.title} width={name} height={sizes.row} align="middle-left" font={body} />
+      <DclText id={`${props.id}-score-${i}`} value={row.score} size={sizes.rowText} color={palette.title} width={score} height={sizes.row}
+        align="middle-right" font={body} />
     </UiEntity>)}
   </DclModal>
 }

@@ -127,16 +127,20 @@ function reducePrimitive(model: Model, ids: Record<string, number>, index: GLTFA
     : MeshoptSimplifier.simplify(indices, position.values, 3, target, RELATIVE_ERROR, ['LockBorder'])
   if (!reduced.length || reduced.length >= index.count) return
   const removed = (index.count - reduced.length) / 3
-  const [remap, vertices] = MeshoptSimplifier.compactMesh(reduced)
-  for (const stream of attributes.values()) compact(model, stream, remap, vertices)
-  model.parts[index.bufferView!] = new Uint8Array(new Index(reduced).buffer)
-  index.count = reduced.length
-  if (index.min) index.min = [0]
-  if (index.max) index.max = [vertices - 1]
-  return { removed, error }
+  function commit() {
+    const [remap, vertices] = MeshoptSimplifier.compactMesh(reduced)
+    for (const stream of attributes.values()) compact(model, stream, remap, vertices)
+    model.parts[index.bufferView!] = new Uint8Array(new Index(reduced).buffer)
+    index.count = reduced.length
+    if (index.min) index.min = [0]
+    if (index.max) index.max = [vertices - 1]
+  }
+  return { removed, error, commit }
 }
 
-export async function simplifyGeneratedGlb(bytes: Uint8Array, ratio: number) {
+type Reduction = NonNullable<ReturnType<typeof reducePrimitive>>
+
+export async function simplifyGeneratedGlb(bytes: Uint8Array, ratio: number, limit?: number) {
   if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 1) throw Error('Mesh reduction ratio must be between 0 and 1.')
   const model = unpack(bytes, 'mesh')
   const { json } = model
@@ -148,25 +152,54 @@ export async function simplifyGeneratedGlb(bytes: Uint8Array, ratio: number) {
   if (!MeshoptSimplifier.supported) throw Error('This browser cannot run the mesh simplifier.')
   await MeshoptSimplifier.ready
   MeshoptSimplifier.useExperimentalFeatures = true
+  const instances = new Map<number, number>()
+  for (const { mesh } of json.nodes ?? []) {
+    if (mesh !== undefined) instances.set(mesh, (instances.get(mesh) ?? 0) + 1)
+  }
   let originalTriangles = 0, removed = 0, maxError = 0
+  const flexible: { first: Reduction; left: number; copies: number; retry: (target: number) => Reduction | undefined }[] = []
+  function apply(result: Reduction, copies: number) {
+    result.commit()
+    removed += result.removed * copies
+    maxError = Math.max(maxError, result.error)
+  }
   for (const [meshId, mesh] of model.meshes.entries()) for (const primitive of mesh.primitives) {
     const count = model.accessors[primitive.indices ?? primitive.attributes.POSITION]?.count
     const mode = primitive.mode ?? 4
     if (mode < 4) continue
     if (!Number.isSafeInteger(count) || count < 3) throw Error('Invalid triangle primitive.')
+    const copies = instances.get(meshId) ?? 1
     if (mode === 5 || mode === 6) {
-      originalTriangles += count - 2
+      originalTriangles += (count - 2) * copies
       continue
     }
     if (mode !== 4 || count % 3 !== 0) throw Error('Invalid triangle primitive.')
-    originalTriangles += count / 3
-    const target = Math.max(1, Math.ceil(count / 3 * ratio)) * 3
-    if (target >= count || primitive.indices === undefined || colliders.has(meshId) || /_collider/i.test(String(mesh.name ?? ''))) continue
-    const result = reducePrimitive(model, primitive.attributes, model.accessors[primitive.indices], target, reserved)
-    if (result) {
-      removed += result.removed
-      maxError = Math.max(maxError, result.error)
-    }
+    originalTriangles += count / 3 * copies
+    const target = Math.max(1, Math.ceil(count / 3 * ratio))
+    if (target * 3 >= count || primitive.indices === undefined || colliders.has(meshId) || /_collider/i.test(String(mesh.name ?? ''))) continue
+    const index = model.accessors[primitive.indices]
+    const retry = (goal: number) => reducePrimitive(model, primitive.attributes, index, goal * 3, reserved)
+    const first = retry(target)
+    if (!first) continue
+    const left = count / 3 - first.removed
+    if (limit !== undefined && left <= target && left > 1) flexible.push({ first, left, copies, retry })
+    else apply(first, copies)
+  }
+
+  // Share any shortfall across parts that reached their target. Retry from the original, saving the lowest-error parts for last.
+  let excess = originalTriangles - removed - (limit ?? Infinity)
+  let remaining = 0
+  for (const { first, left, copies } of flexible) {
+    remaining += left * copies
+    excess -= first.removed * copies
+  }
+  if (excess > 0) flexible.sort((a, b) => b.first.error - a.first.error)
+  for (const { first, left, copies, retry } of flexible) {
+    const next = excess > 0 ? retry(Math.max(1, left - Math.ceil(excess * left / remaining))) : undefined
+    const best = next && next.removed > first.removed ? next : first
+    excess -= (best.removed - first.removed) * copies
+    remaining -= left * copies
+    apply(best, copies)
   }
   return { bytes: removed ? repack(model) : bytes, originalTriangles, triangles: originalTriangles - removed, maxError }
 }

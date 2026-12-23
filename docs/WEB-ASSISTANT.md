@@ -173,7 +173,7 @@ components; see the [service README](../packages/service/README.md).
   images it resizes in `models/src/` with the script. The assistant’s studio previews and the scene
   use the exported textures. Check decals and fine lettering at the intended viewing distance.
   A revision or repair at either detail level first asks for up to three unique, non-overlapping replacements.
-  The patch writer uses low reasoning effort. The full writer takes over for ambiguous or missing edits,
+  The patch writer uses medium reasoning effort. The full writer takes over for ambiguous or missing edits,
   or if the last patch fails to build.
   These limits apply to authoring. Preview, delivery and publication have their own checks.
   The editor writes `models/<name>-<hash>.glb`, the script
@@ -213,6 +213,17 @@ components; see the [service README](../packages/service/README.md).
   warnings, or `notRun` with the reason. The service adds the model builds still in flight, so the
   warnings about stations and stand-ins wait for those models, and the files written in the turn or
   since the last clean build: a script among them that runs on no entity is a blocker, where the card only warns.
+  `deploySize` answers what a publish would upload, file by file, and sets apart the files the published
+  scene does without: unused ones, older builds of a model still placed, and the masters of optimized copies
+  (`packages/ui/src/deploy-files.ts`, over the scan the Assets panel reviews from). A publish itself leaves out the
+  other versions of a generated model the scene places, where it can tell that nothing names them
+  (`packages/web/src/shell/published-paths.ts`); `deploySize` measures the same list, so those show as deletable
+  only where it cannot tell, and what is left is mostly the models nothing places any more. `deleteFiles` deletes
+  only files that scan calls spare, so a wrong guess cannot take a file the scene uses. Both need edit mode: a running scene
+  removes entities of its own, and their models would read as unplaced, so in Simple mode `deploySize` too stops a
+  game the creator is playing. Megabytes count identical files once, as a publish uploads them. Deleting has no
+  undo, so the prompt allows it only when the creator asks to clean up or a publish failed for its size or its
+  number of files, and `deleteFiles` answers what it deleted even when what is left cannot be measured.
 - `build_models`: commission parallel model scripts from shared style and individual briefs.
   A model's `also` names the other targets that show the same file, each placed like `into`;
   the report counts them and says why any was refused. A rebuild moves every copy of the earlier build.
@@ -257,13 +268,18 @@ components; see the [service README](../packages/service/README.md).
   and without the session tells the creator it is unavailable. The assistant offers one after the
   first build of a new game, and Scene checks warns about a built scene without one.
 - `draw_ui_style` (runs on the service, where an image model is signed in): the image model
-  draws a UI style of the game's own (window, banner, buttons, chip, close button, emblem) as one sheet over
-  a layout template the browser sends. The browser (`packages/ui/src/ai/ui-sheet.ts`) cuts it into the kit's
+  draws a UI style of the game's own (window, banner, buttons, chip, close button, emblem, two objects) as one
+  sheet over a layout template the browser sends. The assistant picks the window's shape (Frame, Scroll, Sign or
+  Shield), which has a template of its own. The browser (`packages/ui/src/ai/ui-sheet.ts`) cuts it into the kit's
   nine-slices, evens the sides that stretch and checks it: pieces in place, a calm solid middle, text that
   reads, a main button that stands out. A failed sheet saves nothing and is drawn again with the problems
   named, three times at most; then the assistant falls back to a baked Own style. The pictures are saved as
-  `assets/images/ui-styles/drawn-<id>-*.png` and the UI Theme's `ownStyle.drawing` names them. Each drawing
-  counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 10 per wallet, 0 turns the tool off), apart from
+  `assets/images/ui-styles/drawn-<id>-*.png` and the UI Theme's `ownStyle.drawing` names them, with
+  the shape in `ownStyle.window`. A second sheet (`ui-hud-sheet.ts`), drawn to match the first, holds what stays on
+  screen during play: a health bar and its fill, a clock, a coin, a health mark, three medals, a win's banner and a score
+  board's title plaque. It gets two tries; with it `ownStyle.hud` is true, and without it the style is saved as it is
+  and those pieces stay the kit's own. Each drawing
+  counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 30 per wallet, 0 turns the tool off), apart from
   thumbnails.
   There is no shell, package installation, deletion or publishing tool.
 - `plan_game` records an editable design. The [game design skill](../packages/service/skills/game-design/SKILL.md)

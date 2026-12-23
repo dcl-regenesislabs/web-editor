@@ -140,8 +140,15 @@
 /* the game is on: the colour of the frame around it */
 .eui-topbar-live { display: contents; }
 .eui-topbar-live.on svg { color: var(--warning); }
-/* the rest leaves the screen to the game: what stays closes up at the edge, over the chat's own */
-.eui-topbar.in-play { justify-content: flex-end; }
+/* Game scores and objectives use the upper corners. */
+.eui-topbar.in-play { top: auto; bottom: 0; justify-content: flex-end; }
+.eui-root:has(.eui-topbar.in-play) :is(.eui-right-col, .eui-right-resize) {
+  top: 12px; bottom: calc(var(--topbar-h) + 12px);
+}
+.eui-root:has(.eui-topbar.in-play) .eui-play-bar.simple {
+  left: 12px; bottom: 10px; transform: none;
+  max-width: calc(100vw - 240px);
+}
 .eui-topbar.in-play > :not(.eui-topbar-mode, .eui-topbar-assistant) { display: none; }
 /* a guest's Publish is the secondary Button, a white wash that reads as nothing over
    the world: it takes the row's own ground */

@@ -1,13 +1,14 @@
 import { object, planDistrict } from '@dcl-editor/contract'
 import { Matrix, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { inspectModel } from '@ui/model-info'
+import { generatedModelPath } from '@ui/ai/generated-model-path'
 import { terrainHeight } from '../shell/terrain-height'
 import { COMPOSITE_CANDIDATES, parseSceneJson } from '../shell/scene-json'
 
 function pads(files: ReadonlyMap<string, Uint8Array>) {
   const source = files.get('models/src/terrain.js')
   if (!source) return []
-  const line = new TextDecoder().decode(source.subarray(0, 4096)).split('\n')[0]
+  const line = new TextDecoder().decode(source.subarray(0, 32768)).split('\n')[0]
   const prefix = 'const district = '
   if (!line.startsWith(prefix)) return []
   try {
@@ -91,6 +92,12 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>) {
   const active = records('Animator')
   const cache = new Map<string, ReturnType<typeof inspectModel>>()
   const ground = pads(files)
+  // a sky dome or a merged ground dressing spans the land, so its box says nothing about placement
+  const scenery = (src: string) => {
+    const model = generatedModelPath(src)
+    const script = model && files.get('models/src/' + model.slug + '.js')
+    return !!script && /\b(atmosphere|strew)\s*\(/.test(new TextDecoder().decode(script))
+  }
   const sightline = playerSightline(files)
   let checked = 0,
     animated = 0,
@@ -131,7 +138,7 @@ export function sceneInspection(files: ReadonlyMap<string, Uint8Array>) {
       states.some((s) => object(s) && typeof s.clip === 'string' && !info.animations.includes(s.clip))
     )
       hints.push('#' + id + ' references an unknown clip')
-    if (!info.bounds) continue
+    if (!info.bounds || scenery(src)) continue
     const m = world(id)
     if (!m) continue
     const min = Vector3.create(Infinity, Infinity, Infinity),

@@ -4,10 +4,12 @@
 // pre-flight, not of a layout: "1 scene" vs "n scenes", "replaces it" vs
 // "replaces them", and whether the scene standing on our parcels is ours. A
 // sentence in a .tsx is a sentence nothing can test.
+import type { PublishCause } from '@dcl-editor/contract'
 import { formatAgo, plural, sceneTitle } from '../../lib/format'
 import type { WorldEntry } from '../worlds/inventory'
 import { newestScene } from '../worlds/scene-label'
 import type { Footprint, OccupyingScene } from './publish-conflict'
+import type { BuildProblem } from './publish-error'
 
 export const SIGN_IN_TO_PUBLISH = 'Sign in to publish'
 export const UNSAVED_BEFORE_PUBLISH = 'The scene could not be saved, so publishing now would leave out the latest edits. Try publishing again.'
@@ -62,6 +64,18 @@ export function listingGap(title: string | null, thumbnail: boolean): ListingGap
 }
 export const LISTING_WHERE = 'You can change this in Scene settings.'
 export const ASK_ASSISTANT = 'Ask the assistant'
+
+// A publish that failed on the scene itself, too big or not building, fails the same way until the scene changes,
+// and where the assistant is all a creator has, it is the one that can change it. The request goes out as the
+// creator's own words: what happened, and what must stay. How is the assistant's to work out.
+export const FIX_WITH_ASSISTANT = 'Ask the assistant to fix it'
+const MAX_ASKED_PROBLEMS = 20
+export function fixAsk(cause: PublishCause | null, message: string, problems: BuildProblem[]): string | null {
+  if (cause === 'too-large') return `Publishing failed: ${message} Make the scene fit, and keep how it looks and plays.`
+  if (cause !== 'build') return null
+  const lines = problems.slice(0, MAX_ASKED_PROBLEMS).map((p) => `- ${p.path}:${p.line} ${p.message}`)
+  return ['Publishing failed because the scene does not build. Fix it.', ...lines].join('\n')
+}
 
 export function unreadableWorldHeading(world: string): string {
   return `Couldn't check what's in ${world}`

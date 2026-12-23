@@ -413,6 +413,7 @@ export class GameCore {
   // Presence: the wallets the server currently sees, diffed every tick against
   // the synced identity roster the SDK half enumerates.
   private present = new Set<Player>()
+  private awaitingPosition = new Map<Player, number>()
   private joinFns: PresenceFn[] = []
   private leaveFns: PresenceFn[] = []
   // Zones: zone key → verified members. The value is the ms at which the sweep
@@ -1071,6 +1072,7 @@ export class GameCore {
     for (const player of [...this.present]) {
       if (now.has(player)) continue
       this.present.delete(player)
+      this.awaitingPosition.delete(player)
       void this.playerLeft(player)
     }
   }
@@ -1158,7 +1160,7 @@ export class GameCore {
     }
     const volumes = this.ports.findZones(key)
     if (volumes.length === 0) throw new Error(`no zone named "${zone.trim()}"`)
-    const position = this.ports.playerPosition(player)
+    const position = this.positionOf(player)
     if (position === null) {
       // Late-joiner grace: rejecting every arriving player's first entry would
       // be worse than admitting one unverified — the sweep drops them the
@@ -1197,6 +1199,13 @@ export class GameCore {
   /** Server, ~4 Hz: re-check every verified member against the position view. */
   sweepZones(nowMs: number): void {
     if (!this.onServer() || !this.hasBooted) return
+    for (const [player, since] of this.awaitingPosition) {
+      if (nowMs - since < ZONE_LOST_GRACE_MS) continue
+      this.awaitingPosition.delete(player)
+      if (this.ports.playerPosition(player) === null) {
+        this.report('game.positionOf:missing', 'A player joined but the server is missing their position. Pickups and checkpoints may stall. Close unused previews, reconnect and retry.')
+      }
+    }
     for (const [key, members] of [...this.zoneMembers]) {
       const volumes = this.ports.findZones(key)
       for (const [player, lostSinceMs] of [...members]) {
@@ -1227,7 +1236,13 @@ export class GameCore {
   /** game.positionOf — feet, ~10×/second; server only. */
   positionOf(player: Player): Vec3 | null {
     if (!this.onRightSide('game.positionOf', true, POSITION_GUARD)) return null
-    return this.ports.playerPosition(player)
+    const key = player.toLowerCase()
+    const position = this.ports.playerPosition(key)
+    if (position) this.awaitingPosition.delete(key)
+    else if (this.present.has(key) && !this.awaitingPosition.has(key) && !this.reported.has('game.positionOf:missing')) {
+      this.awaitingPosition.set(key, this.ports.now())
+    }
+    return position
   }
 
   /** game.every's tick, on whichever side it was written — errors card, never

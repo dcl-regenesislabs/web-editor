@@ -1,16 +1,21 @@
 import { buildAvatar } from './avatar-build'
 import { rememberBounds } from './model-framing'
 import { buildDistrict } from './district'
+import { groundFor, interiorGround, terrainScript, TERRAIN_NAME, TERRAIN_SCRIPT } from '../actions/terrain-ground'
+import { parcelRects } from '../features/editor/scene-check-space'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import { attachScript } from '../script/attach'
 import { isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
+import { MODEL_LIMIT_ERROR } from '../../../contract/src/model-budget'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
 import { entityName, nameKey, NAME_COMPONENT } from '@scene/custom-components'
 import { isAllowedComponent } from '@scene/allowed-components'
 import { uiAddEntity, uiDeleteEntityRecursive } from '../actions/entities'
-import { uiDeleteComponent, uiSetComponentValue } from '../actions/components'
+import { lightScene } from './scene-light'
+import { merged } from './merge-patch'
+import { uiDeleteComponent, uiSetComponentValue, uiSetEntityFlag } from '../actions/components'
 import { SPAWNABLES_PATH } from '../prefabs/codegen'
 import { registeredPrefabIds } from '../prefabs/registry-ids'
 import { missingVisual, visualSources } from '../features/editor/scene-check-spawn-visuals'
@@ -33,6 +38,7 @@ import { announceBuiltModel } from '../features/ai/built-models'
 import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET } from './code-model'
 import { modelLimits } from '../three/protocol'
 import { modelStats, optimizePlacedModel } from './optimize-model'
+import { generatedModelPath } from './generated-model-path'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
 import { fitModelHeight, fitNewDisplay, hasPlacementScale, modelCollisions, replacementPose, staleAnimator, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
@@ -41,7 +47,7 @@ import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
 import { soundBytes } from './library-bytes'
-import { prepareModelTextures, saveModelFiles } from './model-delivery'
+import { prepareModelExport, saveModelFiles } from './model-delivery'
 import { SOUND_KINDS, findSounds, isSoundKind, isSoundName, soundInfo, soundProjectPath } from '../sounds'
 import { sceneBudget, sceneTextures, storedModelHeight } from '../scene-budget'
 import { isFlatModel, searchModels } from './model-search'
@@ -57,20 +63,13 @@ import { sceneOutline } from './roster'
 import { refreshSceneChecks } from '../features/editor/scene-check-context'
 import { materialsGrowthWarning } from '../features/editor/scene-check-budget'
 import { isPictureRequest, pictureRequest } from './picture-requests'
+import { deleteSpareFiles, deploySize } from '../deploy-files'
 
 function entity(ref: unknown): string {
   if (typeof ref !== 'string') throw new Error('An entity id or unique name is required.')
   const id = resolveEntityRef(state.snapshot, ref)
   if (id === null || isReservedEntity(id) || isUiEntity(state.snapshot, id)) throw new Error('No editable entity matches that reference.')
   return id
-}
-
-// a patch lays its fields over the current value, object by object: {position:{y:3}} moves one axis
-function merged(current: unknown, patch: unknown): unknown {
-  if (!object(current) || !object(patch)) return patch
-  const out: Record<string, unknown> = { ...current }
-  for (const [key, value] of Object.entries(patch)) out[key] = merged(current[key], value)
-  return out
 }
 
 async function confirmPrefabRegistered(id: string, folder: string): Promise<void> {
@@ -121,6 +120,7 @@ const describe = (a: ModelAsset) => ({
 
 // what the assistant may change in scene.json; the host that owns scene.json validates and applies it
 export interface AssistantSceneSettings {
+  landscapeTerrain?: unknown
   permissions?: unknown
   spawnPoints?: unknown
   parcels?: unknown
@@ -131,6 +131,42 @@ export interface AssistantSceneSettings {
 }
 
 export type SceneSettingsEditor = (settings: AssistantSceneSettings) => Promise<unknown>
+
+function originalPose(transform: unknown): boolean {
+  if (transform === undefined) return true
+  if (!object(transform) || transform.parent) return false
+  const { position, rotation, scale } = transform
+  return (!object(position) || !(position.x || position.y || position.z)) &&
+    (!object(rotation) || (!(rotation.x || rotation.y || rotation.z) && (rotation.w ?? 1) === 1)) &&
+    (!object(scale) || ['x', 'y', 'z'].every(axis => (scale[axis] ?? 1) === 1))
+}
+
+async function prepareInterior(signal: AbortSignal): Promise<void> {
+  const hash = 'f2bddd396a9d6008a287a1273feadfe87cf8debcf339ce4464fc6da542bbedd7'
+  const src = `models/terrain-${hash.slice(0, 8)}.glb`
+  const matches = Object.keys(state.snapshot).filter(id => {
+    const model = state.snapshot[id].GltfContainer
+    return object(model) && model.src === src
+  })
+  const [into] = matches
+  if (matches.length !== 1 || entityName(state.snapshot, into) !== TERRAIN_NAME) return
+  const script = await dataLayerReadFile(TERRAIN_SCRIPT).catch(() => '')
+  if (script.replace(/\r\n/g, '\n') !== terrainScript('meadow', [64, 64], 11)) return
+  if (await sha256Hex(await dataLayerReadFileBytes(src)) !== hash || !originalPose(state.snapshot[into]?.Transform)) return
+  const rects = parcelRects(state.snapshot, state.scene?.parcels)
+  if (!rects) throw Error('Wait for the scene parcels before fitting the interior.')
+  await buildModel({ into, code: interiorGround(groundFor(rects)), collisions: 'model' }, signal, undefined, false)
+}
+
+async function assistantCatalog(signal: AbortSignal) {
+  try {
+    return await loadModelCatalog()
+  } catch (cause) {
+    signal.throwIfAborted()
+    log.warn('Model catalog unavailable', cause)
+    throw Error('Model catalog unavailable. Skip further searches this turn. Use build_models if generated art fits the request. For catalog-only requests report the outage.')
+  }
+}
 
 const MAX_BATCH = 200
 
@@ -207,7 +243,14 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
   }
   if (request.type === 'sceneSettings') {
     if (settings === undefined) throw new Error('Scene settings cannot be changed here.')
-    return settings({ permissions: request.permissions, spawnPoints: request.spawnPoints, parcels: request.parcels, base: request.base, fitArea: request.fitArea, title: request.title })
+    const result = await settings({
+      permissions: request.permissions, spawnPoints: request.spawnPoints, landscapeTerrain: request.landscapeTerrain,
+      parcels: request.parcels, base: request.base, fitArea: request.fitArea, title: request.title
+    })
+    if (request.interior === true && request.fitArea && request.landscapeTerrain === false && object(result) && result.previewReady === true) {
+      await prepareInterior(signal)
+    }
+    return result
   }
   if (isPictureRequest(request.type)) return pictureRequest(request, signal, settings)
   if (request.type === 'outline') {
@@ -236,6 +279,11 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
       }))
     }
   }
+  if (request.type === 'deploySize') {
+    // which files are spare is read off the scene as authored, which a running one is not
+    await needEditMode(signal)
+    return deploySize()
+  }
   if (request.type === 'inspect') {
     // a big scene doesn't fit one answer: match narrows by name, offset pages through the rest
     const match = typeof request.match === 'string' ? request.match.toLowerCase() : ''
@@ -261,7 +309,7 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
   if (request.type === 'findModels') {
     if (typeof request.query !== 'string') throw new Error('findModels needs query: a few words.')
     const limit = Math.min(MAX_MODEL_MATCHES, Math.max(1, Number(request.limit ?? 8) || 8))
-    const assets = await loadModelCatalog()
+    const assets = await assistantCatalog(signal)
     const models = searchModels(assets, request.query, limit)
     let preview
     try {
@@ -316,7 +364,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     checkModelTarget(request)
     if (typeof request.id !== 'string') throw new Error('placeModel needs the id of a findModels result.')
     if (request.height !== undefined && request.scale !== undefined) throw new Error('Choose height or scale, not both.')
-    await loadModelCatalog()
+    await assistantCatalog(signal)
     const asset = modelById(request.id)
     if (asset === undefined) throw new Error('No catalog model has that id. Use findModels.')
     const rel = await importCatalogFile(asset)
@@ -331,6 +379,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     const cost = await catalogTextureCost(info)
     return { ...placed, size: info?.bounds?.size ?? sizeOf(asset), bounds: info?.bounds ?? null, ...cost }
   }
+  if (request.type === 'sceneLight') return lightScene(request)
   if (request.type === 'optimizeModel') return optimizePlacedModel(request, signal, { entity, needEditMode, setComponent })
   if (request.type === 'buildModel' && request.avatar !== undefined) {
     return buildAvatar(request, signal, needEditMode)
@@ -344,8 +393,9 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       // a district takes minutes: a layer placed after Play started would be runtime-only and gone on Stop
       editing: () => takeScene(signal),
       build: part => buildModel(part, signal, settings, false),
+      light: lightScene,
       weather: async spec => {
-        const { texture, source, svg } = weatherSource(spec)
+        const { texture, source, svg, origin } = weatherSource(spec)
         const bytes = await iconPng(svg, 64)
         const files = await dataLayerListFiles()
         if (files.includes(WEATHER_SCRIPT) || files.includes(texture)) throw Error('Weather files changed. Inspect them first.')
@@ -356,7 +406,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
         signal.throwIfAborted()
         const created = await browserSceneRequest({
           type: 'createEntity', name: WEATHER_NAME,
-          components: { Transform: { position: { x: spec.width / 2, y: 9, z: Math.max(10, spec.depth * 0.15) } } }
+          components: { Transform: { position: origin } }
         }, signal, settings)
         if (!object(created) || typeof created.id !== 'string' || created.failed || !await attachScript(created.id, WEATHER_SCRIPT, source))
           throw Error('Could not attach DistrictWeather. Inspect the weather entity and retry the attachment.')
@@ -415,6 +465,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
   }
   // the other edits name their target `to`; taking it too saves a failed call
   if (request.type === 'deleteEntity') return deleteEntity(request.entity ?? request.to)
+  if (request.type === 'deleteFiles') return deleteSpareFiles(request.paths)
   if (request.type === 'createPrefab') {
     const id = entity(request.from)
     const spawnedOnly = request.spawnedOnly !== false
@@ -516,7 +567,7 @@ function checkModelTarget(request: Record<string, unknown>): void {
 // Those with into's collisions then follow a change of them too.
 function earlierCopies(into: string | undefined, slug: string, rel: string, collisions: unknown): Array<{ id: string; sameCollisions: boolean }> {
   const previous = into === undefined ? undefined : state.snapshot[into]?.GltfContainer
-  if (!object(previous) || typeof previous.src !== 'string' || !new RegExp(`^models/${slug}-[0-9a-f]{8}\\.glb$`).test(previous.src)) return []
+  if (!object(previous) || typeof previous.src !== 'string' || generatedModelPath(previous.src)?.slug !== slug) return []
   const masks = (gltf: Record<string, unknown>): string => `${gltf.visibleMeshesCollisionMask}/${gltf.invisibleMeshesCollisionMask}`
   const baseline = provenanceBaseline()
   const copies = Object.entries(state.snapshot).flatMap(([id, { GltfContainer: gltf }]) => id !== into && !isReservedEntity(id) &&
@@ -607,9 +658,10 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const detail = request.detail
   if (detail !== undefined && detail !== 'high') throw new Error('buildModel detail must be "high" or omitted.')
   const buildStarted = performance.now()
-  const { bytes: raw, library, warnings, notes, times } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail)
-  const { bytes, info, sourceTextures } = await prepareModelTextures(raw, detail, signal)
+  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail)
+  const { bytes, info, sourceTextures, reducedFrom } = await prepareModelExport(raw, detail, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
+  if (reducedFrom) notes.push(`Reduced the mesh from ${reducedFrom} to ${info.triangles} triangles. The source script is unchanged.`)
   if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')
   checkExport(info.clipDetails ?? [], warnings)
   // the only files a built model may point at are the shared materials written beside it
@@ -618,7 +670,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   if (info.externalResources.some((uri) => !info.sharedImages.includes(uri)) || outside.length > 0) throw new Error('The model refers to files outside the shared materials.')
   const stats = modelStats(info)
   const over = overBudget(stats, info.textureProblems, detail)
-  if (over.length > 0) throw new Error(`The model exceeds the authoring limits (${over.join(', ')}); simplify it and build again.`)
+  if (over.length > 0) throw new Error(`${MODEL_LIMIT_ERROR} (${over.join(', ')}); simplify it and build again.`)
   const advice = modelBudgetWarnings(stats)
   // a rebuild gets a new path, so the engine loads it instead of a cached copy
   const rel = `models/${slug}-${(await sha256Hex(bytes)).slice(0, 8)}.glb`
@@ -645,7 +697,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   // before the scene is read: a running game's entities are not the ones the model goes on
   await takeScene(signal)
   const into = request.into === undefined ? undefined : entity(request.into)
-  const earlier = earlierCopies(into, slug, rel, request.collisions)
+  const collisions = request.collisions ?? (atmosphere ? 'none' : undefined)
+  const earlier = earlierCopies(into, slug, rel, collisions)
   // the old build stays: undo can still point the entity back at it, and Assets can delete it
   const before = await sceneBudget()
   let display
@@ -663,8 +716,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const displayScale = display?.scale?.x
   // a build takes seconds to minutes: placed after Play started, the model would be runtime-only and gone on Stop
   if (!state.frozen) throw new Error(`Play started while ${name} was building. Its files are saved; stop Play, then build it again from its script.`)
-  const placed = await placeGltf({ ...request, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds)
-  const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, request.collisions, held, info.bounds)
+  const placed = await placeGltf({ ...request, collisions, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds)
+  const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, collisions, held, info.bounds)
   if (info.animations?.length && request.autoplay !== false) {
     const states = info.animations.map((clip, i) => ({ clip, playing: i === 0, loop: true, speed: 1, weight: 1 }))
     for (const { id } of [placed, ...also]) {
@@ -706,7 +759,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const overMaterials = materialsGrowthWarning(before, scene)
   if (overMaterials !== null) advice.push(overMaterials)
   warnings.push(...advice)
-  return { ...placed, ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: modelLimits(detail), kb: Math.round(bytes.length / 1024), scene }
+  if (typeof placed.id === 'string' && atmosphere && request.script === undefined) await uiSetEntityFlag(placed.id, 'inspector::Lock', true)
+  return { ...placed, ...(name === TERRAIN_NAME && surfaces ? { surfaces } : {}), ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: modelLimits(detail), kb: Math.round(bytes.length / 1024), scene }
 }
 
 // Puts a model file on a new entity, or turns the `into` stand-in into it in place.

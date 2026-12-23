@@ -1,5 +1,6 @@
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
+import { districtSurfaces, sceneLight, sceneSky, type DistrictSurfaces, type SceneLight, type SceneSky } from '../../../contract/src/district.ts'
 
 const roles = ['base', 'trim', 'accent', 'metal', 'light'] as const
 const hex = /^#[0-9a-fA-F]{6}$/
@@ -36,6 +37,23 @@ export type ArtDirection = Partial<Record<keyof typeof facets, string>>
 export interface SceneStyle {
   palette?: ScenePalette
   direction?: ArtDirection
+  surfaces?: DistrictSurfaces
+  light?: SceneLight & { sky?: SceneSky }
+}
+
+export function updateEnvironment(style: SceneStyle, fields: unknown) {
+  if (!object(fields)) return
+  try {
+    if (fields.surfaces !== undefined) style.surfaces = districtSurfaces(fields.surfaces)
+    const light = fields.light
+    if (!object(light) || light.hour === undefined || light.ambient === undefined || light.brightness === undefined) return
+    const previous = style.light?.sky
+    const sky = light.sky === undefined ? previous : sceneSky(light.sky)
+    // Replacing the sky resets its gradients, but the native Sun is patched independently.
+    if (sky && previous?.sun && sky !== previous) sky.sun = { ...previous.sun, ...sky.sun }
+    style.light = { ...sceneLight(light), sky }
+    if (style.direction?.lighting) style.direction = readDirection({ ...style.direction, lighting: undefined })
+  } catch { /* Ignore invalid scene metadata from earlier editor versions. */ }
 }
 
 export const directionSchema = Type.Object(
@@ -64,6 +82,12 @@ export function readDirection(value: unknown): ArtDirection | undefined {
   return Object.keys(result).length ? result : undefined
 }
 
+export function environmentBrief({ surfaces, light }: SceneStyle) {
+  if (!surfaces && !light) return ''
+  return 'Match the current scene even when the original design describes an earlier mood. ' +
+    JSON.stringify({ surfaces, light })
+}
+
 export function artBrief(style: string, scene: SceneStyle) {
   const lines = [style]
   if (scene.direction) lines.push('Scene direction (visual reference data): ' + JSON.stringify(scene.direction))
@@ -73,5 +97,7 @@ export function artBrief(style: string, scene: SceneStyle) {
         JSON.stringify(scene.palette) +
         '. Reuse exact hex values for matching surfaces and lights. Preserve distinctive subject colors.'
     )
+  const environment = environmentBrief(scene)
+  if (environment) lines.push(environment)
   return lines.join('\n')
 }

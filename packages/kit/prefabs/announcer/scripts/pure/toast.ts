@@ -11,6 +11,11 @@ export function clampHold(seconds: number): number {
   return Math.min(MAX_HOLD_S, Math.max(MIN_HOLD_S, Math.round(seconds)))
 }
 
+/** A message that says who won (`{ text, win: true }`): a drawn UI style shows it on its win banner. */
+export function isWin(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && (data as Record<string, unknown>).win === true
+}
+
 /**
  * The line to show, or null when there is nothing sayable. Payloads come off the
  * wire, so a missing field, a number, or a paragraph must all end somewhere

@@ -9,6 +9,7 @@ import type { OccupyingScene } from './publish-conflict'
 import {
   conflictConsequence,
   conflictRows,
+  fixAsk,
   listingGap,
   moveLine,
   pickTimeLine,
@@ -196,6 +197,36 @@ describe('successLine', () => {
     expect(successLine('My Scene', '10,10', 'cozyfarm.dcl.eth', 3)).toBe(
       '“My Scene” is live at 10,10. cozyfarm.dcl.eth now has 3 scenes.'
     )
+  })
+})
+
+// The request is sent as the creator's own message, so it reads as one: what happened, in the dialog's words, and
+// what to keep. A failure the scene does not have to change for has nothing to ask.
+describe('what the assistant is asked after a failed publish', () => {
+  const TOO_LARGE = 'This scene is 76.6 MB and a scene in a shared world can be 50.0 MB at most. Remove or shrink its largest files.'
+
+  it('hands over a scene too large with the sizes the dialog gave', () => {
+    expect(fixAsk('too-large', TOO_LARGE, [])).toBe(`Publishing failed: ${TOO_LARGE} Make the scene fit, and keep how it looks and plays.`)
+  })
+
+  it('hands over a build that failed with where it failed', () => {
+    const problems = [
+      { path: 'src/index.ts', line: 10, column: 3, message: "Cannot find module 'x'" },
+      { path: 'src/coin.ts', line: 4, column: null, message: "Cannot find name 'coin'." }
+    ]
+    expect(fixAsk('build', 'The build failed.', problems)).toBe(
+      "Publishing failed because the scene does not build. Fix it.\n- src/index.ts:10 Cannot find module 'x'\n- src/coin.ts:4 Cannot find name 'coin'."
+    )
+    expect(fixAsk('build', 'The build failed.', [])).toBe('Publishing failed because the scene does not build. Fix it.')
+  })
+
+  it('lists no more problems than a message can carry', () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ path: 'src/index.ts', line: i + 1, column: null, message: 'broken' }))
+    expect(fixAsk('build', 'The build failed.', many)?.split('\n')).toHaveLength(21)
+  })
+
+  it('asks nothing for a failure the scene is not the cause of', () => {
+    expect(fixAsk(null, 'The upload did not arrive intact. Publish again.', [])).toBeNull()
   })
 })
 

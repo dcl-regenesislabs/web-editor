@@ -1,4 +1,5 @@
 export const MAX_CANOPY = 96
+export const DISTRICT_WEATHER = ['clear', 'rain', 'leaves', 'snow', 'petals', 'motes', 'embers', 'dust', 'bubbles'] as const
 
 export interface DistrictPoint {
   x: number
@@ -36,6 +37,162 @@ function color(value: unknown, fallback: string) {
   return value
 }
 
+const LANDS = ['hills', 'flat', 'dunes', 'ridges', 'terraces'] as const
+
+function sunlight(value: unknown) {
+  if (typeof value !== 'object' || !value || Array.isArray(value)) throw Error('sky.sun needs light settings')
+  const sun: Record<string, unknown> = { ...value }
+  if (sun.visible !== undefined && typeof sun.visible !== 'boolean') throw Error('sky.sun.visible must be a boolean')
+  return {
+    ...(sun.visible === undefined ? {} : { visible: sun.visible }),
+    ...(sun.color === undefined ? {} : { color: color(sun.color, '') }),
+    ...(sun.intensity === undefined ? {} : { intensity: field(sun.intensity, 1, 0, 65504, 'sky.sun.intensity') })
+  }
+}
+
+function skyFields(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw Error('custom needs sky with zenith and horizon colors')
+  return { ...value }
+}
+
+function cloudLayer(value: unknown) {
+  if (typeof value !== 'object' || !value || Array.isArray(value)) throw Error('sky.clouds needs cloud settings')
+  const clouds: Record<string, unknown> = { ...value }
+  return {
+    ...(clouds.color === undefined ? {} : { color: color(clouds.color, '') }),
+    ...(clouds.opacity === undefined ? {} : { opacity: field(clouds.opacity, 1, 0, 1, 'sky.clouds.opacity') }),
+    ...(clouds.speed === undefined ? {} : { speed: field(clouds.speed, 0.01, -Math.PI, Math.PI, 'sky.clouds.speed') })
+  }
+}
+
+export function sceneSky(value: unknown) {
+  const o = skyFields(value)
+  if (o.zenith === undefined || o.horizon === undefined) throw Error('custom.sky needs zenith and horizon colors')
+  return {
+    zenith: color(o.zenith, ''),
+    horizon: color(o.horizon, ''),
+    ...(o.rim === undefined ? {} : { rim: color(o.rim, '') }),
+    ...(o.nadir === undefined ? {} : { nadir: color(o.nadir, '') }),
+    ...(o.clouds === undefined ? {} : { clouds: cloudLayer(o.clouds) }),
+    mist: field(o.mist, 0.3, 0, 1, 'custom.sky.mist'),
+    ...(o.mistColor === undefined ? {} : { mistColor: color(o.mistColor, '') }),
+    ...(o.sun === undefined ? {} : { sun: sunlight(o.sun) }),
+    stars: field(o.stars, 0, 0, 1, 'custom.sky.stars')
+  }
+}
+
+export type SceneSky = ReturnType<typeof sceneSky>
+
+export interface SceneLight { hour: number; ambient: string; brightness: number }
+
+/** The hour that places the sun, and the light in the shadows. What the input leaves out stays as it is in `current`. */
+export function sceneLight(input: Record<string, unknown>, current: SceneLight = { hour: 12, ambient: '#ffffff', brightness: 1 }): SceneLight {
+  return {
+    hour: field(input.hour, current.hour, 0, 24, 'hour'),
+    ambient: color(input.ambient, current.ambient),
+    brightness: field(input.brightness, current.brightness, 0.2, 2, 'brightness')
+  }
+}
+
+function landFields(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw Error('custom is an object with ground and path colors')
+  return { ...value }
+}
+
+export function districtSurfaces(value: unknown) {
+  const o = landFields(value)
+  if (o.ground === undefined || o.path === undefined) throw Error('custom needs ground and path colors')
+  const given: Record<string, unknown> = typeof o.textures === 'object' && o.textures !== null ? { ...o.textures } : {}
+  const textures: Partial<Record<'ground' | 'path' | 'rock', string>> = {}
+  for (const key of ['ground', 'path', 'rock'] as const) {
+    const name = given[key]
+    if (name === undefined) continue
+    if (typeof name !== 'string' || !/^[a-z-]{1,40}$/.test(name)) throw Error('Use library surface names in custom.textures')
+    textures[key] = name
+  }
+  return {
+    land: choice(o.land, LANDS, 'custom.land'),
+    relief: field(o.relief, 1.2, 0, 4, 'custom.relief'),
+    ...(o.wear === undefined ? {} : { wear: field(o.wear, 0.8, 0, 1, 'custom.wear') }),
+    rim: field(o.rim, 4, 0, 14, 'custom.rim'),
+    ground: color(o.ground, ''),
+    path: color(o.path, ''),
+    ...(o.rock === undefined ? {} : { rock: color(o.rock, '') }),
+    water: color(o.water, '#5fb0c8'),
+    textures
+  }
+}
+
+export type DistrictSurfaces = ReturnType<typeof districtSurfaces>
+
+function customLand(value: unknown) {
+  const surfaces = districtSurfaces(value)
+  const sky = skyFields(landFields(value).sky)
+  return { ...surfaces, sky: { ...sceneSky(sky), ...sceneLight(sky) } }
+}
+
+export function districtLight({ hour, ambient, brightness, ...sky }: SceneLight & SceneSky) {
+  return { hour, ambient, brightness, sky }
+}
+
+export const LANDMARK_SHAPES = ['volcano', 'mesa', 'spire', 'crater'] as const
+export const LAND_EDGES = ['rim', 'sea', 'drop', 'open'] as const
+export const maxPathBend = (gap: number) => Math.min(Math.max(0, gap) * 0.2, 12)
+export const MAX_PATH_GRADE = 0.4
+export const DEFAULT_SEA_LEVEL = 3
+export const SEA_CLEARANCE = 0.3
+
+function gameMap(input: unknown, width: number, depth: number) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Supply a game map.')
+  const map: Record<string, unknown> = { ...input }
+  if (!Array.isArray(map.areas) || !map.areas.length || map.areas.length > 40) throw Error('Use 1–40 areas for outdoor play.')
+  const names = new Map<string, DistrictPoint>()
+  const areas: DistrictPoint[] = map.areas.map(a => {
+    if (!a || typeof a.name !== 'string' || !a.name.trim() || names.has(a.name) ||
+      ![a.x, a.z, a.radius, a.height].every(Number.isFinite)) throw Error('Each area needs a unique name, x, z, height and radius.')
+    const area = { name: a.name, x: field(a.x, 0, 0, width, 'x'), z: field(a.z, 0, 0, depth, 'z'),
+      height: field(a.height, 0, 0, 60, 'height'), radius: field(a.radius, 1, 1, 200, 'radius') }
+    names.set(area.name, area)
+    return area
+  })
+  if (map.edge === 'sea') {
+    const minimum = DEFAULT_SEA_LEVEL + SEA_CLEARANCE
+    const low = areas.filter(a => a.height < minimum).map(a => a.name)
+    if (low.length) throw Error(`Raise ${low.join(', ')} to at least ${minimum} m above the parcel base for a sea edge.`)
+  }
+  const links = map.paths ?? areas.slice(1).map((a, i) => ({ from: areas[i].name, to: a.name }))
+  if (!Array.isArray(links) || links.length > 100) throw Error('Use up to 100 paths.')
+  const paths = links.map((p): { from: string; to: string; width?: number; bend?: number } => {
+    const a = names.get(p?.from), b = names.get(p?.to)
+    if (!a || !b || a === b) throw Error('Connect two different named areas in each path.')
+    const gap = Math.hypot(a.x - b.x, a.z - b.z) - a.radius - b.radius
+    if (Math.abs(a.height - b.height) > Math.max(0.1, gap) * MAX_PATH_GRADE)
+      throw Error(`The path from ${a.name} to ${b.name} climbs too steeply. Allow at most 0.4 m per metre between area edges.`)
+    const limit = maxPathBend(gap)
+    return { from: a.name, to: b.name, ...(p.width === undefined ? {} : { width: field(p.width, 4, 1, 20, 'path width') }),
+      ...(p.bend === undefined ? {} : { bend: field(p.bend, 0, -limit, limit, a.name + ' to ' + b.name + ' bend') }) }
+  })
+  const shapes = map.features ?? []
+  if (!Array.isArray(shapes) || shapes.length > 12) throw Error('Use up to 12 terrain features.')
+  const features = shapes.map(f => {
+    if (!f || f.kind === undefined || ![f.x, f.z, f.radius, f.height].every(Number.isFinite)) throw Error('Supply kind, x, z, radius and height on each feature.')
+    return { kind: choice(f.kind, LANDMARK_SHAPES, 'feature'), x: field(f.x, 0, 0, width, 'x'), z: field(f.z, 0, 0, depth, 'z'),
+      radius: field(f.radius, 0, 2, 200, 'radius'), height: field(f.height, 0, 1, 80, 'height') }
+  })
+  const point = (v: unknown, fallback: number[]) => {
+    if (v === undefined) return fallback
+    if (!Array.isArray(v) || v.length !== 2 || !v.every(Number.isFinite)) throw Error('Use [x,z] for spawn and face.')
+    return [Number(v[0]), Number(v[1])]
+  }
+  const first = areas[0]
+  const spawn = point(map.spawn, [first.x, first.z])
+  if (Math.hypot(spawn[0] - first.x, spawn[1] - first.z) > first.radius) throw Error('Keep spawn inside the first area.')
+  const face = point(map.face, [spawn[0], spawn[1] + 3])
+  if (spawn[0] === face[0] && spawn[1] === face[1]) throw Error('Face a point away from spawn.')
+  return { areas, paths, features, winding: map.winding === undefined ? map.paths === undefined : map.winding === true,
+    spawn, face, ...(map.edge === undefined ? {} : { edge: choice(map.edge, LAND_EDGES, 'edge') }) }
+}
+
 export function districtSpec(input: unknown) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Supply district options')
   const o: Record<string, unknown> = { ...input }
@@ -51,8 +208,10 @@ export function districtSpec(input: unknown) {
   const border = choice(o.border, ['none', 'flowers', 'ferns', 'fans', 'crystals'], 'border')
   const seed = field(o.seed, 1, 0, 2147483647, 'seed')
   if (!Number.isInteger(seed)) throw Error('Use an integer seed')
-  const width = field(o.width, 64, 48, 192, 'width')
-  const depth = field(o.depth, 64, 56, 192, 'depth')
+  const planned = o.map !== undefined
+  if (planned && (!natural || !o.custom)) throw Error('A game map needs a custom landscape.')
+  const width = field(o.width, 64, planned ? 8 : 48, planned ? 512 : 192, 'width')
+  const depth = field(o.depth, 64, planned ? 8 : 56, planned ? 512 : 192, 'depth')
   const facade = choice(o.facade ?? (urban ? 'brick' : 'timber'), ['brick', 'timber', 'plaster'], 'facade')
   const roof = choice(o.roof ?? (urban ? 'mansard' : 'gable'), ['mansard', 'gable', 'swept', 'dome'], 'roof')
   const window = choice(o.window ?? (roof === 'swept' ? 'lattice' : 'arch'), ['arch', 'lattice', 'bay'], 'window')
@@ -61,7 +220,7 @@ export function districtSpec(input: unknown) {
     ['meadow', 'autumn', 'snow', 'spooky', 'desert', 'tropical', 'canyon', 'volcanic', 'alien'],
     'theme'
   )
-  const weather = choice(o.weather, ['clear', 'rain', 'leaves', 'snow'], 'weather')
+  const weather = choice(o.weather, DISTRICT_WEATHER, 'weather')
   const rise = field(o.rise, urban || natural ? 0 : 3, 0, Math.min(10, depth * 0.08), 'rise')
   if (typeof o.pond !== 'boolean' && o.pond !== undefined) throw Error('pond is a boolean')
   return {
@@ -79,21 +238,31 @@ export function districtSpec(input: unknown) {
     window,
     theme,
     weather,
+    weatherIntensity: field(o.weatherIntensity, 0.5, 0.05, 1, 'weatherIntensity'),
+    ...(o.weatherColor === undefined ? {} : { weatherColor: color(o.weatherColor, '') }),
     rise,
     pond: o.pond === true,
-    radius: field(o.radius, 7, 4, Math.min(width * 0.18, depth * 0.15, 14), 'radius'),
+    radius: planned ? 7 : field(o.radius, 7, 4, Math.min(width * 0.18, depth * 0.15, 14), 'radius'),
+    ...(planned ? { map: gameMap(o.map, width, depth) } : {}),
     density: field(o.density, urban ? 0.95 : 0.55, 0.25, 1, 'density'),
     wall: color(o.wall, facade === 'brick' ? '#dcac9c' : '#f9e5bd'),
     trim: color(o.trim, urban ? '#354252' : '#532e22'),
     tile: color(o.tile, urban ? '#465767' : '#46505b'),
     metal: color(o.metal, '#d69b50'),
-    light: color(o.light, '#ffbb61')
+    light: color(o.light, '#ffbb61'),
+    ...(o.custom === undefined ? {} : { custom: customLand(o.custom) })
   }
 }
 export type DistrictSpec = ReturnType<typeof districtSpec>
 
 export function planDistrict(input: unknown) {
   const spec = districtSpec(input)
+  if (spec.map) {
+    const { areas, spawn, face } = spec.map
+    const arrival = { ...areas[0], x: spawn[0], z: spawn[1] }
+    return { spec, route: areas, arrival, cameraTarget: { x: face[0], y: arrival.height + 1.25, z: face[1] },
+      pathWidth: 4, lots: [] as Lot[], pond: undefined, entry: undefined, score: 0 }
+  }
   const { width: w, depth: d, layout, seed, radius, rise, density, setting } = spec
   const urban = setting === 'city'
   const mid = w / 2,
@@ -242,4 +411,38 @@ export function districtSample(route: DistrictPoint[], z: number) {
     return { x: p.x + (b.x - p.x) * t, z, height: p.height + (b.height - p.height) * s * s * (3 - 2 * s) }
   }
   return { x: last.x, z, height: last.height }
+}
+
+export function laneDistance(route: DistrictPoint[], x: number, z: number) {
+  // Keep the arrival lane clear all the way to the parcel edge.
+  let nearest = z < route[0].z ? (x - route[0].x) ** 2 : Infinity
+  for (let i = 1; i < route.length; i++) {
+    const a = route[i - 1], b = route[i]
+    const dx = b.x - a.x, dz = b.z - a.z
+    const t = Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)))
+    nearest = Math.min(nearest, (x - a.x - dx * t) ** 2 + (z - a.z - dz * t) ** 2)
+  }
+  return Math.sqrt(nearest)
+}
+
+export function districtLamps({ route, pathWidth, spec, lots, pond }: DistrictPlan) {
+  const target = route[route.length - 1]
+  const lamps: { x: number; y: number; z: number; faceX: number; faceZ: number }[] = []
+  if (spec.map) return lamps
+  for (let z = route[0].z + 3; z < target.z - target.radius && lamps.length < 16; z += Math.max(4.5, spec.depth / 14)) {
+    const at = districtSample(route, z)
+    const i = route.findIndex(point => point.z >= z)
+    const dx = route[i].x - route[i - 1].x, dz = route[i].z - route[i - 1].z
+    const scale = (pathWidth / 2 + 0.8) / Math.hypot(dx, dz)
+    for (const side of lamps.length % 2 ? [1, -1] : [-1, 1]) {
+      const x = at.x + side * dz * scale, pz = z - side * dx * scale
+      if (Math.min(x, spec.width - x, pz, spec.depth - pz) < 0.4 || laneDistance(route, x, pz) < pathWidth / 2 + 0.5) continue
+      if (Math.hypot(x - target.x, pz - target.z) < target.radius + 0.4 || (pond && Math.hypot(x - pond.x, pz - pond.z) < pond.radius + 1)) continue
+      if (lots.some(l => Math.abs(x - l.x) < (l.yaw ? l.depth : l.width) / 2 + 0.4 && Math.abs(pz - l.z) < (l.yaw ? l.width : l.depth) / 2 + 0.4)) continue
+      if (lamps.some(l => Math.hypot(x - l.x, pz - l.z) < 1)) continue
+      lamps.push({ x, y: at.height, z: pz, faceX: at.x, faceZ: z })
+      break
+    }
+  }
+  return lamps
 }

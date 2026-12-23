@@ -41,6 +41,7 @@ export const IDLE_JOB: PublishState = {
   review: null,
   signing: false,
   retry: true,
+  cause: null,
   shared: false
 }
 

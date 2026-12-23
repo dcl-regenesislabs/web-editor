@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createUiTheme } from '../../runtime-modules/pure/uiTheme'
-import { LeaderboardScreen, ResultsScreen, RewardScreen, DialogScreen, closeDialog, mountResults, showCountdown, showDialog } from '../../runtime-modules/gameScreens'
+import { LeaderboardScreen, ResultsScreen, RewardScreen, DialogScreen, closeCountdown, closeDialog, mountResults, showCountdown, showDialog } from '../../runtime-modules/gameScreens'
 import { HudBoard } from '../../runtime-modules/hudKit'
 import { mountStatusHud } from '../../runtime-modules/statusHud'
 import { countdownStep, dialogLine, boardRows, resultsContentHeight, GAME_SCREEN_SIZES, COUNTDOWN_GO_SECONDS } from '../../runtime-modules/pure/gameScreens'
@@ -133,19 +133,30 @@ it.each([false, true])('keeps the compact HUD board measurable on mobile=%s', mo
   expect(drawn.filter(node => node.uiTransform?.elementId?.startsWith('leaderboard-name-'))).toHaveLength(mobile ? 3 : 6)
 })
 
-it('counts down, says go, and calls onDone once', () => {
+it('cancels a pending round on exit and calls onDone once on a fresh start', () => {
   const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
-  const done = vi.fn()
-  showCountdown(3, { onDone: done, title: 'Get ready' })
+  const cancelled = vi.fn()
+  showCountdown(3, { onDone: cancelled })
   const modal = host.items.find(item => item.slot === 'modal')
   expect(modal?.open?.()).toBe(true)
-  expect(measurable(nodes(modal?.render())).map(node => node.value)).toEqual(['Get ready', '3'])
+  closeCountdown()
+  expect(modal?.open?.()).toBe(false)
+  expect(modal?.render()).toBeNull()
   now.mockReturnValue(1_003_100)
+  host.systems.forEach(system => system(0))
+  expect(cancelled).not.toHaveBeenCalled()
+
+  const done = vi.fn()
+  now.mockReturnValue(1_004_000)
+  showCountdown(3, { onDone: done, title: 'Get ready' })
+  expect(modal?.open?.()).toBe(true)
+  expect(measurable(nodes(modal?.render())).map(node => node.value)).toEqual(['Get ready', '3'])
+  now.mockReturnValue(1_007_100)
   host.systems.forEach(system => system(0))
   host.systems.forEach(system => system(0))
   expect(done).toHaveBeenCalledOnce()
   expect(nodes(modal?.render()).map(node => node.value)).toContain('GO!')
-  now.mockReturnValue(1_000_000 + (3 + COUNTDOWN_GO_SECONDS) * 1000 + 10)
+  now.mockReturnValue(1_004_000 + (3 + COUNTDOWN_GO_SECONDS) * 1000 + 10)
   host.systems.forEach(system => system(0))
   expect(modal?.open?.()).toBe(false)
   now.mockRestore()

@@ -4,14 +4,14 @@
 // host.signDeployment and sends the auth chain that comes back. A creator without
 // a NAME publishes to a shared world instead (shared.ts): the project service
 // signs, after checking the entity, and the upload is the same.
-import type { PublishProgress, PublishedScene, ScenePublishResult } from '@dcl-editor/contract'
+import type { PublishCause, PublishProgress, PublishedScene, ScenePublishResult } from '@dcl-editor/contract'
 import type { BuildResult } from '@dcl-editor/scene-compiler'
 import { trackCreator } from '@ui/analytics'
 import type { DclEditorHostV1 } from '@ui/engine/hosted'
 import { log } from '@ui/log'
 import { buildDeployment, type Deployment } from './entity'
 import { PublishError } from './errors'
-import { type PoolClient, type SharedLease, createPoolClient, placeInZone, sharedZoneSide } from './shared'
+import { type PoolClient, type SharedLease, type SharedZone, createPoolClient, placeInZone, sharedZone } from './shared'
 import { uploadDeployment, validAuthChain } from './upload'
 import { worldLink } from './worlds'
 
@@ -36,6 +36,9 @@ export interface Publisher {
   // A guest can publish only to a shared world, which gives a scene a square of parcels: its side, so the assistant
   // plans within it and does not grow their scene past what they can publish. Null for any other account.
   guestLandSide(): Promise<number | null>
+  // The most bytes that shared world takes of one scene, so the assistant keeps the scene publishable as it
+  // builds it. Null for any other account, and where the service does not say.
+  guestSceneBytes(): Promise<number | null>
 }
 
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -44,7 +47,8 @@ const size = (bytes: number): string => (bytes < 1024 * 1024 ? `${Math.ceil(byte
 
 const CANCELLED: ScenePublishResult = { ok: false, reason: 'cancelled', message: 'Publishing was cancelled.', retryable: true }
 const NOT_SIGNED_IN: ScenePublishResult = { ok: false, reason: 'not-signed-in', message: 'Sign in to publish', retryable: false }
-const failed = (message: string, retryable: boolean): ScenePublishResult => ({ ok: false, reason: 'failed', message, retryable })
+const failed = (message: string, retryable: boolean, cause?: PublishCause): ScenePublishResult =>
+  ({ ok: false, reason: 'failed', message, retryable, ...(cause === undefined ? {} : { cause }) })
 
 // A `failed` result's code for analytics, in the warehouse's snake_case.
 class Failure {
@@ -97,7 +101,7 @@ export function createPublisher(source: PublishSource): Publisher {
       const crash = built.events.find((event) => event.type === 'failed')
       if (crash?.type === 'failed' && built.diagnostics.length === 0) say({ step: 'building', line: crash.message })
       failure.set('build')
-      return failed('The build failed.', false)
+      return failed('The build failed.', false, 'build')
     }
 
     // built last of all: the signature is over an id that holds this timestamp,
@@ -108,7 +112,7 @@ export function createPublisher(source: PublishSource): Publisher {
     if (lease !== null && pool !== undefined) {
       if (deployment.bytes > lease.maxSceneBytes) {
         failure.set('too_large')
-        return failed(`This scene is ${size(deployment.bytes)} and a scene in a shared world can be ${size(lease.maxSceneBytes)} at most. Remove or shrink its largest files.`, false)
+        return failed(`This scene is ${size(deployment.bytes)} and a scene in a shared world can be ${size(lease.maxSceneBytes)} at most. Remove or shrink its largest files.`, false, 'too-large')
       }
       say({ step: 'signing', line: `Asking the shared world to sign ${deployment.fileCount} files, ${size(deployment.bytes)}, as ${deployment.entityId}` })
       const entityFile = deployment.files.get(deployment.entityId)
@@ -174,7 +178,7 @@ export function createPublisher(source: PublishSource): Publisher {
         if (error.reason === 'cancelled') return CANCELLED
         if (error.detail !== undefined) onProgress({ step: 'uploading', line: `The server answered: ${error.detail}` })
         failure.set(error.reason)
-        return failed(error.message, error.retryable)
+        return failed(error.message, error.retryable, error.reason === 'too-large' ? 'too-large' : undefined)
       })
       .finally(() => {
         running = null
@@ -191,14 +195,14 @@ export function createPublisher(source: PublishSource): Publisher {
 
   // Asked until it is answered, once per guest: what the pool lends does not change under a running page. A failure
   // is not an answer: kept, one would let the assistant outgrow the shared world for the rest of the visit.
-  let square: { guest: string; side: number | null } | null = null
-  async function guestLandSide(): Promise<number | null> {
+  let square: { guest: string; zone: SharedZone | null } | null = null
+  async function guestZone(): Promise<SharedZone | null> {
     const { address, isGuest } = host.identity()
     if (!isGuest || address === null || projects === null) return null
-    if (square?.guest === address) return square.side
+    if (square?.guest === address) return square.zone
     try {
-      square = { guest: address, side: await sharedZoneSide(projects, (url, init) => host.signedFetch(url, init)) }
-      return square.side
+      square = { guest: address, zone: await sharedZone(projects, (url, init) => host.signedFetch(url, init)) }
+      return square.zone
     } catch (error) {
       log.warn('could not ask the shared world for its zone size', error)
       return null
@@ -211,6 +215,7 @@ export function createPublisher(source: PublishSource): Publisher {
     stop() {
       running?.abort()
     },
-    guestLandSide
+    guestLandSide: async () => (await guestZone())?.side ?? null,
+    guestSceneBytes: async () => (await guestZone())?.maxSceneBytes ?? null
   }
 }

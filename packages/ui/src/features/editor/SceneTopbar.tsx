@@ -21,7 +21,7 @@ import { SyncChip } from '../sync/SyncChip'
 import { getHost } from '../../engine/hosted'
 import { useRevealNearPointer } from './topbar-reveal'
 import { chrome, setAdvanced, setAssistantOpen } from '../../core/chrome'
-import { aiStore, canAskAssistant, prefillAssistant } from '../../panels/ai-store'
+import { aiStore, askAssistant, canAskAssistant, prefillAssistant } from '../../panels/ai-store'
 import { advancedOffered } from './entry-mode'
 import { PreviewMenu } from './PreviewMenu'
 
@@ -89,8 +89,6 @@ function EditPlaySwitch(props: { playing: boolean; canPlay: boolean }): JSX.Elem
 // creator building by asking needs: back, Publish, the phone preview, the chat's toggle, the settings
 // menu (the only way to rename there) and the way to the whole editor, always shown and with no band of
 // its own over the world.
-// While its scene plays full screen, entry mode's bar is the Edit | Play switch and the chat's toggle, together
-// at the right edge.
 export function SceneTopbar(props: {
   logsOpen: boolean
   onToggleLogs: () => void
@@ -240,6 +238,7 @@ export function SceneTopbar(props: {
           currentWorld={world}
           onClose={() => setPublishing(false)}
           onAskAssistant={canAskAssistant() ? prefillAssistant : undefined}
+          onFixWithAssistant={canAskAssistant() ? askAssistant : undefined}
         />
       )}
     </div>

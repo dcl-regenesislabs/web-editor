@@ -5,12 +5,14 @@
     "start": "sdk-commands start",
     "deploy": "sdk-commands deploy",
     "build": "sdk-commands build",
-    "server-logs": "sdk-commands sdk-server-logs"
+    "server-logs": "sdk-commands scene-insights tail"
   },
   "devDependencies": {
-    "@dcl/js-runtime": "7.31.1-40606969412.commit-24c05c3",
-    "@dcl/sdk": "7.31.1-40606969412.commit-24c05c3",
-    "@dcl/sdk-commands": "7.31.1-40606969412.commit-24c05c3"
+    "@dcl/ecs": "npm:@dcl-regenesislabs/ecs@7.36.1-51166098217.commit-99759c8",
+    "@dcl/js-runtime": "npm:@dcl-regenesislabs/js-runtime@7.36.1-51166098217.commit-99759c8",
+    "@dcl/react-ecs": "npm:@dcl-regenesislabs/react-ecs@7.36.1-51166098217.commit-99759c8",
+    "@dcl/sdk": "npm:@dcl-regenesislabs/sdk@7.36.1-51166098217.commit-99759c8",
+    "@dcl/sdk-commands": "npm:@dcl-regenesislabs/sdk-commands@7.36.1-51166098217.commit-99759c8"
   },
   "engines": {
     "node": ">=22"

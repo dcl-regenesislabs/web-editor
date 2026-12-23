@@ -26,33 +26,93 @@
 //   `window-text`: pass an id to tell one paragraph from another in the mobile check's report.
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { isMobile } from '@dcl/sdk/platform'
-import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
-import { sceneUiTheme } from './uiTheme'
+import { BODY_LINE, fitText, labelHeight } from './pure/dclModalLayout'
+import { LABEL_SIDES, fitLine, lineRoom } from './pure/textFit'
+import { DclText, leastText } from './dclText'
+import { inkColor, panelBox, pictureFace, ribbonBox, setWindowInner, sidePad, styleScale, titleInk, windowInnerOr } from './styleFace'
+import { ribbonText } from './pure/styleRoom'
+import { scrollRoom } from './pure/windowShape'
+import { Chains, Roller } from './windowShape'
+import { DclCloseButton } from './dclKit'
+import { UI_CANVAS, sceneUiTheme } from './uiTheme'
 import { ThemedEntity, UiButton, UiText, uiSizes } from './uiComponents'
 import { addHudItem } from './hudLayout'
-import type { UiTheme } from './pure/uiTheme'
+import { fontWidth, uiStylePicture, type UiTheme } from './pure/uiTheme'
+import { PHONE_SCREEN_INSET } from './pure/phoneControls'
 
 export function mountWindow(options: { open(): boolean; close(): void; render(): ReactEcs.JSX.Element | null; order?: number;
   centred?: boolean }): () => void {
   return addHudItem('modal', options.render, { open: options.open, close: options.close, order: options.order, centred: options.centred })
 }
 
+const fullWidth = (phone: boolean): number => phone ? UI_CANVAS.virtualWidth - 2 * PHONE_SCREEN_INSET.left : Math.round(UI_CANVAS.virtualWidth * 0.9)
+
+function windowBox(theme: UiTheme, dense: boolean | undefined, maxWidth: number | undefined, content: number) {
+  const phone = isMobile()
+  const size = uiSizes('window', { dense })
+  const width = phone ? fullWidth(true) : Math.min(fullWidth(false), maxWidth ?? 960)
+  // a window's frame never turns into a bar, however little it holds
+  const plain = panelBox(theme.art, width, Math.max(160, content), size.pad)
+  // a phone's window fills the screen: its scroll has no rollers
+  const scroll = theme.art?.window === 'Scroll' && !phone ? scrollRoom(theme.art.rims, phone, styleScale()) : null
+  const box = scroll === null ? plain : { ...plain, side: plain.side + scroll.side, top: Math.max(plain.top, scroll.top), foot: Math.max(plain.foot, scroll.foot) }
+  return { phone, size, width, box, scroll, inner: width - 2 * box.side - (theme.art === undefined && !phone ? 2 : 0) }
+}
+
 export function UiWindow(props: { id: string; title?: string; onClose?: () => void; dense?: boolean; maxWidth?: number; contentHeight?: number; theme?: UiTheme; children?: ReactEcs.JSX.ReactNode }) {
   const theme = props.theme ?? sceneUiTheme()
-  const size = uiSizes('window', { dense: props.dense })
-  const phone = isMobile()
+  const { art } = theme
   const header = props.title !== undefined || props.onClose !== undefined
-  const headerHeight = Math.max(labelHeight(1, size.title, BODY_LINE), props.onClose ? size.button : 0)
+  const close = props.onClose === undefined ? 0 : uiSizes('window', { dense: props.dense }).button
+  const headerHeight = Math.max(labelHeight(1, uiSizes('window', { dense: props.dense }).title, BODY_LINE), close)
+  const { phone, size, width, box, scroll, inner } = windowBox(theme, props.dense, props.maxWidth, (props.contentHeight ?? 400) + headerHeight)
+  setWindowInner(inner)
   const height = props.contentHeight === undefined ? 'auto' as const
-    : props.contentHeight + 2 * size.pad + 2 + (header ? headerHeight + size.gap : 0)
+    : props.contentHeight + box.top + box.foot + 2 + (header ? headerHeight + size.gap : 0)
   const frame = phone ? { width: '100%' as const, height: '100%' as const }
     : { width: '90%' as const, height, maxWidth: props.maxWidth ?? 960, maxHeight: '90%' as const }
-  return <ThemedEntity uiTransform={{ elementId: props.id, ...frame, flexDirection: 'column', padding: size.pad, borderRadius: phone ? 0 : theme.radius,
-    borderWidth: phone ? 0 : 1, borderColor: theme.border, pointerFilter: 'block' }} uiBackground={{ color: theme.panel }}>
-    {header && <UiEntity uiTransform={{ width: '100%', height: headerHeight, flexDirection: 'row', alignItems: 'center', flexShrink: 0, margin: { bottom: size.gap }, pointerFilter: 'none' }}>
-      <UiText value={props.title ?? ''} color={theme.text} size={size.title} height={headerHeight} uiTransform={{ width: 'auto', flexGrow: 1, elementId: `${props.id}-title` }} />
-      {props.onClose !== undefined && <UiButton theme={theme} label="X" secondary onClick={props.onClose}
-        uiTransform={{ width: size.button, height: size.button, flexShrink: 0, elementId: `${props.id}-close` }} />}
+  // the title is centred on the window: the close button's room is kept on both sides of it
+  // a style's close button sits in the frame's corner, as a DclModal's does, and takes only what reaches past the border
+  const corner = 8
+  const titleWidth = inner - 2 * (close === 0 ? 0 : art === undefined ? close + size.gap : Math.max(0, close + corner + (scroll?.inset ?? 0) - box.side))
+  const title = art?.upper.title === true ? (props.title ?? '').toUpperCase() : props.title ?? ''
+  const font = art?.fonts.title
+  const titleSize = Math.round(size.title * (art === undefined ? 1 : 1.2 * art.fonts.title.scale))
+  const titleRoom = art?.heading === 'ribbon' ? Math.floor(ribbonText(art.rims, titleWidth, styleScale())) - Math.round(titleSize * 0.6) : titleWidth
+  const line = fitLine(title, titleSize, titleRoom, leastText(size.title), { font })
+  // a ribbon style's title stands on its banner, as a DclModal's does, up over the window's top edge
+  const bannerHeight = Math.round(line.size * 2.2)
+  const ribbon = art?.heading === 'ribbon' && title !== '' ? ribbonBox(art, lineRoom(line.text, line.size, { font }) + line.size * 0.6, bannerHeight) : null
+  const bannerWidth = ribbon === null ? 0 : Math.min(titleWidth, Math.max(ribbon.width, line.size * 7))
+  const crest = art?.emblem === true && ribbon !== null && !phone && typeof height === 'number' ? Math.round(size.title * 3) : 0
+  // the crest stands above the window, so it is drawn only where the screen has that room left
+  const crested = crest > 0 && typeof height === 'number' && height + 2 * crest <= UI_CANVAS.virtualHeight
+  // a sign's chains rise from the window's top edge, behind its title's board
+  const chains = art?.window === 'Sign' && ribbon !== null && !phone ? Math.round(size.title * 2.4) : 0
+  return <ThemedEntity uiTransform={{ elementId: props.id, ...frame, flexDirection: 'column', padding: { left: box.side, right: box.side, top: box.top, bottom: box.foot },
+    ...(art === undefined ? { borderRadius: phone ? 0 : theme.radius, borderWidth: phone ? 0 : 1, borderColor: theme.border } : {}), pointerFilter: 'block' }}
+    uiBackground={art === undefined ? { color: theme.panel } : scroll === null ? pictureFace(art, 'frame') : undefined}>
+    {scroll !== null && art !== undefined && <UiEntity uiTransform={{ elementId: `${props.id}-scroll`, positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%', pointerFilter: 'none' }}>
+      <UiEntity uiTransform={{ elementId: `${props.id}-paper`, positionType: 'absolute', position: { left: scroll.inset, right: scroll.inset, top: scroll.roller / 2, bottom: scroll.roller / 2 }, pointerFilter: 'none' }}
+        uiBackground={pictureFace(art, 'frame')} />
+      <Roller id={`${props.id}-roller-top`} art={art} width={width} height={scroll.roller} top={0} />
+      <UiEntity uiTransform={{ elementId: `${props.id}-foot`, positionType: 'absolute', position: { left: 0, bottom: 0 }, width, height: scroll.roller, pointerFilter: 'none' }}>
+        <Roller id={`${props.id}-roller-foot`} art={art} width={width} height={scroll.roller} top={0} />
+      </UiEntity>
+    </UiEntity>}
+    {header && <UiEntity uiTransform={{ width: '100%', height: headerHeight, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 0, margin: { bottom: size.gap }, pointerFilter: 'none' }}>
+      {chains > 0 && art !== undefined && <Chains id={`${props.id}-chains`} art={art} width={inner} apart={bannerWidth * 0.7} top={-box.top - chains} bottom={8 - box.top} />}
+      {ribbon !== null && art !== undefined && <UiEntity uiTransform={{ elementId: `${props.id}-banner`, positionType: 'absolute',
+        position: { left: (inner - bannerWidth) / 2, top: (headerHeight - bannerHeight) / 2 + ribbon.drop }, width: bannerWidth, height: bannerHeight, pointerFilter: 'none' }}
+        uiBackground={pictureFace(art, 'title')} />}
+      {crested && art !== undefined && <UiEntity uiTransform={{ elementId: `${props.id}-emblem`, positionType: 'absolute',
+        position: { left: (inner - crest) / 2, top: -box.top - crest * 0.8 }, width: crest, height: crest, pointerFilter: 'none' }}
+        uiBackground={{ texture: { src: uiStylePicture(art, 'emblem') }, textureMode: 'stretch' }} />}
+      <DclText id={`${props.id}-title`} value={line.text} size={line.size} width={titleWidth} height={headerHeight}
+        font={font} {...(ribbon === null ? titleInk(art, theme.panel, theme.text) : inkColor(art?.title, theme.text))} />
+      {props.onClose !== undefined && <UiEntity uiTransform={{ positionType: 'absolute', position: art === undefined ? { right: 0, top: (headerHeight - close) / 2 } : { right: corner + (scroll?.inset ?? 0) - box.side, top: (scroll === null ? corner : scroll.roller + 4) - box.top }, width: close, height: close, pointerFilter: 'none' }}>
+        <DclCloseButton id={`${props.id}-close`} size={close} onPress={props.onClose} />
+      </UiEntity>}
     </UiEntity>}
     <UiEntity uiTransform={{ width: '100%', flexGrow: phone ? 1 : 0, flexDirection: 'column', pointerFilter: 'none' }}>{props.children}</UiEntity>
   </ThemedEntity>
@@ -62,11 +122,22 @@ export function UiWindowText(props: { text: string; dense?: boolean; muted?: boo
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('window', { dense: props.dense })
   const fontSize = props.muted === true ? size.small : size.text
-  return <UiText value={props.text} color={props.muted === true ? theme.muted : theme.text} size={fontSize}
+  const font = theme.art?.fonts.body
+  const room = windowInnerOr(fullWidth(isMobile()))
+  const fit = fitText(props.text, room - LABEL_SIDES, fontSize * fontWidth(font), Math.max(1, props.lines ?? 1))
+  // a text longer than the lines it was given is drawn smaller before it is cut
+  const small = fit.text.endsWith('…') ? fitText(props.text, room - LABEL_SIDES, fontSize * 0.8 * fontWidth(font), Math.max(1, props.lines ?? 1)) : fit
+  return <UiText value={small.text} color={props.muted === true ? theme.muted : theme.text} size={small === fit ? fontSize : Math.round(fontSize * 0.8)} align="middle-center" font={font}
     height={labelHeight(props.lines ?? 1, fontSize, BODY_LINE)} uiTransform={{ flexShrink: 0, elementId: props.id ?? 'window-text' }} />
 }
 
 export interface UiChoice { label: string; detail?: string; image?: string; disabled?: boolean; onClick(): void }
+
+// the icon library's pictures are white line art, drawn in the tile's ink so they show on a pale style too
+const ICON_LIBRARY = 'assets/images/icons/'
+
+// three tiles across a DclModal: the icon gives some of its room to the text
+const NARROW_TILE = 270
 
 type GridOptions = { columns?: number; dense?: boolean }
 
@@ -74,8 +145,10 @@ function gridLayout(options: GridOptions) {
   const size = uiSizes('window', { dense: options.dense })
   const columns = Math.max(1, Math.floor(options.columns ?? (isMobile() ? 2 : 3)))
   const title = labelHeight(1, size.text, BODY_LINE)
-  const detail = labelHeight(1, size.small, BODY_LINE)
-  return { size, columns, title, detail, height: Math.max(size.primary, title + detail + 2 * size.pad) }
+  // three tiles or more across are narrow: their details may take a second line
+  const lines = columns >= 3 ? 2 : 1
+  const detail = labelHeight(lines, size.small, BODY_LINE)
+  return { size, columns, lines, title, detail, height: Math.max(size.primary, title + detail + 2 * size.pad) }
 }
 
 export function uiChoiceGridHeight(count: number, options: GridOptions = {}): number {
@@ -83,25 +156,56 @@ export function uiChoiceGridHeight(count: number, options: GridOptions = {}): nu
   return Math.ceil(count / columns) * (height + size.gap)
 }
 
+// a tile's detail on its lines: set smaller first, cut only when it is still too long at the least size that reads
+function fitDetail(text: string, room: number, size: number, wide: number, lines: number): { text: string; size: number; lines: number } {
+  for (let at = size; at >= leastText(size); at--) {
+    const fit = fitText(text, room - LABEL_SIDES, at * wide, lines)
+    if (!fit.text.endsWith('…')) return { ...fit, size: at }
+  }
+  return { ...fitText(text, room - LABEL_SIDES, size * wide, lines), size }
+}
+
 export function UiChoiceGrid(props: { id: string; choices: UiChoice[]; theme?: UiTheme } & GridOptions) {
   const theme = props.theme ?? sceneUiTheme()
-  const { size, columns, title, detail, height } = gridLayout(props)
-  const image = Math.min(size.button, height - 2 * size.pad)
+  const { size, columns, lines, title, detail, height } = gridLayout(props)
+  const { art } = theme
+  const inner = windowInnerOr(fullWidth(isMobile()))
   const rows = Math.ceil(props.choices.length / columns)
+  const narrow = !isMobile() && inner / columns < NARROW_TILE
+  const image = Math.round(Math.min(size.button, height - 2 * size.pad) * (narrow ? 0.75 : 1))
+  const beside = narrow ? 8 : size.gap
+  const sides = (choice: UiChoice, tile: number) => {
+    // a tile is taller than a button, so its text stands clear of the corners and may come nearer the sides
+    const pad = art === undefined ? Math.min(size.pad, Math.max(12, Math.round(tile * 0.06)))
+      : Math.max(12, Math.round(sidePad(art, 'button', tile, 0) * (choice.image === undefined ? 0.6 : narrow ? 0.8 : 1)))
+    return { pad, room: tile - 2 * pad - (choice.image === undefined ? 0 : image + beside) }
+  }
+  // one size for every label, the longest one's: a tile with smaller letters than the next looks like a mistake
+  const labelSize = Math.min(size.text, ...props.choices.map((choice) =>
+    fitLine(choice.label, size.text, sides(choice, Math.floor(inner / columns) - size.gap).room, leastText(size.text), { font: art?.fonts.body }).size))
+  const bodyWide = fontWidth(art?.fonts.body)
+  const noteSize = lines === 1 ? size.small : Math.min(size.small, ...props.choices.map((choice) =>
+    fitDetail(choice.detail ?? '', sides(choice, Math.floor(inner / columns) - size.gap).room, size.small, bodyWide, lines).size))
   return <UiEntity uiTransform={{ elementId: `${props.id}-grid`, width: '100%', height: rows * (height + size.gap), flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
     {Array.from({ length: rows }, (_, row) => <UiEntity key={row} uiTransform={{ elementId: `${props.id}-row-${row}`, width: '100%', height: height + size.gap,
       flexDirection: 'row', flexShrink: 0, pointerFilter: 'none' }}>
       {props.choices.slice(row * columns, (row + 1) * columns).map((choice, col) => {
         const id = `${props.id}-choice-${row * columns + col}`
+        const tile = Math.floor(inner / columns) - (col === columns - 1 ? 0 : size.gap)
+        const { pad, room } = sides(choice, tile)
+        const align = choice.image === undefined ? 'middle-center' as const : 'middle-left' as const
+        const ink = art === undefined ? undefined : inkColor(art.secondary, theme.text).color
+        const note = lines === 1 || choice.detail === undefined ? { text: choice.detail ?? '', lines: 1, size: size.small } : fitDetail(choice.detail, room, noteSize, bodyWide, lines)
         return <UiEntity key={col} uiTransform={{ width: `${100 / columns}%`, height, padding: { right: col === columns - 1 ? 0 : size.gap }, pointerFilter: 'none' }}>
-          <ThemedEntity uiTransform={{ elementId: id, width: '100%', height, flexDirection: 'row', alignItems: 'center', padding: size.pad,
-            borderRadius: theme.radius, pointerFilter: 'block' }} uiBackground={{ color: choice.disabled === true ? theme.panel : theme.surface }}
+          <ThemedEntity uiTransform={{ elementId: id, width: '100%', height, flexDirection: 'row', alignItems: 'center', padding: { left: pad, right: pad },
+            ...(art === undefined ? { borderRadius: theme.radius } : choice.disabled === true ? { opacity: 0.5 } : {}), pointerFilter: 'block' }}
+            uiBackground={art === undefined ? { color: choice.disabled === true ? theme.panel : theme.surface } : pictureFace(art, 'secondary')}
             onMouseDown={() => { if (choice.disabled !== true) choice.onClick() }}>
-            {choice.image !== undefined && <UiEntity uiTransform={{ elementId: `${id}-icon`, width: image, height: image, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
-              uiBackground={{ texture: { src: choice.image }, textureMode: 'stretch' }} />}
+            {choice.image !== undefined && <UiEntity uiTransform={{ elementId: `${id}-icon`, width: image, height: image, flexShrink: 0, margin: { right: beside }, pointerFilter: 'none' }}
+              uiBackground={{ texture: { src: choice.image }, textureMode: 'stretch', ...(ink !== undefined && choice.image.startsWith(ICON_LIBRARY) ? { color: ink } : {}) }} />}
             <UiEntity uiTransform={{ flexGrow: 1, flexBasis: 0, minWidth: 0, height: '100%', flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
-              <UiText value={choice.label} color={choice.disabled === true ? theme.muted : theme.text} size={size.text} height={title} uiTransform={{ elementId: `${id}-label` }} />
-              {choice.detail !== undefined && <UiText value={choice.detail} color={theme.muted} size={size.small} height={detail} uiTransform={{ elementId: `${id}-detail` }} />}
+              <UiText value={choice.label} color={ink ?? (choice.disabled === true ? theme.muted : theme.text)} size={labelSize} height={title} room={room} align={align} font={art?.fonts.body} uiTransform={{ elementId: `${id}-label` }} />
+              {choice.detail !== undefined && <UiText value={note.text} color={ink ?? theme.muted} size={note.size} height={labelHeight(note.lines, size.small, BODY_LINE)} room={room} align={align} font={art?.fonts.body} uiTransform={{ elementId: `${id}-detail` }} />}
             </UiEntity>
           </ThemedEntity>
         </UiEntity>
@@ -116,12 +220,14 @@ export function UiWindowActions(props: { id: string; actions: UiWindowAction[]; 
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('window', { dense: props.dense })
   const actions = [...props.actions.filter((action) => action.primary !== true), ...props.actions.filter((action) => action.primary === true)].slice(0, 3)
+  const inner = windowInnerOr(fullWidth(isMobile()))
+  const width = Math.floor((inner - Math.max(0, actions.length - 1) * size.gap) / Math.max(1, actions.length))
   const height = actions.some((action) => action.primary === true) ? size.primary : size.button
-  return <UiEntity uiTransform={{ width: '100%', height, flexDirection: 'row', alignItems: 'flex-end', flexShrink: 0, margin: { top: size.gap }, pointerFilter: 'none' }}>
-    {actions.map((action, i) => <UiEntity key={i} uiTransform={{ width: 'auto', flexGrow: 1, height: action.primary === true ? size.primary : size.button,
+  return <UiEntity uiTransform={{ width: '100%', height, flexDirection: 'row', alignItems: 'center', flexShrink: 0, margin: { top: size.gap }, pointerFilter: 'none' }}>
+    {actions.map((action, i) => <UiEntity key={i} uiTransform={{ width, flexGrow: 1, height: action.primary === true ? size.primary : size.button,
       margin: { left: i === 0 ? 0 : size.gap }, pointerFilter: 'none' }}>
-      <UiButton theme={theme} label={action.label} secondary={action.primary !== true} disabled={action.disabled} onClick={action.onClick}
-        uiTransform={{ elementId: `${props.id}-action-${i}`, height: '100%' }} />
+      <UiButton theme={theme} label={action.label} secondary={action.primary !== true} disabled={action.disabled} onClick={action.onClick} width={width}
+        uiTransform={{ elementId: `${props.id}-action-${i}`, height: action.primary === true ? size.primary : size.button }} />
     </UiEntity>)}
   </UiEntity>
 }

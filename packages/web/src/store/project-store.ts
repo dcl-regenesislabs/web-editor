@@ -335,6 +335,13 @@ export class ProjectStore {
     })
   }
 
+  // Hold the lock through cleanup so another tab cannot start rebuilding this realm mid-delete.
+  async ifClosed(id: string, work: () => Promise<void>): Promise<void> {
+    await this.backend.locks.request(projectLock(id), { ifAvailable: true }, async (lock) => {
+      if (lock !== null) await work()
+    })
+  }
+
   // Take the project for this tab until close(). False when another tab has it.
   open(id: string): Promise<boolean> {
     if (this.held.has(id)) return Promise.resolve(true)

@@ -1,6 +1,6 @@
 import { isModelScriptPath, object } from '../../../contract/src/assistant.ts'
 
-const READ_SCENE = new Set(['outline', 'inspect', 'check', 'readThumbnail', 'findModels', 'findIcons', 'findSounds'])
+const READ_SCENE = new Set(['outline', 'inspect', 'check', 'deploySize', 'readThumbnail', 'findModels', 'findIcons', 'findSounds'])
 // A build runs nothing new after one of these is set or removed: only the entity's look changes. A model landing is
 // not among them: on a stand-in it takes the collider with the renderer and resets the size.
 const LOOK_COMPONENTS = new Set(['Material', 'MeshRenderer', 'TextShape'])
@@ -33,7 +33,8 @@ export const changesScene = (request: unknown): boolean => sceneEffect(request) 
 export function changesProject(tool: string, args: Record<string, unknown>): boolean {
   if (tool === 'scene_request') return sceneEffect(args.request, true) !== 'none'
   if (tool === 'asset_request') return args.action === 'import_prefab' || args.action === 'import_animation'
-  return ['write_file', 'edit_file', 'build_models', 'write_modules', 'make_thumbnail'].includes(tool)
+  if (tool === 'apply_review') return Array.isArray(args.apply) && args.apply.length > 0
+  return ['write_file', 'edit_file', 'build_models', 'write_modules', 'make_thumbnail', 'draw_ui_style'].includes(tool)
 }
 
 function sceneEffect(request: unknown, includeFiles = false): Effect {

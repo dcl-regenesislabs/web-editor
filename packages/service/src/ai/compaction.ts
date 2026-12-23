@@ -1,6 +1,6 @@
 import type { CompactionResult, Extension, FileOperations, SessionBeforeCompactEvent } from '@earendil-works/pi-coding-agent'
 import { object } from '../../../contract/src/assistant.ts'
-import { artBrief, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
+import { artBrief, readDirection, readPalette, updateEnvironment, type SceneStyle } from './scene-palette.ts'
 import { recordedDesign } from './game-plan.ts'
 
 export type CompactionPreparation = SessionBeforeCompactEvent['preparation']
@@ -50,9 +50,15 @@ function artDirection(branch: SessionBeforeCompactEvent['branchEntries']): strin
   let style: string | undefined
   const shared: SceneStyle = {}
   for (const entry of branch) {
-    if (entry.type === 'message' && entry.message.role === 'toolResult' && entry.message.toolName === 'build_models' && !entry.message.isError) {
+    if (entry.type === 'message' && entry.message.role === 'toolResult' && !entry.message.isError) {
       const data: unknown = entry.message.details
-      if (object(data)) {
+      if (!object(data)) continue
+      if (entry.message.toolName === 'scene_request') updateEnvironment(shared, data.environment)
+      if (entry.message.toolName === 'plan_game' && typeof data.world === 'string') {
+        shared.light = undefined
+        shared.surfaces = undefined
+      }
+      if (entry.message.toolName === 'build_models' || entry.message.toolName === 'plan_game') {
         shared.direction = readDirection(data.direction) ?? shared.direction
         shared.palette = readPalette(data.palette) ?? shared.palette
       }
@@ -64,12 +70,13 @@ function artDirection(branch: SessionBeforeCompactEvent['branchEntries']): strin
       if (typeof given === 'string' && given.trim() !== '') style = given
     }
   }
-  return style === undefined ? undefined : artBrief(style, shared)
+  if (!style && !shared.surfaces && !shared.light) return
+  return artBrief(style ?? '', shared)
 }
 
 function withArtDirection(compaction: CompactionResult, style: string | undefined): CompactionResult {
   if (style === undefined) return compaction
-  return { ...compaction, summary: `${compaction.summary}\n\n<art-direction>\nThe style last given to build_models, word for word:\n${style}\n</art-direction>` }
+  return { ...compaction, summary: `${compaction.summary}\n\n<art-direction>\nCurrent art direction and applied environment.\n${style}\n</art-direction>` }
 }
 
 // the code still to write needs the design's names and numbers as they were decided, not as a summary words them
@@ -94,7 +101,7 @@ export function editorCompaction(summarize: (preparation: CompactionPreparation,
       if (!isCompactEvent(event)) return undefined
       try {
         const compaction = await summarize(editorCompactionInput(event), event.signal)
-        return { compaction: withDesign(withArtDirection(compaction, artDirection(event.branchEntries)), recordedDesign(event.branchEntries)?.text) }
+        return { compaction: withArtDirection(withDesign(compaction, recordedDesign(event.branchEntries)?.text), artDirection(event.branchEntries)) }
       } catch (error) {
         if (event.signal.aborted) return undefined
         logger?.info(`assistant compaction: editor summary failed, pi summarizes instead: ${error instanceof Error ? error.message : String(error)}`)

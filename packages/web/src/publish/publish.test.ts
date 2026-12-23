@@ -5,6 +5,7 @@ import type { AuthChain } from '@ui/engine/hosted'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type FakeWorlds, createFakeWorlds } from '../../validate/fake-worlds-server.mjs'
 import { buildDeployment } from './entity'
+import { publishedSize } from '../shell/deploy-size'
 import { PublishError, refusal } from './errors'
 import { createPublisher } from './publish'
 import { type PoolClient, type SharedLease, placeInZone } from './shared'
@@ -62,6 +63,50 @@ afterEach(() => {
 })
 
 describe('publishing to a world', () => {
+  it('leaves earlier model builds in the project while counting and publishing just the referenced versions', async () => {
+    const files = project()
+    const master = 'models/bell-fc613b4d.glb'
+    const live = master.replace('.glb', '-optimized-' + 'a'.repeat(64) + '.glb')
+    const old = 'models/bell-2a51d354.glb'
+    const played = 'models/bell-7696fff8.glb'
+    const imported = 'models/bell-00000003.glb'
+    const extra = 'models/reef-00000004.glb'
+    for (const path of [live, imported, extra]) files.set(path, text(path))
+    files.set(master, text('master'))
+    files.set(old, text('earlier'))
+    files.set(played, text('reward'))
+    files.set('models/src/bell.js', text('return group'))
+    files.set('.dclignore', text('models/src/\ndrafts\n*.psd\n'))
+    files.set('assets/scene/main.composite', text(JSON.stringify({
+      components: [{ name: 'core::GltfContainer', data: { 1: { json: { src: live } } } }]
+    })))
+    files.set('src/spawn.ts', text('const reward = "' + played + '"'))
+    const compiled = outputs()
+    compiled.set('main.crdt', text('h' + live))
+    const publish = async () => (await buildDeployment({ files, outputs: compiled, world: WORLD, sdkVersion: '7', timestamp: 0 })).entity.content.map(f => f.file)
+    const names = await publish()
+    expect(names).toEqual(expect.arrayContaining([live, played, imported, extra]))
+    expect(names).not.toContain(old)
+    expect(names).not.toContain(master)
+    expect(files.has(old) && files.has(master)).toBe(true)
+    const expected = new Map([...files].filter(([path]) => names.includes(path)))
+    const size = await publishedSize(files)
+    expect(size).toMatchObject({ files: expected.size, bytes: [...expected.values()].reduce((n, b) => n + b.length, 0) })
+    expect([...size.sizes.keys()].sort()).toEqual([...expected.keys()].sort())
+
+    compiled.set('main.crdt', text('h' + master + 'A'))
+    expect(await publish()).toContain(master)
+    compiled.delete('main.crdt')
+    files.set('.dclignore', text('models/src/\n!models/bell-*\n'))
+    expect(await publish()).toContain(old)
+    files.set('.dclignore', text('models/src/\n'))
+    files.set('src/spawn.ts', text('const model = (id) => "models/bell-" + id + ".glb"'))
+    expect(await publish()).toEqual(expect.arrayContaining([old, played, master]))
+    files.delete('src/spawn.ts')
+    files.delete('models/src/bell.js')
+    expect(await publish()).toContain(old)
+  })
+
   it('builds the entity the Worlds server would: the files the ignore rules leave, named by their content hashes', async () => {
     const deployment = await buildDeployment({ files: project(), outputs: outputs(), world: WORLD, sdkVersion: '7.25.1', timestamp: 1790000000000 })
     const all = new Map([...project(), ...outputs()])
@@ -162,7 +207,8 @@ describe('publishing to a world', () => {
   it('says what the server refused in words', () => {
     const cases: [number, string, PublishError['reason'], boolean][] = [
       [400, 'Deployment failed: The deployment is too big. The maximum total size allowed is 104857600 bytes for scenes. You can upload up to 104857600 bytes but you tried to upload 209715200.', 'too-large', false],
-      [400, 'Deployment failed: Max allowed scene dimensions is 4 parcels.', 'too-large', false],
+      [400, 'Deployment failed: The maximum allowed is 1000 but the deployment has 1200 files.', 'too-large', false],
+      [400, 'Deployment failed: Max allowed scene dimensions is 4 parcels.', 'too-many-parcels', false],
       [400, 'Deployment failed: Deployment was created 420.5 secs ago. Max allowed: 300 secs.', 'expired', true],
       [400, "Deployment failed: Scene thumbnail 'a.png' must be a file included in the deployment.", 'invalid-scene', false],
       [400, 'Deployment failed: scene.json needs to specify a worldConfiguration section with a valid name inside.', 'invalid-scene', false],
@@ -247,7 +293,7 @@ describe('publishing to a shared world', () => {
         identity: () => ({ address: '0xcreator', isGuest }),
         signedFetch: async (url: string) => {
           asked.push(url)
-          return Response.json({ available: true, zoneSize: 10 })
+          return Response.json({ available: true, zoneSize: 10, maxSceneBytes: 50 * 1024 * 1024 })
         }
       } as unknown as Parameters<typeof createPublisher>[0]['host'],
       setWorld: async () => {},
@@ -255,9 +301,69 @@ describe('publishing to a shared world', () => {
       build: async () => { throw new Error('nothing is built') },
       published: async () => {}
     })
-    expect(await publisher(true).guestLandSide()).toBe(10)
+    const guest = publisher(true)
+    expect(await guest.guestLandSide()).toBe(10)
+    // the same answer says how large the scene may be: it is not asked twice
+    expect(await guest.guestSceneBytes()).toBe(50 * 1024 * 1024)
     expect(await publisher(false).guestLandSide()).toBeNull()
+    expect(await publisher(false).guestSceneBytes()).toBeNull()
     expect(asked).toEqual(['https://projects.test/pool'])
+  })
+
+  // The dialog offers the assistant for these: publishing the same scene again fails the same way.
+  it('names a scene too large for the shared world, or one that does not build, as the scene\'s to change', async () => {
+    const creator = await signer()
+    const signed: string[] = []
+    const client: PoolClient = {
+      lease: async () => ({ ...lease, maxSceneBytes: 64 }),
+      sign: async (entity) => { signed.push(entity); throw new Error('nothing this large is signed') },
+      published: async () => {}
+    }
+    const host = {
+      services: { worldsContent: SERVER, projects: null },
+      pageDir: 'https://decentraland.zone/bevy-web/',
+      identity: () => ({ address: creator.address, isGuest: true })
+    } as unknown as Parameters<typeof createPublisher>[0]['host']
+    type Built = Awaited<ReturnType<Parameters<typeof createPublisher>[0]['build']>>
+    const publisher = (built: unknown) => createPublisher({
+      host, pool: client, setWorld: async () => {}, files: async () => project(), build: async () => built as Built, published: async () => {}
+    })
+    const tooLarge = await publisher({ ok: true, outputs: outputs(), diagnostics: [], events: [], sdkVersion: '7.25.1' }).publishShared!('p1', () => {})
+    expect(tooLarge).toMatchObject({ ok: false, reason: 'failed', retryable: false, cause: 'too-large', message: expect.stringMatching(/^This scene is \d+ KB and a scene in a shared world can be 1 KB at most\./) })
+    expect(signed).toEqual([])
+
+    const lines: string[] = []
+    const diagnostics = [{ severity: 'error', file: 'src/index.ts', line: 3, column: 7, message: "Cannot find name 'coin'." }]
+    const broken = await publisher({ ok: false, outputs: new Map(), diagnostics, events: [], sdkVersion: '7.25.1' }).publishShared!('p1', (progress) => void lines.push(progress.line ?? ''))
+    expect(broken).toEqual({ ok: false, reason: 'failed', message: 'The build failed.', retryable: false, cause: 'build' })
+    expect(lines).toContain("src/index.ts:3:7: ERROR: Cannot find name 'coin'.")
+  })
+
+  it('names a scene the world server found too large the same way, and no refusal that removing files does not get past', async () => {
+    const owner = await signer()
+    const said = { message: 'Deployment failed: The deployment is too big. The maximum total size allowed is 104857600 bytes for scenes. You can upload up to 104857600 bytes but you tried to upload 209715200.' }
+    serveWith(createFakeWorlds({ worlds: { [WORLD]: { owner: owner.address } } }), (url) => (url.endsWith('/entities') ? Response.json(said, { status: 400 }) : undefined))
+    const publisher = createPublisher({
+      host: {
+        services: { worldsContent: SERVER },
+        pageDir: 'https://decentraland.zone/bevy-web/',
+        identity: () => ({ address: owner.address, isGuest: false }),
+        signDeployment: async ({ entityId }: { entityId: string }) => owner.sign(entityId)
+      } as unknown as Parameters<typeof createPublisher>[0]['host'],
+      setWorld: async () => {},
+      files: async () => project(),
+      build: async () => ({ ok: true, outputs: outputs(), diagnostics: [], events: [], sdkVersion: '7.25.1' }) as unknown as Awaited<ReturnType<Parameters<typeof createPublisher>[0]['build']>>,
+      published: async () => {}
+    })
+    expect(await publisher.publish('p1', WORLD, () => {})).toMatchObject({ ok: false, reason: 'failed', retryable: false, cause: 'too-large' })
+    said.message = 'Deployment failed: Max allowed scene dimensions is 4 parcels.'
+    const parcels = await publisher.publish('p1', WORLD, () => {})
+    expect(parcels).toMatchObject({ ok: false, reason: 'failed', retryable: false, message: expect.stringContaining('Use fewer parcels in Scene settings.') })
+    expect(parcels).not.toHaveProperty('cause')
+    said.message = 'Deployment failed: Deployment was created 420.5 secs ago. Max allowed: 300 secs.'
+    const expired = await publisher.publish('p1', WORLD, () => {})
+    expect(expired).toMatchObject({ ok: false, reason: 'failed', retryable: true })
+    expect(expired).not.toHaveProperty('cause')
   })
 
   it('does not hold a turn on a service that does not answer, asks it again, and keeps an answer that there is no zone', async () => {

@@ -19,7 +19,7 @@
   "dependencies": {
     "@babel/parser": "^7.29.9",
     "@babel/traverse": "^7.29.8",
-    "esbuild-wasm": "0.18.20",
+    "esbuild-wasm": "0.28.2",
     "ignore": "^5.2.4"
   },
   "devDependencies": {

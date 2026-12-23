@@ -1,14 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { dclModalSize } from '../../runtime-modules/dclKit'
+import { DclButton, DclModal, DclProgressBar, dclModalSize } from '../../runtime-modules/dclKit'
+import { HudBoard, HudChip, HudTimer, hudChipHeight } from '../../runtime-modules/hudKit'
 import { UiText, uiSizes } from '../../runtime-modules/uiComponents'
 import { BODY_LINE, labelHeight } from '../../runtime-modules/pure/dclModalLayout'
 import { ActionHint } from '../../runtime-modules/actionIcons'
 import { mountStatusHud } from '../../runtime-modules/statusHud'
 import { mountInteractHint } from '../../runtime-modules/interactHint'
-import { createUiTheme } from '../../runtime-modules/pure/uiTheme'
+import { createUiTheme, normalRecipe, recipeArt, type StyleArt } from '../../runtime-modules/pure/uiTheme'
+import { lineRoom } from '../../runtime-modules/pure/textFit'
 import { UiChoiceGrid, UiWindow, UiWindowActions, UiWindowText, uiChoiceGridHeight } from '../../runtime-modules/uiWindow'
 
-const host = vi.hoisted(() => ({ items: [] as Array<() => unknown>, phone: true }))
+const host = vi.hoisted(() => ({ items: [] as Array<() => unknown>, phone: true, art: undefined as StyleArt | undefined }))
 vi.mock('@dcl/sdk/react-ecs', () => ({
   default: {
     createElement: (type: unknown, props: unknown, ...children: unknown[]) => ({ type, props, children }),
@@ -17,13 +19,14 @@ vi.mock('@dcl/sdk/react-ecs', () => ({
   UiEntity: (props: unknown) => ({ type: 'entity', props }),
   Label: (props: unknown) => ({ type: 'label', props })
 }))
-vi.mock('@dcl/sdk/ecs', () => ({}))
+vi.mock('@dcl/sdk/ecs', () => ({ engine: { RootEntity: 0 }, UiCanvasInformation: { getOrNull: () => null } }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.phone }))
-vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1 }), bindUiTheme: () => {} }))
+vi.mock('~runtime/uiTheme', () => ({ UI_CANVAS: { virtualWidth: 1920, virtualHeight: 1080 }, hasSceneUiTheme: () => false, sceneUiTheme: () => host.art === undefined ? createUiTheme() : { ...createUiTheme(), art: host.art }, sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1, art: host.art }), bindUiTheme: () => {} }))
 vi.mock('~runtime/hudLayout', () => ({ HUD_NOTICE_WIDTH: 440, HUD_GAP: 12, HUD_COLUMN_WIDTH: 340, markFixedWidthWindow: () => {}, addHudItem: (_slot: string, render: () => unknown) => { host.items.push(render); return () => {} } }))
 
 afterEach(() => {
   host.phone = true
+  host.art = undefined
   host.items.length = 0
 })
 
@@ -63,7 +66,7 @@ it('names every text and button of a window, so the phone check measures them', 
   ] })
   expect(unnamed(window)).toEqual([])
   expect(ids(window)).toEqual([
-    'welcome-title', 'welcome-close', 'welcome-close-label', 'window-text',
+    'welcome-title', 'welcome-close', 'window-text',
     'dish-choice-0', 'dish-choice-0-label', 'dish-choice-0-detail',
     'welcome-action-0', 'welcome-action-0-label', 'welcome-action-1', 'welcome-action-1-label'
   ])
@@ -105,11 +108,93 @@ it.each([false, true])('fits a four-item illustrated shop in its window on both 
 
 it('gives a default text and every line of the status HUD a whole line of height', () => {
   expect(UiText({ value: 'Round', size: 20, color: createUiTheme().text }).props.uiTransform.height).toBeGreaterThanOrEqual(labelHeight(1, 20, BODY_LINE))
-  mountStatusHud('top', () => ({ label: 'Objective', value: 'Collect 5', detail: '0 / 5' }))
+  const content = { label: 'Objective', value: 'Collect 5', detail: '0 / 5' }
+  mountStatusHud('top', () => content)
+  expect(hudChipHeight({ ...content, width: 300 })).toBeGreaterThanOrEqual(
+    hudChipHeight() + labelHeight(1, uiSizes('hud').small, BODY_LINE)
+  )
+  expect(hudChipHeight({ label: 'Lap', value: '2' })).toBe(hudChipHeight())
   const card = checked(host.items[0]())
   expect(card.map(node => node.id)).toEqual(['status-hud-value-label', 'status-hud-value', 'status-hud-detail'])
   for (const node of card) {
     const font = node.id === 'status-hud-value' ? uiSizes('hud').text : uiSizes('hud').small
     expect(node.height).toBeGreaterThanOrEqual(labelHeight(1, font, BODY_LINE))
   }
+})
+
+it.each([true, false])('keeps the options inside a DclModal within their tiles (dense=%s)', dense => {
+  host.phone = false
+  const detail = 'Baila bajo la bola de espejos'
+  const choices = [0, 1, 2].map(() => ({ label: 'Pista', detail, image: 'star.png', onClick() {} }))
+  const grid = { columns: 3, dense }
+  const props = { id: 'welcome', title: 'Disco', size: 'large' as const, contentHeight: uiChoiceGridHeight(3, grid) }
+  // a wide window drawn before it must not lend it its width
+  UiWindow({ id: 'wide', maxWidth: 1700 })
+  const drawn = checked(DclModal({ ...props, children: UiChoiceGrid({ id: 'dance', choices, ...grid }) }))
+  expect(drawn.length).toBeGreaterThan(0)
+  const tile = dclModalSize(props).inner / 3
+  const shown = checked(UiChoiceGrid({ id: 'dance', choices, ...grid })).find((node) => node.id === 'dance-choice-0-detail')?.text ?? ''
+  expect(shown.replace('\n', ' ')).toBe(detail)
+  expect(lineRoom(shown, uiSizes('window', { dense }).small)).toBeLessThanOrEqual(tile)
+})
+
+it('starts a title under a thick top border, unless a ribbon carries it over', () => {
+  host.phone = false
+  const size = (heading: string, image = '') => {
+    host.art = recipeArt(normalRecipe({ shape: 'Fantasy', heading }))
+    return dclModalSize({ id: 'end', title: 'The Last Berth', image }).sizes
+  }
+  expect(size('Rule').top).toBeGreaterThan(host.art?.rims.top ?? Infinity)
+  expect(size('Ribbon').top).toBeUndefined()
+  expect(size('Ribbon', 'win.png').top).toBeGreaterThan(size('Rule').pad)
+})
+
+it('keeps the label of a narrow chip whole, its value set smaller', () => {
+  host.phone = false
+  const theme = { ...createUiTheme(), art: recipeArt(normalRecipe({ shape: 'Fantasy' })) }
+  for (const [label, value] of [['Flux port', 'Empty'], ['Regulator', '12:00']]) {
+    const texts = checked(HudChip({ id: 'chip', label, value, width: 260, theme })).map((node) => node.text?.replace(/<\/?b>/g, ''))
+    expect(texts).toContain(label)
+    expect(texts).toContain(value)
+  }
+})
+
+it('keeps a "<" in styled text, which a closing tag would swallow', () => {
+  host.art = recipeArt(normalRecipe({ shape: 'Fantasy' }))
+  const theme = { ...createUiTheme(), art: host.art }
+  for (const piece of [DclButton({ id: 'previous', label: '<', width: 60, onPress: () => {} }), HudChip({ id: 'chip', value: 'I <3 you', theme })]) {
+    const drawn = checked(piece).flatMap((node) => node.text ?? [])
+    expect(drawn.some((text) => /^<b>(<|I <3 you)$/.test(text))).toBe(true)
+  }
+})
+
+it('gives an empty board and its title two lines before cutting them', () => {
+  host.phone = false
+  const theme = { ...createUiTheme(), art: recipeArt(normalRecipe({ shape: 'Fantasy' })) }
+  const board = (title: string, empty: string) => checked(HudBoard({ id: 'board', title, empty, rows: [], theme })).flatMap((node) => node.text ?? [])
+  for (const text of board('Prop Hunt Champions of the Garden', 'No scores yet — be the first to find them all!')) expect(text).not.toContain('…')
+})
+
+it("draws a shield for a drawn style's messages, at the Window prefab's own size too, and frames the rest", () => {
+  host.phone = false
+  host.art = recipeArt(normalRecipe({ drawing: '0badc0de', window: 'Shield' }))
+  const shielded = (over: object) => checked(DclModal({ id: 'hello', title: 'Royal Tournament', description: 'Win three duels.',
+    actions: [{ label: 'Fight', onPress: () => {} }], ...over })).some((drawn) => drawn.image?.endsWith('-shield.png') === true)
+  expect(shielded({})).toBe(true)
+  expect(shielded({ size: 'medium' })).toBe(true)
+  expect(shielded({ size: 'large' })).toBe(false)
+  expect(shielded({ size: 'medium', contentHeight: 300 })).toBe(false)
+})
+
+it('draws the clock, the bar and the medals of a style that has them, and the kit\'s own of one that does not', () => {
+  const drawn = (hud: boolean) => {
+    host.art = recipeArt(normalRecipe({ shape: 'Cozy', panel: '#FFFBEF', button: '#5FA84E', rim: '#E0B465', text: '#6B3F17', titleFont: 'Fredoka', bodyFont: 'Fredoka', heading: 'None', drawing: '0badc0de', ...(hud ? { hud: true } : {}) }))
+    const rows = [1, 2, 3].map((rank) => ({ rank, name: `P${rank}`, score: '10' }))
+    return checked([HudTimer({ seconds: 9 }), HudChip({ coin: true, label: 'Gold', value: '20', id: 'gold' }), DclProgressBar({ id: 'xp', value: 3, max: 10, width: 300 }), HudBoard({ id: 'top', title: 'Best', rows })])
+  }
+  const pictures = (hud: boolean) => new Set(drawn(hud).flatMap((node) => /drawn-0badc0de-(\w+)\.png/.exec(node.image ?? '')?.[1] ?? []))
+  const all = pictures(true)
+  for (const piece of ['timer', 'coin', 'bar', 'fill', 'gold', 'silver', 'bronze', 'heading']) expect(all, piece).toContain(piece)
+  for (const piece of ['timer', 'coin', 'bar', 'gold', 'heading']) expect(pictures(false), piece).not.toContain(piece)
+  expect(drawn(true).map((node) => node.text?.replace('<b>', ''))).toEqual(expect.arrayContaining(['0:09', '3/10', 'Best', 'P3']))
 })
