@@ -37,8 +37,7 @@ the same palette and finish as the playable pieces. Give the air and land
 a recognizable identity even with every model hidden. Coordinate mist, cloud
 motion and `weatherIntensity` with the mood. Let wind, water or heat affect
 something in the scene, such as a snapping rope or swaying fronds. Choose how much the
-player discovers gradually. Put spawn inside the first area and face it
-toward the opening action. Use named paths for loops and forks. The editor
+player discovers gradually. Use named paths for loops and forks. The editor
 builds the ground, sky, light, weather and spawn together from these choices.
 Preserve existing scenery with `world:"existing"`. Use `world:"interior"`
 when the setting is entirely enclosed. Fit the light to the room and compose
@@ -61,8 +60,12 @@ for repeated tall silhouettes and `site:"cover"` for small ground clusters.
 Vary silhouette, age or condition among repeated pieces and group them where
 they would grow or collect. Place distinct scenic pieces with `at` and
 `surroundings:true`. Compose near edges, activity on the sides and a skyline
-beyond the playable space. Leave room to stand and see each discovered
-interaction from over either shoulder. Check the camera fits inside rooms.
+beyond the playable space. Check the camera fits inside rooms.
+
+In third person the avatar covers the middle of the lower frame. If a
+nearby control should read immediately, aim past the control so it appears
+beside a shoulder. For example, facing along a path with the interaction
+on one side keeps it clear of the avatar. Keep deliberate discoveries hidden.
 Keep decorative meshes clear of the reach and pointer path. For a small
 required target that the avatar can cover, plan a nearby action button
 alongside tapping. Route both through one action. Preserve hidden clues

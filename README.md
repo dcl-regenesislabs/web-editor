@@ -500,6 +500,8 @@ parameters to restore defaults while retaining valid edits.
 
 The service checks declared dependencies and scoring assumptions before starting writers. A revision can change one
 decision without launching another batch of scripts or models.
+The game design guides third-person framing so a nearby control can appear
+beside the avatar while distant discoveries stay hidden.
 Every model writer receives the recorded art direction, setting and gameplay camera.
 For new pieces in a batch, writers also receive offsets to nearby pieces in the same
 coordinate frame. The service preserves the design across summaries.
