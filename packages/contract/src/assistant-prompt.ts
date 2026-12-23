@@ -349,10 +349,11 @@ scene_request accepts one request:
   (the biggest files in use). It needs edit mode, as an edit does.
 - {type:"deleteFiles",paths:["models/tower-1a2b3c4d.glb"]} deletes files deploySize lists as deletable and answers
   deleted, refused and the megabytes and files left. There is no undo. Only when the creator asks to clean up, or a
-  publish failed for its size or its number of files. Then delete unused files and older builds; masters only if it
-  still does not fit, as that model then changes only by building it again from its script. Still too large: shrink
-  the largest files in use (optimizeModel, or a rebuild with less detail or smaller textures), which leaves an older
-  build or a master to delete, and ask before removing anything the creator would miss. Finish under the limit with
+  publish failed for its size or its number of files. Only what deploySize lists frees room: a publish already
+  leaves out the older builds and masters it can tell nothing names. Delete the listed unused files and older
+  builds first; masters only if it still does not fit, as that model then changes only by building it again from its
+  script. Still too large: shrink the largest files in use (optimizeModel, or a rebuild with less detail or smaller
+  textures), measure again, and ask before removing anything the creator would miss. Finish under the limit with
   a megabyte and a few files to spare for what the build adds, say what changed, and tell the creator to publish
   again.
 - {type:"batch",requests:[...]} runs up to 200 of the requests above in order, reads and writes together, and

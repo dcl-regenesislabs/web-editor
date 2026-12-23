@@ -54,9 +54,11 @@ export async function deploySize() {
     },
     largest: inUse.slice(0, MAX_LISTED).map(({ path, kb }) => ({ path, kb })),
     note: 'Every file a publish uploads, before the scene build adds its code; megabytes count identical files once, as a publish does. ' +
-      'deletable is what the published scene does without, and all deleteFiles takes: ' +
+      'deletable is what a publish uploads and the published scene does without, so what deleting frees: ' +
       'unused (nothing placed or named by a script uses it), older build (an earlier build of a model the scene still places) and master ' +
-      '(the full-detail source of an optimized copy; without it that model changes only by building it again from its script). largest is in use.'
+      '(the full-detail source of an optimized copy; without it that model changes only by building it again from its script). ' +
+      'A publish leaves older builds and masters out by itself where it can tell nothing names them: they are listed only where it cannot, ' +
+      'and deleting one that is not listed frees nothing. largest is in use.'
   }
 }
 
@@ -64,7 +66,7 @@ export async function deleteSpareFiles(
   paths: unknown
 ): Promise<{ deleted: string[]; refused: { path: string; why: string }[]; megabytes?: number; files?: number; note?: string }> {
   if (!Array.isArray(paths) || paths.length === 0 || paths.length > MAX_DELETED || paths.some((path) => typeof path !== 'string')) {
-    throw new Error(`deleteFiles needs paths: 1–${MAX_DELETED} of the deletable files deploySize lists.`)
+    throw new Error(`deleteFiles needs paths: 1–${MAX_DELETED} files, from the deletable ones deploySize lists.`)
   }
   const spare = await spareFiles()
   const deleted = new Set<string>()
@@ -73,7 +75,7 @@ export async function deleteSpareFiles(
     // a material image goes with the last model that used it
     if (deleted.has(path)) continue
     if (!spare.has(path)) {
-      refused.push({ path, why: 'Not one of the deletable files deploySize lists: the scene uses it, or the editor cannot tell that it does not.' })
+      refused.push({ path, why: 'Not a file the scene does without: the scene uses it, or the editor cannot tell that it does not.' })
       continue
     }
     try {
