@@ -22,7 +22,7 @@ const presets = {
 type Finish = keyof typeof presets
 type Relief = Map<string, ReturnType<typeof reliefMaps>>
 const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accent: T.Color | undefined, cache: Relief) {
-  const size = (kind === 'steel' || kind === 'brass') && !accent ? 128 : 256,
+  const size = kind === 'steel' && !accent ? 128 : 256,
     tau = 2 * Math.PI,
     rng = seededRandom(8161)
   function texture(draw: (bytes: Uint8ClampedArray) => void, color = false) {
@@ -60,7 +60,7 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
           shade += 0.09 * ridge - 0.1 * Math.pow(Math.max(0, ridge), 6)
           relief = 0.13 * ridge
           mix = 0.35 + 0.31 * ridge
-        } else if (kind === 'stone' || kind === 'patina') {
+        } else if (kind === 'stone') {
           const pore = rng() ** 8
           relief = 0.13 * wave - 0.33 * pore
           mix = T.MathUtils.clamp((wave + pore * 0.7 - 0.35) * 1.5, 0, 1)
@@ -75,7 +75,7 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
         } else if (kind === 'silk') {
           shade += 0.065 * Math.cos(tau * 14 * u) + 0.04 * Math.cos(tau * 103 * u)
           relief = 0.2 * Math.sin(tau * 14 * u)
-        } else if (kind === 'brass' || kind === 'steel') {
+        } else if (kind === 'steel') {
           shade += grain + 0.016 * wave
           relief = grain * 0.55
         } else if (kind === 'leather') {
@@ -149,13 +149,14 @@ export function finishes() {
       accent !== undefined ||
       ['brass', 'steel', 'silk', 'leather', 'scales', 'wood', 'stone', 'patina'].includes(kind)
     ) {
-      const surfaceKey = accent === undefined ? kind : key
+      const pattern = kind === 'brass' ? 'steel' : kind === 'patina' ? 'stone' : kind
+      const surfaceKey = accent === undefined ? pattern : [color, pattern, accent].join(':')
       let maps = textures.get(surfaceKey)
       if (!maps) {
         maps =
           accent === undefined
-            ? bakedSurface(kind, new T.Color(0xffffff), undefined, relief)
-            : bakedSurface(kind, material.color, new T.Color(accent), relief)
+            ? bakedSurface(pattern, new T.Color(0xffffff), undefined, relief)
+            : bakedSurface(pattern, material.color, new T.Color(accent), relief)
         textures.set(surfaceKey, maps)
       }
       Object.assign(material, maps)
