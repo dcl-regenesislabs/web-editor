@@ -1,7 +1,7 @@
 {
   "admin-tools": {
-    "version": "1.2.0",
-    "digest": "39ee5923b4e8bf8564213b8bb51a87e9139b585a1c877bd1e4bf02b1e27de3d4"
+    "version": "1.2.1",
+    "digest": "1ec515e7f3748b64cf80a932dc3c42de6f8cadec9ec02b8a3d16c9e71d1b0b1e"
   },
   "ambient-particles": {
     "version": "1.0.1",
@@ -144,8 +144,8 @@
     "digest": "405518a6538f10209ac8cbe1aa0c72c8db15a7e7a6d5c5fb045c126c294d0ce2"
   },
   "prop-hunt": {
-    "version": "1.0.4",
-    "digest": "b48d3f4197a920f3d3a12d1d7e05cd16eb072a0c03308e28d9b4cf2bd731224d"
+    "version": "1.0.5",
+    "digest": "47936bbec6fb807bd17a89cb170434692b9ef90d2d616db53a004d54193dd339"
   },
   "resource-node": {
     "version": "1.3.0",
@@ -232,8 +232,8 @@
     "digest": "1ee5d3205340d3b60b98597b86cb901df611cb3f6b2f22d0418c91902b3be502"
   },
   "ui-theme": {
-    "version": "1.8.0",
-    "digest": "c5d896448cbbef0f6dbcc6813b085199d4aed84db813f963cc44754db398c269"
+    "version": "1.9.0",
+    "digest": "d3a4c40f7126972b0223adc2d8ad64f9fc537aeff7c04c73d60b0965e9365079"
   },
   "video-screen": {
     "version": "1.0.0",

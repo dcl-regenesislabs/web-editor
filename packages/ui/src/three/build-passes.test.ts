@@ -4,12 +4,66 @@ import * as THREE from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { checkCanvasSize, modelCanvas, mergeParts, mergeStatic, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
+import { checkCanvasSize, modelCanvas, mergeParts, mergeStatic, packPaint, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
 import { grainUVs, libraryGeometry, libraryProjection } from './library-glb'
 import { metresPerTile } from './materials'
 import { keepUVs } from './model-geometry'
 
 describe('a model build', () => {
+  it('bakes shared mirrored geometry once without exhausting the script vertex budget', () => {
+    const root = new THREE.Group()
+    const tile = new THREE.PlaneGeometry(1, 1)
+    const material = new THREE.MeshStandardMaterial()
+    for (let i = 0; i < 8; i++) {
+      const m = new THREE.Mesh(tile, material)
+      m.position.x = 2 * i
+      m.scale.x = i % 2 ? -1 : 1
+      root.add(m)
+    }
+    const clone = vi.spyOn(tile, 'clone')
+    mergeStatic(root, [])
+    expect(root.children).toHaveLength(1)
+    const out = (root.children[0] as THREE.Mesh<THREE.BufferGeometry>).geometry
+    const p = out.getAttribute('position'), indices = out.index!
+    expect(p.count).toBe(32)
+    for (let i = 0; i < indices.count; i += 3) {
+      const [a, b, c] = [0, 1, 2].map(j => new THREE.Vector3().fromBufferAttribute(p, indices.getX(i + j)))
+      expect(new THREE.Triangle(a, b, c).getNormal(new THREE.Vector3()).z).toBe(1)
+      expect(a.x).toBeCloseTo(Math.floor(i / 6) * 2 + (i % 12 < 6 ? -0.5 : 0.5))
+    }
+    expect(clone).not.toHaveBeenCalled()
+  })
+
+  it('keeps 42 paint colors without 42 materials or modifying reused or moving parts', () => {
+    const root = new THREE.Group()
+    const shape = new THREE.BoxGeometry()
+    const paints = Array.from({ length: 42 }, (_, i) => 0x956134 + 163 * i)
+    const parts = paints.map(color => new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color })))
+    const moving = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: '#550033' }))
+    moving.name = 'Wheel'
+    const pane = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ transparent: true }))
+    const tile = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ map: new THREE.Texture() }))
+    const clips = [new THREE.AnimationClip('Roll', 1, [new THREE.NumberKeyframeTrack('Wheel.rotation[x]', [0, 1], [0, 1])])]
+    root.add(...parts.slice(0, 3))
+    packPaint(root, clips)
+    expect(parts[0].material.map).toBeNull()
+    root.add(...parts.slice(3), pane, tile, moving)
+    packPaint(root, clips)
+    expect(new Set(parts.map(m => m.material)).size).toBe(1)
+    expect(parts.map(mesh => {
+      const { data, width, height } = (mesh.material.map as THREE.DataTexture).image
+      const uv = mesh.geometry.getAttribute('uv')
+      const i = (Math.floor(uv.getY(0) * height) * width + Math.floor(uv.getX(0) * width)) * 4
+      return (data[i] << 16) | (data[i + 1] << 8) | data[i + 2]
+    })).toEqual(paints)
+    expect(pane.geometry).toBe(shape)
+    expect(tile.geometry).toBe(shape)
+    expect(moving.geometry).toBe(shape)
+    expect(moving.material.color.getHex()).toBe(0x550033)
+    mergeStatic(root, clips)
+    expect(root.children).toHaveLength(4)
+  })
+
   it('takes only power-of-two canvas sides up to 1024', () => {
     expect(() => checkCanvasSize(1024, 512)).not.toThrow()
     for (const [w, h] of [[300, 128], [2048, 512], [256, 0], [128.5, 128]]) expect(() => checkCanvasSize(w, h)).toThrow(/power of two up to 1024/)

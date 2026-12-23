@@ -3,13 +3,6 @@
     "strict": true,
     "noEmit": true,
     "baseUrl": ".",
-    // The scene's own SDK pin, not the editor-scene's: these scripts call
-    // isServer/Storage/registerMessages through the game module, exactly as the
-    // built-in prefabs' scripts do (see ../../prefabs/tsconfig.json).
-    "paths": {
-      "@dcl/sdk": ["../../../../node_modules/@dcl/sdk-auth"],
-      "@dcl/sdk/*": ["../../../../node_modules/@dcl/sdk-auth/*"]
-    },
     "types": []
   },
   // scripts/runtime/ holds one-line stand-ins for the modules the editor writes

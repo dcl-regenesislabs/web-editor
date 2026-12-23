@@ -195,7 +195,11 @@ Docker is for the deployed service only (below).
 | The service | `npx vitest run packages/service`; against a running one, `scripts/session.ts` and `scripts/socket-idle.ts` |
 | The assistant end to end | [`WEB-ASSISTANT.md`](./WEB-ASSISTANT.md), "Validation" |
 
-The engine needs a real GPU: run gates headed. A Chrome tab in the background doesn't render it.
+The engine needs a real GPU. For background tests, use a muted headless browser with
+WebGPU and background throttling enabled. Hide the tab and wait for frames to stop
+before starting a scene edit and build. Check that both finish with `document.hidden`
+still true and that frames stop again. Repeat with **Run in Background** enabled and
+check that the player setting takes effect again after leaving the editor.
 
 ## The deployed project service
 
@@ -265,7 +269,8 @@ behind Cloudflare. It stores projects and runs the assistant on the team's Claud
   edit mode stops a game the creator started, as their Stop would (`takeScene` in `ai/edit-mode.ts`, `playback.by`),
   and the play bar says so while a turn runs. Its own playtest it has to stop itself.
 - **Simple mode has no Stop: its top bar has an Edit | Play switch** (`EditPlaySwitch` in `SceneTopbar.tsx`), with the side
-  the creator is in marked. Edit is `uiStop`, so the scene starts over. It offers no logs either: what they say reaches
+  the creator is in marked. In full-screen Play the switch and chat toggle move to the bottom right to clear the score.
+  Edit is `uiStop`, so the scene starts over. It offers no logs either: what they say reaches
   the assistant. Do not call the two sides "modes" in the interface: Simple and Advanced are.
 - **The notice at the bottom (`state.saveStatus`) is written for the whole editor.** Simple mode leaves the routine ones out
   and words the scene's failures its own way (`features/editor/simple-notice.ts`). A new failure a creator can meet goes in

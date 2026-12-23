@@ -5,6 +5,7 @@ import type { AuthChain } from '@ui/engine/hosted'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type FakeWorlds, createFakeWorlds } from '../../validate/fake-worlds-server.mjs'
 import { buildDeployment } from './entity'
+import { publishedSize } from '../shell/deploy-size'
 import { PublishError, refusal } from './errors'
 import { createPublisher } from './publish'
 import { type PoolClient, type SharedLease, placeInZone } from './shared'
@@ -62,6 +63,50 @@ afterEach(() => {
 })
 
 describe('publishing to a world', () => {
+  it('leaves earlier model builds in the project while counting and publishing just the referenced versions', async () => {
+    const files = project()
+    const master = 'models/bell-fc613b4d.glb'
+    const live = master.replace('.glb', '-optimized-' + 'a'.repeat(64) + '.glb')
+    const old = 'models/bell-2a51d354.glb'
+    const played = 'models/bell-7696fff8.glb'
+    const imported = 'models/bell-00000003.glb'
+    const extra = 'models/reef-00000004.glb'
+    for (const path of [live, imported, extra]) files.set(path, text(path))
+    files.set(master, text('master'))
+    files.set(old, text('earlier'))
+    files.set(played, text('reward'))
+    files.set('models/src/bell.js', text('return group'))
+    files.set('.dclignore', text('models/src/\ndrafts\n*.psd\n'))
+    files.set('assets/scene/main.composite', text(JSON.stringify({
+      components: [{ name: 'core::GltfContainer', data: { 1: { json: { src: live } } } }]
+    })))
+    files.set('src/spawn.ts', text('const reward = "' + played + '"'))
+    const compiled = outputs()
+    compiled.set('main.crdt', text('h' + live))
+    const publish = async () => (await buildDeployment({ files, outputs: compiled, world: WORLD, sdkVersion: '7', timestamp: 0 })).entity.content.map(f => f.file)
+    const names = await publish()
+    expect(names).toEqual(expect.arrayContaining([live, played, imported, extra]))
+    expect(names).not.toContain(old)
+    expect(names).not.toContain(master)
+    expect(files.has(old) && files.has(master)).toBe(true)
+    const expected = new Map([...files].filter(([path]) => names.includes(path)))
+    const size = await publishedSize(files)
+    expect(size).toMatchObject({ files: expected.size, bytes: [...expected.values()].reduce((n, b) => n + b.length, 0) })
+    expect([...size.sizes.keys()].sort()).toEqual([...expected.keys()].sort())
+
+    compiled.set('main.crdt', text('h' + master + 'A'))
+    expect(await publish()).toContain(master)
+    compiled.delete('main.crdt')
+    files.set('.dclignore', text('models/src/\n!models/bell-*\n'))
+    expect(await publish()).toContain(old)
+    files.set('.dclignore', text('models/src/\n'))
+    files.set('src/spawn.ts', text('const model = (id) => "models/bell-" + id + ".glb"'))
+    expect(await publish()).toEqual(expect.arrayContaining([old, played, master]))
+    files.delete('src/spawn.ts')
+    files.delete('models/src/bell.js')
+    expect(await publish()).toContain(old)
+  })
+
   it('builds the entity the Worlds server would: the files the ignore rules leave, named by their content hashes', async () => {
     const deployment = await buildDeployment({ files: project(), outputs: outputs(), world: WORLD, sdkVersion: '7.25.1', timestamp: 1790000000000 })
     const all = new Map([...project(), ...outputs()])

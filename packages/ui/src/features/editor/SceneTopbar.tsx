@@ -89,8 +89,6 @@ function EditPlaySwitch(props: { playing: boolean; canPlay: boolean }): JSX.Elem
 // creator building by asking needs: back, Publish, the phone preview, the chat's toggle, the settings
 // menu (the only way to rename there) and the way to the whole editor, always shown and with no band of
 // its own over the world.
-// While its scene plays full screen, entry mode's bar is the Edit | Play switch and the chat's toggle, together
-// at the right edge.
 export function SceneTopbar(props: {
   logsOpen: boolean
   onToggleLogs: () => void

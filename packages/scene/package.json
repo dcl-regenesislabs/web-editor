@@ -8,14 +8,15 @@
     "deploy": "sdk-commands deploy",
     "build": "sdk-commands build",
     "export-static": "node scripts/export-static.mjs",
-    "upgrade-sdk": "npm install @dcl/sdk@protocol-squad @dcl/js-runtime@protocol-squad @dcl/react-ecs@protocol-squad @dcl/sdk-commands@protocol-squad @dcl/ecs@protocol-squad --save-exact"
+    "upgrade-sdk": "npm install @dcl/sdk@protocol-squad @dcl/js-runtime@protocol-squad @dcl/react-ecs@protocol-squad @dcl/sdk-commands@protocol-squad @dcl/ecs@protocol-squad --save-exact",
+    "server-logs": "sdk-commands scene-insights tail"
   },
   "devDependencies": {
-    "@dcl/ecs": "7.22.6-25007982108.commit-83012ab",
-    "@dcl/js-runtime": "7.22.6-25007982108.commit-83012ab",
-    "@dcl/react-ecs": "7.22.6-25007982108.commit-83012ab",
-    "@dcl/sdk": "7.22.6-25007982108.commit-83012ab",
-    "@dcl/sdk-commands": "7.22.6-25007982108.commit-83012ab"
+    "@dcl/ecs": "npm:@dcl-regenesislabs/ecs@7.36.1-51166098217.commit-99759c8",
+    "@dcl/js-runtime": "npm:@dcl-regenesislabs/js-runtime@7.36.1-51166098217.commit-99759c8",
+    "@dcl/react-ecs": "npm:@dcl-regenesislabs/react-ecs@7.36.1-51166098217.commit-99759c8",
+    "@dcl/sdk": "npm:@dcl-regenesislabs/sdk@7.36.1-51166098217.commit-99759c8",
+    "@dcl/sdk-commands": "npm:@dcl-regenesislabs/sdk-commands@7.36.1-51166098217.commit-99759c8"
   },
   "engines": {
     "node": "^24 || ^26",

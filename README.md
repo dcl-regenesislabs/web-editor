@@ -81,8 +81,18 @@ The viewport is a live scene, paused. A few things are worth knowing:
 On first Play and after Stop, the editor uses the default spawn's camera target when one
 is set. Pause and resume keep your position. Stop reloads the client scene. A multiplayer
 server can retain progress, so use the game's restart control for a fresh attempt.
+Closing one project keeps previews open in other tabs. If the server cannot locate
+a player for 10 seconds after a game requests their position, check the runtime log.
+Close unused preview tabs and reconnect before retrying pickups or checkpoints.
+
+Publishing omits superseded generated models when the editor can identify their source and active versions.
+The project and downloaded ZIP retain the originals for editing. When the editor detects
+constructed model paths or an explicit include rule in `.dclignore`, it keeps all versions in the upload.
+
 The assistant defaults to native pointer feedback and highlighting on interactive objects.
-Nearby actions designed to work without aiming use the bottom HUD. Phones omit key names.
+For small, easy-to-obscure objectives, it also suggests a nearby action using E
+or the phone’s main button. Aiming challenges keep their intended controls.
+In narrow HUD counters, a short label can sit above the value to keep both legible.
 
 **Shortcuts:** ⌘/Ctrl+**Q W E R** switch between the Select / Move / Rotate /
 Scale tools, ⌘/Ctrl+**F** focuses the selection, **Del** deletes it — it asks
@@ -91,7 +101,11 @@ again* if you'd rather it didn't). ⌘Z brings back a deleted entity, or a
 component you removed from the inspector. Press **?** in the editor for the full
 cheatsheet.
 
-While a scene runs, play mode matches the in-world experience: the game fills
+In Simple mode, Play moves the **Edit / Play** switch and the assistant button
+to the bottom right. Hide the chat to see the whole game. Choose **Edit** or
+press **F5** to return.
+
+In Advanced mode, the game fills
 the screen as a player sees it, with the editor's panels, toolbar and topbar out
 of the way until you stop, when they come back as you left them. A small bar at
 the bottom flags the game when it needs you (waking, asleep, any problems) and
@@ -195,7 +209,19 @@ The assistant connects through the editor service. You don't install a coding
 tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to
 Decentraland and use the assistant when the hosting service has enabled it.
+
+You can switch tabs while the assistant edits or builds your scene. Keep the
+editor tab open. The hidden engine runs at up to 10 FPS while a tool needs it and
+pauses again when idle. Leaving the editor restores your **Run in Background**
+setting for play. If the browser freezes the tab, work that needs the editor
+waits until the tab resumes.
+
 For a new game the assistant plans the opening, world, actions, progression and art together.
+Simple mode shows the authored arrival when a scene opens or its starting view changes.
+Play starts there again. Advanced mode keeps your editing camera.
+Describe the mood, materials and silhouettes you want, or attach a reference image.
+The first models can share a palette and art direction that carry over to later edits.
+If the assistant asks you to reload an older tab, reopen the editor before building custom terrain.
 It checks the build and scene in edit mode. Play and phone previews stay under your control.
 Parcel changes load the new preview during the same turn, so it can keep building.
 Its art guidance covers the assembled gameplay view, construction and object contact,
@@ -221,6 +247,7 @@ them into catalog models in place; model searches run alongside scene edits.
 After UI changes, the web assistant is instructed to inspect a screenshot of an open mobile preview after
 building, fix visible layout problems and recheck. It can open **Preview → As a phone** for requested
 mobile inspection or game-runtime validation. It reports unavailable checks instead of claiming they passed.
+If the catalog is unavailable, the assistant can generate models unless you asked for catalog assets only.
 When nothing in the catalog fits, or you ask for something specific, it builds the model in code (three.js,
 run in a sandbox with no network) and saves the script next to it in `models/src/`, so "make the roof taller"
 edits and rebuilds it. On the web, when a scene needs several built models, the assistant creates a visual target
@@ -254,6 +281,16 @@ material scale and both realistic and stylized art. Usual model budgets (8,000 t
 four custom textures) produce warnings. The default browser build accepts up to 100,000 triangles,
 16 materials, 16 custom textures, 1024 px per texture side and 20 MiB per GLB.
 
+When a model exceeds the material limit, the editor can combine compatible solid
+paints into one palette texture. Different colors of the same textured finish
+share their surface maps. When a default export exceeds the triangle limit,
+the editor tries to reduce static meshes and rigid animated parts locally.
+It preserves collision meshes and checks that moving clips still move.
+Both detail levels can resize compatible embedded textures and keep the
+originals. The saved script stays editable and the result must pass the same limits.
+Rebuilding a generated model updates copies that use the same file, including
+an optimized version. Copies with their own collision settings keep them.
+
 Ask for an **AAA** or **high-detail** model to opt a focal piece into a larger browser build.
 For example, “Make a high-detail offshore pilot boat for inspection from one metre away, with a rotating radar.”
 The assistant can set `detail: "high"` per model, including revisions. This enables 400,000 triangles,
@@ -266,16 +303,18 @@ the script in `models/src/`. The assistant reviews the exported GLB with the sam
 textures that appear in the scene.
 
 For revisions and failed builds at either detail level, the assistant first requests up to three
-targeted replacements with low reasoning effort.
-If an edit is ambiguous or fails the browser build, the writer can still regenerate the model with medium effort.
+targeted replacements.
+If an edit is ambiguous or fails the browser build, the writer can still regenerate the model. Both use medium effort.
 The script still runs in a sandbox. A larger export can cost more to render or require adjustments for publishing.
 See the [assistant guide](docs/WEB-ASSISTANT.md#tools-and-lifecycle) for worker limits.
 [Model quality analysis](docs/MODEL-QUALITY.md) distinguishes authoring choices from runtime constraints.
 
 Parallel model writers also receive construction and surface-finish guidance: shell
 thickness, openings, joined parts and material choices appropriate to paint, bare
-metal, ceramic or timber. These instructions require visual validation; they do
-not establish a realism guarantee.
+metal, ceramic or timber. Writers can use `smallParts()` for repeated fittings
+while keeping the full curves on close-up features. Steel and brass share the
+same brushed grain, with separate colors and reflectivity. Check the result
+from the gameplay camera.
 A prop the scene repeats is one model: its `also` lists the other targets, and the editor
 places the one file on each like `into` (a primitive loses its mesh, material, collider
 and scale), with the model's collisions or the target's own. A target that cannot take
@@ -340,7 +379,7 @@ Use explicit coordinates for sloped terrain, existing objects and groups. Select
 occlusion, roughness and metalness maps. The preview includes a magnified front view and
 three samples per clip for up to two moving clips. Generated models default to looping the first clip
 when the entity has no Animator. Set `autoplay: false` for script-controlled actions.
-The assistant, its writers and its reviewers use medium reasoning effort. A correction first asks, at low effort, for up to
+The assistant, its writers and its reviewers use medium reasoning effort. A correction first asks for up to
 three unique replacements on the saved script or rejected model draft. An explicit retry on the reported entity ID
 can still patch a failed draft during the same turn. When the requested change needs a full script or the patch is
 ambiguous, it uses the full writer.
@@ -354,7 +393,7 @@ Use `pendants` for hanging lights that leave a clear center aisle. The model rev
 flags low rows of bright fixtures crossing the middle of a floor edge.
 For fresh landscapes and settlements, the assistant can build a district through the normal `buildModel` request
 on untouched card terrain. Settlements score six alternatives for the approach, lot count
-and balance. Domed cities mix towers and storefronts with smaller rooftop domes.
+and balance.
 A landscape leaves the lots open and supports planted borders and a shorter approach.
 Ferns and flowers follow bends and frame the clearing. Grassy borders add tufts between clusters.
 Choose up to 96 trees. Crowded stands use simpler branches and leaf clusters to fit the ground model.
@@ -365,17 +404,35 @@ New vista plans give writers a level entrance on the last stretch of the trail. 
 across ramp openings. Scene inspection warns when a model's bounds surround the spawn.
 A failed decorative street layer is reported separately so weather and spawn can still be applied.
 Choose city or village streets independently of the avenue, switchback
-or crescent route. Buildings have level foundations. Mix roof, window,
-facade, palette, terrain, elevation, pond and weather settings. The district shares scanned
-materials and saves editable model scripts for the ground, building groups and street details.
-For rain, snow or leaves it attaches `src/scripts/DistrictWeather.ts` and a sprite under
+or crescent route. Buildings have level foundations. Mix
+terrain, elevation, pond and weather settings. The district saves editable model scripts for the ground
+and paths. Designed worlds save their sky, fog and lighting on the scene root.
+After the assistant changes the scene lighting or rebuilds custom terrain, later model
+writers in that conversation use the updated lighting and surfaces, even after reopening it.
+Villages, cities and invented worlds are designed for each request: `custom` colors build the land, paths, sky,
+mist and weather, and the assistant then designs every building, tree, lamp and plant for that world and names a `site` for each in `build_models`. The editor
+places the copies and divides the scene's triangles between them ([how it works](docs/SCENE-GENERATION.md#worlds-with-their-own-look)).
+For rain, snow, leaves, petals, motes, embers, dust or bubbles it attaches `src/scripts/DistrictWeather.ts` and a sprite under
 `assets/weather/`. The client runs a particle emitter near the player in Play. Existing projects
 keep their authored weather. Model writers receive the shared palette and route. Use explicit terrain
 and custom geometry for existing layouts. Omit the seed to get a new layout. The generated
 source records the seed used for that layout.
 
-The assistant can use the planned footprint and area table for terrain,
-bend paths around other planned areas and create model targets directly in `build_models`.
+For new outdoor games, `plan_game.world` builds terrain, paths, a custom sky,
+lighting, weather and spawn on untouched starter land. It uses the game's footprint,
+area heights and routes, including forks and loops. Painted paths blend into the
+ground and small props grow in groups along the route. Set `world.wear` to 0
+for crisp edges and use `world.weatherColor` to tint particles. Set `world.weatherIntensity`
+from 0.05 to 1 for sparse drift through storms (default 0.5). Use `clear` for still air.
+Bevy renders fog by distance when the player has fog enabled. A separate perimeter keeps the player on the terrain.
+Single-scene Bevy realms hide the surrounding landscape for these closed maps.
+Use `world.edge: "open"`
+when the game leads onto adjoining land. The same design supplies
+the palette and camera to the art writers. Set `world.sky.clouds.opacity` to 0
+for a clear sky, or give clouds a color, opacity and drift speed. Choose `world: "interior"` for
+enclosed play. Fitting a new interior hides the surrounding landscape and replaces
+the untouched starter meadow with a flat floor. Use `world: "existing"` to keep authored land.
+Planning without jobs and revising a recorded design leave the scene intact.
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.
 After a plan fails schema validation, the assistant can retry just the
@@ -409,16 +466,23 @@ It keeps fixed and changing time under one explicit scene controller; builds do 
 For new games and substantial redesigns the service loads the
 [game design skill](./packages/service/skills/game-design/SKILL.md) automatically.
 Edit that file and restart the service to change the design guidance for new sessions.
-The assistant records the decisions in `plan_game`. For recognized English creation requests
-the service holds project changes until the game plan passes. A new game records
+The assistant interprets each creator message once, using the conversation, references
+and current project. It declares the intent on its first tool call without a separate
+classification request. Playable experiences, including exploration and free play,
+require an accepted `plan_game` before project changes in any language. Standalone
+scenery, assets and targeted edits can proceed directly. Planning stays read-only.
+A new game records
 the opening strategy, what rewards adapting, the payoff and the responsible
 action in `playthrough`. This design step leaves Play closed.
 The plan supplies
 ready script and art jobs together and explains each missing job in `defer`.
 Model writers share the opening view (`firstTenSeconds`), camera (`place`)
-and finishes (`look`). New games that order models in the plan
-mark scenery jobs with `surroundings: true` or explain existing coverage in
-`defer.surroundings`. Only scenery writers get the extra composition guidance.
+and finishes (`look`). In the same order, `site: "trees"` and `site: "cover"`
+place custom scenery clear of playable areas, paths and the space behind the
+player for the opening third-person camera. For a varied skyline, put two
+`site: "trees"` models with different shapes in the same plan. They share
+the available spots and triangle budget. Mark hand-placed
+scenery with `surroundings: true` or explain existing coverage in `defer.surroundings`.
 New game plans choose how the player moves for each action. Work Station and
 Resource Node can play bundled motions. For other physical actions the editor
 imports a matching catalog clip or [builds a custom pose](docs/EMOTES.md)
@@ -432,7 +496,7 @@ On mobile, actions and Work Stations can stop a loop even when Godot
 omits the emote reply. Moving poses still depend on Bevy’s `AvatarMovement`.
 The assistant designs the world before choosing its footprint. Area distances and
 shortcut estimates guide the design. With ready jobs the editor fits
-the land before dispatch for recognized new games. Set `footprint.fit` explicitly
+the land before dispatch for new games. Set `footprint.fit` explicitly
 to request growth or keep existing land. Fitting preserves the base and every
 existing parcel. Planning alone does not change the land.
 Rules and HUD share action names and values. A `runtime:` binding shares the named
@@ -445,6 +509,8 @@ parameters to restore defaults while retaining valid edits.
 
 The service checks declared dependencies and scoring assumptions before starting writers. A revision can change one
 decision without launching another batch of scripts or models.
+The game design guides third-person framing so a nearby control can appear
+beside the avatar while distant discoveries stay hidden.
 Every model writer receives the recorded art direction, setting and gameplay camera.
 For new pieces in a batch, writers also receive offsets to nearby pieces in the same
 coordinate frame. The service preserves the design across summaries.

@@ -6,20 +6,11 @@
     "strict": true,
     "noEmit": true,
     "baseUrl": ".",
-    // Server-aware prefab scripts need the auth-server SDK's types
-    // (registerMessages, isServer, Storage) — the repo's own @dcl/sdk pin is the
-    // editor-scene's protocol-squad build, which lacks them. @dcl/sdk-auth is a
-    // types-only npm alias of the exact build user scenes are pinned to.
     "paths": {
-      "@dcl/sdk": ["../../../node_modules/@dcl/sdk-auth"],
-      "@dcl/sdk/*": ["../../../node_modules/@dcl/sdk-auth/*"],
       // Prefab scripts import the runtime through this alias; the editor rewrites
       // it to the project's own src/scripts/runtime/ when the prefab is placed.
       "~runtime/*": ["../runtime-modules/*"]
     },
-    // The base config loads the repo's @dcl/js-runtime ambients (protocol-squad);
-    // sdk-auth transitively brings its own matching js-runtime — loading both
-    // duplicates every ~system module, so load neither explicitly.
     "types": []
   },
   // The runtime-module masters are typechecked here too, against the auth-server pin

@@ -9,17 +9,28 @@ describe("dcl-one's Modal measured for React-ECS", () => {
     const { desktop } = DCL_MODAL_SIZES
     const layout = dclModalLayout(content(), 560, desktop)
     expect(layout.inner).toBe(560 - 2 * 32)
-    expect(layout.buttonWidth).toBe((layout.inner - 12) / 2)
+    expect(layout.buttonWidths).toEqual([(layout.inner - 12) / 2, (layout.inner - 12) / 2])
     expect(layout.height).toBe(2 * 32 + layout.text + 48 + 56)
     // one action sits in the middle at a fixed width, on a sideways phone too
-    expect(dclModalLayout(content({ buttons: 1 }), 560, desktop).buttonWidth).toBe(240)
-    expect(dclModalLayout(content({ buttons: 1 }), 600, DCL_MODAL_SIZES.phone).buttonWidth).toBe(280)
+    expect(dclModalLayout(content({ buttons: 1 }), 560, desktop).buttonWidths).toEqual([240])
+    expect(dclModalLayout(content({ buttons: 1 }), 600, DCL_MODAL_SIZES.phone).buttonWidths).toEqual([280])
   })
 
   it('gives a one-line text the room the explorer keeps around a label, so its line is not cut', () => {
     const { desktop } = DCL_MODAL_SIZES
     const layout = dclModalLayout(content({ description: 'Go!' }), 440, desktop)
     expect(layout.description).toBeGreaterThanOrEqual(desktop.body * BODY_LINE + LABEL_SPACE)
+  })
+
+  it('gives a title in a wide font the second line it will wrap to', () => {
+    const { desktop } = DCL_MODAL_SIZES
+    const title = 'The Candy Kingdom Awaits'
+    const width = 2 * desktop.pad + 2 * 24 + sansTextWidth(title, desktop.title) + 60
+    const plain = dclModalLayout(content({ title }), width, desktop)
+    const wide = dclModalLayout(content({ title, titleWide: 1.6 }), width, desktop)
+    expect(plain.titleText).toBe(title)
+    expect(wide.titleText.split('\n')).toHaveLength(2)
+    expect(wide.title).toBeGreaterThan(plain.title)
   })
 
   it('grows with its text, up to the line limit', () => {

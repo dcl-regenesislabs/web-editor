@@ -39,7 +39,7 @@ export function libraryMaterialName(name: LibraryName, o: { color: string; rough
 const WIDE: ReadonlySet<LibraryName> = new Set(['rock', 'mossy-rock', 'concrete', 'marble', 'grass', 'sand', 'gravel', 'snow', 'ice'])
 export const metresPerTile = (name: LibraryName): number => (name === 'white-oak' ? 0.5 : WIDE.has(name) ? 2 : 1)
 
-export const surface = (name: LibraryName): { roughness: number; metalness: number } => properties[name]
+export const surface = (name: LibraryName): { roughness: number; metalness: number; average: string } => properties[name]
 
 export function isLibraryName(name: unknown): name is LibraryName {
   return typeof name === 'string' && (LIBRARY as readonly string[]).includes(name)

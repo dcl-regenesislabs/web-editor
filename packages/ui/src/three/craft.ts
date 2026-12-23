@@ -14,6 +14,7 @@ import { structure } from './craft-structure'
 import { growth } from './craft-growth'
 import { parts } from './craft-parts'
 import { figure } from './craft-figure'
+import { soft } from './craft-soft'
 import { anatomy } from './craft-anatomy'
 import { finishes, tiledFinish, wrapFinish } from './craft-material'
 
@@ -24,12 +25,15 @@ const zero: Point3 = [0, 0, 0]
 const crafted = new WeakSet<T.Group>()
 export function craft(root: T.Group, clips: unknown[]) {
   const tools = basics(root, clips)
-  return { ...tools, ...parts(tools), ...structure(tools), ...ramps(tools), ...growth(tools), ...anatomy(root, tools), ...figure(tools) }
+  function smallParts() {
+    const { oval, rod, wire, ring, turn } = basics(root, clips, true, tools.mat)
+    return { oval, rod, wire, ring, turn }
+  }
+  return { ...tools, smallParts, ...parts(tools), ...structure(tools), ...ramps(tools), ...growth(tools), ...anatomy(root, tools), ...figure(tools), ...soft(tools) }
 }
 
-export function basics(root: T.Group, clips: unknown[]) {
+export function basics(root: T.Group, clips: unknown[], small = false, mat = finishes()) {
   crafted.add(root)
-  const mat = finishes()
   function add<N extends Node>(p: Node, node: N, at: Point3, rot: Point3 = zero) {
     node.position.copy(point(at))
     node.rotation.set(...point(rot).toArray())
@@ -46,7 +50,7 @@ export function basics(root: T.Group, clips: unknown[]) {
   }
   function oval(p: Node, m: Paint, at: Point3, radii: number | Point3, rot: Point3 = zero) {
     const r = typeof radii === 'number' ? new T.Vector3().setScalar(radii) : point(radii)
-    const n = Math.max(...r.toArray()) < 0.07 ? 8 : 20
+    const n = small || Math.max(...r.toArray()) < 0.07 ? 8 : 20
     // Animation tracks replace node scale, so keep the authored radii in the mesh.
     return mesh(p, m, new T.SphereGeometry(1, n, n * 0.5).scale(r.x, r.y, r.z), at, rot)
   }
@@ -67,7 +71,7 @@ export function basics(root: T.Group, clips: unknown[]) {
       rod(frame, m, curve.getPointAt(i / n).toArray(), curve.getPointAt((i + 0.7) / n).toArray(), radius, radius, 5)
     return frame
   }
-  function rod(p: Node, m: Paint, start: Point3, end: Point3, r: number, tip = r, sides = 20) {
+  function rod(p: Node, m: Paint, start: Point3, end: Point3, r: number, tip = r, sides = small ? 8 : 20) {
     const a = point(start),
       b = point(end)
     if (a.distanceTo(b) < 1e-7) throw Error('A rod must have length')
@@ -81,14 +85,14 @@ export function basics(root: T.Group, clips: unknown[]) {
     part.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), b.sub(a).normalize())
     return part
   }
-  function wire(p: Node, m: Paint, points: Point3[], radius: number | number[], sides = 8) {
+  function wire(p: Node, m: Paint, points: Point3[], radius: number | number[], sides = small ? 5 : 8) {
     return mesh(
       p,
       m,
       tube({
         points,
         radii: Array.isArray(radius) ? radius : [radius],
-        segments: Math.min(72, points.length * 4),
+        segments: Math.min(72, small ? (points.length - 1) * 2 : points.length * 4),
         sides
       })
     )
@@ -97,7 +101,7 @@ export function basics(root: T.Group, clips: unknown[]) {
     const part = mesh(
       p,
       m,
-      new T.TorusGeometry(r, thick, 8, 40),
+      new T.TorusGeometry(r, thick, small ? 6 : 8, small ? 16 : 40),
       at,
       axis === 'y' ? [Math.PI / 2, 0, 0] : axis === 'x' ? [0, Math.PI / 2, 0] : zero
     )
@@ -105,7 +109,7 @@ export function basics(root: T.Group, clips: unknown[]) {
     return part
   }
   function turn(p: Node, m: Paint, at: Point3, profile: [number, number][], rot: Point3 = zero) {
-    const part = mesh(p, m, lathe(profile, 36), at, rot)
+    const part = mesh(p, m, lathe(profile, small ? 12 : 36), at, rot)
     wrapFinish(part.geometry, part.material, 2 * Math.PI * Math.max(...profile.map(([r]) => r)))
     return part
   }

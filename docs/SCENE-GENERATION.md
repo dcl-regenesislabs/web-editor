@@ -39,7 +39,9 @@ scene, and reload the editor after changing the bundle.
   can edit the generated source. The editor checks the source hash, model path and animation
   tracks before applying the revision. A failed review leaves the first export available.
 - A correction can use a short patch against a saved script or a rejected draft. An ambiguous patch falls back to a full draft.
-  After two script errors, the report can offer a retry on a confirmed entity ID. Request
+  When a patch reduces the measured excess without worsening another limit, the final
+  attempt can use another patch. After script or model limit errors, the report can
+  offer a retry on a confirmed entity ID. Request
   that ID again in the same turn without a new placement or saved script to patch the
   failed source. Repeat the brief, clip names and any copies. The service retains up to
   16 rejected drafts in memory for this turn only. It schedules no extra attempts on its own.
@@ -78,8 +80,8 @@ Edit the generated script in `models/src/` to revise a mesh. The deployed GLB us
 its filename so a different export gets a new path. Materials from the shared library refer to
 project textures. Custom paint and surface detail can be embedded in a model.
 
-A district replaces untouched starter terrain. It saves the resolved seed, terrain, streets
-and building groups as separate scripts. The planner reserves a plaza so a writer can add an
+A district replaces untouched starter terrain. It saves the resolved seed, terrain and paths or sky
+as separate scripts. The planner reserves a plaza so a writer can add an
 original landmark. If weather attachment fails, inspect the returned entity and files before
 retrying attachment. Apply the spawn settings only after attachment succeeds. Existing projects
 retain their authored weather and layout.
@@ -91,9 +93,7 @@ Density controls the number of clusters. The border follows both sides of the pa
 clearing. Flower and fern borders add grass outside cities and snow. The planner keeps gaps
 around paths, lots and ponds. Change the seed to explore another arrangement.
 
-For a wooded game plan try about one tree per 100 square metres. Set `trees` on planned terrain.
-Meadow, autumn, spooky and snow plans with a positive tree count use the last named area as
-the grove unless you set `grove` explicitly. Dense stands reduce branch and foliage geometry
+On standalone landscape presets, dense stands reduce branch and foliage geometry
 according to the triangles left after the ground and rocks. Variants share bark mapping and
 broadleaf cards carry clusters of small leaves. For custom art use
 `grass(parent, material, base, radius, height, blades = 24, seed = 1)` on the craft kit or
@@ -105,11 +105,125 @@ that includes a required path fails, the editor stops waiting for that build to 
 When `mapped` is false, fix the compile error and check the preview after the next build
 before retrying the model. A timeout or unrelated file issue can also leave the map incomplete.
 
-For a focal prop in a city the planner can frame the plaza with a second row of buildings.
-Shopfronts use recessed panes, trim and awnings. Set `roof: "dome"` for round towers with ribbed shells.
-Cities mix them with smaller domes above storefronts. Their windows and surfaces use the district palette. Landscapes place some
+For a focal prop in a city the planner can frame the plaza with a second row of lots. Landscapes place some
 of the canopy along the approach. `framing.secondary` suggests a second prop position when
 there is room. Check the size of the new prop against the space available.
+
+### Worlds with their own look
+
+For an outdoor game, include `world` in the game design alongside `areas`,
+`footprint`, `models` and `modules`. For example, a game with a Mill and an Orchard
+can connect them across a warm hillside with these fields.
+
+```json
+{
+  "world": {
+    "ground": "#93bd65", "path": "#ecc58b", "land": "hills", "relief": 0.65,
+    "sky": {
+      "zenith": "#77c6ec", "horizon": "#fff1c8", "mist": 0.21,
+      "hour": 14, "ambient": "#fff1db", "brightness": 1
+    },
+    "spawn": [32, 12], "face": [32, 16],
+    "paths": [{ "from": "Mill", "to": "Orchard", "width": 3 }]
+  }
+}
+```
+
+The plan builds the custom district on untouched starter terrain using the
+game's map. Include a model with `site: "trees"` for tall scenery and one
+with `site: "cover"` for groups of props along the route. Give the variants
+local details in area order. For example, a trail from a workshop to a wreck
+might start with coils of rope and end in splintered boards. Areas favor the
+corresponding variant when available. Place essential clues explicitly.
+The editor keeps the areas and paths clear. `world.canopy` sets the number of
+tall pieces, up to 30. These jobs share the first art order with the playable
+pieces. Set `palette` (base, trim, accent, metal, light) and `direction`
+(forms, materials, lighting, surfaces, motifs, motion) on the plan. Later model
+orders inherit them. Use `referenceImage` on each relevant model to select
+an attachment from this turn, starting at 1. Use `world: "existing"` to keep authored land or `world: "interior"`
+for an enclosed setting. When fitting an interior on blank land the editor hides
+the surrounding landscape and builds a flat, solid floor at y=0. The meadow
+model and its source must both match the blank template. The art jobs supply
+the visible floor, walls and any scenery framed by the windows.
+
+On a painted game map, `world.wear` controls ground variation and trail
+edges from 0 (clean lines) to 1 (strongest wear). The default is 0.8. The
+ground and paths share one color map. Scanned or custom surface materials
+keep their own textures. Rebuilding saved terrain and cover scripts applies
+the new paint and placement rules. Already exported models stay unchanged.
+
+For motion, set `world.weather` to `petals`, `motes`, `embers`, `rain`, `leaves`,
+`snow`, `dust` or `bubbles`. Use `world.weatherColor` to tint the particles in #rrggbb.
+`world.weatherIntensity` ranges from 0.05 to 1, with 0.5 for ordinary motion. High
+settings bring faster wind and denser particles. A single client emitter follows
+the player in Play with up to 800 particles. Omit weather or use `clear` for still air.
+
+The terrain carries an invisible perimeter just inside the four edges, even when
+the scene has extra parcels. Fog has no effect on movement. Set `rim: 0`
+for a flat edge or `edge: "open"` to allow travel onto adjoining land.
+Closed maps also set `landscapeTerrain: false` in `scene.json` so a single-scene
+Bevy realm hides its surrounding terrain. Multi-scene realms keep their landscape.
+For an older game with a saved district map, rebuild `models/src/terrain.js`
+to add the perimeter. Existing exported models stay as saved.
+
+For a standalone scenery request the assistant can use a generated district
+layout with one landmark.
+
+The built-in themes are landscapes: a forest, a beach, a desert. The assistant designs every village, city or
+invented world for its request, and a district request for a village or city without `custom` is refused. Scenes
+that already have the ready-made streets keep rebuilding from their saved scripts. The editor only decides where
+things go:
+
+1. `district.custom` gives the land its shape and colors: `ground`, `path` and `sky` are required, `rock`, `water`,
+   `land`, `relief`, `rim` and library `textures` are optional. A texture is tinted to the color asked
+   but never gets brighter than its scan, so pale or vivid ground is better painted. It builds the ground, paths, sky, weather and spawn.
+2. One `build_models` call commissions the pieces in parallel. `site` says where each one stands:
+
+| `site` | Placed on | Told to the writer |
+|---|---|---|
+| `lots` | every building lot, facing the path | footprint, copies, triangles |
+| `trees` | open ground, clear of the paths and the view to the landmark | copies, triangles |
+| `lamps` | alternating sides of the path | copies, triangles |
+| `cover` | all open ground, as one merged model through `addons.strew` | triangles |
+
+Pieces that share a site split its spots. Each kind of piece gets a share of the scene's triangle budget
+(10,000 per parcel) after the ground; `triangles` on a model overrides it. The shares are
+the same whether the kit is ordered in one call or several. A site takes one set of pieces:
+refine them through their saved scripts, or place more with `at`.
+
+For cover, the writer defines a top-level `variants` array of small groups.
+The editor appends the scatter call with the saved map, seed and triangle allowance.
+Reuse materials between variants so compatible pieces can share one mesh.
+Each copy counts its actual triangles, including back faces on double-sided materials.
+
+The editor applies `world.sky` on the scene root. In Bevy, `SkyboxTime` sets the
+hour, `Skybox` colors the sky and the light reflected onto surfaces, and
+`GlobalLight` tints and scales that ambient light. The optional `sun` object
+controls `Sun`. Its `color` tints the direct light, `intensity` scales it
+relative to the hour, and `visible: false` hides the disc and flare while
+keeping the light. Stars appear at night. Set `sky.rim` to color the thin
+horizon band and `sky.nadir` for the lower sky. The separate `world.rim` sets
+the terrain height at the edges. For clouds use
+`clouds: { color: "#ffd7af", opacity: 0.5, speed: 0.01 }`. Speed is in radians
+per second. Zero holds clouds still, negative values reverse drift, and zero
+opacity clears the sky. Specify colors in sRGB hex. The editor converts light
+and fog colors to linear RGB for Bevy.
+
+`EnvironmentFog` fades objects with distance from the camera. Set `mist` from
+0 (clear) to 1 (dense fog). The fog takes its color from `mistColor` or the
+horizon. Players can disable fog in graphics settings. Mobile rendering is
+unverified. To adjust an existing scene, send `{type:"sceneLight", hour:18}`
+to change only its hour, or include the `sky` object to replace its sky and fog.
+
+Older scenes can still have a saved `Atmosphere` model that covers the native sky.
+Its model script can call
+`addons.atmosphere(root, { size, rectangular, zenith, horizon, mist, mistColor, stars, paint })`.
+Use `rectangular: true` to cover the corners of a game map and `paint(ctx, width, height)`
+to draw a moon, clouds or light shafts over the gradient. Models that use this
+helper have collisions disabled by default.
+
+To redraw the ground itself, pass materials as the last argument in `models/src/terrain.js`:
+`addons.district(root, clips, district, 'ground', { ground, path, rock, shore })`.
 
 The district approach describes the landmark. The planned gameplay camera
 still determines which side of a prop a player sees. Set `face` on each
@@ -346,14 +460,15 @@ On planned outdoor terrain, omitting paths joins successive areas with seeded ge
 Use `winding: false` for straight approaches, or supply explicit paths. See the
 [terrain guide](../packages/service/skills/world-building/SKILL.md) for offsets and heights.
 
-After building a planned terrain at the scene origin, set the spawn points using
-`sceneSettings`. The editor raises an assistant-supplied point below that generated
+The game design places the spawn in the first area. Use `world.spawn` and
+`world.face` in world [x, z] coordinates to compose the opening view.
+The editor raises an assistant-supplied point below the generated
 mesh to just above the exported triangle. Build inspection also reports a buried default
 spawn when the terrain arrives later. Custom scripts, transformed terrain, manual edits
 and raised platforms still need a Play check.
 
-For games played within one camera frame, set `singleView:true`, omit route areas and keep
-progression. Size the play space for the camera and reuse the current land when it fits.
+For games played within one camera frame, set `singleView:true` and keep
+progression. Give outdoor play a single area. Size the play space for the camera and reuse the current land when it fits.
 Journey plans keep the usual area and travel requirements.
 
 If the tool reports a plan schema error, send `retry: true` and the corrected top-level

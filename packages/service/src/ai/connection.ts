@@ -18,7 +18,7 @@ import type { AgentFactory, AssistantAgent, BrowserCallOptions, CompactionStep, 
 import type { WalletImages } from './thumbnail.ts'
 
 const sceneOperations = new Set([
-  'buildModel', 'placeModel', 'optimizeModel', 'findModels', 'inspect', 'outline', 'check', 'sceneSettings',
+  'buildModel', 'placeModel', 'optimizeModel', 'sceneLight', 'findModels', 'inspect', 'outline', 'check', 'sceneSettings',
   'placePrefab', 'createPrefab', 'setParams', 'attachScript', 'createEntity', 'move', 'setComponent', 'deleteEntity',
   'deploySize', 'deleteFiles'
 ])
@@ -163,6 +163,7 @@ const PAUSED: Record<TurnLimit, { message: string; cause: StopCause }> = {
 
 interface ActiveTurn {
   id: string
+  supportsGameWorld: boolean
   controller: AbortController
   /** Aborted when the turn reaches `limit`: it takes no more tool calls and ends with the reply the assistant writes. */
   closing: AbortController
@@ -219,6 +220,16 @@ function parseMemory(value: unknown): MemoryRef | null | undefined {
   if (!object(value) || typeof value.id !== 'string' || !MEMORY_ID.test(value.id) ||
     typeof value.key !== 'string' || !MEMORY_KEY.test(value.key)) return undefined
   return { id: value.id, key: value.key }
+}
+
+// Older tabs silently replace a custom landscape with a preset settlement.
+function needsGameWorld(request: unknown): boolean {
+  if (typeof request === 'string') {
+    try { request = JSON.parse(request) } catch { return false }
+  }
+  const items: unknown[] = object(request) && request.type === 'batch' && Array.isArray(request.requests) ? request.requests : [request]
+  return items.some(item => object(item) && item.type === 'buildModel' && object(item.district) &&
+    (item.district.custom !== undefined || item.district.map !== undefined))
 }
 
 export function createConnection(options: {
@@ -302,6 +313,8 @@ export function createConnection(options: {
     return browserCalls.run(isCatalogSearch(tool, args), () => {
       if (turn === null || active !== turn || turn.controller.signal.aborted || signal?.aborted) throw new Error('Turn cancelled')
       admit(turn, tool, message)
+      if (!turn.supportsGameWorld && tool === 'scene_request' && needsGameWorld(args.request))
+        throw new ToolRefused('This editor tab predates custom worlds. Keep the ground unchanged and ask the creator to reload before continuing.')
       const live = turn
       const controller = turn.controller
       const callId = crypto.randomUUID()
@@ -395,10 +408,10 @@ export function createConnection(options: {
     }
   }
 
-  async function prompt(turnId: string, projectId: string, params: AiSendParams, ref: MemoryRef | null): Promise<void> {
+  async function prompt(turnId: string, projectId: string, params: AiSendParams, ref: MemoryRef | null, supportsGameWorld: boolean): Promise<void> {
     const startedAt = Date.now()
     const turn: ActiveTurn = {
-      id: turnId, controller: new AbortController(), closing: new AbortController(), message: 0, refused: new Set(), replied: false,
+      id: turnId, supportsGameWorld, controller: new AbortController(), closing: new AbortController(), message: 0, refused: new Set(), replied: false,
       chars: 0, resumable: false, discarded: false, steps: 0, lastStepAt: startedAt, startedAt,
       tools: { toolCalls: 0, failedToolCalls: 0, builds: 0, failedBuilds: 0 }, stepLog: []
     }
@@ -627,7 +640,7 @@ export function createConnection(options: {
         send({ kind: 'failure', message: allowed })
         return
       }
-      running = prompt(message.turnId, message.projectId, params, ref)
+      running = prompt(message.turnId, message.projectId, params, ref, message.supportsGameWorld === true)
     },
     async close(): Promise<void> {
       closed = true

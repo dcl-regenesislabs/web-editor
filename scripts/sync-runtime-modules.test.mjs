@@ -164,6 +164,7 @@ describe('the built-in prefabs', () => {
     for (const [folder, modules] of seats) expect(modules, folder).toEqual(['seat.ts'])
     const users = used.filter(([, modules]) => !modules.includes('seat.ts')).map(([folder]) => folder)
     expect(users).toEqual([
+      'admin-tools',
       'announcer',
       'camera-rig',
       'daily-reward',

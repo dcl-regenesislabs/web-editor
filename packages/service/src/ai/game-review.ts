@@ -33,7 +33,8 @@ export const changesScene = (request: unknown): boolean => sceneEffect(request) 
 export function changesProject(tool: string, args: Record<string, unknown>): boolean {
   if (tool === 'scene_request') return sceneEffect(args.request, true) !== 'none'
   if (tool === 'asset_request') return args.action === 'import_prefab' || args.action === 'import_animation'
-  return ['write_file', 'edit_file', 'build_models', 'write_modules', 'make_thumbnail'].includes(tool)
+  if (tool === 'apply_review') return Array.isArray(args.apply) && args.apply.length > 0
+  return ['write_file', 'edit_file', 'build_models', 'write_modules', 'make_thumbnail', 'draw_ui_style'].includes(tool)
 }
 
 function sceneEffect(request: unknown, includeFiles = false): Effect {

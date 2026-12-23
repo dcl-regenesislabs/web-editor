@@ -1,90 +1,112 @@
 {
   "stone-blocks": {
     "roughness": 0.62,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#868685"
   },
   "red-brick": {
     "roughness": 0.58,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#957463"
   },
   "old-brick": {
     "roughness": 0.6,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#856a53"
   },
   "cobblestone": {
     "roughness": 0.62,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#7c715d"
   },
   "rock": {
     "roughness": 0.65,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#60676f"
   },
   "mossy-rock": {
     "roughness": 0.55,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#756d47"
   },
   "planks": {
     "roughness": 0.45,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#7f6249"
   },
   "wood": {
     "roughness": 0.48,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#b0733f"
   },
   "bark": {
     "roughness": 0.62,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#796650"
   },
   "roof-tiles": {
     "roughness": 0.68,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#915c45"
   },
   "concrete": {
     "roughness": 0.52,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#b8b8b8"
   },
   "marble": {
     "roughness": 0.07,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#adadb6"
   },
   "floor-tiles": {
     "roughness": 0.51,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#d3cac2"
   },
   "metal": {
     "roughness": 0.41,
-    "metalness": 1
+    "metalness": 1,
+    "average": "#7d8894"
   },
   "rusty-metal": {
     "roughness": 0.5,
-    "metalness": 0.75
+    "metalness": 0.75,
+    "average": "#9a8b82"
   },
   "metal-plate": {
     "roughness": 0.56,
-    "metalness": 0.03
+    "metalness": 0.03,
+    "average": "#706457"
   },
   "grass": {
     "roughness": 0.54,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#547132"
   },
   "sand": {
     "roughness": 0.67,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#9c8b6e"
   },
   "gravel": {
     "roughness": 0.58,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#6b6c68"
   },
   "snow": {
     "roughness": 0.5,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#aeb4c0"
   },
   "ice": {
     "roughness": 0.21,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#627b70"
   },
   "white-oak": {
     "roughness": 0.73,
-    "metalness": 0
+    "metalness": 0,
+    "average": "#907962"
   }
 }

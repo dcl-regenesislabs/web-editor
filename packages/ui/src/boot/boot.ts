@@ -61,7 +61,7 @@ import { revealInTree } from '../panels/reveal'
 import { resetProjectPrefabs } from '../panels/prefab-store'
 import { resetSceneUi, autoHideSceneUi, cancelAutoHideSceneUi } from '../engine/scene-ui'
 import { awaitFreshBundle, noteSceneStale, noteSceneUpToDate, restartSceneServer } from '../features/editor/scene-health'
-import { sendSpawnPoints } from '../spawn-points'
+import { previewArrival, sendSpawnPoints } from '../spawn-points'
 import { entityName } from '@scene/custom-components'
 import { SCRIPT_COMPONENT } from '@scene/allowed-components'
 import type { Snapshot } from '@scene/state'
@@ -538,6 +538,7 @@ function handleSceneMessage(msg: SceneToPageMessage): void {
       // telling a running scene it's frozen would leave the avatar unable to move.
       void (async () => {
         const wasBooting = bootPhase !== 'ready'
+        const run = bootRun
         await autoPause()
         await syncFrozenFromStats()
         announceFrozen()
@@ -547,7 +548,8 @@ function handleSceneMessage(msg: SceneToPageMessage): void {
         // CRDT is the stable one, so re-pull once it lands: without this the
         // SCENE's snapshot (gizmo, picking, relations) can be a near-empty view
         // of a scene the hierarchy already lists in full.
-        if (wasBooting && state.frozen) {
+        if (wasBooting && run === bootRun && state.frozen) {
+          previewArrival()
           await sendToScene({ type: 'resync' })
           await pageTraced('re-pull after freeze', reloadSnapshot)
         }

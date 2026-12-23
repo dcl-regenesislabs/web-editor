@@ -10,6 +10,7 @@ import { inspectModel } from '../model-info'
 import { sceneBudget, sceneTextures } from '../scene-budget'
 import { sampleAvatar } from '../three/avatar-motion'
 import { buildCodeModel, optimizeCodeModel, overBudget, runModelWorker } from './code-model'
+import { prepareModelExport } from './model-delivery'
 import { encodeGlb } from '../three/encode-glb'
 import { repack, unpack } from '../three/glb-parts'
 import { sha256Hex } from '../prefabs/hashes'
@@ -46,9 +47,9 @@ vi.mock('@scene/state', () => ({
 vi.mock('@scene/custom-components', () => ({ entityName: (snapshot: typeof state.snapshot, id: string) => (snapshot[id]?.['core::Name'] as { value?: string })?.value ?? 'Box',
   nameKey: (name: string) => name.trim().toLowerCase(), NAME_COMPONENT: 'core::Name' }))
 vi.mock('../engine/cmd', () => ({ cmd: { componentSchema: () => Promise.reject(new Error('no engine')) } }))
-vi.mock('@scene/allowed-components', () => ({ isAllowedComponent: () => true }))
+vi.mock('@scene/allowed-components', () => ({ isAllowedComponent: () => true, SCRIPT_COMPONENT: 'asset-packs::Script' }))
 vi.mock('../actions/entities', () => ({ uiAddEntity: vi.fn(), uiAddEntities: vi.fn() }))
-vi.mock('../actions/components', () => ({ uiSetComponentValue: setValue, uiDeleteComponent: deleteValue }))
+vi.mock('../actions/components', () => ({ uiSetComponentValue: setValue, uiDeleteComponent: deleteValue, uiSetEntityFlag: vi.fn() }))
 vi.mock('../assets', () => ({ importCatalogFile: vi.fn(), loadModelCatalog: vi.fn(async () => []), modelById: vi.fn(() => undefined), ensureContentMapped: vi.fn(async () => true) }))
 vi.mock('./catalog-preview', () => ({ previewCatalogModels: vi.fn(async () => undefined) }))
 vi.mock('./model-preview', () => ({ previewCodeModel: vi.fn() }))
@@ -92,6 +93,15 @@ const catalog = [
   asset({ name: 'Stone 03', category: 'nature', subcategory: 'rock', tags: ['textured', 'stone', 'rock', 'boulder', 'fantasy', 'dark', 'collider'], description: 'Dark rocky boulder with collider, suitable for fantasy landscape decoration.', width: 2.93, height: 1.22, depth: 2.57, triangles: 488 }),
   asset({ name: 'Rock01 Rework', category: 'nature', subcategory: 'rock', tags: ['animated', 'textured', 'low-poly', 'rock', 'stone', 'boulder', 'interactive', 'nature'], description: 'A dark low-poly rock with tap interaction animation, suitable for meadow and nature environments.', width: 1.81, height: 1, depth: 1.79, triangles: 135 })
 ]
+
+it('distinguishes a catalog outage from a search with no matches and respects the requested source', async () => {
+  const request = { type: 'findModels', query: 'scarecrow' }
+  const signal = new AbortController().signal
+  vi.mocked(loadModelCatalog).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  await expect(browserSceneRequest(request, signal)).rejects.toThrow(/catalog.*unavailable.*build_models.*catalog.only/i)
+  vi.mocked(loadModelCatalog).mockResolvedValueOnce([])
+  await expect(browserSceneRequest(request, signal)).resolves.toMatchObject({ models: [], total: 0 })
+})
 
 async function found(query: string): Promise<string[]> {
   vi.mocked(loadModelCatalog).mockResolvedValueOnce(catalog)
@@ -185,6 +195,67 @@ describe('optimizeModel', () => {
       materials: [{ name: 'Stone' }], images: [{ uri: image }]
     }, bin)
   }
+  it('tries a local reduction before asking for a new static model and keeps the rejection if it cannot fit', async () => {
+    const signal = new AbortController().signal
+    const info = await vi.importActual<{ inspectModel: typeof inspectModel }>('../model-info')
+    const source = glb(139546), fit = glb(99998)
+    vi.mocked(inspectModel).mockImplementation(info.inspectModel)
+    vi.mocked(optimizeCodeModel).mockResolvedValueOnce(fit).mockResolvedValueOnce(glb(120000))
+    onTestFinished(() => {
+      vi.mocked(inspectModel).mockReset()
+      vi.mocked(optimizeCodeModel).mockReset()
+    })
+    expect((await prepareModelExport(source, undefined, signal)).info.triangles).toBe(99998)
+    expect((await prepareModelExport(source, undefined, signal)).bytes).toBe(source)
+    expect((await prepareModelExport(source, 'high', signal)).bytes).toBe(source)
+    expect(optimizeCodeModel).toHaveBeenCalledTimes(2)
+  })
+
+  it('fits a rigid animation locally only if the result retains its moving clips', async () => {
+    const source = glb(4), fit = glb(3)
+    const { inspectModel: inspect } = await vi.importActual<{ inspectModel: typeof inspectModel }>('../model-info')
+    const motion = { name: 'Wind', changing: true, durationSeconds: 1, keyframes: 2, tracks: 1 }
+    const animated = { ...inspect(source, 'generated'), triangles: 145444, animations: ['Wind'], clipDetails: [motion] }
+    const output = { ...inspect(fit, 'generated'), animations: ['Wind'], clipDetails: [motion] }
+    vi.mocked(inspectModel).mockReturnValueOnce(animated).mockReturnValueOnce(output)
+      .mockReturnValueOnce(animated).mockReturnValueOnce({ ...output, clipDetails: [{ ...motion, changing: false }] })
+    vi.mocked(optimizeCodeModel).mockResolvedValue(fit)
+    onTestFinished(() => {
+      vi.mocked(inspectModel).mockReset()
+      vi.mocked(optimizeCodeModel).mockReset()
+    })
+    const signal = new AbortController().signal
+    expect((await prepareModelExport(source, undefined, signal)).bytes).toBe(fit)
+    expect((await prepareModelExport(source, undefined, signal)).bytes).toBe(source)
+  })
+
+  it('keeps the full-size source image when fitting a default export', async () => {
+    function textured(width: number) {
+      const model = unpack(glb(50))
+      const header = new DataView(new ArrayBuffer(24))
+      header.setUint32(0, 0x89504e47)
+      header.setUint32(16, width)
+      header.setUint32(20, width / 2)
+      const image = new Uint8Array(header.buffer)
+      const bufferView = model.parts.push(image) - 1
+      model.views.push({ buffer: 0, byteLength: image.length })
+      model.json.images = [{ bufferView, mimeType: 'image/png' }]
+      return { bytes: repack(model), image }
+    }
+    const source = textured(2048), fit = textured(1024)
+    const info = await vi.importActual<{ inspectModel: typeof inspectModel }>('../model-info')
+    vi.mocked(inspectModel).mockImplementation(info.inspectModel)
+    vi.mocked(optimizeCodeModel).mockResolvedValueOnce(fit.bytes)
+    onTestFinished(() => {
+      vi.mocked(inspectModel).mockReset()
+      vi.mocked(optimizeCodeModel).mockReset()
+    })
+    const result = await prepareModelExport(source.bytes, undefined, new AbortController().signal)
+    expect(result.bytes).toBe(fit.bytes)
+    expect(result.sourceTextures).toEqual([source.image])
+    expect(result.info.largestImage).toBe(1024)
+  })
+
   async function placed(master = glb(100)) {
     const snapshot = state.snapshot
     const source = `models/panel-${(await sha256Hex(master)).slice(0, 8)}.glb`
@@ -349,6 +420,45 @@ describe('optimizeModel', () => {
 })
 
 describe('assistant scene requests', () => {
+  it('clears the blank meadow outside interior windows while preserving authored terrain', async () => {
+    const src = 'models/terrain-f2bddd39.glb'
+    const starter = new URL('../../../kit/templates/blank/', import.meta.url)
+    const script = readFileSync(new URL('models/src/terrain.js', starter), 'utf8')
+    const settings = vi.fn().mockResolvedValue({ previewReady: true })
+    const fit = { type: 'sceneSettings', fitArea: { width: 32, depth: 16 }, landscapeTerrain: false }
+    const apply = (request: typeof fit & { interior?: boolean }) => browserSceneRequest(request, new AbortController().signal, settings)
+    const budget = await sceneBudget()
+    editing({ '5': {}, '512': { 'core::Name': { value: 'Terrain' }, GltfContainer: { src } } })
+    const previous = state.scene
+    Object.assign(state, { scene: { parcels: [{ x: 0, y: 0 }, { x: 1, y: 0 }] } })
+    try {
+      vi.mocked(buildCodeModel).mockClear()
+      await apply(fit)
+      vi.mocked(dataLayerReadFile).mockResolvedValueOnce(script + '\n// my edits')
+      await apply({ ...fit, interior: true })
+      vi.mocked(dataLayerReadFile).mockResolvedValueOnce(script)
+      vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new Uint8Array([1, 2, 3]))
+      await apply({ ...fit, interior: true })
+      const bytes = new Uint8Array(readFileSync(new URL(src, starter)))
+      state.snapshot['512'].Transform = { position: { x: 0, y: 4, z: 0 } }
+      vi.mocked(dataLayerReadFile).mockResolvedValueOnce(script)
+      vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(bytes)
+      await apply({ ...fit, interior: true })
+      expect(buildCodeModel).not.toHaveBeenCalled()
+      state.snapshot['512'].Transform = { position: { x: 0, y: 0, z: 0 }, parent: 0 }
+      vi.mocked(dataLayerReadFile).mockResolvedValueOnce(script)
+      vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(bytes)
+      buildOnce(budget, -0.05, 0.05)
+      await expect(apply({ ...fit, interior: true })).resolves.toEqual({ previewReady: true })
+      const code = vi.mocked(buildCodeModel).mock.lastCall?.[0]
+      expect(code).toContain('BoxGeometry(32, 0.05, 16)')
+      expect(code).toContain('position.set(16, -0.025, 8)')
+      expect(state.snapshot['512'].GltfContainer).toMatchObject({ visibleMeshesCollisionMask: 3 })
+    } finally {
+      state.scene = previous
+    }
+  })
+
   it('hands a requested metre footprint to the host scene-settings editor', async () => {
     const fitArea = { width: 37, depth: 21, x: -4, z: 3 }
     const settings = vi.fn().mockResolvedValue({ parcels: ['0,0', '1,0'] })
@@ -598,6 +708,38 @@ describe('assistant scene requests', () => {
     expect(state.snapshot['511'].MeshCollider).toEqual({ mesh: { box: {} } })
   })
 
+  it('leaves a running clock and the sun direction alone when editing brightness', async () => {
+    const direction = { x: 0, y: -1, z: 0 }
+    const ambientColor = { r: 0.25, g: 0.5, b: 0.75 }
+    editing({ '0': { GlobalLight: { direction, ambientColor } } })
+    await browserSceneRequest({ type: 'sceneLight', brightness: 0.8 }, new AbortController().signal)
+    expect(state.snapshot['0']).toEqual({ GlobalLight: { direction, ambientColor, ambientBrightness: 0.8 } })
+  })
+
+  it('preserves the clock transition and exact lighting when changing just the hour', async () => {
+    const light = { direction: { x: 0, y: -1, z: 0 }, ambientColor: { r: 0.5, g: 0.5, b: 0.5 } }
+    editing({ '0': { SkyboxTime: { fixedTime: 24000, transitionMode: 1 }, GlobalLight: light } })
+    await browserSceneRequest({ type: 'sceneLight', hour: 14 }, new AbortController().signal)
+    expect(state.snapshot['0']).toEqual({ SkyboxTime: { fixedTime: 50400, transitionMode: 1 }, GlobalLight: light })
+  })
+
+  it.each([
+    { code: 'addons.atmosphere (root, {})', atmosphere: true, mask: 0 },
+    { code: '// addons.atmosphere(root, {})\nroot', atmosphere: false, mask: 3 }
+  ])('sets collisions on the model and its copies from the built atmosphere ($atmosphere)', async ({ code, atmosphere, mask }) => {
+    editing({ '512': { Transform: {} }, '513': { Transform: {} } })
+    const budget = await sceneBudget()
+    vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [], atmosphere })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
+      sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    await browserSceneRequest({ type: 'buildModel', into: '512', also: ['513'], code }, new AbortController().signal)
+    for (const id of ['512', '513']) {
+      expect(state.snapshot[id].GltfContainer).toMatchObject({ visibleMeshesCollisionMask: mask })
+      if (atmosphere) expect(state.snapshot[id].GltfContainer).toMatchObject({ invisibleMeshesCollisionMask: 0 })
+    }
+  })
+
   it('refuses implicit rescaling of a primitive with attached gameplay entities before building or downloading', async () => {
     const snapshot = state.snapshot
     state.snapshot = {
@@ -719,8 +861,8 @@ describe('assistant scene requests', () => {
     expect(result).not.toHaveProperty('replacedPrimitive')
   })
 
-  it('moves the copies of a model\'s earlier build onto its rebuild, those with its collisions to its new ones, and no copies of another file', async () => {
-    const earlier = { src: 'models/box-0badc0de.glb', visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 }
+  it.each(['', '-optimized-' + 'a'.repeat(64)])('updates copies of a rebuilt model and preserves separate collision choices (%s)', async suffix => {
+    const earlier = { src: 'models/box-0badc0de' + suffix + '.glb', visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 }
     const pine = { src: 'models/catalog/pine.glb', visibleMeshesCollisionMask: 3 }
     const budget = await sceneBudget()
     editing({
@@ -728,7 +870,8 @@ describe('assistant scene requests', () => {
       '601': { Transform: {}, GltfContainer: { src: earlier.src } },
       '602': { Transform: {}, GltfContainer: pine },
       '603': { Transform: {}, GltfContainer: pine },
-      '604': { Transform: {}, GltfContainer: earlier }
+      '604': { Transform: {}, GltfContainer: earlier },
+      '605': { Transform: {}, GltfContainer: { src: 'models/box-0badc0de-optimized-' + 'b'.repeat(64) + '.glb' } }
     })
     buildOnce(budget)
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('root'))
@@ -740,6 +883,7 @@ describe('assistant scene requests', () => {
     expect(state.snapshot['604'].GltfContainer).toEqual({ src, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
     expect(state.snapshot['601'].GltfContainer).toEqual({ src })
     expect(refined.also).toEqual([{ into: 'Box', id: '601' }, { into: 'Box', id: '604' }])
+    expect(state.snapshot['605'].GltfContainer).toEqual({ src: 'models/box-0badc0de-optimized-' + 'b'.repeat(64) + '.glb' })
 
     // an unchanged script builds the same file: a change of collisions still reaches the copies that share them
     buildOnce(budget)
