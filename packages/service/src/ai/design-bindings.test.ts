@@ -34,6 +34,7 @@ it('hands the same banked course to the terrain, script and controller writers o
   for (const text of [design.text, gamePlanReceipt(design)]) {
     expect(text).toContain('./runtime/pure/course')
     expect(text).toContain('makeCourse(' + JSON.stringify(points))
+    expect(text).toContain('courseSurface(track,' + plan.course.width + ')')
   }
   expect(designOf(island)!.text).not.toContain('makeCourse')
   const invalid = { ...island, course: { points: [points[0], points[0]], width: 6 } }
@@ -78,7 +79,7 @@ it('separates the player from equipment and leaves unbound art and existing acti
   expect(modelAssignment({ into: 'Market', brief: 'Stand' }, design).brief).not.toContain('without a body')
   expect(design.text).toContain('triggerSceneEmote')
   expect(design.text).toContain('AvatarMask.AM_UPPER_BODY')
-  expect(design.text).not.toContain('rideFrame')
+  expect(design.text).not.toContain('createMotionController')
   expect(design.text).not.toContain('AvatarMovement')
   const draft = planDraft(undefined, () => design)
   expect(() => draft.prepare({ ...island, avatarClips })).toThrow('editor supplies')

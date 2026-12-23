@@ -101,31 +101,34 @@ the player's collider.
 
 The web editor's Bevy runtime supports moving poses on AvatarMovement.animation.
 For other runtimes check support before relying on it.
-Only take over when the game controls movement. Import `createMovementClock`
-and `rideFrame` from `./runtime/ride`. Use one clock per controller and call
-`clock.advance(dt, simulate)` once each update with seconds. Consume queued
-input in the fixed steps. Write the resulting velocity and play contact cues
-once after stepping. In free motion use position + velocity * frame.remainder
-for presentation between steps. Keep the simulated state at the last step.
-On discontinuity resync to the avatar's actual position.
-Call `clock.reset()` when restarting or changing controllers.
-For forward travel use heading = Math.atan2(velocity.x, velocity.z) * 180 / Math.PI.
-Keep facing at rest. All angles are degrees, positive right, nose down, bank right.
-For a rigid platform under both feet use `const unmount = mountGear(visual, offset)`
-from the same module once on entry. Use a collider-free visual with +Z forward and
-offset its top surface to sole height. It inherits turns, lean and jumps. Never copy
-the player's world transform onto it. Call unmount() on exit.
-Update from the controller each tick:
+For controlled travel create one local `createMotionController` from
+`./runtime/motion`. The controller writer receives motion.ts.
+For guided travel, pass target:{x,z} in m/s instead of drive. Tune
+response for cutbacks and set turnRate:0 to lean without yaw. Use `surface` for the playable profile, `force` for
+extra acceleration and `sweep` for obstacles. The same controller handles
+steering, grip, braking, jump edges, recovery and a damped follow camera.
+For changes of stance use `camera.offset` on the same sample, e.g.
+`offset: f => ({ up: f.tuck ? -0.6 : 0, side: -0.2 * f.lean })`.
+Use `camera:false` for an independent view. For a track, share one
+`courseSurface(track, width)` from `./runtime/pure/courseSurface` with
+the scoring and placement code. Align the start to the surface first.
 
 ```ts
+const frame = pilot.update(dt, { drive, turn, brake, jump, slide })
+if (!frame) return
+const src = !frame.grounded ? airClip : frame.sliding ? slideClip : moveClip
 AvatarMovement.createOrReplace(engine.PlayerEntity, {
-  velocity, ...rideFrame(heading, downhill, bank), groundDirection: { x: 0, y: -1, z: 0 },
-  animation: { src: path, idle: false, loop: true, speed: 1, transitionSeconds: .12, sounds: [] }
+  ...frame.movement,
+  animation: { src, idle: false, loop: true, speed: 1, transitionSeconds: .12, sounds: [] }
 })
 ```
 
-Supply velocity in metres per second, gravity, jump and facing. Match the pose to speed
-and turn state. Keep equipment aligned to the player. On exit and reset stop writing
-and call AvatarMovement.deleteFrom(engine.PlayerEntity). Keep ordinary movement available
-for clients without this support. Check bindings in code. Generating a clip alone cannot
-establish hand contact, game playback or cross-client support.
+Use the actual clip paths for those constants. Match stance to speed and lean.
+Attach rigid gear at the soles with `mountGear(visual, offset)` from
+`./runtime/motion` once on entry. The visual faces +Z with no collider.
+Pick sound and particle cues from each contact's kind, material and strength.
+Keep rewards on the server. On reset call `pilot.reset(heading)` after
+placement. On exit call `pilot.stop()`, `AvatarMovement.deleteFrom(engine.PlayerEntity)`
+and the gear cleanup. Restore inputs and keep ordinary travel available on
+unsupported clients. For unusual physics keep the same pose and contact
+contract and supply a custom step with `createMovementClock` from `./runtime/ride`.

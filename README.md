@@ -501,8 +501,10 @@ When building a game, each action in `bindings.actions` defaults to an
 animation on the player. Work Station and Resource Node can play bundled
 motions. For other physical actions the editor imports a matching catalog
 clip or [builds a custom pose](docs/EMOTES.md) on the player's rig.
-Controllers can use `createMovementClock()` from `./runtime/ride` to step
-custom movement using the time reported by the engine.
+For controlled travel the writer gets a [motion controller](docs/MOTION.md)
+that coordinates movement on surfaces, a follow camera and contact cues with
+the player's pose. Games with their own physics can use `createMovementClock()`
+from `./runtime/ride` to step with the time reported by the engine.
 Use `avatar: "walk"` for standard travel, `"ui"` for menu commands and
 `"world"` for automatic events. Writers receive the clip paths, equipment
 contacts and feedback cues. Edits reuse resolved clips for unchanged action

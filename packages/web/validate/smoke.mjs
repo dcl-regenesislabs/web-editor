@@ -129,8 +129,10 @@ function packedSceneFiles() {
     }
     if (name === 'src/index.ts') return [name, Buffer.from(`import { marker } from 'smoke-dep'
 import { createMovementClock, rideFrame } from './scripts/runtime/ride'
+import { createMotionController } from './scripts/runtime/motion'
+import { courseSurface } from './scripts/runtime/pure/courseSurface'
 import { playAction } from './scripts/runtime/avatarAction'
-console.log(marker, rideFrame(45), createMovementClock(), playAction)
+console.log(marker, rideFrame(45), createMovementClock(), playAction, createMotionController, courseSurface)
 ${bytes.toString()}`)]
     return [name, bytes]
   })
@@ -356,13 +358,13 @@ async function openEditor(context, { signedIn = false, openProject = null } = {}
       }
       window.__previewEntries = async () => (await (await caches.open('dcl-editor-preview-v1')).keys()).map((request) => request.url)
       // every file of a project in this browser, by the hash of its bytes
-      window.__projectFiles = async (id) => {
+      window.__projectFiles = async (id, { namesOnly = false } = {}) => {
         const hex = async (file) =>
           Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())), (b) => b.toString(16).padStart(2, '0')).join('')
         const files = {}
         const walk = async (dir, prefix) => {
           for await (const [name, handle] of dir.entries()) {
-            if (handle.kind === 'file') files[prefix + name] = await hex(await handle.getFile())
+            if (handle.kind === 'file') files[prefix + name] = namesOnly ? null : await hex(await handle.getFile())
             else await walk(handle, `${prefix}${name}/`)
           }
         }
@@ -865,7 +867,9 @@ async function checkGuestEditor() {
   const [packedId] = await page.evaluate(() => window.__idsOf('Packed scene'))
   const online = await bundleOf(packedId)
   assert.ok(online.text.includes('function rideFrame(') && online.text.includes('function createMovementClock(') && online.text.includes('function playAction('),
-    'the first browser build includes both imported avatar helpers')
+    'the first browser build includes the imported avatar helpers')
+  assert.ok(['createMotionController', 'createSurfaceMotion', 'createFollowCamera', 'courseSurface'].every(name => online.text.includes('function ' + name + '(')),
+    'the first browser build resolves motion helpers and their nested imports')
   assert.ok(online.text.includes('marker-of-the-smoke:') && online.text.includes('leaf-of-the-smoke'), 'the bundle holds the package and the package it depends on')
   const lock = JSON.parse(await page.evaluate(async (id) => {
     const root = await navigator.storage.getDirectory()
@@ -875,7 +879,7 @@ async function checkGuestEditor() {
   assert.deepEqual(Object.keys(lock.packages), ['smoke-dep@1.2.0', 'smoke-leaf@2.0.1'])
   assert.match(lock.packages['smoke-dep@1.2.0'].integrity, /^sha512-/)
   assert.deepEqual([...registryRequests].sort(), [...registry.keys()].sort(), 'two package documents and two tarballs, once each')
-  assert.ok(!Object.keys(await page.evaluate((id) => window.__projectFiles(id), packedId)).some((file) => file.includes('node_modules')), 'no package file among the project files')
+  assert.ok(!Object.keys(await page.evaluate((id) => window.__projectFiles(id, { namesOnly: true }), packedId)).some((file) => file.includes('node_modules')), 'no package file among the project files')
   registryUp = false
   await ui.locator('.eui-toolbar').waitFor()
   await revealTopbar(page)

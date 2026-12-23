@@ -1,0 +1,115 @@
+import { beforeEach, expect, it, vi } from 'vitest'
+import { createMotionController } from '../../runtime-modules/motion'
+
+const sdk = vi.hoisted(() => ({
+  position: { x: 0, y: 0, z: 0 },
+  time: 0,
+  info: {},
+  camera: { virtualCameraEntity: 8 as number | undefined },
+  lens: { fov: 60 },
+  next: 21,
+  systems: new Set<(dt: number) => void>(),
+  transform: vi.fn(),
+  remove: vi.fn(),
+  sound: vi.fn(),
+  burst: vi.fn()
+}))
+vi.mock('../../runtime-modules/juice', () => ({ burst: sdk.burst }))
+vi.mock('@dcl/sdk/ecs', () => ({
+  engine: { PlayerEntity: 1, CameraEntity: 2, addEntity: () => sdk.next++, removeEntity: sdk.remove,
+    addSystem: (f: (dt: number) => void) => sdk.systems.add(f), removeSystem: (f: (dt: number) => void) => sdk.systems.delete(f) },
+  Transform: { getOrNull: () => ({ position: sdk.position }), createOrReplace: sdk.transform },
+  AvatarMovementInfo: { getOrNull: () => ({ ...sdk.info, previousStepTime: sdk.time }) },
+  MainCamera: { getOrNull: () => sdk.camera, createOrReplace: (_: number, value: typeof sdk.camera) => { sdk.camera = value } },
+  VirtualCamera: { get: () => sdk.lens, getMutable: () => sdk.lens, create: (_: number, value: typeof sdk.lens) => { sdk.lens = value } },
+  AudioSource: { createOrReplace: sdk.sound }
+}))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  sdk.position = { x: 0, y: 0, z: 0 }
+  sdk.camera = { virtualCameraEntity: 8 }
+  sdk.info = {}
+  sdk.systems.clear()
+  sdk.next = 21
+})
+
+it('replays one takeoff and landing at different render rates and emits one matched cue', () => {
+  function replay(hz: number, gaps = false) {
+    const events: string[] = []
+    const motion = createMotionController({
+      camera: false,
+      onContact(event) {
+        events.push(event.kind)
+        if (event.kind === 'land') return { sound: 'drop.ogg', burst: 'dust' }
+      }
+    })
+    sdk.position = { x: 0, y: 0, z: 0 }
+    function update(i: number) {
+      sdk.time = gaps ? (i % 10 === 9 ? 11 : 1) / 120 : 1 / hz
+      return motion.update(1 / 60, { drive: 1, turn: i >= hz ? 0.25 : 0, jump: i === 0 })!
+    }
+    let last = update(0)
+    for (let i = 1; i < 2 * hz; i++) {
+      sdk.position = last.position
+      last = update(i)
+    }
+    expect(events).toEqual(['jump', 'land'])
+    motion.stop()
+    return last.position
+  }
+  const baseline = replay(60)
+  expect(replay(30)).toEqual(baseline)
+  expect(replay(120)).toEqual(baseline)
+  expect(replay(60, true)).toEqual(baseline)
+  expect(sdk.sound).toHaveBeenCalledTimes(4)
+  expect(sdk.burst).toHaveBeenCalledTimes(4)
+  expect(sdk.burst.mock.calls[0][0].y).toBe(0)
+  expect(sdk.burst.mock.calls[0][2].amount).toBeGreaterThan(1)
+  expect(sdk.sound.mock.calls[0][1].volume).toBeGreaterThan(0.5)
+  expect(sdk.camera.virtualCameraEntity).toBe(8)
+})
+
+it('accepts engine collisions and new impulses without pulling the player back through a wall', () => {
+  const pilot = createMotionController({ camera: false })
+  sdk.time = 1 / 60
+  pilot.update(1 / 60, { jump: true })
+  sdk.position.y = 0.02
+  sdk.info = {
+    requestedVelocity: { x: 0, y: 5, z: 8 },
+    actualVelocity: { x: 0, y: 0, z: 0 },
+    externalVelocity: { x: 2, y: 0, z: 0 }
+  }
+  const frame = pilot.update(1 / 60, {})!
+  expect(frame.movement.velocity.z).toBe(0)
+  expect(frame.movement.velocity.x).toBeGreaterThan(1.9)
+  expect(frame.movement.velocity.y).toBeLessThan(0)
+  pilot.stop()
+})
+
+it('keeps a short tap between ticks, resynchronizes over a pause and respects later camera ownership', () => {
+  const pilot = createMotionController()
+  sdk.time = 1 / 240
+  expect(pilot.update(0, { jump: true })!.contacts).toEqual([])
+  expect(pilot.update(0, {})!.contacts.map(e => e.kind)).toEqual(['jump'])
+  expect(sdk.camera.virtualCameraEntity).toBe(21)
+  sdk.position = { x: 80, y: 8, z: 15 }
+  sdk.time = 1
+  const cut = pilot.update(1, {})!
+  expect(cut.movement.velocity).toEqual({ x: 0, y: 0, z: 0 })
+  expect(sdk.transform.mock.calls.at(-1)![1].position.x).toBeCloseTo(80)
+  pilot.stop()
+  expect(sdk.camera.virtualCameraEntity).toBe(8)
+  expect(sdk.remove).not.toHaveBeenCalled()
+  sdk.time = 1 / 60
+  pilot.update(1 / 60, {})
+  for (const delayed of sdk.systems) delayed(1.1)
+  expect(sdk.remove).toHaveBeenCalledWith(21)
+  expect(sdk.camera.virtualCameraEntity).toBe(22)
+  sdk.camera.virtualCameraEntity = 31
+  pilot.stop()
+  expect(sdk.camera.virtualCameraEntity).toBe(31)
+  for (const delayed of sdk.systems) delayed(1.1)
+  expect(sdk.remove).toHaveBeenCalledWith(22)
+  expect(sdk.systems.size).toBe(0)
+})
