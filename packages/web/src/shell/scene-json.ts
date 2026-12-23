@@ -107,16 +107,26 @@ type SavedSettings = Omit<SceneSettings, 'thumbnail'>
 
 // What a save writes: the creator's edits since the dialog loaded `loaded`, over what the file holds now. The
 // assistant can rename the scene, grow its land and move its spawn while the dialog is open, and a save of the
-// dialog's older copy of those would undo them. Parcels and base are one choice.
+// dialog's older copy of those would undo them. Parcels and base are one choice, and a spawn goes with the land it
+// was placed on: its position is relative to the base, so on other land it can stand outside the scene.
 function mergeSettings(current: SavedSettings, edited: SavedSettings, loaded: SavedSettings): SavedSettings {
   const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
   const pick = <K extends keyof SavedSettings>(key: K): SavedSettings[K] => (same(edited[key], loaded[key]) ? current[key] : edited[key])
-  const layout = same([edited.parcels, edited.base], [loaded.parcels, loaded.base]) ? current : edited
+  const spawnEdited = !same(edited.spawnPoints, loaded.spawnPoints)
+  const landEdited = !same([edited.parcels, edited.base], [loaded.parcels, loaded.base])
+  const land = landEdited || (spawnEdited && !holds(current, loaded)) ? edited : current
+  const spawns = spawnEdited || (land === edited && !holds(edited, current)) ? edited : current
   return {
     title: pick('title'), description: pick('description'), thumbnailPath: pick('thumbnailPath'),
     contactName: pick('contactName'), contactEmail: pick('contactEmail'),
-    parcels: layout.parcels, base: layout.base, spawnPoints: pick('spawnPoints')
+    parcels: land.parcels, base: land.base, spawnPoints: spawns.spawnPoints
   }
+}
+
+// whether a spawn placed on `from` stands in the same place on `land`
+function holds(land: SavedSettings, from: SavedSettings): boolean {
+  const parcels = new Set(land.parcels)
+  return land.base === from.base && from.parcels.every((p) => parcels.has(p))
 }
 
 // Keeps every field the editor does not model. `raw` is not mutated. With `loaded`, what the dialog opened with,

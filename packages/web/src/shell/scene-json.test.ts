@@ -117,7 +117,25 @@ it('saves only what the creator changed in Scene settings, over what scene.json 
   const moved = save({ ...loaded, title: 'Coin Dash', parcels: ['0,0', '0,1'], base: '0,1' })
   expect(moved.display?.title).toBe('Coin Dash')
   expect(moved.scene).toEqual({ parcels: ['0,0', '0,1'], base: '0,1' })
-  expect(moved.spawnPoints).toEqual(now.spawnPoints)
+})
+
+it('saves a spawn with the land it was placed on, so it does not end outside the scene', () => {
+  const at = (x: number) => [{ name: 'Start', default: true, position: { x, y: 0, z: 8 } }]
+  const opened = { scene: { parcels: ['0,0'], base: '0,0' }, spawnPoints: at(8) }
+  const loaded = extractSettings(opened)
+  const saved = (assistant: Parameters<typeof applyAssistantSettings>[1], creator: Partial<typeof loaded>) => {
+    const { scene, spawnPoints } = applySettings(applyAssistantSettings(opened, assistant), { ...loaded, ...creator }, loaded)
+    return { parcels: scene?.parcels, base: scene?.base, spawnPoints }
+  }
+  const grown = { parcels: ['0,0', '1,0'], spawnPoints: at(20) }
+
+  // the assistant's spawn at x 20 stands on 1,0: land of the creator's without it takes their own spawn, land with it keeps the assistant's
+  expect(saved(grown, { parcels: ['0,0', '0,1'] })).toEqual({ parcels: ['0,0', '0,1'], base: '0,0', spawnPoints: at(8) })
+  expect(saved(grown, { parcels: ['0,0', '1,0', '2,0'] })).toEqual({ parcels: ['0,0', '1,0', '2,0'], base: '0,0', spawnPoints: at(20) })
+  expect(saved({ spawnPoints: at(4) }, { parcels: ['0,0', '0,1'] }).spawnPoints).toEqual(at(4))
+  // the other way round: a spawn the creator placed stays on grown land, and brings its own back once the base is another
+  expect(saved(grown, { spawnPoints: at(12) })).toEqual({ parcels: ['0,0', '1,0'], base: '0,0', spawnPoints: at(12) })
+  expect(saved({ parcels: ['0,0', '1,0'], base: '1,0' }, { spawnPoints: at(12) })).toEqual({ parcels: ['0,0'], base: '0,0', spawnPoints: at(12) })
 })
 
 it('does not let the assistant grow a guest\'s scene past the square a shared world gives it', () => {
