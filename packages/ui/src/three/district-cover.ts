@@ -1,5 +1,5 @@
 import type { DistrictPlan } from '@dcl-editor/contract'
-import { seededRandom } from './model-geometry'
+import { seededRandom, type Point3 } from './model-geometry'
 import type { terrainField } from './model-terrain'
 
 type Field = ReturnType<typeof terrainField>
@@ -25,23 +25,34 @@ export function gameClearance({ arrival, cameraTarget }: DistrictPlan, field: Fi
   }
 }
 
-export function groundCover(plan: DistrictPlan, field: Field, order: number[], radii: number[], near: number, seed: number) {
+export function groundCover(plan: DistrictPlan, field: Field, order: number[], radii: number[], near: number, seed: number, trees: Point3[] = []) {
   const free = gameClearance(plan, field)
   const random = seededRandom(plan.spec.seed ^ 7717 ^ seed)
   const placed: { x: number; z: number; yaw: number; scale: number; variant: number }[] = []
   const pending = radii.map(() => 0)
   for (const i of order) pending[i]++
-  let patch: { x: number; z: number; yaw: number; left: number; variant: number } | undefined
+  let patch: { x: number; z: number; yaw: number; left: number; under: boolean; variant: number } | undefined
   const occupied = new Set<number>()
   const clusters = new Set<number>()
+  let grove = 0, attempts = 0
+  const understory = Math.floor(order.length / 3)
   for (let n = 0; n < order.length * 12 && placed.length < order.length; n++) {
-    let variant = order[placed.length]
+    const next = order[placed.length]
+    const fallback = pending[next] ? next : pending.findIndex(count => count > 0)
+    let variant = fallback
     let x, z, yaw
     const anchor = !patch
-    const scale = patch ? 0.64 + random() * 0.41 : 0.94 + random() * 0.44
-    if (patch) {
+    const tree = !patch && placed.length < understory && trees[grove]
+    const scale = tree ? 1.45 + random() * 0.55 : patch ? 0.64 + random() * 0.41 : 0.94 + random() * 0.44
+    if (tree) {
+      yaw = random() * Math.PI * 2
+      const radius = (attempts ? 0.3 : 0.65) + radii[variant] * scale
+      x = tree[0] + Math.sin(yaw) * radius
+      z = tree[2] + Math.cos(yaw) * radius
+    } else if (patch) {
       if (random() < 0.55) variant = patch.variant
-      const angle = random() * Math.PI * 2, distance = 0.6 + random() * 2.2
+      const angle = patch.under ? patch.yaw + patch.left * 1.5 + random() : random() * Math.PI * 2
+      const distance = 0.6 + random() * (patch.under ? 0.9 : 2.2)
       x = patch.x + Math.sin(angle) * distance
       z = patch.z + Math.cos(angle) * distance
       yaw = patch.yaw + random() - 0.5
@@ -70,19 +81,24 @@ export function groundCover(plan: DistrictPlan, field: Field, order: number[], r
       z = random() * field.D
       yaw = random() * Math.PI * 2
     }
-    if (!pending[variant]) variant = order[placed.length]
-    if (!pending[variant]) variant = pending.findIndex(count => count > 0)
+    if (!pending[variant]) variant = fallback
     const block = Math.floor(z / 4) * 1024 + Math.floor(x / 4)
-    if (anchor && n < order.length * 4 && clusters.has(block)) continue
+    if (anchor && !tree && n < order.length * 4 && clusters.has(block)) continue
     const room = Math.max(0.25, radii[variant] * scale)
     const cell = Math.floor(z * 1.5) * 1024 + Math.floor(x * 1.5)
-    if (occupied.has(cell) || !free(x, z, room) || field.pathAt(x, z) > -room) continue
+    const clear = !occupied.has(cell) && free(x, z, room) && field.pathAt(x, z) <= -room
+    if (tree && (clear || ++attempts === 4)) {
+      grove++
+      attempts = 0
+    }
+    if (!clear) continue
     occupied.add(cell)
     pending[variant]--
     placed.push({ x, z, yaw: yaw + random() * 0.64 - 0.32, scale, variant })
     if (anchor) {
       clusters.add(block)
-      patch = { x, z, yaw, variant, left: 3 + Math.floor(random() * 6) }
+      patch = tree ? { x: tree[0], z: tree[2], yaw, variant, under: true, left: 3 }
+        : { x, z, yaw, variant, under: false, left: 3 + Math.floor(random() * 6) }
     }
   }
   return placed

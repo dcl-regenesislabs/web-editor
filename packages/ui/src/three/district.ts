@@ -268,6 +268,11 @@ function openGround(plan: DistrictPlan, height: Terrain['heightAt'], seed: numbe
   }
 }
 
+function canopySites(plan: DistrictPlan, height: Terrain['heightAt'], field?: ReturnType<typeof terrainField>) {
+  const count = plan.spec.map ? plan.spec.canopy ?? 0 : plan.spec.canopy || 16
+  return openGround(plan, height, 2203, field)(Math.min(30, count), 1.8, 3.6, 0.7)
+}
+
 /** Repeats small authored pieces over a district's open ground, merged by material and UV layout. */
 export function strew(root: T.Group, variants: T.Object3D[], input: unknown, options: { count?: number; near?: number; triangles?: number; seed?: number } = {}) {
   const plan = planDistrict(input)
@@ -306,19 +311,40 @@ export function strew(root: T.Group, variants: T.Object3D[], input: unknown, opt
   const near = bounded(options.near ?? 0.75, 'near', 0, 1)
   const random = seededRandom(plan.spec.seed ^ 409 ^ seed)
   const poses = parts.map(() => [] as T.Matrix4[])
-  const place = (variant: number, at: Point3, yaw: number, scale: number) => poses[variant].push(new T.Matrix4().compose(
-    new T.Vector3(...at), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), yaw), new T.Vector3().setScalar(scale)))
+  const up = new T.Vector3(0, 1, 0)
+  const place = (variant: number, at: Point3, yaw: number, scale: number, radius = 0) => {
+    const rotation = new T.Quaternion().setFromAxisAngle(up, yaw)
+    if (radius > 0) {
+      const [x, , z] = at, h = field.heightAt
+      const r = Math.min(radius * scale, 0.6)
+      const normal = new T.Vector3(h(x - r, z) - h(x + r, z), 2 * r, h(x, z - r) - h(x, z + r)).normalize()
+      rotation.premultiply(new T.Quaternion().setFromUnitVectors(up, normal))
+    }
+    poses[variant].push(new T.Matrix4().compose(new T.Vector3(...at), rotation, new T.Vector3().setScalar(scale)))
+  }
   if (plan.spec.map) {
-    const radii = parts.map(meshes => {
-      let radius = 0
+    const footprints = parts.map(meshes => {
+      let radius = 0, height = 0, reach = 0
       for (const { geometry } of meshes) {
         const p = geometry.getAttribute('position')
-        for (let i = 0; i < p.count; i++) radius = Math.max(radius, Math.hypot(p.getX(i), p.getZ(i)))
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
+          radius = Math.max(radius, Math.hypot(x, z))
+          height = Math.max(height, Math.abs(y))
+          reach = Math.max(reach, Math.hypot(x, y, z))
+        }
       }
-      return radius
+      return { radius, reach, low: height <= 2 * radius }
     })
-    for (const { x, z, yaw, scale, variant } of groundCover(plan, field, order, radii, near, seed))
-      place(variant, [x, field.heightAt(x, z), z], yaw, scale)
+    const radii = footprints.map(p => p.radius)
+    const trees = canopySites(plan, field.heightAt, field)
+    const free = gameClearance(plan, field)
+    for (const { x, z, yaw, scale, variant } of groundCover(plan, field, order, radii, near, seed, trees)) {
+      const { radius, reach, low } = footprints[variant]
+      const room = reach * scale
+      const tilt = low && free(x, z, room) && field.pathAt(x, z) <= -room
+      place(variant, [x, field.heightAt(x, z), z], yaw, scale, tilt ? radius : 0)
+    }
   } else {
     const spots = openGround(plan, field.heightAt, 7717 ^ seed, field)(order.length, 0.35, 0, near)
     spots.forEach((at, i) => place(order[i], at, random() * Math.PI * 2, 0.75 + random() * 0.5))
@@ -430,9 +456,10 @@ function ownGround(root: T.Group, plan: DistrictPlan, make: Ground, surface: Sur
   const options = districtOptions(plan)
   const land = make({ ...options, materials })
   const field = plan.spec.map && terrainField(options)
+  const trees = canopySites(plan, land.heightAt, field)
   const wear = own.wear ?? 0.8
   const paint = field && wear > 0 && washes.has(materials.ground!) && washes.has(materials.path!) &&
-    paintGround(field, plan.spec.seed, own.ground, own.path, wear)
+    paintGround(field, plan.spec.seed, own, wear, trees)
   const { wash } = craft(new T.Group(), [])
   land.group.traverse((node) => {
     if (!(node instanceof T.Mesh)) return
@@ -442,8 +469,6 @@ function ownGround(root: T.Group, plan: DistrictPlan, make: Ground, surface: Sur
   })
   root.add(land.group)
   if (plan.spec.map && plan.spec.map.edge !== 'open') root.add(gamePerimeter(plan, land.group, materials.ground!))
-  const count = plan.spec.map ? plan.spec.canopy ?? 0 : plan.spec.canopy || 16
-  const trees = openGround(plan, land.heightAt, 2203, field)(Math.min(30, count), 1.8, 3.6, 0.7)
   return {
     trees: trees.map((at) => at.map((n) => Math.round(n * 10) / 10)),
     // the ground beside a sloping path is not at the path's height

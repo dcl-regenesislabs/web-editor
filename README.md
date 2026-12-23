@@ -423,7 +423,9 @@ source records the seed used for that layout.
 For new outdoor games, `plan_game.world` builds terrain, paths, a custom sky,
 lighting, weather and spawn on untouched starter land. It uses the game's footprint,
 area heights and routes, including forks and loops. Painted paths blend into the
-ground and small props grow in groups along the route. Set `world.wear` to 0
+ground. Slopes pick up the chosen rock color, and the ground darkens in hollows
+and around planned tree sites. Small props cluster along routes and under taller
+scenery. Low, wide pieces follow the slope where there’s room. Set `world.wear` to 0
 for crisp edges and use `world.weatherColor` to tint particles. Set `world.weatherIntensity`
 from 0.05 to 1 for sparse drift through storms (default 0.5). Use `clear` for still air.
 Bevy renders fog by distance when the player has fog enabled. A separate perimeter keeps the player on the terrain.

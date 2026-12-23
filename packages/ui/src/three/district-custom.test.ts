@@ -169,6 +169,62 @@ it('paints a winding trail on the exported ground without changing its shape or 
   }
 })
 
+it('layers low and mid-height growth around the same canopy sites without adding copies', () => {
+  const input = { ...trail, canopy: 24 }
+  const { trees } = ground(input)
+  const root = new T.Group()
+  const plant = new T.Mesh(new T.CircleGeometry(0.4, 4).rotateX(-Math.PI / 2), paint())
+  expect(strew(root, [plant], input, { count: 240 })).toBe(240)
+  const p = (root.children[0] as T.Mesh).geometry.getAttribute('position')
+  const clumps = Array.from({ length: 240 }, (_, i) => ({
+    x: p.getX(i * 6), z: p.getZ(i * 6),
+    radius: Math.hypot(p.getX(i * 6 + 1) - p.getX(i * 6), p.getZ(i * 6 + 1) - p.getZ(i * 6))
+  }))
+  const layered = trees.filter(([x, , z]) => {
+    const group = clumps.filter(c => Math.hypot(c.x - x, c.z - z) < 2.5)
+    return group.some(c => c.radius > 0.56) && group.some(c => c.radius < 0.45)
+  })
+  expect(layered.length).toBeGreaterThanOrEqual(16)
+})
+
+it('blends the rock palette into slopes and leaves the level play area alone', () => {
+  function pixels(rock: string) {
+    const scene = ground({ ...trail, custom: { ...trail.custom, rock, rim: 9 } })
+    const mesh = scene.root.getObjectByName('Terrain ground')
+    if (!(mesh instanceof T.Mesh)) throw Error('Missing ground')
+    return mesh.material.map.image.pixels as Uint8ClampedArray
+  }
+  const warm = pixels('#ea4040'), cool = pixels('#3040ce')
+  const delta = (x: number) => {
+    const index = (512 * 1024 + x * 16) * 4
+    return warm[index] - cool[index]
+  }
+  expect(delta(20)).toBe(0)
+  expect(Math.max(...[1, 2, 3, 4, 5, 6, 7, 8].map(delta))).toBeGreaterThan(40)
+})
+
+it('seats broad low clumps against the slope while preserving their shape', () => {
+  const input = { ...trail, custom: { ...trail.custom, land: 'hills', relief: 4 } }
+  const field = terrainField(districtOptions(planDistrict(input)))
+  const root = new T.Group()
+  const disk = new T.Mesh(new T.CircleGeometry(0.45, 6).rotateX(-Math.PI / 2), paint())
+  const count = strew(root, [disk], input, { count: 300, near: 0 })
+  const p = (root.children[0] as T.Mesh).geometry.getAttribute('position')
+  const center = new T.Vector3(), edge = new T.Vector3()
+  let error = 0
+  for (let i = 0; i < p.count; i += 8) {
+    center.fromBufferAttribute(p, i)
+    const radius = edge.fromBufferAttribute(p, i + 1).distanceTo(center)
+    for (let k = 1; k <= 6; k++) {
+      edge.fromBufferAttribute(p, i + k)
+      expect(edge.distanceTo(center)).toBeCloseTo(radius, 4)
+      error += Math.abs(edge.y - field.heightAt(edge.x, edge.z))
+    }
+  }
+  expect(count).toBe(300)
+  expect(error / (count * 6)).toBeLessThan(0.018)
+})
+
 it('keeps upright scenery off steep rim faces', () => {
   const input = { ...trail, canopy: 24, custom: { ...trail.custom, rim: 12, land: 'hills', relief: 2 } }
   const plan = planDistrict(input)
