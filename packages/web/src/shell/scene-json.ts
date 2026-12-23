@@ -103,8 +103,26 @@ export function validateSettings(s: SceneSettings): string | null {
   return null
 }
 
-// Keeps every field the editor does not model. `raw` is not mutated.
-export function applySettings(raw: RawSceneJson, s: SceneSettings): RawSceneJson {
+type SavedSettings = Omit<SceneSettings, 'thumbnail'>
+
+// What a save writes: the creator's edits since the dialog loaded `loaded`, over what the file holds now. The
+// assistant can rename the scene, grow its land and move its spawn while the dialog is open, and a save of the
+// dialog's older copy of those would undo them. Parcels and base are one choice.
+function mergeSettings(current: SavedSettings, edited: SavedSettings, loaded: SavedSettings): SavedSettings {
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+  const pick = <K extends keyof SavedSettings>(key: K): SavedSettings[K] => (same(edited[key], loaded[key]) ? current[key] : edited[key])
+  const layout = same([edited.parcels, edited.base], [loaded.parcels, loaded.base]) ? current : edited
+  return {
+    title: pick('title'), description: pick('description'), thumbnailPath: pick('thumbnailPath'),
+    contactName: pick('contactName'), contactEmail: pick('contactEmail'),
+    parcels: layout.parcels, base: layout.base, spawnPoints: pick('spawnPoints')
+  }
+}
+
+// Keeps every field the editor does not model. `raw` is not mutated. With `loaded`, what the dialog opened with,
+// only what the creator changed since is written.
+export function applySettings(raw: RawSceneJson, edited: SavedSettings, loaded?: SavedSettings): RawSceneJson {
+  const s = loaded === undefined ? edited : mergeSettings(extractSettings(raw), edited, loaded)
   const spawnPoints = s.spawnPoints.map((p: SpawnPointSetting) => ({
     name: p.name.trim(),
     default: p.default,

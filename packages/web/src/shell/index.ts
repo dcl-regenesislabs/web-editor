@@ -716,10 +716,10 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       const settings = extractSettings(raw)
       return { ...settings, thumbnail: await thumbnail(id, settings.thumbnailPath) }
     },
-    saveSceneSettings: async (id, settings) => {
+    saveSceneSettings: async (id, settings, loaded) => {
       const problem = validateSettings(settings)
       if (problem !== null) return problem
-      await editSceneJson(id, (raw) => applySettings(raw, settings))
+      await editSceneJson(id, (raw) => applySettings(raw, settings, loaded))
       return null
     },
     pickSceneThumbnail: async (id) => {

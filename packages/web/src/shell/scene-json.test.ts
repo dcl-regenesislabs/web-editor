@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { applyAssistantSettings, compositeFixes } from './scene-json'
+import { applyAssistantSettings, applySettings, compositeFixes, extractSettings } from './scene-json'
 
 const raw = { display: { title: 'Tower' }, scene: { parcels: ['0,0'], base: '0,0' }, main: 'bin/index.js' }
 
@@ -99,4 +99,23 @@ it('renames the scene for the assistant, keeping the rest of display, and refuse
   expect(applyAssistantSettings(raw, { title: 'Rooftop Rush', thumbnailPath: 'assets/images/thumbnail-2.jpg' }).display)
     .toEqual({ title: 'Rooftop Rush', navmapThumbnail: 'assets/images/thumbnail-2.jpg' })
   for (const title of ['', '   ', 7, 'x'.repeat(101)]) expect(() => applyAssistantSettings(raw, { title })).toThrow('title')
+})
+
+it('saves only what the creator changed in Scene settings, over what scene.json holds by then', () => {
+  const opened = { display: { title: 'My Scene' }, scene: { parcels: ['0,0'], base: '0,0' }, spawnPoints: [{ name: 'Start', default: true, position: { x: 8, y: 0, z: 8 } }] }
+  const loaded = extractSettings(opened)
+  // with the dialog open, the assistant names the scene, grows its land and moves its spawn
+  const now = applyAssistantSettings(opened, { title: 'Coin Rush', parcels: ['0,0', '1,0'], spawnPoints: [{ name: 'Start', position: { x: 20, y: 0, z: 8 } }] })
+  const save = (edited: typeof loaded) => applySettings(now, edited, loaded)
+
+  const described = save({ ...loaded, description: 'Find the coins' })
+  expect(described.display).toEqual({ title: 'Coin Rush', description: 'Find the coins' })
+  expect(described.scene).toEqual({ parcels: ['0,0', '1,0'], base: '0,0' })
+  expect(described.spawnPoints).toEqual(now.spawnPoints)
+
+  // what they did change is theirs: the parcels with their base, whichever of the two they touched
+  const moved = save({ ...loaded, title: 'Coin Dash', parcels: ['0,0', '0,1'], base: '0,1' })
+  expect(moved.display?.title).toBe('Coin Dash')
+  expect(moved.scene).toEqual({ parcels: ['0,0', '0,1'], base: '0,1' })
+  expect(moved.spawnPoints).toEqual(now.spawnPoints)
 })
