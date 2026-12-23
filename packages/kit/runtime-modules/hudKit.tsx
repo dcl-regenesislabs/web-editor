@@ -25,7 +25,7 @@
 // The pieces move on their own (./uiMotion): a chip's value kicks when it changes and a whole number counts up
 // (`still` turns that off, as the timer does).
 // A chip without `width` grows from 200 to hold its label and value on one line, up to HUD_COLUMN_WIDTH: past
-// that a long label wraps.
+// that a short label can sit above the value and a long label wraps.
 import ReactEcs, { UiEntity, type UiTransformProps } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
@@ -80,14 +80,15 @@ export function HudChip(props: { value: string; label?: string; icon?: string; t
   const shown = props.still === true ? props.value : countedValue(key, props.value)
   const kick = props.still === true ? 1 : kickScale(changedFor(key, props.value))
   const face = chipFace(theme, theme.panel)
-  return <ThemedEntity uiTransform={{ width: props.width ?? fit.width, height, flexDirection: 'row', alignItems: 'center', padding: { left: size.pad * 1.5, right: size.pad * 1.5 },
+  const labelBox = fit.stacked ? Math.round(height * 0.4) : iconSize
+  return <ThemedEntity uiTransform={{ width: props.width ?? fit.width, height, flexDirection: fit.stacked ? 'column' : 'row', alignItems: 'center', padding: { left: size.pad * 1.5, right: size.pad * 1.5 },
     ...face.shape, flexShrink: 0, pointerFilter: 'none' }} uiBackground={face.background}>
     {props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
       uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: toneColor(theme, props.tone) }} />}
-    {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={iconSize} nowrap={fit.oneLine} font={theme.art?.fonts.body} uiTransform={{ width: fit.label, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
-    <UiText value={shown} color={toneColor(theme, props.tone)} size={size.text * kick} height={iconSize} mono nowrap={fit.valueFits} font={theme.art?.fonts.title}
-      align={props.label === undefined && props.icon === undefined ? 'middle-center' : 'middle-right'}
-      uiTransform={{ width: 'auto', flexGrow: 1, ...(props.id === undefined ? {} : { elementId: props.id }) }} />
+    {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={labelBox} align={fit.stacked ? 'middle-center' : 'middle-left'} nowrap={fit.oneLine} font={theme.art?.fonts.body} uiTransform={{ width: fit.label, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
+    <UiText value={shown} color={toneColor(theme, props.tone)} size={size.text * kick} height={fit.stacked ? height - labelBox : iconSize} mono nowrap={fit.valueFits} font={theme.art?.fonts.title}
+      align={fit.stacked || (props.label === undefined && props.icon === undefined) ? 'middle-center' : 'middle-right'}
+      uiTransform={{ width: fit.stacked ? fit.label : 'auto', flexGrow: 1, ...(props.id === undefined ? {} : { elementId: props.id }) }} />
   </ThemedEntity>
 }
 

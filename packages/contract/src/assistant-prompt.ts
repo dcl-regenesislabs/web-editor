@@ -137,7 +137,7 @@ the prefab HUDs already in each slot. From './runtime/gameScreens' (read its hea
 start, showDialog for an NPC, mountResults at a round's end, showReward for a prize, not your own DclModal.
 Shops and menus: mountWindow from './runtime/uiWindow' with DclModal. Set contentHeight with uiChoiceGridHeight
 for UiChoiceGrid; page long lists. Use scene_request findIcons then addIcon for item, resource and upgrade images;
-pass the returned paths to grid choices or HUD chips. Each panel and label needs a width and height. Phone canvas
+pass the returned paths to grid choices or HUD chips. Each panel and label needs a width and height. Let HudChip size itself to its label and value. Phone canvas
 1600x720: keep centre, joystick and action buttons clear, text 20+, presses 80+ (desktop 16+, 48+). Name the action
 on phones (isMobile()), keys on desktop. No hover-only input or emoji.
 Before the first build, declare the touch buttons the scene uses with declareTouchButtons from './runtime/hudLayout', each

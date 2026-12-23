@@ -92,6 +92,7 @@ constructed model paths or an explicit include rule in `.dclignore`, it keeps al
 The assistant defaults to native pointer feedback and highlighting on interactive objects.
 For small, easy-to-obscure objectives, it also suggests a nearby action using E
 or the phone’s main button. Aiming challenges keep their intended controls.
+In narrow HUD counters, a short label can sit above the value to keep both legible.
 
 **Shortcuts:** ⌘/Ctrl+**Q W E R** switch between the Select / Move / Rotate /
 Scale tools, ⌘/Ctrl+**F** focuses the selection, **Del** deletes it — it asks
