@@ -218,9 +218,10 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     await host.settings(settings)
   } catch (error) {
     signal.throwIfAborted()
+    // a district wider than the scene's land arrives outside it; what was built stays built
     return {
       ...plan, ...land(), layers, ...decoration, retry: retrySettings,
-      error: [decoration?.error, String(error)].filter(Boolean).join(' / '), spawnApplied: false
+      error: [decoration?.error, `The spawn was not set. ${String(error)}`].filter(Boolean).join(' / '), spawnApplied: false
     }
   }
   return { ...plan, ...land(), layers, ...decoration, spawnApplied: true }
