@@ -22,7 +22,8 @@ export function mountStatusHud(...args: [HudPosition, () => StatusHudValue] | [E
     const content = read()
     const detail = content.detail !== undefined && content.detail !== ''
     const detailHeight = labelHeight(1, uiSizes('hud').small, BODY_LINE) + uiSizes('hud').pad
-    return <UiEntity uiTransform={{ width: WIDTH, height: hudChipHeight() + (detail ? HUD_GAP + detailHeight : 0), flexDirection: 'column',
+    const chipHeight = hudChipHeight({ label: content.label, value: content.value, width: WIDTH })
+    return <UiEntity uiTransform={{ width: WIDTH, height: chipHeight + (detail ? HUD_GAP + detailHeight : 0), flexDirection: 'column',
       alignItems: 'center', pointerFilter: 'none' }}>
       <HudChip label={content.label} value={content.value} width={WIDTH} id="status-hud-value" />
       {detail && <UiEntity uiTransform={{ width: WIDTH, height: HUD_GAP, flexShrink: 0, pointerFilter: 'none' }} />}

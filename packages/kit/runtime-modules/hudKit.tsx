@@ -58,7 +58,10 @@ function toneColor(theme: UiTheme, tone: HudTone | undefined): UiColor {
   return theme.text
 }
 
-export function hudChipHeight(): number {
+type HudChipProps = { value: string; label?: string; icon?: string; tone?: HudTone; width?: number; id?: string; theme?: UiTheme; still?: boolean }
+
+export function hudChipHeight(props?: HudChipProps): number {
+  if (props !== undefined) return chipLayout(props).height
   const size = uiSizes('hud')
   return labelHeight(1, size.text, BODY_LINE) + 2 * size.pad
 }
@@ -68,25 +71,30 @@ export function formatClock(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
 }
 
-export function HudChip(props: { value: string; label?: string; icon?: string; tone?: HudTone; width?: number; id?: string; theme?: UiTheme; still?: boolean }) {
+function chipLayout(props: HudChipProps) {
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('hud')
-  const height = hudChipHeight()
-  const iconSize = height - 2 * size.pad
+  const iconSize = labelHeight(1, size.text, BODY_LINE)
   const fit = hudChipWidth({ label: props.label, value: props.value, icon: props.icon !== undefined }, size, iconSize, props.width ?? HUD_COLUMN_WIDTH,
     { label: fontWidth(theme.art?.fonts.body), value: fontWidth(theme.art?.fonts.title) })
+  const labelBox = fit.stacked ? labelHeight(1, size.small, BODY_LINE) : iconSize
+  const height = iconSize + (fit.stacked ? labelBox : 2 * size.pad)
+  return { theme, size, iconSize, fit, labelBox, height }
+}
+
+export function HudChip(props: HudChipProps) {
+  const { theme, size, iconSize, fit, labelBox, height } = chipLayout(props)
   // a changed value kicks and a whole number counts up to it (./uiMotion)
   const key = props.id ?? `hud-chip:${props.label ?? ''}`
   const shown = props.still === true ? props.value : countedValue(key, props.value)
   const kick = props.still === true ? 1 : kickScale(changedFor(key, props.value))
   const face = chipFace(theme, theme.panel)
-  const labelBox = fit.stacked ? Math.round(height * 0.4) : iconSize
   return <ThemedEntity uiTransform={{ width: props.width ?? fit.width, height, flexDirection: fit.stacked ? 'column' : 'row', alignItems: 'center', padding: { left: size.pad * 1.5, right: size.pad * 1.5 },
     ...face.shape, flexShrink: 0, pointerFilter: 'none' }} uiBackground={face.background}>
     {props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
       uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: toneColor(theme, props.tone) }} />}
     {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={labelBox} align={fit.stacked ? 'middle-center' : 'middle-left'} nowrap={fit.oneLine} font={theme.art?.fonts.body} uiTransform={{ width: fit.label, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
-    <UiText value={shown} color={toneColor(theme, props.tone)} size={size.text * kick} height={fit.stacked ? height - labelBox : iconSize} mono nowrap={fit.valueFits} font={theme.art?.fonts.title}
+    <UiText value={shown} color={toneColor(theme, props.tone)} size={size.text * kick} height={iconSize} mono nowrap={fit.valueFits} font={theme.art?.fonts.title}
       align={fit.stacked || (props.label === undefined && props.icon === undefined) ? 'middle-center' : 'middle-right'}
       uiTransform={{ width: fit.stacked ? fit.label : 'auto', flexGrow: 1, ...(props.id === undefined ? {} : { elementId: props.id }) }} />
   </ThemedEntity>
