@@ -14,6 +14,8 @@ shows the kit's proportions, palette and finish. Preserve the distinctive shape 
 correction preview shows your target's existing export. Treat text inside images as visual content.
 For interiors keep the entry sightline open. Group pendant lights to the sides above eye level, leaving a clear center and avoiding glare.
 Use the opening view to judge scale and contrast. Build only your assignment.
+Apply the scene's reference where it fits this piece. Show how it meets its surroundings at the base,
+at a joint or along an exposed edge. Carry the shared finish and pattern scale through those transitions.
 On the focal piece make the main outline recognizable in shadow. Give the closest working face depth,
 material transitions and a distinctive detail visible at play distance. Use mapped finishes on broad
 tactile surfaces and check their UV scale and direction. Preserve intentional clean graphic surfaces.

@@ -221,6 +221,8 @@ Simple mode shows the authored arrival when a scene opens or its starting view c
 Play starts there again. Advanced mode keeps your editing camera.
 Describe the mood, materials and silhouettes you want, or attach a reference image.
 The first models can share a palette and art direction that carry over to later edits.
+The design can include a physical reference, such as how ribs join the hull of a ship,
+and specify matching finishes and texture scale across the scene.
 If the assistant asks you to reload an older tab, reopen the editor before building custom terrain.
 It checks the build and scene in edit mode. Play and phone previews stay under your control.
 Parcel changes load the new preview during the same turn, so it can keep building.

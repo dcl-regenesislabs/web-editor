@@ -55,6 +55,14 @@ materials, light and motifs. Use `referenceImage` to point each relevant
 model at the matching attachment. In each brief describe the shape seen on
 approach and one identifying construction or growth detail. Give nearby
 pieces a shared scale cue. Spend detail where players get close.
+
+Use `direction.reference` for an observation the whole scene can use, like
+how a hull's ribs continue through a broken deck into the wreckage nearby,
+or how a reef changes from low plates to branching fans. Carry it from
+landmarks into smaller details. In `direction.materials` give matching
+surfaces one finish and hex color, and a common repeat size for tile or
+boards. Adapt these cues to the requested level of stylization.
+
 Include scenery in the same order. Each `site:"trees"` model repeats one
 shape at different sizes and angles. For a natural skyline include two distinct
 profiles in the plan, one model entry per silhouette. Pair a tall upright

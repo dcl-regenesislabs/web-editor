@@ -140,6 +140,23 @@ const master = { id: '512', model: 'models/stove-abcdea12.glb', script: 'models/
   stats: { triangles: 5200, materials: 7 }, kb: 80, modelBuildMs: 43, previewMs: 80,
   preview: { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 } }
 
+it('passes the same physical reference and finish on to later batches', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
+  const builds = createModelBuilds({ write, call: async () => built })
+  const reference = 'Shallow trays sit between paired tubular uprights.'
+  const materials = 'Enamel #d9e0d8, steel #778187'
+  for (const into of ['Trolley', 'Shelves']) {
+    const direction = into === 'Trolley' ? { reference, materials } : undefined
+    await builds.tool.execute(into, { style: 'Quiet clinic', direction, models: [{ into, brief: into }] }, undefined, undefined, {} as never)
+    await builds.settled()
+  }
+  expect(write).toHaveBeenCalledTimes(2)
+  for (const [turns] of write.mock.calls) {
+    expect(turns[0].text).toContain(reference)
+    expect(turns[0].text).toContain(materials)
+  }
+})
+
 it('tells the writer how many instances share the design without adding another pass', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
   const call = vi.fn(async () => built)
