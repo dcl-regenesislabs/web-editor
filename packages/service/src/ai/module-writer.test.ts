@@ -23,10 +23,13 @@ it('keeps key names out of phone feedback after the first action', () => {
   }
 })
 
-it('keeps a parked avatar clear of a vehicle returning through the start', () => {
-  expect(GAME_PLAN_RULE).toContain('outside the full course')
-  expect(MODULE_PROMPT).toContain('outside the full course')
-  expect(MODULE_PROMPT).toContain('restore camera and input')
+it('keeps the player and chase camera together in both planning and implementation', () => {
+  for (const prompt of [GAME_PLAN_RULE, MODULE_PROMPT]) {
+    expect(prompt).toContain('own Decentraland avatar with wearables')
+    expect(prompt).toContain('Follow their actual position')
+    expect(prompt).toContain('Restore camera and input')
+    expect(prompt).not.toContain('outside the full course')
+  }
 })
 
 const usage = { cost: 0.02, input: 10, output: 100, cacheRead: 1, cacheWrite: 0 }

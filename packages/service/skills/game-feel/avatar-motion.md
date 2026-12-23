@@ -54,6 +54,26 @@ bow(1.6,.03,0)
 - Edit the returned models/src script and pass its path as script instead of code to rebuild.
   Rebind the returned animations/*_emote.glb path when it changes. Keep existing clips in use.
 
+## Compact riding stance
+
+Plan shoulders and wrists as well as feet. Arms inherit the entire spine bend.
+Adding a large backward arm pitch to a deep bow can lift the hands above
+the head. For a speed tuck, anchor both wrists by the hips with Reach.
+Keep the eyes ahead. Reuse the same plant contacts for every board pose.
+Adapt this example to the equipment and keep hand targets within reach.
+
+```js
+plant([.03,-.34,73],[-.03,.34,38])
+for (const t of [0,.4,.8]) {
+  pose(t, {
+    offset:[0,t===.4?-.41:-.39,-.08], Hips:[0,45,0],
+    Spine:[32,-33,0], Spine1:[27,0,0], Head:[-48,-12,0],
+    LeftReach:{from:"Hips",at:[.14,.16,-.07]},
+    RightReach:{from:"Hips",at:[-.14,.16,-.07]}
+  })
+}
+```
+
 ## Playback
 
 For file-only requests stop after generation. For an emote declare

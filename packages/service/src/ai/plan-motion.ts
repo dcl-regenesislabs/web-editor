@@ -21,7 +21,7 @@ type Motion = Static<typeof avatarMotions>[number]
 export function checkMotions(plan: Record<string, unknown>, newGame = false, previous?: unknown): Record<string, unknown> {
   const jobs = plan.avatarMotions as Motion[] | undefined
   if (plan.revise && jobs) throw Error('Send design edits without avatar motion jobs.')
-  const actions = (plan.bindings as Bindings).actions
+  const { actions, targets, locomotion } = plan.bindings as Bindings
   const building = !plan.revise && (newGame || plan.models || plan.modules || plan.defer || jobs)
   const retained = !newGame && Array.isArray(previous) ? previous.filter(c => object(c) &&
     actions.some(a => a.avatar === 'clip' && a.id === c.action) && !jobs?.some(job => job.action === c.action)) : []
@@ -34,6 +34,17 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     if (!!motion.code === !!motion.ref) throw Error(motion.name + ' needs exactly one catalog ref or custom pose code.')
     if (motion.ref?.startsWith('builtin:')) throw Error('Choose an importable clip or write a pose. Built-in social emotes have no clip file.')
     if (motion.upperBody && motion.playback !== 'emote') throw Error('Only emotes support upperBody.')
+  }
+  if (newGame && !locomotion) throw Error('Set bindings.locomotion. For riding or custom travel supply {actions,gear?} with movement clips on the player. Use onFoot for ordinary travel or remote for remote devices.')
+  if ((building || plan.revise) && typeof locomotion === 'object') {
+    if (locomotion.gear && !targets.includes(locomotion.gear)) throw Error('Missing locomotion gear target ' + locomotion.gear)
+    const available = [...(jobs ?? []), ...retained]
+    for (const id of locomotion.actions) {
+      const action = actions.find(a => a.id === id)
+      const clips = available.filter(c => c.action === id)
+      if (action?.avatar !== 'clip' || !clips.length || clips.some(c => c.playback !== 'movement'))
+        throw Error(id + ' needs avatar:clip with avatarMotions playback:movement on the player. A model clip cannot pose the player.')
+    }
   }
   const undecided = actions.find(a => !a.avatar)
   if (building && undecided) throw Error(undecided.id + ' needs an explicit avatar choice. Use native for ordinary travel, UI or automatic processes.')

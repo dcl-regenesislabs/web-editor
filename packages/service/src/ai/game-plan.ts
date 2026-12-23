@@ -37,18 +37,22 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
   const target = placement?.name ?? spec.into
   const race = bindings.race
   const upgradedWork = object(race) && object(race.upgrade) && race.upgrade.grants === spec.into ? race.work : undefined
+  const travel = bindings.locomotion
+  const gear = object(travel) && (travel.gear === spec.into || travel.gear === target)
+  const moves = gear && Array.isArray(travel.actions) ? travel.actions : []
   const actions = bindings.actions.filter(object).filter(a =>
-    a.target === target || a.target === spec.into || a.tool === spec.into || (upgradedWork !== undefined && upgradedWork === a.id))
-  if (!actions.length) return spec
+    moves.includes(a.id) || a.target === target || a.target === spec.into || a.tool === spec.into ||
+    (upgradedWork !== undefined && upgradedWork === a.id))
+  if (!actions.length && !gear) return spec
   const clips = actions.flatMap(a => (a.target === target || a.target === spec.into) && typeof a.clip === 'string' ? [a.clip] : [])
   const use = actions.map(({ id, target, tool, avatar, motion, contact, feedback, clip }) =>
     ({ id, target, tool: id === upgradedWork ? spec.into : tool, avatar, motion, contact, feedback, clip }))
   const play = design?.source?.playthrough
   const cue = object(play) && actions.some(a => a.id === play.action) ? '\nMake this decision readable: ' + String(play.change) : ''
   const avatar = design?.source?.avatarClips
-  const equipment = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a =>
+  const tool = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a =>
     a.id === c.action && (a.tool === spec.into || a.id === upgradedWork)))
-    ? '\nThe player wears their own avatar. Model the equipment alone without a body or rider.' : ''
+  const equipment = gear || tool ? '\nModel the equipment alone without a body or rider. Match the player avatar contacts.' : ''
   const brief = spec.brief + equipment + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
   return {
     ...spec, brief, ...(placement ? { placePrefab: placement } : {}),
@@ -131,11 +135,11 @@ const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look an
   'Resolve avatarMotion.blockers after build. Check clip paths, permissions and action bindings in code. ' +
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
-export const VEHICLE_CAMERA_RULE = 'If a chase camera leaves the avatar behind, place the avatar outside the full course, facing the vehicle. Allow launch from there and restore camera and input on exit or failure.'
+export const VEHICLE_CAMERA_RULE = 'The player is always their own Decentraland avatar with wearables. Never park, hide or replace them with a model. Follow their actual position with the chase camera. Restore camera and input on exit, reset or failure.'
 
 export const GAME_PLAN_RULE = `Interpret the whole creator request in its language, with the conversation, images and project. Set intent once on the first tool call of each creator message, including a read. Keep it through retries and follow-ups.
 Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design.
-For races on a track set course in plan_game. Use one sampled path for road geometry and motion. Give bends, crests, braking, passing and recovery distinct effects. Prefer the player avatar for riding unless the brief needs a separate character.
+For races on a track set course in plan_game. Use one sampled path for road geometry and motion. Give bends, crests, braking, passing and recovery distinct effects. Set bindings.locomotion for every new game. For riding or custom travel give {actions:[action IDs],gear:"equipment target"} (omit gear if none). Read game-feel/avatar-motion.md. Bake a distinct avatar:clip with avatarMotions playback:"movement" for each stance and maneuver, including the default ride. Plan both foot and hand contacts. For a low tuck use hip-relative wrist targets as in the skill. Model only the gear for the player. Separate characters are for NPCs and rivals.
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
 Use "plan" for advice or design only. Keep the project read-only.
@@ -214,7 +218,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     if (plan.avatarClips.some(c => object(c) && c.playback === 'movement')) {
       sections.push('For movement the local controller updates AvatarMovement.createOrReplace(engine.PlayerEntity, ' +
         '{velocity, ...rideFrame(heading, downhill, bank), groundDirection:{x:0,y:-1,z:0}, animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) ' +
-        'each tick. Supply gravity and state changes. Use ./runtime/ride. Heading = atan2(vx,vz) in degrees (+X right), ' +
+        'each tick. Align the actual avatar to the start on entry, then correct velocity from the difference between the desired and actual player positions. Never teleport each frame. Supply gravity and state changes. Use ./runtime/ride. Heading = atan2(vx,vz) in degrees (+X right), ' +
         'retain facing at rest. Positive downhill pitches the nose down and positive bank leans right. ' +
         'For rigid gear underfoot call mountGear(visual, localOffset) once on entry. Match the support surface to ' +
         'the planted soles. Never move or rotate the gear separately. Call the returned cleanup on dismount. ' +

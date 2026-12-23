@@ -92,11 +92,15 @@ and challenges that depend on aiming.
 
 ## Avatar
 
-Keep the player's avatar and wearables unless asked otherwise. Bind every
-physical verb, including implied ones. Prefer an exact prefab or catalog
-motion. Otherwise read game-feel/avatar-motion.md and author avatarMotions
-on the player rig. For riding share stance, foot contacts and +Z forward
-with equipment and controller writers. Resolve avatarMotion.blockers at build.
+Keep the player's Decentraland avatar and wearables throughout play. Bind
+every physical verb, including implied ones. Use a matching prefab or catalog
+motion or author avatarMotions on the player rig via game-feel/avatar-motion.md.
+Set bindings.locomotion to onFoot for ordinary travel or remote for remote
+devices. For rides and custom travel list the movement action IDs in
+bindings.locomotion.actions and any equipment target in locomotion.gear.
+Bake the base stance and each maneuver with playback:"movement". Share
+contacts and +Z forward with the gear and controller writers. Follow the
+actual player. Resolve avatarMotion.blockers at build.
 
 ## Handoff
 

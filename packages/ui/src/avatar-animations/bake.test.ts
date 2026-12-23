@@ -48,6 +48,32 @@ describe('avatar motion', () => {
     expect(at('Head').distanceTo(start)).toBeLessThan(.0001)
   })
 
+  it('keeps the riding tuck compact above planted feet during a deep forward bend', async () => {
+    const clip = bake(`
+      plant([.03,-.34,73],[-.03,.34,38])
+      for (const t of [0,.4,.8]) {
+        pose(t, {
+          offset:[0,t===.4?-.41:-.39,-.08], Hips:[0,45,0],
+          Spine:[32,-33,0], Spine1:[27,0,0], Head:[-48,-12,0],
+          LeftReach:{from:"Hips",at:[.14,.16,-.07]},
+          RightReach:{from:"Hips",at:[-.14,.16,-.07]}
+        })
+      }
+    `, true)
+    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const mixer = new AnimationMixer(scene)
+    mixer.clipAction(animations[0]).play()
+    const at = (name: string) => scene.getObjectByName('Avatar_' + name)!.getWorldPosition(new Vector3())
+    for (let frame = 0; frame < clip.frames; frame++) {
+      mixer.setTime(frame / 30)
+      for (const side of ['Left', 'Right']) {
+        expect(at(side + 'Hand').y).toBeLessThan(at('Head').y - .2)
+        expect(at(side + 'Hand').distanceTo(at('Hips'))).toBeLessThan(.25)
+        expect(at(side + 'Foot').y).toBeCloseTo(.082, 2)
+      }
+    }
+  })
+
   it('keeps one wrist relative to the turning head and the other on a fixed target', async () => {
     const clip = bake(`
       plant()
