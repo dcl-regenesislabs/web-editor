@@ -35,6 +35,11 @@ describe("an Own style's pictures", () => {
     expect(ownStylePlan(snapshot('Own', { ...christmas, drawing: '0badc0de' }), [])).toEqual({ recipe, missing: pictures, stale: [] })
   })
 
+  it('include the pieces of its window shape', () => {
+    const { missing } = ownStylePlan(snapshot('Own', { ...christmas, drawing: '0badc0de', window: 'Sign' }), [])
+    for (const piece of ['chain', 'left', 'right']) expect(missing).toContain(`assets/images/ui-styles/drawn-0badc0de-${piece}.png`)
+  })
+
   it('uses the recipe defaults when Own Style was never edited', () => {
     expect(ownStylePlan(snapshot('Own'), []).recipe).toEqual(normalRecipe(undefined))
   })

@@ -38,8 +38,11 @@ function loadImage(base64: string): Promise<HTMLImageElement> {
   })
 }
 
-// a drawn style's lost pieces are baked from its colours; its emblem has nothing to be baked from, so it is left clear
+// a drawn style's lost pieces are baked from its colours, a shield as a plain window; its emblem and the parts of its
+// window's shape have nothing to be baked from, so they are left clear
 const CLEAR_PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII='
+
+const CLEAR_PIECES = ['emblem', 'roller', 'chain', 'left', 'right']
 
 let sources: Promise<BakeSources> | null = null
 async function loadSources(): Promise<BakeSources> {
@@ -64,7 +67,7 @@ export async function ensureOwnUiStyle(snapshot: Snapshot, files: string[]): Pro
   const written: string[] = []
   for (const path of plan.missing) {
     const piece = path.slice(`${UI_STYLE_DIR}/${art.name}-`.length, -'.png'.length)
-    const url = piece === 'emblem' ? CLEAR_PIXEL : baked[piece]
+    const url = CLEAR_PIECES.includes(piece) ? CLEAR_PIXEL : baked[piece === 'shield' ? 'frame' : piece]
     if (url === undefined) continue
     await dataLayerSaveFileBytes(path, bytesOf(url))
     written.push(path)
