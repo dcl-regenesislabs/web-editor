@@ -78,7 +78,7 @@ function chipLayout(props: HudChipProps) {
   const fit = hudChipWidth({ label: props.label, value: props.value, icon: props.icon !== undefined }, size, iconSize, props.width ?? HUD_COLUMN_WIDTH,
     { label: fontWidth(theme.art?.fonts.body), value: fontWidth(theme.art?.fonts.title) })
   const labelBox = fit.stacked ? labelHeight(1, size.small, BODY_LINE) : iconSize
-  const height = iconSize + (fit.stacked ? labelBox : 2 * size.pad)
+  const height = iconSize + 2 * size.pad + (fit.stacked ? labelBox : 0)
   return { theme, size, iconSize, fit, labelBox, height }
 }
 
@@ -89,7 +89,9 @@ export function HudChip(props: HudChipProps) {
   const shown = props.still === true ? props.value : countedValue(key, props.value)
   const kick = props.still === true ? 1 : kickScale(changedFor(key, props.value))
   const face = chipFace(theme, theme.panel)
-  return <ThemedEntity uiTransform={{ width: props.width ?? fit.width, height, flexDirection: fit.stacked ? 'column' : 'row', alignItems: 'center', padding: { left: size.pad * 1.5, right: size.pad * 1.5 },
+  const inset = fit.stacked ? size.pad : 0
+  return <ThemedEntity uiTransform={{ width: props.width ?? fit.width, height, flexDirection: fit.stacked ? 'column' : 'row', alignItems: 'center',
+    padding: { left: size.pad * 1.5, right: size.pad * 1.5, top: inset, bottom: inset },
     ...face.shape, flexShrink: 0, pointerFilter: 'none' }} uiBackground={face.background}>
     {props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
       uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: toneColor(theme, props.tone) }} />}

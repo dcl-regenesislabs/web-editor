@@ -83,6 +83,14 @@ describe('a HUD chip', () => {
     expect(hudChipWidth(chip, size, icon, COLUMN, wide)).not.toHaveProperty('stacked')
   })
 
+  it('reserves the full width of a phone lap timer under its label', () => {
+    const { size, icon } = DEVICES.phone
+    const chip = { label: 'TIME', value: '0:22.622', icon: false }
+    const wide = { label: 1.2, value: fontWidth({ src: 'Orbitron', scale: 0.78 }) }
+    const fit = hudChipWidth(chip, size, icon, 270, wide)
+    expect(fit).toMatchObject({ stacked: true, label: 270 - 3 * size.pad, oneLine: true, valueFits: true })
+  })
+
   it('measures against a chip narrower than its column', () => {
     const { size, icon } = DEVICES.phone
     const fit = hudChipWidth({ label: 'Monedas', value: '3/10', icon: true }, size, icon, 200)

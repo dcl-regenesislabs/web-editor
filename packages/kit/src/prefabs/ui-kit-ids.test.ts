@@ -109,7 +109,7 @@ it('gives a default text and every line of the status HUD a whole line of height
   const content = { label: 'Objective', value: 'Collect 5', detail: '0 / 5' }
   mountStatusHud('top', () => content)
   expect(hudChipHeight({ ...content, width: 300 })).toBeGreaterThanOrEqual(
-    labelHeight(1, uiSizes('hud').small, BODY_LINE) + labelHeight(1, uiSizes('hud').text, BODY_LINE)
+    hudChipHeight() + labelHeight(1, uiSizes('hud').small, BODY_LINE)
   )
   expect(hudChipHeight({ label: 'Lap', value: '2' })).toBe(hudChipHeight())
   const card = checked(host.items[0]())
