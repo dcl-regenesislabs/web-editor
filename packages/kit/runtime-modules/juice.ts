@@ -70,6 +70,7 @@ export function burst(at: Vector3, name: BurstName, options: { color?: Color4; a
       ? ParticleSystem.Shape.Sphere({ radius: preset.shape.radius })
       : ParticleSystem.Shape.Box({ size: preset.shape.size }),
     initialVelocitySpeed: preset.speed,
+    texture: preset.texture ? { src: preset.texture } : undefined,
     initialSize: preset.size,
     sizeOverTime: preset.sizeOverTime,
     initialColor: preset.color,
