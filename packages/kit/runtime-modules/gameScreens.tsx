@@ -2,7 +2,7 @@
 // Ready-made game screens, built on DclModal (./dclKit): the same brand surface, sizes and opening motion as every
 // other window, so a game's results, rewards, countdowns, dialogs and leaderboards look like one kit. Client only.
 //
-//   import { ResultsScreen, mountResults, showReward, showCountdown, showDialog, LeaderboardScreen } from './runtime/gameScreens'
+//   import { ResultsScreen, mountResults, showReward, showCountdown, closeCountdown, showDialog, LeaderboardScreen } from './runtime/gameScreens'
 //
 // Results, at the end of a round or a run:
 //   mountResults(() => finished ? { title: 'Rooftop Run', kicker: 'Run complete', headline: '0:42.3',
@@ -23,7 +23,8 @@
 // A countdown before a round starts:
 //   showCountdown(3, { go: 'GO!', title: 'Get ready', onDone: startRound })
 //   "3", "2", "1" then "GO!" in the middle of the screen, each landing with a slam; onDone runs as GO shows. The
-//   phone's touch controls are hidden while it counts. A second call restarts it: the first one's onDone never runs.
+//   phone's touch controls are hidden while it counts. Another call replaces it. On early exit, closeCountdown()
+//   cancels the display and any pending onDone.
 //
 // A character speaking, a line at a time:
 //   showDialog({ speaker: 'Quizmaster Mana', lines: ['Welcome!', 'Ready for five questions?'], image: portrait,
@@ -257,6 +258,10 @@ export function showCountdown(seconds: number, options: { go?: string; title?: s
   engine.addSystem(countdownTick)
   addHudItem('modal', () => countdown === null ? null : <CountdownView id="countdown" run={countdown} />,
     { open: () => countdown !== null, centred: true })
+}
+
+export function closeCountdown(): void {
+  countdown = null
 }
 
 // ---------------------------------------------------------------- Dialog

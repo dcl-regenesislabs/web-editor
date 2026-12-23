@@ -136,7 +136,7 @@ from './runtime/uiTheme'. It places every panel with addHudItem from
 './runtime/hudLayout' (read its header), never its own addUiRenderer.
 Keep the HUD at the edges with mountCompactHud. Fit growing lists to hudSpace and count
 the prefab HUDs already in each slot. From './runtime/gameScreens' (read its header): showCountdown to
-start, showDialog for an NPC, mountResults at a round's end, showReward for a prize, not your own DclModal.
+start, closeCountdown on early exit, showDialog for an NPC, mountResults at a round's end, showReward for a prize, not your own DclModal.
 Shops and menus: mountWindow from './runtime/uiWindow' with DclModal. Set contentHeight with uiChoiceGridHeight
 for UiChoiceGrid; page long lists. Use scene_request findIcons then addIcon for item, resource and upgrade images;
 pass the returned paths to grid choices or HUD chips. Each panel and label needs a width and height. Let HudChip size itself to its label and value. Phone canvas
