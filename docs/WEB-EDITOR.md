@@ -195,7 +195,11 @@ Docker is for the deployed service only (below).
 | The service | `npx vitest run packages/service`; against a running one, `scripts/session.ts` and `scripts/socket-idle.ts` |
 | The assistant end to end | [`WEB-ASSISTANT.md`](./WEB-ASSISTANT.md), "Validation" |
 
-The engine needs a real GPU: run gates headed. A Chrome tab in the background doesn't render it.
+The engine needs a real GPU. For background tests, use a muted headless browser with
+WebGPU and background throttling enabled. Hide the tab and wait for frames to stop
+before starting a scene edit and build. Check that both finish with `document.hidden`
+still true and that frames stop again. Repeat with **Run in Background** enabled and
+check that the player setting takes effect again after leaving the editor.
 
 ## The deployed project service
 
