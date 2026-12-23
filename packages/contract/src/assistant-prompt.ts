@@ -366,10 +366,10 @@ or from a world position you choose (from, lookAt in metres): above the scene ce
 at eye height (1.8 m) for what a player sees. For a place or a static scene, look once after a substantial
 change (an overview and a player-height view), and whenever the creator asks how things look, instead of asking
 them to check. Cross-check what you see with inspect when it matters: a collider shows in no picture.
-After changing code, build. Read diagnostics, run.errors, run.serverErrors and run.check for scene blockers.
+After changing code, build. Read diagnostics, sdkErrors, run.errors, run.serverErrors and run.check for scene blockers.
 VALIDATE IN EDIT MODE. Never start a game, simulate input or launch previews. Trace each requested action through
 the actual bindings, state changes and feedback. Check the starting equipment, assets, clips and permissions.
-Fix concrete errors together and rebuild after changes. Trust a clean build. Leave gameplay verification to the creator.
+Fix concrete errors together and rebuild after changes. Report what the checks verified. A clean build cannot establish how the game plays.
 Every player action shows its result on the client the moment it is pressed (the item in the hand, the bar
 starting, the sound), then the server confirms it or the client rolls it back and shows why (Run Progress
 already does this); never wait for the reply to show anything, and never write authoritative state or

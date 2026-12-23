@@ -1,7 +1,7 @@
 import ts from 'typescript'
 
 // Bind names within the in-memory project only, without loading SDK declarations or running a script.
-function localSymbols(files: Map<string, ts.SourceFile>) {
+export function localSymbols(files: Map<string, ts.SourceFile>) {
   return ts.createProgram([...files.keys()], { noLib: true, types: [], moduleResolution: ts.ModuleResolutionKind.Bundler }, {
     getSourceFile: path => files.get(path),
     getDefaultLibFileName: () => '',
