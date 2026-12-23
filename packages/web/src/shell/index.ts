@@ -46,7 +46,7 @@ import { webBuiltinPrefabs } from './builtin-prefabs'
 import { runtimeTypes } from './bundled'
 import { newSceneFiles } from './template-models'
 import { type ProjectFiles, createPrefabLibrary, parseRef } from './prefab-library'
-import { type Preview, browserSecret, createPreviews, previewMachineId } from './preview'
+import { type Preview, browserSecret, clearClosedPreviews, createPreviews, previewMachineId } from './preview'
 import { createPhonePreview, mobilePreviewEntry, previewEnvironment } from './phone-preview'
 import { createPhoneTunnel } from './phone-tunnel'
 import { waitForPreviewLayout } from './preview-layout'
@@ -171,12 +171,10 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
   }
 
   // a preview realm is readable by any scene on this origin: drop what no open project needs
-  async function clearPreviews(keep: string | null): Promise<void> {
+  async function clearPreviews(): Promise<void> {
     const root = new URL('preview/', host.pageDir).href
     const cache = await caches.open(PREVIEW_CACHE_NAME)
-    for (const request of await cache.keys()) {
-      if (request.url.startsWith(root) && (keep === null || !request.url.startsWith(keep))) await cache.delete(request)
-    }
+    await clearClosedPreviews(cache, root, store)
   }
   // opens and closes run one at a time; a newer one makes an older one's answer moot
   let generation = 0
@@ -365,7 +363,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     notify()
     void assistantOffer.probe()
     void sync.refresh(true)
-    void clearPreviews(currentRealm).catch((error: unknown) => console.warn('[editor] could not clear the previews', error))
+    void clearPreviews().catch((error: unknown) => console.warn('[editor] could not clear the previews', error))
   }, ACCOUNT_POLL_MS)
   // a tab being hidden may be a tab being closed: send what is waiting
   const onHidden = (): void => {
@@ -590,7 +588,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         leave()
         emit({ type: 'sessionStarted' })
         log('■ Scene closed')
-        await clearPreviews(null).catch((error: unknown) => console.warn('[editor] could not clear the previews', error))
+        await clearPreviews().catch((error: unknown) => console.warn('[editor] could not clear the previews', error))
       }),
     getState: async (): Promise<HostState> => {
       const records = await store.list()
