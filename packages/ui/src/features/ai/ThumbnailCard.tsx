@@ -21,7 +21,8 @@ async function switchThumbnail(path: string): Promise<void> {
   const dir = projectDir()
   const shell = window.editorShell
   if (dir === null || shell?.sceneSettings === undefined || shell.saveSceneSettings === undefined) return
-  const problem = await shell.saveSceneSettings(dir, { ...(await shell.sceneSettings(dir)), thumbnailPath: path })
+  const settings = await shell.sceneSettings(dir)
+  const problem = await shell.saveSceneSettings(dir, { ...settings, thumbnailPath: path }, settings)
   if (problem !== null) throw new Error(problem)
   invalidateSceneCheckCache()
   announceThumbnailUsed(path)

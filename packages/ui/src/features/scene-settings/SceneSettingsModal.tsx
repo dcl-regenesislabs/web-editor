@@ -24,24 +24,26 @@ export function SceneSettingsModal(props: {
 }): JSX.Element {
   const shell = window.editorShell
   const [s, setS] = useState<SceneSettings | null>(null)
-  const [loadedSig, setLoadedSig] = useState('')
+  // what the dialog opened with: a save writes only what the creator changed since, so the assistant's
+  // rename, land or spawn made while the dialog was open is not undone by its older copy
+  const [loaded, setLoaded] = useState<SceneSettings | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
     void shell?.sceneSettings?.(props.dir)
-      .then((loaded) => {
-        setLoadedSig(layoutSig(loaded))
-        setS(loaded)
+      .then((settings) => {
+        setLoaded(settings)
+        setS(settings)
       })
       .catch((e) => setErr(String(e)))
   }, [props.dir])
 
   const save = async (): Promise<void> => {
-    if (s === null || shell?.saveSceneSettings === undefined) return
+    if (s === null || loaded === null || shell?.saveSceneSettings === undefined) return
     setBusy(true)
     setErr(null)
     try {
-      const problem = await shell.saveSceneSettings(props.dir, s)
+      const problem = await shell.saveSceneSettings(props.dir, s, loaded)
       if (problem !== null) {
         setErr(problem)
         setBusy(false)
@@ -50,10 +52,10 @@ export function SceneSettingsModal(props: {
       // state.scene mirrors what the ENGINE loaded, so it keeps the old title
       // until the scene reloads — the topbar and the hierarchy's scene row both
       // read it, and both sat stale after a rename. Patch what we just wrote.
-      if (state.scene !== undefined && s.title !== state.scene.title) {
+      if (state.scene !== undefined && s.title !== loaded.title && s.title !== state.scene.title) {
         state.scene = { ...state.scene, title: s.title }
       }
-      props.onSaved?.(layoutSig(s) !== loadedSig)
+      props.onSaved?.(layoutSig(s) !== layoutSig(loaded))
       props.onClose()
     } catch (e) {
       setErr(String(e))

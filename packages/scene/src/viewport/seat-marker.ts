@@ -15,7 +15,7 @@ import {
   type Entity
 } from '@dcl/sdk/ecs'
 import { Vector3, type Color4 } from '@dcl/sdk/math'
-import { state } from '../state'
+import { markersShown, state } from '../state'
 import { entityName } from '../custom-components'
 import { worldTransformOf } from '../world-pos'
 
@@ -104,7 +104,7 @@ function spotIds(): string[] {
 
 function updateSeatMarkers(): void {
   if (root === null) return
-  const ids = state.frozen && state.status === 'ready' ? spotIds() : []
+  const ids = markersShown() && state.status === 'ready' ? spotIds() : []
   for (let i = 0; i < anchors.length; i++) {
     const id = ids[i]
     if (id === undefined) {

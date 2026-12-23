@@ -11,7 +11,8 @@ export const assistantFixture: AgentFactory = {
         const prefabs = JSON.parse(await call('asset_request', { action: 'search_prefabs', query: 'round' })) as { results: Array<{ name: string }> }
         if (!prefabs.results.some((entry) => entry.name === 'Game Flow')) throw new Error('The browser prefab library was not discoverable')
         const layout = JSON.parse(await call('scene_request', { request: {
-          type: 'sceneSettings', parcels: ['0,0', '1,0', '2,0', '3,0'], base: '0,0'
+          // the Blank scene's spawn is on the second row, which this takes away
+          type: 'sceneSettings', parcels: ['0,0', '1,0', '2,0', '3,0'], base: '0,0', spawnPoints: [{ name: 'Start', position: { x: 32, y: 0, z: 8 } }]
         } })) as { previewReady: boolean }
         if (!layout.previewReady) throw new Error('The preview did not apply the new parcels within the turn')
         const file = JSON.parse(await call('read_file', { path: 'src/index.ts' })) as { content: string; revision: string }

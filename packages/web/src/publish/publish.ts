@@ -8,9 +8,10 @@ import type { PublishProgress, PublishedScene, ScenePublishResult } from '@dcl-e
 import type { BuildResult } from '@dcl-editor/scene-compiler'
 import { trackCreator } from '@ui/analytics'
 import type { DclEditorHostV1 } from '@ui/engine/hosted'
+import { log } from '@ui/log'
 import { buildDeployment, type Deployment } from './entity'
 import { PublishError } from './errors'
-import { type PoolClient, type SharedLease, createPoolClient, placeInZone } from './shared'
+import { type PoolClient, type SharedLease, createPoolClient, placeInZone, sharedZoneSide } from './shared'
 import { uploadDeployment, validAuthChain } from './upload'
 import { worldLink } from './worlds'
 
@@ -32,6 +33,9 @@ export interface Publisher {
   publishShared?: (id: string, onProgress: (progress: PublishProgress) => void) => Promise<ScenePublishResult>
   // stop the publish under way; the server may still finish an upload it has received
   stop(): void
+  // A guest can publish only to a shared world, which gives a scene a square of parcels: its side, so the assistant
+  // plans within it and does not grow their scene past what they can publish. Null for any other account.
+  guestLandSide(): Promise<number | null>
 }
 
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -185,11 +189,28 @@ export function createPublisher(source: PublishSource): Publisher {
     return result
   }
 
+  // Asked until it is answered, once per guest: what the pool lends does not change under a running page. A failure
+  // is not an answer: kept, one would let the assistant outgrow the shared world for the rest of the visit.
+  let square: { guest: string; side: number | null } | null = null
+  async function guestLandSide(): Promise<number | null> {
+    const { address, isGuest } = host.identity()
+    if (!isGuest || address === null || projects === null) return null
+    if (square?.guest === address) return square.side
+    try {
+      square = { guest: address, side: await sharedZoneSide(projects, (url, init) => host.signedFetch(url, init)) }
+      return square.side
+    } catch (error) {
+      log.warn('could not ask the shared world for its zone size', error)
+      return null
+    }
+  }
+
   return {
     publish: (id, world, onProgress) => start(id, world, onProgress),
     ...(pool === undefined ? {} : { publishShared: (id: string, onProgress: (progress: PublishProgress) => void) => start(id, null, onProgress) }),
     stop() {
       running?.abort()
-    }
+    },
+    guestLandSide
   }
 }

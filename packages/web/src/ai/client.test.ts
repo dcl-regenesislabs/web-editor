@@ -41,10 +41,11 @@ function setup(fetch = async () => new Response(JSON.stringify({ token: 'test-ti
   const scene = vi.fn(async (_request: unknown, _signal: AbortSignal): Promise<unknown> => ({ id: '512' }))
   const assets = vi.fn(async () => ({ results: [{ ref: 'builtin:game-flow' }] }))
   const mobilePreview = vi.fn((): PhonePreviewState => ({ mode: 'closed', ready: false, url: null }))
+  const guestLandSide = vi.fn(async (): Promise<number | null> => null)
   const kept = new Map<string, AssistantMemoryRef>()
   const read = vi.fn(async (id: string, wallet: string) => kept.get(`${id}@${wallet}`) ?? null)
   const assistant = createBrowserAssistant({
-    service: 'http://service.test', fetch, wallet: () => 'wallet', mobilePreview,
+    service: 'http://service.test', fetch, wallet: () => 'wallet', mobilePreview, guestLandSide,
     memory: {
       read,
       write: async (id, wallet, ref) => { if (ref === null) kept.delete(`${id}@${wallet}`); else kept.set(`${id}@${wallet}`, ref) }
@@ -55,7 +56,7 @@ function setup(fetch = async () => new Response(JSON.stringify({ token: 'test-ti
   })
   const events: AiEvent[] = []
   assistant.shell.onAiEvent((event) => events.push(event))
-  return { assistant, events, scene, assets, kept, read, mobilePreview, switchProject() { projectId = 'second' } }
+  return { assistant, events, scene, assets, kept, read, mobilePreview, guestLandSide, switchProject() { projectId = 'second' } }
 }
 
 afterEach(() => { Socket.instances = []; vi.unstubAllGlobals() })
@@ -79,6 +80,18 @@ it('reports game world support and fresh mobile availability without the launch 
     await vi.waitFor(() => expect(events).toContainEqual({
       kind: 'tool', turnId, tool: 'View', detail: 'Mobile preview', label: 'Checking mobile UI'
     }))
+  } finally { assistant.dispose() }
+})
+
+it('tells the assistant the land a guest can publish, with the turn that may design a game for it', async () => {
+  const { assistant, guestLandSide } = setup()
+  guestLandSide.mockResolvedValue(10)
+  try {
+    await assistant.shell.aiSend({ provider: 'claude' as const, text: 'Make a racing game' })
+    const prompt = Socket.instances[0].sent.find((message) => message.kind === 'prompt')
+    expect(prompt?.params.text).toBe('Make a racing game')
+    expect(prompt?.params.context).toContain('[Land] This creator is a guest')
+    expect(prompt?.params.context).toContain('10×10 parcels (160 × 160 m)')
   } finally { assistant.dispose() }
 })
 

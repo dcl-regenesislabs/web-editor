@@ -561,6 +561,7 @@ function handleSceneMessage(msg: SceneToPageMessage): void {
         pivotEach: state.pivotEach,
         showLinks: state.showLinks,
         snap: state.snap,
+        showGizmos: state.showGizmos,
         playInspect: state.playInspect,
         baseCorner: baseParcelCorner()
       })

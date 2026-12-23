@@ -60,17 +60,17 @@ import {
   IMG_MIME,
   compositeFixes,
   type RawSceneJson,
-  applySettings,
   applyAssistantSettings,
   compositeEntityIds,
   extensionOf,
   extractSettings,
   imageDataUrl,
+  laysOutLand,
   parseSceneJson,
   previewLayout,
   sceneJsonBytes,
-  spawnWorldPosition,
-  validateSettings
+  saveSettings,
+  spawnWorldPosition
 } from './scene-json'
 
 const MAX_LOG_LINES = 4000
@@ -191,7 +191,8 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         browserSceneRequest(request, signal, async (settings) => {
           await flushPendingSave()
           const before = previewLayout(parseSceneJson(await readFile(open.id, 'scene.json')))
-          await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings, open.files))
+          const side = laysOutLand(settings) ? await publisher?.guestLandSide() : null
+          await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings, open.files, side ?? undefined))
           const raw = parseSceneJson(await readFile(open.id, 'scene.json'))
           // state.scene is what the engine loaded: patch the new name so the top bar shows it now
           if (state.scene !== undefined && raw?.display?.title !== undefined && raw.display.title !== state.scene.title) state.scene = { ...state.scene, title: raw.display.title }
@@ -240,7 +241,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       return services.signedFetch(url, init)
     },
     wallet,
-    mobilePreview: phone.status,
+    mobilePreview: phone.status, guestLandSide: async () => (await publisher?.guestLandSide()) ?? null,
     memory: {
       read: async (projectId, account) => {
         const kept = await store.assistantMemory(projectId, account)
@@ -714,11 +715,10 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       const settings = extractSettings(raw)
       return { ...settings, thumbnail: await thumbnail(id, settings.thumbnailPath) }
     },
-    saveSceneSettings: async (id, settings) => {
-      const problem = validateSettings(settings)
-      if (problem !== null) return problem
-      await editSceneJson(id, (raw) => applySettings(raw, settings))
-      return null
+    saveSceneSettings: async (id, settings, loaded) => {
+      let problem: string | null = null
+      await editSceneJson(id, (raw) => saveSettings(raw, settings, loaded, (why) => (problem = why)))
+      return problem
     },
     pickSceneThumbnail: async (id) => {
       const picked = await pickFile(Object.values(IMG_MIME).join(','))

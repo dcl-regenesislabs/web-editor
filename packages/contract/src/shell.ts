@@ -274,7 +274,9 @@ export interface EditorShell {
   sceneSettings?: (dir: string) => Promise<SceneSettings>
   // validate + merge-write the settings into scene.json (unknown fields kept).
   // Resolves an error message on invalid input, null on success.
-  saveSceneSettings?: (dir: string, settings: SceneSettings) => Promise<string | null>
+  // With `loaded`, the settings as sceneSettings gave them, only what differs from it is written: the rest
+  // stays as the file has it now, which the assistant may have changed since.
+  saveSceneSettings?: (dir: string, settings: SceneSettings, loaded?: SceneSettings) => Promise<string | null>
   // native image picker; copies the chosen file into the project and resolves
   // its project-relative path + preview data URL (null if cancelled)
   pickSceneThumbnail?: (dir: string) => Promise<{ path: string; dataUrl: string } | null>

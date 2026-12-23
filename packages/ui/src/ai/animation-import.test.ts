@@ -19,6 +19,9 @@ vi.mock('../avatar-animations/catalog.json', async () => {
 vi.mock('../avatar-animations/library.json', () => ({ default: [] }))
 vi.mock('../avatar-animations/builtin.json', () => ({ default: [] }))
 vi.mock('@scene/state', () => ({ state: { frozen: true } }))
+vi.mock('../actions/playback', () => ({ playback: { by: null } }))
+vi.mock('../features/editor/entry-mode', () => ({ entryMode: () => false }))
+vi.mock('./playtest', () => ({ stopPlay: vi.fn() }))
 vi.mock('../prefabs/library', () => ({ listLibrary: vi.fn(), copyLibraryPrefabIntoProject: vi.fn() }))
 
 function setup() {
@@ -63,11 +66,11 @@ it('refuses imports during Play and rechecks edit mode and cancellation after do
   const { run, fetch, write } = setup()
   state.frozen = false
   expect(await run({ action: 'search_animations', query: 'work' })).toMatchObject({ total: 1 })
-  await expect(run({ action: 'import_animation', ref: 'avatar:work' })).rejects.toThrow('Stop Play')
+  await expect(run({ action: 'import_animation', ref: 'avatar:work' })).rejects.toThrow('Ask the creator to press Stop')
   expect(fetch).not.toHaveBeenCalled()
   state.frozen = true
   fetch.mockImplementationOnce(async () => { state.frozen = false; return new Response(fixture.bytes) })
-  await expect(run({ action: 'import_animation', ref: 'avatar:work' })).rejects.toThrow('Stop Play')
+  await expect(run({ action: 'import_animation', ref: 'avatar:work' })).rejects.toThrow('Ask the creator to press Stop')
   state.frozen = true
   const controller = new AbortController()
   fetch.mockImplementationOnce(async () => { controller.abort(new Error('Cancelled')); return new Response(fixture.bytes) })

@@ -87,7 +87,7 @@ export function extractSettings(raw: RawSceneJson): Omit<SceneSettings, 'thumbna
 
 const PARCEL_RE = /^-?\d+,-?\d+$/
 
-export function validateSettings(s: SceneSettings): string | null {
+function validateSettings(s: SceneSettings): string | null {
   if (s.title.trim() === '') return 'The scene needs a name'
   if (s.parcels.length === 0) return 'The scene needs at least one parcel'
   const bad = s.parcels.find((p) => !PARCEL_RE.test(p))
@@ -108,8 +108,57 @@ export function validateSettings(s: SceneSettings): string | null {
   return null
 }
 
-// Keeps every field the editor does not model. `raw` is not mutated.
-export function applySettings(raw: RawSceneJson, s: SceneSettings): RawSceneJson {
+// The spawn points that stand on none of the scene's parcels. A position is relative to the base, so `from` (the
+// parcels between the two) stays the same when the whole scene moves.
+function spawnsOutside(raw: RawSceneJson): Array<{ name: string; parcel: string; from: string }> {
+  const { parcels, base, spawnPoints } = extractSettings(raw)
+  const [bx, by] = (base || (parcels[0] ?? '0,0')).split(',').map(Number)
+  const land = new Set(parcels.map((p) => p.split(',').map(Number).join(',')))
+  return spawnPoints.map(({ name, position }) => {
+    const [x, y] = [Math.floor(position.x / 16), Math.floor(position.z / 16)]
+    return { name, parcel: `${bx + x},${by + y}`, from: `${x},${y}` }
+  }).filter((p) => land.size > 0 && !land.has(p.parcel))
+}
+
+// Why `next` cannot be written over `was`: a spawn point it leaves outside the scene. Players would arrive off the
+// scene, and the editor finds the scene to edit by where the player stands. One that was outside already does not
+// hold back a change to something else.
+function strandedSpawn(next: RawSceneJson, was: RawSceneJson): string | null {
+  const before = new Set(spawnsOutside(was).map((p) => p.from))
+  const out = spawnsOutside(next).find((p) => !before.has(p.from))
+  return out === undefined ? null : `Spawn point "${out.name}" stands on parcel ${out.parcel}, which is not one of the scene’s parcels`
+}
+
+type SavedSettings = Omit<SceneSettings, 'thumbnail'>
+
+// What a save writes: the creator's edits since the dialog loaded `loaded`, over what the file holds now. The
+// assistant can rename the scene, grow its land and move its spawn while the dialog is open, and a save of the
+// dialog's older copy of those would undo them. Parcels and base are one choice, and a spawn goes with the land it
+// was placed on: its position is relative to the base, so on other land it can stand outside the scene.
+function mergeSettings(current: SavedSettings, edited: SavedSettings, loaded: SavedSettings): SavedSettings {
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+  const pick = <K extends keyof SavedSettings>(key: K): SavedSettings[K] => (same(edited[key], loaded[key]) ? current[key] : edited[key])
+  const spawnEdited = !same(edited.spawnPoints, loaded.spawnPoints)
+  const landEdited = !same([edited.parcels, edited.base], [loaded.parcels, loaded.base])
+  const land = landEdited || (spawnEdited && !holds(current, loaded)) ? edited : current
+  const spawns = spawnEdited || (land === edited && !holds(edited, current)) ? edited : current
+  return {
+    title: pick('title'), description: pick('description'), thumbnailPath: pick('thumbnailPath'),
+    contactName: pick('contactName'), contactEmail: pick('contactEmail'),
+    parcels: land.parcels, base: land.base, spawnPoints: spawns.spawnPoints
+  }
+}
+
+// whether a spawn placed on `from` stands in the same place on `land`
+function holds(land: SavedSettings, from: SavedSettings): boolean {
+  const parcels = new Set(land.parcels)
+  return land.base === from.base && from.parcels.every((p) => parcels.has(p))
+}
+
+// Keeps every field the editor does not model. `raw` is not mutated. With `loaded`, what the dialog opened with,
+// only what the creator changed since is written.
+export function applySettings(raw: RawSceneJson, edited: SavedSettings, loaded?: SavedSettings): RawSceneJson {
+  const s = loaded === undefined ? edited : mergeSettings(extractSettings(raw), edited, loaded)
   const spawnPoints = s.spawnPoints.map((p: SpawnPointSetting) => ({
     name: p.name.trim(),
     default: p.default,
@@ -128,6 +177,15 @@ export function applySettings(raw: RawSceneJson, s: SceneSettings): RawSceneJson
     scene: { ...(raw.scene ?? {}), parcels: [...s.parcels], base: s.base },
     spawnPoints
   }
+}
+
+// applySettings where the dialog's save is one the scene can hold; else `raw` as it is, and `refuse` hears why.
+export function saveSettings(raw: RawSceneJson, edited: SceneSettings, loaded: SceneSettings | undefined, refuse: (problem: string) => void): RawSceneJson {
+  const next = applySettings(raw, edited, loaded)
+  const problem = validateSettings(edited) ?? strandedSpawn(next, raw)
+  if (problem === null) return next
+  refuse(problem)
+  return raw
 }
 
 // Where Stop puts the player back, in world space ("x,y,z"): the authored spawn
@@ -245,8 +303,20 @@ function point(v: unknown): { x: number; y: number; z: number } | null {
   return [x, y, z].every((n) => typeof n === 'number' && Number.isFinite(n)) ? { x: x as number, y: y as number, z: z as number } : null
 }
 
+// whether a request lays out the scene's land, which a guest's shared world bounds
+export const laysOutLand = (s: AssistantSceneSettings): boolean => s.parcels !== undefined || s.base !== undefined || s.fitArea !== undefined
+
+// the parcels a layout spans each way
+function span(parcels: string[]): [number, number] {
+  const points = parcels.map((p) => p.split(',').map(Number))
+  const across = (axis: 0 | 1): number => (points.length === 0 ? 0 : Math.max(...points.map((p) => p[axis])) - Math.min(...points.map((p) => p[axis])) + 1)
+  return [across(0), across(1)]
+}
+
 // Adds permissions, replaces the title, the spawn points, the parcels and the thumbnail; throws on anything it would not write.
-export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSettings, files?: ReadonlyMap<string, Uint8Array>): RawSceneJson {
+// `sharedSide` is the side, in parcels, of the square a shared world gives a scene, for a creator who can publish
+// nowhere else (a guest): a layout the assistant grew past it could not be published. One the creator made larger stays.
+export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSettings, files?: ReadonlyMap<string, Uint8Array>, sharedSide?: number): RawSceneJson {
   const next: RawSceneJson = { ...raw }
   if (s.landscapeTerrain !== undefined) {
     if (typeof s.landscapeTerrain !== 'boolean') throw new Error('landscapeTerrain must be a boolean')
@@ -269,7 +339,7 @@ export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSetti
     const current = Array.isArray(raw.requiredPermissions) ? (raw.requiredPermissions as unknown[]).filter((p) => typeof p === 'string') : []
     next.requiredPermissions = [...new Set([...current, ...(s.permissions as string[])])]
   }
-  if (s.parcels !== undefined || s.base !== undefined || s.fitArea !== undefined) {
+  if (laysOutLand(s)) {
     if (s.fitArea !== undefined && (s.parcels !== undefined || s.base !== undefined)) throw new Error('Use fitArea separately from parcels or base')
     const current = raw.scene ?? {}
     const parcels = s.parcels ?? current.parcels
@@ -294,6 +364,14 @@ export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSetti
       next.scene = { ...current, parcels: list, base }
     }
     if (!connected(layout)) throw new Error('parcels must form one connected area: each one shares an edge with another')
+    if (sharedSide !== undefined && next.scene !== raw.scene) {
+      const [width, depth] = span(layout)
+      const [hadWidth, hadDepth] = span(Array.isArray(current.parcels) ? current.parcels.filter((p) => PARCEL_RE.test(p)) : [])
+      if (width > Math.max(sharedSide, hadWidth) || depth > Math.max(sharedSide, hadDepth)) {
+        throw new Error(`The layout would span ${width}×${depth} parcels, and a guest's scene is published in a shared world, where it fits in ` +
+          `${sharedSide}×${sharedSide} (${sharedSide * 16} × ${sharedSide * 16} m). Plan a footprint within that.`)
+      }
+    }
   }
   if (s.spawnPoints !== undefined) {
     if (!Array.isArray(s.spawnPoints) || s.spawnPoints.length > 16) throw new Error('spawnPoints must be a list of up to 16 points')
@@ -315,6 +393,8 @@ export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSetti
       }
     })
   }
+  const stranded = strandedSpawn(next, raw)
+  if (stranded !== null) throw new Error(`${stranded}. Positions are metres from the base parcel's corner. Put it on the scene's land, or change land and spawn point in one request.`)
   if (next.scene !== raw.scene && sceneJsonBytes(next).byteLength > ASSISTANT_MAX_FILE_BYTES) {
     throw new Error('The new parcel layout would make scene.json too large for the assistant to read.')
   }

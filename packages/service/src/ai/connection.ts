@@ -475,7 +475,8 @@ export function createConnection(options: {
       turn.controller.signal.throwIfAborted()
       const note = stoppedBefore
       stoppedBefore = false
-      await agent.prompt(note ? { ...params, text: `${STOPPED_NOTE}\n\n${params.text}` } : params,
+      // with the context, which the model reads just before the text: the text stays the creator's own words
+      await agent.prompt(note ? { ...params, context: [params.context, STOPPED_NOTE].filter(Boolean).join('\n\n') } : params,
         { signal: turn.closing.signal, admit: (tool, message) => {
           turn.message = message
           // text written before asking for a tool is not the reply, also when the tool never reaches call()
