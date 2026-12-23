@@ -29,6 +29,7 @@ import { uiSetSpawnedOnly } from '../actions/spawned-only'
 import { uiAddEntities, uiAddEntity } from '../actions/entities'
 import { worldTransformOf } from '@scene/world-pos'
 import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS } from '@dcl-editor/contract'
+import { deleteSpareFiles, deploySize } from '../deploy-files'
 
 const { setValue, deleteValue, status } = vi.hoisted(() => {
   const status = new Map<string, string>()
@@ -73,6 +74,10 @@ vi.mock('../scene-budget', async (real) => {
   return { ...module, sceneTextures: vi.fn(module.sceneTextures), sceneBudget: vi.fn(module.sceneBudget) }
 })
 vi.mock('./request-format', () => ({ resolveEntityRef: (_: unknown, ref: string) => ref }))
+vi.mock('../deploy-files', () => ({
+  deploySize: vi.fn(async () => ({ megabytes: 57 })),
+  deleteSpareFiles: vi.fn(async (paths: string[]) => ({ deleted: paths, refused: [], megabytes: 2 }))
+}))
 vi.mock('../features/editor/scene-check-context', () => ({
   refreshSceneChecks: async () => [{ id: 'empty-prefab-ref', level: 'blocker', title: 'Nothing picked', detail: 'Pick a prefab', entityId: '512', fix: { label: 'x', action: 'y' } }]
 }))
@@ -1176,6 +1181,22 @@ describe('a batch that creates a run of placed entities', () => {
     const result = await browserSceneRequest({ type: 'batch', requests: [box('West Wall', 2), box('East Wall', 4)] }, new AbortController().signal)
     expect(result).toEqual({ results: [{ ok: false, error: expect.stringContaining('The scene is playing') }, { ok: false, error: 'As request 1.' }] })
     expect(uiAddEntities).not.toHaveBeenCalled()
+  })
+
+  // Which files are spare is read off the scene as authored: a running one removes entities of its own, and a
+  // pickup already taken would hand its model over as unused.
+  it('measures the deployment and deletes spare files only while editing', async () => {
+    const signal = new AbortController().signal
+    expect(await browserSceneRequest({ type: 'deploySize' }, signal)).toEqual({ megabytes: 57 })
+    expect(await browserSceneRequest({ type: 'deleteFiles', paths: ['models/rock.glb'] }, signal)).toEqual({ deleted: ['models/rock.glb'], refused: [], megabytes: 2 })
+    vi.mocked(deploySize).mockClear()
+    vi.mocked(deleteSpareFiles).mockClear()
+    state.frozen = false
+    onTestFinished(() => { state.frozen = true })
+    await expect(browserSceneRequest({ type: 'deploySize' }, signal)).rejects.toThrow('The scene is playing')
+    await expect(browserSceneRequest({ type: 'deleteFiles', paths: ['models/rock.glb'] }, signal)).rejects.toThrow('The scene is playing')
+    expect(deploySize).not.toHaveBeenCalled()
+    expect(deleteSpareFiles).not.toHaveBeenCalled()
   })
 
   it('answers a batch cancelled while a play-test stop is still restarting the scene at once, with what ran and none of the run', async () => {

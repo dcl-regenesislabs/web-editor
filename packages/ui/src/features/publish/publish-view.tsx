@@ -17,6 +17,8 @@ import {
   checkingHeadline,
   CONFLICT_HEADING,
   conflictConsequence,
+  FIX_WITH_ASSISTANT,
+  fixAsk,
   conflictRows,
   SIGNED_OUT_NOTE,
   KEEPS_PUBLISHING,
@@ -126,6 +128,8 @@ export interface PublishViewInput {
   onPick: (name: string) => void
   onManageWorld?: (name: string) => void
   onAskAssistant?: (request: string) => void
+  /** sends a request to this scene's assistant: a failed publish it can fix offers it */
+  onFixWithAssistant?: (request: string) => void
   close: () => void
 }
 
@@ -418,6 +422,19 @@ export function publishView(input: PublishViewInput): PublishView {
     const retry = !mine ? resetPublish : job.shared ? () => startSharedPublish(input.dir) : world !== '' ? () => startPublish(input.dir, world) : resetPublish
     const detailLog =
       failure.detail.length > 0 ? <pre className="eui-publish-errlog">{failure.detail.join('\n')}</pre> : undefined
+    // Only for this scene's own job: the assistant asked is this scene's, and would change the wrong one.
+    const fix = input.onFixWithAssistant
+    const ask = mine && fix !== undefined ? fixAsk(job.cause, failure.headline, failure.problems) : null
+    const fixIt: PublishAction | undefined =
+      fix === undefined || ask === null
+        ? undefined
+        : {
+            label: FIX_WITH_ASSISTANT,
+            onClick: () => {
+              input.close()
+              fix(ask)
+            }
+          }
     return state({
       family: 'outcome',
       mark: 'problem',
@@ -425,7 +442,7 @@ export function publishView(input: PublishViewInput): PublishView {
       note: <span className="eui-publish-errmsg">{failure.headline}</span>,
       evidence: failure.retryable ? detailLog : problemList(failure),
       disclosure: logShelf(job, input.attachLog),
-      actions: failure.retryable && job.retry ? { primary: { label: 'Try again', onClick: retry } } : {},
+      actions: fixIt !== undefined ? { primary: fixIt } : failure.retryable && job.retry ? { primary: { label: 'Try again', onClick: retry } } : {},
       scrimClose: true
     })
   }

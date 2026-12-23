@@ -278,6 +278,16 @@ behind Cloudflare. It stores projects and runs the assistant on the team's Claud
 - **Simple mode's chat is only the creator's to hide.** The top bar's assistant button does it at any time, playing
   included, and is remembered (`chrome.assistantOpen`); Play, Stop and a turn leave it as it is. What hands the
   assistant a request ("Ask the assistant") opens it. The whole editor's dock still gives way to a game.
+- **A failed publish that changing the scene's files gets past offers the assistant, in Simple mode.** The shell names
+  those failures (`ScenePublishResult.cause`): `too-large`, its files weigh or number too much, and `build`. Simple
+  mode has no Assets panel or code editor to fix them by hand. A refusal that removing files does not get past keeps
+  its own reason in `publish/errors.ts` and gets no button: too many parcels is `too-many-parcels`, not `too-large`,
+  so the assistant is not sent to delete files for it. "Ask the assistant to fix it" closes the dialog and
+  sends the failure as the creator's message (`fixAsk` in `publish-copy.ts`); for size, the assistant measures with
+  `deploySize` and deletes with `deleteFiles` (`docs/WEB-ASSISTANT.md`). A guest's assistant is also told the shared
+  world's size limit with its land (`[Land]`, from `GET /pool`), so it builds within it. The prompt that teaches the
+  two requests ships with the project service and the requests with the editor: redeploy the service first, or the
+  button asks an assistant that does not know them yet.
 - **Simple mode has one loading screen, from the open to the scene** (`features/editor/SceneOpening.tsx`). `SceneLoader`
   mounts it beside the editor, which attaches behind it. It leaves once the scene is paused and the camera has reached the
   avatar, or 3 s after the scene first draws if attaching takes longer. An error's own screen replaces it.

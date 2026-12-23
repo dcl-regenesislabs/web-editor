@@ -65,14 +65,20 @@ function poolRefusal(status: number, body: { error?: unknown; retryAfter?: unkno
 // an assistant turn waits for this answer before it starts
 const ZONE_ANSWER_MS = 3_000
 
-// The side, in parcels, of the square a shared world gives this account's scene. Null when the service lends it none;
-// rejects when that could not be learnt in time, since a host may leave a request pending.
-export async function sharedZoneSide(base: string, signedFetch: SignedFetch): Promise<number | null> {
-  const ask = async (): Promise<number | null> => {
+// What a shared world gives this account's scene: the side, in parcels, of its square, and the most bytes it may
+// deploy (null from a service that does not say). Null when the service lends it none; rejects when that could not
+// be learnt in time, since a host may leave a request pending.
+export interface SharedZone {
+  side: number
+  maxSceneBytes: number | null
+}
+export async function sharedZone(base: string, signedFetch: SignedFetch): Promise<SharedZone | null> {
+  const ask = async (): Promise<SharedZone | null> => {
     const response = await signedFetch(`${base}/pool`)
-    const pool = (await response.json()) as { available?: unknown; zoneSize?: unknown; error?: unknown } | null
+    const pool = (await response.json()) as { available?: unknown; zoneSize?: unknown; maxSceneBytes?: unknown; error?: unknown } | null
     if (!response.ok && pool?.error !== 'pool-unavailable') throw new Error(`status ${response.status}`)
-    return pool?.available === true && typeof pool.zoneSize === 'number' && pool.zoneSize > 0 ? pool.zoneSize : null
+    if (pool?.available !== true || typeof pool.zoneSize !== 'number' || pool.zoneSize <= 0) return null
+    return { side: pool.zoneSize, maxSceneBytes: typeof pool.maxSceneBytes === 'number' && pool.maxSceneBytes > 0 ? pool.maxSceneBytes : null }
   }
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, reject) => {

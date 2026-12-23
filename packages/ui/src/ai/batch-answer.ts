@@ -3,7 +3,7 @@
 // other edit of the batch also says. Reads answer in full: their answer is what they were sent for.
 import { modelPreviewLimit, MODEL_PREVIEW_OMITTED, object } from '@dcl-editor/contract'
 
-const READS = new Set(['outline', 'inspect', 'check', 'findSounds', 'findModels', 'findIcons', 'readThumbnail'])
+const READS = new Set(['outline', 'inspect', 'check', 'deploySize', 'findSounds', 'findModels', 'findIcons', 'readThumbnail'])
 
 export type BatchOutcome = { ok: true; result: unknown } | { ok: false; error: string }
 
