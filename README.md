@@ -240,6 +240,7 @@ them into catalog models in place; model searches run alongside scene edits.
 After UI changes, the web assistant is instructed to inspect a screenshot of an open mobile preview after
 building, fix visible layout problems and recheck. It can open **Preview → As a phone** for requested
 mobile inspection or game-runtime validation. It reports unavailable checks instead of claiming they passed.
+If the catalog is unavailable, the assistant can generate models unless you asked for catalog assets only.
 When nothing in the catalog fits, or you ask for something specific, it builds the model in code (three.js,
 run in a sandbox with no network) and saves the script next to it in `models/src/`, so "make the roof taller"
 edits and rebuilds it. On the web, when a scene needs several built models, the assistant creates a visual target

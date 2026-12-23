@@ -157,6 +157,16 @@ async function prepareInterior(signal: AbortSignal): Promise<void> {
   await buildModel({ into, code: interiorGround(groundFor(rects)), collisions: 'model' }, signal, undefined, false)
 }
 
+async function assistantCatalog(signal: AbortSignal) {
+  try {
+    return await loadModelCatalog()
+  } catch (cause) {
+    signal.throwIfAborted()
+    log.warn('Model catalog unavailable', cause)
+    throw Error('Model catalog unavailable. Skip further searches this turn. Use build_models if generated art fits the request. For catalog-only requests report the outage.')
+  }
+}
+
 const MAX_BATCH = 200
 
 function cutShort(ran: number, of: number, reason: unknown): string {
@@ -293,7 +303,7 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
   if (request.type === 'findModels') {
     if (typeof request.query !== 'string') throw new Error('findModels needs query: a few words.')
     const limit = Math.min(MAX_MODEL_MATCHES, Math.max(1, Number(request.limit ?? 8) || 8))
-    const assets = await loadModelCatalog()
+    const assets = await assistantCatalog(signal)
     const models = searchModels(assets, request.query, limit)
     let preview
     try {
@@ -348,7 +358,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     checkModelTarget(request)
     if (typeof request.id !== 'string') throw new Error('placeModel needs the id of a findModels result.')
     if (request.height !== undefined && request.scale !== undefined) throw new Error('Choose height or scale, not both.')
-    await loadModelCatalog()
+    await assistantCatalog(signal)
     const asset = modelById(request.id)
     if (asset === undefined) throw new Error('No catalog model has that id. Use findModels.')
     const rel = await importCatalogFile(asset)

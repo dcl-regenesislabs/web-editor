@@ -89,6 +89,15 @@ const catalog = [
   asset({ name: 'Rock01 Rework', category: 'nature', subcategory: 'rock', tags: ['animated', 'textured', 'low-poly', 'rock', 'stone', 'boulder', 'interactive', 'nature'], description: 'A dark low-poly rock with tap interaction animation, suitable for meadow and nature environments.', width: 1.81, height: 1, depth: 1.79, triangles: 135 })
 ]
 
+it('distinguishes a catalog outage from a search with no matches and respects the requested source', async () => {
+  const request = { type: 'findModels', query: 'scarecrow' }
+  const signal = new AbortController().signal
+  vi.mocked(loadModelCatalog).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  await expect(browserSceneRequest(request, signal)).rejects.toThrow(/catalog.*unavailable.*build_models.*catalog.only/i)
+  vi.mocked(loadModelCatalog).mockResolvedValueOnce([])
+  await expect(browserSceneRequest(request, signal)).resolves.toMatchObject({ models: [], total: 0 })
+})
+
 async function found(query: string): Promise<string[]> {
   vi.mocked(loadModelCatalog).mockResolvedValueOnce(catalog)
   const reply = await browserSceneRequest({ type: 'findModels', query }, new AbortController().signal) as { models: { name: string }[] }
