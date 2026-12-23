@@ -3,6 +3,13 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { it, expect } from 'vitest'
 import { bevelBox } from './bevel-box'
 
+it('rejects malformed procedural dimensions before exporting a broken model', () => {
+  const span = new Vector3(0, 8, 0)
+  expect(() => Reflect.apply(bevelBox, null, [0.72, span.length, 1.18, 0.045])).toThrow(/size.*length\(\)/)
+  expect(() => bevelBox(1, 1, NaN, 0)).toThrow(/size/)
+  expect(() => bevelBox(1, 1, 1, Infinity)).toThrow(/bevel/)
+})
+
 it('keeps flat panels and large radii unchanged', () => {
   expect(bevelBox(2, 1, 1, 0)).toBeInstanceOf(BoxGeometry)
   expect(bevelBox(2, 1, 1, 0.4)).toBeInstanceOf(RoundedBoxGeometry)

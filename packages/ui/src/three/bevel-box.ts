@@ -44,6 +44,11 @@ function topology() {
 
 const { signs, normals, indices } = topology()
 export function bevelBox(w: number, h: number, d: number, r: number, tiled?: 'wood' | 'surface') {
+  if (!Number.isFinite(w) || !Number.isFinite(h) || !Number.isFinite(d)) {
+    const hint = [w, h, d].some(n => typeof n === 'function') ? ' For a Vector3, call length().' : ''
+    throw Error('craft.box size needs finite [width, height, depth].' + hint)
+  }
+  if (!Number.isFinite(r)) throw Error('craft.box bevel must be a finite number.')
   const timber = tiled === 'wood'
   const scale = timber ? 1 : 1 / (Math.max(w, h, d) || 1)
   const shortest = Math.min(w, h, d)
