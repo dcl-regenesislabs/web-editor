@@ -1,4 +1,5 @@
 export const MAX_CANOPY = 96
+export const DISTRICT_WEATHER = ['clear', 'rain', 'leaves', 'snow', 'petals', 'motes', 'embers'] as const
 
 export interface DistrictPoint {
   x: number
@@ -202,7 +203,7 @@ export function districtSpec(input: unknown) {
     ['meadow', 'autumn', 'snow', 'spooky', 'desert', 'tropical', 'canyon', 'volcanic', 'alien'],
     'theme'
   )
-  const weather = choice(o.weather, ['clear', 'rain', 'leaves', 'snow'], 'weather')
+  const weather = choice(o.weather, DISTRICT_WEATHER, 'weather')
   const rise = field(o.rise, urban || natural ? 0 : 3, 0, Math.min(10, depth * 0.08), 'rise')
   if (typeof o.pond !== 'boolean' && o.pond !== undefined) throw Error('pond is a boolean')
   return {
@@ -220,6 +221,7 @@ export function districtSpec(input: unknown) {
     window,
     theme,
     weather,
+    ...(o.weatherColor === undefined ? {} : { weatherColor: color(o.weatherColor, '') }),
     rise,
     pond: o.pond === true,
     radius: planned ? 7 : field(o.radius, 7, 4, Math.min(width * 0.18, depth * 0.15, 14), 'radius'),

@@ -347,7 +347,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       build: part => buildModel(part, signal, settings, false),
       light: lightScene,
       weather: async spec => {
-        const { texture, source, svg } = weatherSource(spec)
+        const { texture, source, svg, origin } = weatherSource(spec)
         const bytes = await iconPng(svg, 64)
         const files = await dataLayerListFiles()
         if (files.includes(WEATHER_SCRIPT) || files.includes(texture)) throw Error('Weather files changed. Inspect them first.')
@@ -358,7 +358,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
         signal.throwIfAborted()
         const created = await browserSceneRequest({
           type: 'createEntity', name: WEATHER_NAME,
-          components: { Transform: { position: { x: spec.width / 2, y: 9, z: Math.max(10, spec.depth * 0.15) } } }
+          components: { Transform: { position: origin } }
         }, signal, settings)
         if (!object(created) || typeof created.id !== 'string' || created.failed || !await attachScript(created.id, WEATHER_SCRIPT, source))
           throw Error('Could not attach DistrictWeather. Inspect the weather entity and retry the attachment.')

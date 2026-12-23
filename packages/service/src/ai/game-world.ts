@@ -1,6 +1,6 @@
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
-import { districtSpec, LAND_EDGES, LANDMARK_SHAPES } from '../../../contract/src/district.ts'
+import { districtSpec, DISTRICT_WEATHER, LAND_EDGES, LANDMARK_SHAPES } from '../../../contract/src/district.ts'
 import type { RecordedDesign } from './game-plan.ts'
 import type { BrowserCall } from './types.ts'
 
@@ -32,12 +32,14 @@ export const GAME_WORLD = Type.Union([
     }, options),
     land: Type.Optional(Type.Union(['flat', 'hills', 'dunes', 'ridges', 'terraces'].map(v => Type.Literal(v)))),
     relief: Type.Optional(Type.Number({ minimum: 0, maximum: 4 })),
+    wear: Type.Optional(Type.Number({ minimum: 0, maximum: 1, description: 'Painted ground variation and worn trail edges. Default 0.8, use 0 for clean graphic surfaces.' })),
     rim: Type.Optional(Type.Number({ minimum: 0, maximum: 14 })),
     edge: Type.Optional(Type.Union(LAND_EDGES.map(v => Type.Literal(v)), {
       description: 'Use open only for intentional exits onto surrounding land. For flat edges with a play boundary set rim to 0 and omit edge.'
     })),
     seed: Type.Optional(Type.Integer({ minimum: 0, maximum: 2147483647 })),
-    weather: Type.Optional(Type.Union(['clear', 'rain', 'leaves', 'snow'].map(v => Type.Literal(v)))),
+    weather: Type.Optional(Type.Union(DISTRICT_WEATHER.map(v => Type.Literal(v)))),
+    weatherColor: Type.Optional(shade),
     canopy: Type.Optional(Type.Integer({ minimum: 0, maximum: 30, description: 'Number of tall pieces placed from models with site trees. Omit for automatic count.' })),
     spawn: Type.Optional(point), face: Type.Optional(point),
     features: Type.Optional(Type.Array(Type.Object({
@@ -64,13 +66,13 @@ export function gameWorld(plan: Record<string, unknown>, design: RecordedDesign,
       throw Error('A site places its own copies. Omit at, area, face, also and placePrefab.')
   }
   if (!object(world)) return
-  const { seed, canopy, weather, spawn, face, paths, features, winding, edge, ...custom } = world
+  const { seed, canopy, weather, weatherColor, spawn, face, paths, features, winding, edge, ...custom } = world
   const trees = sites.filter(m => m.site === 'trees').length
   const count = canopy ?? (trees ? 16 : 0)
   if (building && typeof count === 'number' && ((count > 0 && !trees) || count < trees))
     throw Error('Provide site:"trees" models for the canopy, at least one spot per model.')
   const district = {
-    ...design.footprint, setting: 'landscape', seed, canopy: count, weather, custom,
+    ...design.footprint, setting: 'landscape', seed, canopy: count, weather, weatherColor, custom,
     map: { areas: design.origins, paths, winding, features, edge, spawn, face }
   }
   districtSpec(district)

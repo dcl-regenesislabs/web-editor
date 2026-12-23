@@ -4,10 +4,20 @@ import { expect, it, vi } from 'vitest'
 import { districtSpec } from '@dcl-editor/contract'
 import { weatherSource } from './district-weather'
 
-it.each(['rain', 'snow', 'leaves'])(
+it('starts the emitter inside a small map and rejects invalid tints', () => {
+  const input = {
+    width: 8, depth: 8, weather: 'motes', setting: 'landscape',
+    custom: { ground: '#113344', path: '#aa8899', sky: { zenith: '#114455', horizon: '#ffaabb' } },
+    map: { areas: [{ name: 'Camp', x: 4, z: 4, radius: 2, height: 0 }] }
+  }
+  expect(weatherSource(districtSpec(input)).origin).toEqual({ x: 4, y: 0.75, z: 4 })
+  expect(() => districtSpec({ ...input, weatherColor: 'purple' })).toThrow(/#rrggbb/)
+})
+
+it.each(['rain', 'snow', 'leaves', 'petals', 'motes', 'embers'])(
   'keeps %s client-side and follows the player without moving past drops',
   (weather) => {
-    const { source, texture } = weatherSource(districtSpec({ weather, width: 80, depth: 96 }))
+    const { source, texture } = weatherSource(districtSpec({ weather, width: 80, depth: 96, weatherColor: '#77ddff' }))
     const compiled = ts.transpileModule(source, {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
     })
@@ -44,10 +54,20 @@ it.each(['rain', 'snow', 'leaves'])(
         simulationSpace: 1
       })
     )
-    expect(emitter.position).toEqual(create(24, 10, 21))
+    const upward = weather === 'embers' || weather === 'motes'
+    const offset = upward ? 0.75 : weather === 'petals' ? 5 : 9
+    const system = createOrReplace.mock.calls[0][1]
+    expect(system.colorOverTime.start.b).toBe(1)
+    expect(system.colorOverTime.start.r).toBeCloseTo(119 / 255)
+    if (upward || weather === 'petals') {
+      expect(system.maxParticles).toBeLessThanOrEqual(180)
+      expect(system.colorOverTime.end.a).toBe(0)
+    }
+    expect(emitter.position).toEqual(create(24, 1 + offset, 21))
+    expect(emitter).toHaveProperty('rotation.x', upward ? -90 : 90)
     player.position = create(79, 4, 2)
     instance.update()
-    expect(emitter.position).toEqual(create(70, 13, 10))
+    expect(emitter.position).toEqual(create(70, 4 + offset, 10))
     expect(createOrReplace).toHaveBeenCalledTimes(1)
   }
 )

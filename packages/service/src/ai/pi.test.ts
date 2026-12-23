@@ -1731,7 +1731,7 @@ it('builds the designed game world once before the first art order, including on
   const areas = [{ name: 'Picnic', x: 32, z: 14, height: 1, radius: 8, landmark: 'Tea cart', introduces: 'Feed your pet', mood: 'Honey sunlight' }]
   const world = {
     ground: '#91cf85', path: '#ffdda2', sky: { zenith: '#77bcdf', horizon: '#ffddb1', mist: 0.25, hour: 14, ambient: '#ffe9d1', brightness: 1 },
-    spawn: [32, 10], face: [32, 14], weather: 'leaves'
+    spawn: [32, 10], face: [32, 14], weather: 'petals', weatherColor: '#ff9ac0', wear: 0.65
   }
   const cart = { into: 'Tea cart', area: 'Picnic', at: [0, 0, 0], brief: 'Painted berry cart', surroundings: true, referenceImage: 1 }
   const palette = { base: '#955342', trim: '#f3db98', accent: '#ac1d32', metal: '#947538', light: '#ffeba9' }
@@ -1749,7 +1749,10 @@ it('builds the designed game world once before the first art order, including on
       if (r.type === 'sceneSettings') events.push('fit')
       if (r.district) {
         events.push('world')
-        expect(r).toMatchObject({ into: 'Terrain', district: { width: 128, depth: 128, custom: { sky: world.sky, ground: world.ground }, map: { areas: [{ name: 'Picnic', height: 1 }] } } })
+        expect(r).toMatchObject({ into: 'Terrain', district: {
+          width: 128, depth: 128, weather: 'petals', weatherColor: '#ff9ac0',
+          custom: { sky: world.sky, ground: world.ground, wear: 0.65 }, map: { areas: [{ name: 'Picnic', height: 1 }] }
+        } })
         return JSON.stringify({ art: r.district, spawnApplied: true, sites: { trees: 1 }, trees: [[12, 1, 15]] })
       }
       if (r.type === 'batch') {
