@@ -1,8 +1,43 @@
 import * as T from 'three'
 import { expect, it } from 'vitest'
+import { MODEL_LIMITS } from './protocol'
 import { craft, prepareCraft } from './craft'
 import { canopy, shell } from './craft-surfaces'
 import { mergeStatic, toSceneAxes } from './build-passes'
+
+it('keeps the hero smooth while fitting a dense trail of small fittings in one model', () => {
+  const root = new T.Group()
+  const kit = craft(root, [])
+  const trim = kit.smallParts()
+  const color = '#558866'
+  const hero = kit.oval(root, color, [0, 1, 0], 0.75)
+  const triangles = (mesh: T.Mesh) => mesh.geometry.index!.count / 3
+  const fittings = (tools: typeof trim) => [
+    tools.oval(root, color, [1, 0, 0], [0.08, 0.1, 0.08]),
+    tools.ring(root, color, [1, 0, 0], 0.08, 0.01, 'x'),
+    tools.rod(root, color, [0, 0, 0], [0, 1, 0], 0.02),
+    tools.wire(root, color, [[0, 0, 0], [0.2, 0.1, 0], [0.4, 0, 0]], [0.02, 0.04, 0.01]),
+    tools.turn(root, color, [0, 0, 0], [[0, 0], [0.1, 0.1], [0, 0.2]])
+  ]
+  const full = fittings(kit)
+  const light = fittings(trim)
+  const cost = (parts: T.Mesh[]) => triangles(hero) + 180 * parts.reduce((sum, part) => sum + triangles(part), 0)
+  expect(cost(full)).toBeGreaterThan(MODEL_LIMITS.triangles)
+  expect(cost(light)).toBeLessThan(MODEL_LIMITS.triangles)
+  expect(triangles(hero)).toBe(360)
+  for (const [i, mesh] of light.entries()) {
+    expect(triangles(mesh)).toBeLessThan(triangles(full[i]))
+    expect(mesh.material).toBe(hero.material)
+    expect(mesh.position.equals(full[i].position)).toBe(true)
+    expect(mesh.quaternion.equals(full[i].quaternion)).toBe(true)
+    expect(mesh.geometry.getAttribute('normal').array.every(Number.isFinite)).toBe(true)
+    expect(mesh.geometry.getAttribute('uv').array.every(Number.isFinite)).toBe(true)
+    const box = new T.Box3().setFromObject(mesh)
+    const target = new T.Box3().setFromObject(full[i])
+    expect(box.min.distanceTo(target.min)).toBeLessThan(0.01)
+    expect(box.max.distanceTo(target.max)).toBeLessThan(0.01)
+  }
+})
 
 it('lofts smooth outward normals across the seam, also for vertical profiles', () => {
   for (const end of [

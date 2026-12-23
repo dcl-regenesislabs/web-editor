@@ -304,8 +304,10 @@ See the [assistant guide](docs/WEB-ASSISTANT.md#tools-and-lifecycle) for worker 
 
 Parallel model writers also receive construction and surface-finish guidance: shell
 thickness, openings, joined parts and material choices appropriate to paint, bare
-metal, ceramic or timber. These instructions require visual validation; they do
-not establish a realism guarantee.
+metal, ceramic or timber. Writers can use `smallParts()` for repeated fittings
+while keeping the full curves on close-up features. Steel and brass share the
+same brushed grain, with separate colors and reflectivity. Check the result
+from the gameplay camera.
 A prop the scene repeats is one model: its `also` lists the other targets, and the editor
 places the one file on each like `into` (a primitive loses its mesh, material, collider
 and scale), with the model's collisions or the target's own. A target that cannot take

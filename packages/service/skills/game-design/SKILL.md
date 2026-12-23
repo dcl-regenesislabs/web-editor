@@ -53,7 +53,9 @@ a recognizable, living setting. In place give camera distances and sightlines.
 In `look` describe what makes the style recognizable. Set `palette` and
 `direction` on the plan so every model writer shares colors, proportions,
 materials, light and motifs. Use `referenceImage` to point each relevant
-model at the matching attachment. Spend detail where players get close.
+model at the matching attachment. In each brief describe the shape seen on
+approach and one identifying construction or growth detail. Give nearby
+pieces a shared scale cue. Spend detail where players get close.
 Include models for the surrounding world in the same order. Use `site:"trees"`
 for repeated tall silhouettes and `site:"cover"` for small ground clusters.
 Vary silhouette, age or condition among repeated pieces and group them where
