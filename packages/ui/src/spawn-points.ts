@@ -6,8 +6,10 @@
 //
 // Sent at boot and again on every re-attach: a fresh editor-scene instance
 // starts with an empty spawn list.
-import { launchParam, baseParcelCorner, patchLaunchParams } from './boot/launch-params'
-import { sendToScene } from './engine/bus'
+import { state } from '@scene/state'
+import { launchParam, baseParcelCorner, patchLaunchParams, spawnMove } from './boot/launch-params'
+import { sceneRpc, sendToScene } from './engine/bus'
+import { entryMode } from './features/editor/entry-mode'
 
 // An axis is either a coordinate or a [min, max] range — both shift by the same
 // offset; anything else is left exactly as authored.
@@ -58,4 +60,14 @@ export function sendSpawnPoints(): void {
 export function updateSpawnPoints(spawn: string, spawnPoints: string): void {
   patchLaunchParams({ spawn, spawnPoints })
   sendSpawnPoints()
+  previewArrival()
+}
+
+export function previewArrival(): void {
+  if (!state.frozen || state.camMode !== 'none' || !entryMode()) return
+  // Leave the first Play move pending even if the creator walks away while editing.
+  const arrival = spawnMove()
+  if (arrival?.length === 6) {
+    void sceneRpc('movePlayerTo', arrival).catch(error => console.warn('[editor-ui] could not preview arrival', error))
+  }
 }

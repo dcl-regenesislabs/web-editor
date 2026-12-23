@@ -209,6 +209,8 @@ tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to
 Decentraland and use the assistant when the hosting service has enabled it.
 For a new game the assistant plans the opening, world, actions, progression and art together.
+Simple mode shows the authored arrival when a scene opens or its starting view changes.
+Play starts there again. Advanced mode keeps your editing camera.
 Describe the mood, materials and silhouettes you want, or attach a reference image.
 The first models can share a palette and art direction that carry over to later edits.
 If the assistant asks you to reload an older tab, reopen the editor before building custom terrain.
