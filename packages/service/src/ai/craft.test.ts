@@ -225,6 +225,23 @@ it.each(['retry', 'rewrite', 'new turn', 'delete', 'replace', 'another target'])
   }
 )
 
+it.each([102000, 160000])('uses a second small edit only after a measured improvement to %i triangles', async triangles => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'make(24)', usage })).mockResolvedValueOnce({ text: 'make(72)', usage })
+  const revise = vi.fn<ModelWriter>(async () => ({ text: JSON.stringify({ finding: 'fewer segments', edits: [['48', '40']] }), usage }))
+    .mockResolvedValueOnce({ text: JSON.stringify({ finding: 'fewer segments', edits: [['72', '48']] }), usage })
+  const refused = (n: number) => Error(`The model exceeds the authoring limits (triangles ${n} > 100000); simplify it and build again.`)
+  const call = vi.fn(async (_tool: string, _args: Record<string, unknown>) => JSON.stringify({ id: '512', model: 'models/lamp.glb', clips: [] }))
+    .mockRejectedValueOnce(refused(160000)).mockRejectedValueOnce(refused(triangles))
+  const builds = createModelBuilds({ call, write, revise })
+  await builds.tool.execute('order', { style: 'brass', models: [{ into: 'Lamp', brief: 'Night lantern' }] }, undefined, undefined, {} as never)
+  await builds.settled()
+  const progress = triangles < 160000
+  expect(write).toHaveBeenCalledTimes(progress ? 1 : 2)
+  expect(revise).toHaveBeenCalledTimes(progress ? 2 : 1)
+  expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { code: progress ? 'make(40)' : 'make(24)' } })
+  expect(builds.takeReport()?.text).toContain('built')
+})
+
 it.each(['standard', 'high', 'rewrite'])('tries a focused correction before a full retry (%s)', async mode => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'make(2)', usage }))
     .mockResolvedValueOnce({ text: 'make(5)', usage })
@@ -314,15 +331,18 @@ it('names the copies of a refused building and keeps its lot size and triangles 
   expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { into: '700', also: others } })
 })
 
-it('keeps the cover passable and its triangle target through a same-turn repair', async () => {
+it.each([
+  'The model script failed: wrong height',
+  'The model exceeds the authoring limits (materials 20 > 16); simplify it and build again.'
+])('keeps cover passable and its triangle target through a same-turn repair of %s', async reason => {
   const sites = village()
   const write = async () => ({ text: 'const variants = [plant()]', usage })
   const call = vi.fn(async (_tool: string, _args: Record<string, unknown>) =>
     JSON.stringify({ id: '700', model: 'models/reeds.glb', stats: { triangles: 3500 } }))
     .mockResolvedValueOnce(JSON.stringify({ results: [{ ok: true, result: { id: '700' } }] }))
-    .mockRejectedValueOnce(Error('The model script failed: wrong height'))
-    .mockRejectedValueOnce(Error('The model script failed: wrong height'))
-    .mockRejectedValueOnce(Error('The model script failed: wrong height'))
+    .mockRejectedValueOnce(Error(reason))
+    .mockRejectedValueOnce(Error(reason))
+    .mockRejectedValueOnce(Error(reason))
   const revise = async () => ({ text: JSON.stringify({ finding: 'Height', edits: [] }), usage })
   const builds = createModelBuilds({ call, write, revise, sites: () => sites })
   const order = async (into: string, first = false) => {

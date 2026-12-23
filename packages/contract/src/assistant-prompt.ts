@@ -4,6 +4,7 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   THREE is r180; addons has
   RoundedBoxGeometry, mergeGeometries, mergeVertices, Brush/Evaluator/ADDITION/SUBTRACTION/INTERSECTION
   (three-bvh-csg; brushes need MeshStandardMaterial), plus canvas(w,h): OffscreenCanvas.
+  This worker has no document or DOM. Draw on addons.canvas(w,h).
   Use power-of-two textures up to 1024 px per side, even for AAA models. Both modes export at that limit.
   Reserve larger high-detail canvases (up to 4096 px) for deliberate downsampling. Review the resized maps in the GLB.
   Use CanvasTexture with SRGBColorSpace for colour maps. No imports, lights, cameras or async.

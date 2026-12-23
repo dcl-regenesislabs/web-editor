@@ -10,7 +10,7 @@ import type { AgentSession, ModelRuntime, ToolDefinition } from '@earendil-works
 import { ASSISTANT_EFFORT, isModelScriptPath, object } from '../../../contract/src/assistant.ts'
 import { HIGH_DETAIL_PROMPT, MODEL_WRITER_PROMPT } from './model-writer-prompt.ts'
 import { MODEL_PREVIEW_OMITTED, modelPreviewLimit, type EditorToolContent, type ModelPreview } from '../../../contract/src/editor-tools.ts'
-import { HIGH_DETAIL_LIMITS, MODEL_LIMITS, modelBuildTimeout } from '../../../contract/src/model-budget.ts'
+import { HIGH_DETAIL_LIMITS, MODEL_LIMIT_ERROR, MODEL_LIMITS, modelBuildTimeout } from '../../../contract/src/model-budget.ts'
 import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCollisionMode, type ModelCopy } from '../../../contract/src/model-placement.ts'
 import { deliverModel, missingRequiredClips, shortBuildDetail } from './model-delivery.ts'
 import { modelAssignment, type RecordedDesign } from './game-plan.ts'
@@ -103,6 +103,18 @@ function scriptOf(reply: string): string {
 
 function refusalTurn(reason: string): WriterTurn {
   return { role: 'user', text: `The editor refused that script: ${reason}\nReply with the whole corrected script.` }
+}
+
+function closerToLimits(previous: string, current: string) {
+  function excess(message: string) {
+    if (!message.startsWith(MODEL_LIMIT_ERROR)) return []
+    return [...message.matchAll(/(triangles|materials|textures|largestTexture) (\d+) > (\d+)/g)]
+      .map(([, name, actual, limit]) => [name, Number(actual) - Number(limit)] as const)
+  }
+  const before = new Map(excess(previous))
+  const after = excess(current)
+  return after.length > 0 && after.every(([key, n]) => n <= (before.get(key) ?? 0)) &&
+    (after.length < before.size || after.some(([key, n]) => n < (before.get(key) ?? 0)))
 }
 
 // how many of the model's other targets show it, and why any does not: each reason once, as one runs to 200 characters
@@ -301,12 +313,13 @@ export function createModelBuilds(options: {
       return result
     }
     let attempts = ATTEMPTS
+    let improving = false
     for (let attempt = 1; attempt <= attempts; attempt++) {
       let code = ''
       const writerStart = performance.now()
       try {
         const source = attempt === 1 && original ? original : rejectedDraft
-        if (source && options.revise && attempt <= ATTEMPTS) {
+        if (source && options.revise && (attempt <= ATTEMPTS || improving)) {
           const correction = attempt === 1 && original ? 'Saved source' : `Fix the editor rejection: ${detail}\nRejected source`
           try {
             const patch = await options.revise([turns[0], { role: 'user', text: correction + ':\n' + source }], signal)
@@ -315,7 +328,7 @@ export function createModelBuilds(options: {
             const edited = applyReview(source, patch.text).code
             if (edited !== source && edited.trim() && edited.length <= 60_000) {
               code = edited
-              // A rejected patch should not consume the last full rewrite.
+              // Keep one final attempt for a rewrite or a second edit with measured progress.
               if (attempt === ATTEMPTS) attempts++
             }
           } catch (error) {
@@ -415,6 +428,7 @@ export function createModelBuilds(options: {
       } catch (error) {
         const refusal = error instanceof Error ? error.message : String(error)
         rejectedDraft = code
+        improving = closerToLimits(detail, refusal)
         detail = shortBuildDetail(refusal)
         if (refusal.includes(MODEL_TARGET_HAS_ATTACHMENTS)) return finish({ into, ok: false, placed, detail, ms: Date.now() - started, attempts: attempt })
         if (signal.aborted) break
@@ -422,7 +436,7 @@ export function createModelBuilds(options: {
       }
     }
     if (options.revise && !signal.aborted && !script && !placed && rejectedDraft && rejectedDraft.length <= 60_000 &&
-      /^[1-9]\d*$/.test(target) && detail.includes('The model script failed:')) {
+      /^[1-9]\d*$/.test(target) && (detail.includes('The model script failed:') || detail.startsWith(MODEL_LIMIT_ERROR))) {
       const oldest = rejectedSources.keys().next()
       if (rejectedSources.size >= MAX_MODEL_BUILDS && !oldest.done) rejectedSources.delete(oldest.value)
       rejectedSources.set(target, { code: rejectedDraft, reason: detail, ...quality, triangles, collisions, placedBrief, cover })

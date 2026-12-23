@@ -39,7 +39,9 @@ scene, and reload the editor after changing the bundle.
   can edit the generated source. The editor checks the source hash, model path and animation
   tracks before applying the revision. A failed review leaves the first export available.
 - A correction can use a short patch against a saved script or a rejected draft. An ambiguous patch falls back to a full draft.
-  After two script errors, the report can offer a retry on a confirmed entity ID. Request
+  When a patch reduces the measured excess without worsening another limit, the final
+  attempt can use another patch. After script or model limit errors, the report can
+  offer a retry on a confirmed entity ID. Request
   that ID again in the same turn without a new placement or saved script to patch the
   failed source. Repeat the brief, clip names and any copies. The service retains up to
   16 rejected drafts in memory for this turn only. It schedules no extra attempts on its own.
