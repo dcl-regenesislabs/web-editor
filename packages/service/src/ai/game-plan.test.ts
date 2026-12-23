@@ -37,6 +37,21 @@ it('distinguishes new games from planning, props and edits', () => {
   }
 })
 
+it('treats a standalone game brief as a request to build, leaving questions and assets alone', () => {
+  for (const text of [
+    'A cozy tropical farming game on a little island. Grow pineapples.',
+    'Make me a swashbuckling pirate treasure hunt at sunset.',
+    'Build a treasure hunt with two hidden keys.',
+    'An arcade game where you deliver parcels',
+    'Create a new escape room in a haunted house.'
+  ]) expect(requestsNewGame(text), text).toBe(true)
+  for (const text of [
+    'A game menu with a new icon', 'A map for my treasure hunt', 'A cozy farming game?',
+    'Make a game plan', 'Make a treasure hunt map', 'Build a prop for a game',
+    'Explain how to make an escape room', 'Make a door to the escape room'
+  ]) expect(requestsNewGame(text), text).toBe(false)
+})
+
 it('reads a new game whose goal follows a colon, a dash or "to"', () => {
   for (const text of [
     // the example Simple mode offers (SIMPLE_EXAMPLES in the ui's chat-helpers.ts)

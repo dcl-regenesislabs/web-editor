@@ -902,6 +902,20 @@ it('keeps a new game read-only through a failed design and dispatches ready jobs
   expect(sent.sort()).toEqual(['build', 'scene_request', 'scene_request', 'write_file'])
 })
 
+it('holds a prefab import until a treasure hunt has a shared design', async () => {
+  const sent: string[] = []
+  const prefab = { action: 'import_prefab', ref: 'pickup' }
+  const plan = { ...DESIGN, world: 'existing', defer: { models: 'Use the catalog', modules: 'Need pickup parameters' } }
+  const turn = await gameTurn([...asks([
+    ['asset_request', prefab], ['plan_game', plan], ['asset_request', prefab]
+  ]), fauxAssistantMessage('Done.')], (tool, args) => {
+    sent.push(tool)
+    return answered(tool, args)
+  }, [], undefined, 'Make a pirate treasure hunt on a rocky cove.')
+  expect(turn.errors).toEqual([expect.stringContaining('accepted plan_game')])
+  expect(sent).toEqual(['asset_request'])
+})
+
 it('leaves an ordinary edit writable after the plan it recorded on its own is refused', async () => {
   const { place: _place, ...placeless } = DESIGN
   const sent: string[] = []
