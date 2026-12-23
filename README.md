@@ -261,6 +261,10 @@ photo-scanned materials (stone, brick, wood, metal, grass, snow and white oak; C
 Color, normal and packed roughness/metalness maps are stored once in `models/materials/`
 as `T_<Name>_D.jpg`, `T_<Name>_N.jpg` and `T_<Name>_RM.png`. Each surface uses three shared textures;
 `finish:false` omits the finish map, and `relief:false` omits the normal map.
+When you publish a World, generated models can also share identical embedded PNG or JPEG
+maps in `models/materials/`. The editor checks for exact matches and keeps small swatches
+inline. It leaves the editable models, Play and exported project ZIP unchanged. The publish
+size estimate includes the shared files. Ignore rules in `.dclignore` still apply.
 The assistant reports the scene’s placed textures after generating or replacing a model. A previous
 model counts while another entity still uses it. Exceeding the scene recommendation is a warning.
 Material warnings recommend reusing model files; identical colors in separate exports still count separately.
