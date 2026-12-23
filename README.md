@@ -388,7 +388,7 @@ and paths. Designed worlds save their sky, fog and lighting on the scene root.
 Villages, cities and invented worlds are designed for each request: `custom` colors build the land, paths, sky,
 mist and weather, and the assistant then designs every building, tree, lamp and plant for that world and names a `site` for each in `build_models`. The editor
 places the copies and divides the scene's triangles between them ([how it works](docs/SCENE-GENERATION.md#worlds-with-their-own-look)).
-For rain, snow or leaves it attaches `src/scripts/DistrictWeather.ts` and a sprite under
+For rain, snow, leaves, petals, motes or embers it attaches `src/scripts/DistrictWeather.ts` and a sprite under
 `assets/weather/`. The client runs a particle emitter near the player in Play. Existing projects
 keep their authored weather. Model writers receive the shared palette and route. Use explicit terrain
 and custom geometry for existing layouts. Omit the seed to get a new layout. The generated
@@ -396,7 +396,9 @@ source records the seed used for that layout.
 
 For new outdoor games, `plan_game.world` builds terrain, paths, a custom sky,
 lighting, weather and spawn on untouched starter land. It uses the game's footprint,
-area heights and routes, including forks and loops. Bevy renders fog by distance
+area heights and routes, including forks and loops. Painted paths blend into the
+ground and small props grow in groups along the route. Set `world.wear` to 0
+for crisp edges and use `world.weatherColor` to tint particles. Bevy renders fog by distance
 when the player has fog enabled. A separate perimeter keeps the player on the terrain.
 Single-scene Bevy realms hide the surrounding landscape for these closed maps.
 Use `world.edge: "open"`

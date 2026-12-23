@@ -31,7 +31,10 @@ specific prompt. The mood should survive when the HUD is hidden.
   the horizon band (`sky.rim`) and the lower sky (`sky.nadir`) to the setting.
   Control clouds with `clouds:{color,opacity,speed}` in the sky. Opacity 0
   clears them. Speed 0 holds them still. Choose `weather` from clear, rain,
-  snow or leaves.
+  snow, leaves, petals, motes or embers. Tint particles with `weatherColor`
+  in #rrggbb. Petals tumble down, motes drift near the ground and embers rise.
+  Let quiet or barren places stay still. Set `wear` from 0 to 1 for painted
+  ground and path edges (0 for clean graphic lines, default 0.8).
 - Place `spawn:[x,z]` in the first area and `face:[x,z]` toward the first action.
   The editor sets the starting height and camera. Reserve standing room.
 - Omit `paths` for gentle bends through successive areas, or set `winding:false`
@@ -48,7 +51,10 @@ specific prompt. The mood should survive when the HUD is hidden.
   play above 3.3 m and the spawn inland.
 - In the same plan, give each family of tall forms a model with `site:"trees"`.
   Choose `world.canopy` up to 30 spots, shared across those models. Use
-  `site:"cover"` for clusters on the open ground. Keep both clear of gameplay
+  `site:"cover"` for groups along paths and around places. Tie variants to
+  the first areas in order, like fallen blossoms by an orchard and empty
+  seed pods by an abandoned mill. Keep essential clues at explicit positions.
+  Keep both clear of gameplay
   by omitting at, area, face and also. Use `surroundings:true` and `at` for
   specific scenic pieces. Plan a skyline that belongs to the same world.
 

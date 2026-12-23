@@ -131,14 +131,28 @@ can connect them across a warm hillside with these fields.
 
 The plan builds the custom district on untouched starter terrain using the
 game's map. Include a model with `site: "trees"` for tall scenery and one
-with `site: "cover"` to scatter small clusters. The editor keeps the areas
-and their connecting paths free of both. `world.canopy` sets the number of
+with `site: "cover"` for groups of props along the route. Give the variants
+local details in area order. For example, a trail from a workshop to a wreck
+might start with coils of rope and end in splintered boards. Areas favor the
+corresponding variant when available. Place essential clues explicitly.
+The editor keeps the areas and paths clear. `world.canopy` sets the number of
 tall pieces, up to 30. These jobs share the first art order with the playable
 pieces. Set `palette` (base, trim, accent, metal, light) and `direction`
 (forms, materials, lighting, surfaces, motifs, motion) on the plan. Later model
 orders inherit them. Use `referenceImage` on each relevant model to select
 an attachment from this turn, starting at 1. Use `world: "existing"` to keep authored land or `world: "interior"`
 for an enclosed setting. Saved scripts from earlier versions still run.
+
+On a painted game map, `world.wear` controls ground variation and trail
+edges from 0 (clean lines) to 1 (strongest wear). The default is 0.8. The
+ground and paths share one color map. Scanned or custom surface materials
+keep their own textures. Rebuilding saved terrain and cover scripts applies
+the new paint and placement rules. Already exported models stay unchanged.
+
+For motion, set `world.weather` to `petals`, `motes`, `embers`, `rain`, `leaves`
+or `snow` and optionally tint the particles with `world.weatherColor` in #rrggbb.
+Petals drift down, motes float just above ground and embers rise. The SDK
+emitter follows the player in Play. Omit weather or use `clear` for still air.
 
 The terrain carries an invisible perimeter just inside the four edges, even when
 the scene has extra parcels. Fog has no effect on movement. Set `rim: 0`
