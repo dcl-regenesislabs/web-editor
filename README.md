@@ -223,11 +223,10 @@ Describe the mood, materials and silhouettes you want, or attach a reference ima
 The first models can share a palette and art direction that carry over to later edits.
 The design can include a physical reference, such as how ribs join the hull of a ship,
 and specify matching finishes and texture scale across the scene.
-For riding and racing games, the road builder and gameplay scripts can use one
-course for distances, grades, turns and banking. A chase camera, the racers and
-the road surface can all follow the same path. In riding games the assistant
-plans movement clips for your own Decentraland avatar and models the gear
-separately, so your wearables can stay visible while you ride.
+For physical actions the assistant plans movement or gestures for your own
+Decentraland avatar, so your wearables can stay visible. Equipment is modeled
+separately. Games with a continuous track can share distances, slopes and
+turns between the road, the players and the camera.
 If the assistant asks you to reload an older tab, reopen the editor before building custom terrain.
 It checks the build and scene in edit mode. Play and phone previews stay under your control.
 Parcel changes load the new preview during the same turn, so it can keep building.
@@ -498,18 +497,21 @@ player for the opening third-person camera. For a varied skyline, put two
 `site: "trees"` models with different shapes in the same plan. They share
 the available spots and triangle budget. Mark hand-placed
 scenery with `surroundings: true` or explain existing coverage in `defer.surroundings`.
-New game plans declare `bindings.locomotion`. Ordinary travel uses `onFoot`,
-and remotely operated devices use `remote`. Custom travel lists the movement
-action IDs and any gear target. Before starting writers the editor checks
-that each listed action has a movement clip on the player. Work Station and
-Resource Node can play bundled motions. For other physical actions the editor
-imports a matching catalog clip or [builds a custom pose](docs/EMOTES.md)
-on the player's rig in the browser. Writers receive the actual clip paths,
-equipment contacts and feedback cues. Edits reuse resolved clips for unchanged
-action IDs. A new clip action requires a full plan with `avatarMotions`.
+When building a game, each action in `bindings.actions` defaults to an
+animation on the player. Work Station and Resource Node can play bundled
+motions. For other physical actions the editor imports a matching catalog
+clip or [builds a custom pose](docs/EMOTES.md) on the player's rig.
+Controllers can use `createMovementClock()` from `./runtime/ride` to step
+custom movement using the time reported by the engine.
+Use `avatar: "walk"` for standard travel, `"ui"` for menu commands and
+`"world"` for automatic events. Writers receive the clip paths, equipment
+contacts and feedback cues. Edits reuse resolved clips for unchanged action
+IDs. A new clip action requires a full plan with `avatarMotions`.
 Static checks look for playback, permissions and cleanup, including the clip
-assigned to the player and release of `AvatarMovement`. They cannot verify
-that a controller runs or that the avatar touches a moving prop.
+assigned to the player and release of `AvatarMovement`. The assistant also
+checks edited scripts for incorrectly capitalized calls on common named
+SDK math imports. These checks cannot verify that a controller runs or that
+the avatar touches a moving prop. See [how we evaluate gameplay](docs/GAMEPLAY-QUALITY.md).
 On mobile, actions and Work Stations can stop a loop even when Godot
 omits the emote reply. Moving poses still depend on Bevy’s `AvatarMovement`.
 The assistant designs the world before choosing its footprint. Area distances and
