@@ -5,6 +5,7 @@
 // taken, the money goes back. A Shop's catalog is a price list, "Iron Pickaxe > 50, Torch > 5", read by
 // ./walletRules' parsePrices.
 import { sansTextWidth } from './dclModalLayout'
+import { LABEL_SIDES } from './textFit'
 import { nextPrice, type UpgradeDef } from './upgradeRules'
 
 export type PurchaseRefusal = 'unknown' | 'no-wallet' | 'short' | 'no-room'
@@ -110,7 +111,7 @@ export function shopColumnNeeds(rows: ReadonlyArray<{ label: string; level?: str
     name = Math.max(name, sansTextWidth(row.label, font), sansTextWidth(row.level ?? '', shopLevelFont(font)))
     price = Math.max(price, sansTextWidth(row.price === null ? maxText : shopPriceText(row.price, currency), font))
   }
-  return { name, price: price + coin.size + coin.space }
+  return { name: name + LABEL_SIDES, price: price + coin.size + coin.space + LABEL_SIDES }
 }
 
 /** A row's price, as the window writes it: "50 COINS". */

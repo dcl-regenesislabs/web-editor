@@ -11,12 +11,12 @@ vi.mock('@dcl/sdk/ecs', () => ({
 vi.mock('@dcl/sdk/network', () => ({ isServer: () => false }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => false }))
 vi.mock('~runtime/timeSync', () => ({ initTimeSync: () => {}, getServerTime: () => Date.UTC(2026, 0, 1, 12), isTimeSyncReady: () => true }))
-vi.mock('~runtime/uiTheme', () => ({ UI_CANVAS: { virtualWidth: 1920, virtualHeight: 1080 }, sceneUiTheme: () => createUiTheme() }))
+vi.mock('~runtime/uiTheme', () => ({ UI_CANVAS: { virtualWidth: 1920, virtualHeight: 1080 }, sceneUiTheme: () => createUiTheme(), sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1 }) }))
 vi.mock('@dcl/sdk/react-ecs', () => ({
   default: { createElement: (component: unknown, props: unknown, ...children: unknown[]) => ({ component, props, children }) },
   UiEntity: 'entity', Label: 'label'
 }))
-vi.mock('~runtime/hudLayout', () => ({ addHudItem: (slot: string, render: () => unknown) => { host.items.push({ slot, render }); return () => {} } }))
+vi.mock('~runtime/hudLayout', () => ({ HUD_COLUMN_WIDTH: 340, HUD_GAP: 12, addHudItem: (slot: string, render: () => unknown) => { host.items.push({ slot, render }); return () => {} } }))
 
 it('places two clocks in their own screen columns, each with its own label', () => {
   const first = new ServerClock('', 512 as Entity, 'FIRST', true, '2D UI', 'top left')

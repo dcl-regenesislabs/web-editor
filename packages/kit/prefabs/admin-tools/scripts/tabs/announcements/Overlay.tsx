@@ -1,10 +1,14 @@
-import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
+import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import type { Entity } from '@dcl/sdk/ecs'
+import { DclCloseButton, DclToast } from '~runtime/dclKit'
 import { TextAnnouncements as TextAnnouncementsComponent } from '../../components'
 import type { AdminToolsValue } from '../../components'
 import type { AdminState } from '../../state'
-import { announcementIcons } from './icons'
 import { announcementUi, recordAnnouncement } from './state'
+
+const WIDTH = 520
+const CLOSE = 48
+const GAP = 8
 
 export interface AnnouncementOverlayProps {
   self: Entity
@@ -26,7 +30,6 @@ export function AnnouncementOverlay(props: AnnouncementOverlayProps): ReactEcs.J
 
   if (announcementUi.dismissed.has(announcement.id)) return null
 
-  const icons = announcementIcons(props.assetBase)
   const author = announcement.author ?? ''
   const showAuthor =
     props.config.textAnnouncementControl.showAuthorOnEachAnnouncement && author !== ''
@@ -42,52 +45,11 @@ export function AnnouncementOverlay(props: AnnouncementOverlayProps): ReactEcs.J
         height: '100%'
       }}
     >
-      <UiEntity
-        key={announcement.id}
-        uiTransform={{
-          flexDirection: 'column',
-          width: 400,
-          height: 150,
-          margin: { bottom: 10 },
-          padding: { top: 10, right: 10, bottom: 10, left: 10 },
-          pointerFilter: 'block'
-        }}
-        uiBackground={{ color: { r: 0.15, g: 0.15, b: 0.15, a: 0.95 } }}
-      >
-        <UiEntity
-          uiTransform={{ alignSelf: 'center', justifyContent: 'center', width: 50, height: 50 }}
-          uiBackground={{
-            textureMode: 'stretch',
-            texture: { src: icons.chatMessage },
-            color: { r: 1, g: 1, b: 1, a: 1 }
-          }}
-        />
-        <Label
-          value={announcement.text}
-          fontSize={18}
-          uiTransform={{ width: '100%', flexGrow: 1 }}
-        />
-        {showAuthor ? (
-          <Label
-            value={`- ${author}`}
-            fontSize={14}
-            color={{ r: 0.7, g: 0.7, b: 0.7, a: 1 }}
-            textAlign="bottom-right"
-            uiTransform={{ width: '100%' }}
-          />
-        ) : null}
-        <UiEntity
-          uiTransform={{
-            width: 24,
-            height: 24,
-            positionType: 'absolute',
-            position: { top: 5, right: 5 }
-          }}
-          uiBackground={{ textureMode: 'stretch', texture: { src: icons.close } }}
-          onMouseDown={() => {
-            announcementUi.dismissed.add(announcement.id)
-          }}
-        />
+      <UiEntity key={announcement.id} uiTransform={{ width: WIDTH + CLOSE + GAP, flexDirection: 'row', alignItems: 'center', margin: { bottom: 96 }, pointerFilter: 'none' }}>
+        <DclToast id="announcement" message={showAuthor ? `${announcement.text} — ${author}` : announcement.text} width={WIDTH} />
+        <UiEntity uiTransform={{ width: CLOSE, height: CLOSE, margin: { left: GAP }, pointerFilter: 'none' }}>
+          <DclCloseButton id="announcement-close" size={CLOSE} onPress={() => { announcementUi.dismissed.add(announcement.id) }} />
+        </UiEntity>
       </UiEntity>
     </UiEntity>
   )

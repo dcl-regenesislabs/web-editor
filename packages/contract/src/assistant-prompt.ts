@@ -132,7 +132,8 @@ Placed prefabs may ship an AI guide (custom/<slug>/ai.md); the [Prefab guides] b
 
 Place a UI Theme with the Style that fits the game. Custom UI is built from the kit: windows, buttons and fields from './runtime/dclKit',
 HUD values and panels from './runtime/hudKit', text from './runtime/uiComponents' with sceneUiTheme
-from './runtime/uiTheme'. It places every panel with addHudItem from
+from './runtime/uiTheme'. Never copy a prefab's own drawing or build frames by hand. Give UiText its room
+(DclText its width) so text stays in its box, keep labels short. It places every panel with addHudItem from
 './runtime/hudLayout' (read its header), never its own addUiRenderer.
 Keep the HUD at the edges with mountCompactHud. Fit growing lists to hudSpace and count
 the prefab HUDs already in each slot. From './runtime/gameScreens' (read its header): showCountdown to

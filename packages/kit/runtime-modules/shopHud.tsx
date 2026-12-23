@@ -16,7 +16,7 @@ import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { PointerLock, engine, type Entity } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
-import { DclButton, DclModal, DclText, dclButtonWidth, dclKitPalette, dclModalSize, dclModalSizes, dclRowText, showDclToast } from './dclKit'
+import { DclButton, DclModal, DclText, dclButtonWidth, dclKitPalette, dclModalSize, dclModalSizes, dclRowText, styledModalSizes, type DclModalSize, showDclToast } from './dclKit'
 import { addInteractions } from './interactPrompt'
 import { localPlayerPosition } from './playerPositions'
 import { entityWorld } from './sceneNames'
@@ -24,7 +24,8 @@ import { buyFrom, shopCurrency, shopItems, shopUpgrades, type BuyReason } from '
 import { mountWindow } from './uiWindow'
 import { canAfford, myAddress } from './wallet'
 import { dclPalette } from './pure/dclUi'
-import { fitText } from './pure/dclModalLayout'
+import { fontWidth } from './pure/uiTheme'
+import { sceneUiShape } from './uiTheme'
 import { levelLine, purchaseNotice, shopCoin, shopColumnNeeds, shopLayout, shopLevelFont, shopPriceText, shopRows } from './pure/shopRules'
 import { upgradeKey } from './pure/upgradeRules'
 import { myLevel } from './upgrades'
@@ -107,22 +108,21 @@ function ShopRow(props: { id: string; label: string; level: string; priceText: s
   const palette = dclKitPalette()
   const { size: font, face } = dclRowText(dclModalSizes().body)
   const { size: coin, space } = shopCoin(font)
-  const name = fitText(props.label, props.columns.name, font, 1).text
   const priceText = props.priceText
   const priceWidth = props.columns.price - coin - space
   return <UiEntity uiTransform={{ elementId: props.id, width: '100%', height: props.height, flexShrink: 0, flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
     {props.level === ''
-      ? <DclText id={`${props.id}-name`} value={name} size={font} font={face} color={palette.title} width={props.columns.name} height={props.height} align="middle-left" />
+      ? <DclText id={`${props.id}-name`} value={props.label} size={font} font={face} color={palette.title} width={props.columns.name} height={props.height} align="middle-left" />
       : <UiEntity uiTransform={{ width: props.columns.name, height: props.height, flexShrink: 0, flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
-        <DclText id={`${props.id}-name`} value={name} size={font} font={face} color={palette.title} width={props.columns.name} height={Math.round(font * 1.3)} align="middle-left" />
-        <DclText id={`${props.id}-level`} value={fitText(props.level, props.columns.name, shopLevelFont(font), 1).text} size={shopLevelFont(font)} font={face}
-          color={palette.muted} width={props.columns.name} height={Math.round(shopLevelFont(font) * 1.3)} align="middle-left" />
+        <DclText id={`${props.id}-name`} value={props.label} size={font} font={face} color={palette.title} width={props.columns.name} height={Math.round(font * 1.45)} align="middle-left" />
+        <DclText id={`${props.id}-level`} value={props.level} size={shopLevelFont(font)} font={face}
+          color={palette.muted} width={props.columns.name} height={Math.round(shopLevelFont(font) * 1.45)} align="middle-left" />
       </UiEntity>}
     <UiEntity uiTransform={{ elementId: `${props.id}-price`, width: props.columns.price, height: props.height, flexShrink: 0, flexDirection: 'row',
       alignItems: 'center', margin: { left: props.gap }, pointerFilter: 'none' }}>
       <UiEntity uiTransform={{ elementId: `${props.id}-coin`, width: coin, height: coin, flexShrink: 0, borderRadius: Math.round(coin / 2),
         margin: { right: space }, pointerFilter: 'none' }} uiBackground={{ color: props.coin ? dclPalette.brand.yellow : Color4.Clear() }} />
-      <DclText id={`${props.id}-price-text`} value={fitText(priceText, priceWidth, font, 1).text} size={font} font={face}
+      <DclText id={`${props.id}-price-text`} value={priceText} size={font} font={face}
         color={props.can ? palette.text : palette.muted} width={priceWidth} height={props.height} align="middle-left" />
     </UiEntity>
     <DclButton id={`${props.id}-buy`} label={props.verb} width={props.columns.buy} disabled={!props.can || props.busy} onPress={props.onBuy} />
@@ -150,20 +150,31 @@ function ShopWindow(props: { id: string; spec: ShopHudSpec; state: HudState }) {
   const items = shopItems(spec.name)
   const currency = shopCurrency(spec.name)
   const me = myAddress()
-  const inner = dclModalSize({ id, size: 'medium' }, phone).inner
   const gap = phone ? 12 : 10
   const rows = shopRows(items, shopUpgrades(spec.name), (name) => myLevel(name), spec.levelText)
-  const needs = shopColumnNeeds(rows, currency, spec.maxText, sizes.body)
-  const verbs = rows.some((row) => row.upgrade) ? [spec.buyVerb, spec.upgradeVerb] : [spec.buyVerb]
-  const layout = shopLayout(rows.length, state.page, phone, { button: sizes.button, gap, inner, nameNeed: needs.name, priceNeed: needs.price,
-    buyWidth: Math.min(Math.max(...verbs.map((verb) => dclButtonWidth(verb, phone))), Math.round(inner * 0.36)) })
+  const row = dclRowText(sizes.body)
+  const needs = (word: string) => shopColumnNeeds(rows, word, spec.maxText, row.size * fontWidth(row.face))
+  const verbs = rows.some((item) => item.upgrade) ? [spec.buyVerb, spec.upgradeVerb] : [spec.buyVerb]
+  const verbWidth = Math.max(...verbs.map((verb) => dclButtonWidth(verb, phone)))
+  const roomIn = (size: DclModalSize) => {
+    const inner = dclModalSize({ id, size }, phone).inner
+    const buyWidth = Math.min(verbWidth, Math.round(inner * 0.36))
+    return { size, inner, buyWidth, free: inner - buyWidth - gap }
+  }
+  // long names or prices take the large window; if that is not enough the coin beside the price stands for its word
+  const fits = (word: string, free: number) => needs(word).name + needs(word).price <= free
+  const window = [roomIn('medium'), roomIn('large')].find((room) => fits(currency, room.free)) ?? roomIn('large')
+  const word = fits(currency, window.free) ? currency : ''
+  const { inner } = window
+  const layout = shopLayout(rows.length, state.page, phone, { button: styledModalSizes(sizes, sceneUiShape().art, phone).button, gap, inner,
+    nameNeed: needs(word).name, priceNeed: needs(word).price, buyWidth: window.buyWidth })
   state.page = layout.page
-  return <DclModal id={id} title={spec.title} size="medium" onClose={() => closeShop(spec.name, state)} contentHeight={layout.content}>
+  return <DclModal id={id} title={spec.title} size={window.size} onClose={() => closeShop(spec.name, state)} contentHeight={layout.content}>
     <UiEntity uiTransform={{ elementId: `${id}-list`, width: '100%', height: layout.list, flexShrink: 0, flexDirection: 'column', pointerFilter: 'none' }}>
       {rows.slice(layout.first, layout.first + layout.shown).map((row, i) => <UiEntity key={row.kind} uiTransform={{ width: '100%', height: layout.row,
         flexShrink: 0, margin: { top: i === 0 ? 0 : gap }, pointerFilter: 'none' }}>
         <ShopRow id={`${id}-item-${layout.first + i}`} label={row.label} level={row.level} coin={row.price !== null}
-          priceText={row.price === null ? spec.maxText : shopPriceText(row.price, currency)} verb={row.upgrade ? spec.upgradeVerb : spec.buyVerb}
+          priceText={row.price === null ? spec.maxText : shopPriceText(row.price, word)} verb={row.upgrade ? spec.upgradeVerb : spec.buyVerb}
           can={me !== '' && row.price !== null && canAfford(me, row.price, currency)} busy={state.busy} height={layout.row} gap={gap}
           columns={layout.columns} onBuy={() => buy(spec, state, row.kind)} />
       </UiEntity>)}

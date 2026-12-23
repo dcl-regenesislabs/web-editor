@@ -263,7 +263,7 @@ components; see the [service README](../packages/service/README.md).
   reads, a main button that stands out. A failed sheet saves nothing and is drawn again with the problems
   named, three times at most; then the assistant falls back to a baked Own style. The pictures are saved as
   `assets/images/ui-styles/drawn-<id>-*.png` and the UI Theme's `ownStyle.drawing` names them. Each drawing
-  counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 10 per wallet, 0 turns the tool off), apart from
+  counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 30 per wallet, 0 turns the tool off), apart from
   thumbnails.
   There is no shell, package installation, deletion or publishing tool.
 - `plan_game` records an editable design. The [game design skill](../packages/service/skills/game-design/SKILL.md)
