@@ -5,8 +5,8 @@ import type { PictureData } from './images.ts'
 import type { WalletImages } from './thumbnail.ts'
 import type { BrowserCall } from './types.ts'
 
-/** Drawings a wallet gets a day: three styles or more. */
-export const DEFAULT_UI_STYLES_PER_DAY = 10
+/** Drawings a wallet gets a day: ten styles or more. */
+export const DEFAULT_UI_STYLES_PER_DAY = 30
 /** Drawings one call may spend: each one after the first is told what the checks found wrong. */
 const TRIES = 3
 
@@ -37,7 +37,7 @@ export function uiStylePrompt(brief: UiStyleBrief, problems: string[]): string {
     'The finish of a big-budget mobile game: rich materials with depth, bevels and small highlights, painted detail in the corners. Let the theme decide the border\'s ' +
       'material and silhouette, not a generic wooden or metal box.',
     'Rules:',
-    '- Everything outside the pieces is flat pure magenta #FF00FF: no shadow, glow or gradient on it. No magenta inside a piece.',
+    '- Everything outside the pieces is flat pure magenta #FF00FF: no shadow, glow or gradient on it, neon included: a tube is lit inside its piece. No magenta inside a piece; a pink there is a warm one such as #FF2D8E, with a darker rim round it.',
     `- Text in ${brief.text} is set later on the panel, the banner, the second button and the chip, so their middles contrast strongly with it.`,
     '- No words, letters or numbers anywhere.',
     '- The window, banner, buttons and chip are stretched in the middle: put every ornament in the corners (the outer quarter), and keep the sides ' +
@@ -70,20 +70,29 @@ function briefOf(args: unknown): UiStyleBrief | null {
 
 type UiStyleResult = { content: Array<{ type: 'text'; text: string } | { type: 'image'; mimeType: string; data: string }>; details: Record<string, never> }
 const said = (message: string): UiStyleResult => ({ content: [{ type: 'text', text: message }], details: {} })
+// without this the assistant falls back quietly, and the creator sees a plainer style with no reason why
+const TELL = 'In your reply tell the creator, in plain words, why their style was not drawn and when it can be.'
 const FALLBACK = 'Give the UI Theme an Own style without a drawing instead: a shape, colours and fonts in ownStyle (custom/ui_theme/ai.md).'
 
 export async function drawUiStyle(args: unknown, call: BrowserCall, images: Pick<WalletImages, 'refusal' | 'generate'>, signal?: AbortSignal): Promise<UiStyleResult> {
   const brief = briefOf(args)
   if (brief === null) throw new Error('draw_ui_style needs theme, emblem, panel, banner, button, text (#RRGGBB), titleFont and bodyFont.')
   const refused = await images.refusal()
-  if (refused !== null) return said(`${refused} ${FALLBACK}`)
+  if (refused !== null) return said(`${refused} ${TELL} ${FALLBACK}`)
   const layout: unknown = JSON.parse(await call('scene_request', { request: { type: 'uiSheetTemplate' }, label: 'Drawing the UI style' }, signal))
   if (!object(layout) || typeof layout.template !== 'string') throw new Error('The browser sent no layout template.')
   const references: PictureData[] = [{ mimeType: 'image/png', data: layout.template }]
   let problems: string[] = []
   for (let attempt = 1; attempt <= TRIES; attempt++) {
-    if (attempt > 1 && await images.refusal() !== null) break
-    const sheet = await images.generate({ prompt: uiStylePrompt(brief, problems), references, format: 'png' }, signal)
+    const spent = attempt > 1 ? await images.refusal() : null
+    if (spent !== null) return said(`No drawing passed the checks, so nothing was saved, and there are no more tries: ${spent} ${TELL} ${FALLBACK}`)
+    let sheet: PictureData
+    try {
+      sheet = await images.generate({ prompt: uiStylePrompt(brief, problems), references, format: 'png' }, signal)
+    } catch (error) {
+      if (signal?.aborted === true) throw error
+      return said(`${error instanceof Error ? error.message : String(error)} ${TELL} ${FALLBACK}`)
+    }
     const cut: unknown = JSON.parse(await call('scene_request', {
       request: { type: 'saveUiStyle', image: sheet.data, mimeType: sheet.mimeType, text: brief.text, titleFont: brief.titleFont, bodyFont: brief.bodyFont },
       label: 'Checking the UI style'
@@ -116,8 +125,8 @@ export function uiStyleTool(call: BrowserCall, images: Pick<WalletImages, 'refus
       banner: line('The title banner\'s face: material and colour, unlike the panel', 200),
       button: line('The main button\'s face: one bright colour, unlike the panel', 200),
       text: Type.String({ pattern: '^#[0-9a-fA-F]{6}$', description: 'Text colour on the panel, banner, second button and chip: very light on dark art, very dark on pale art' }),
-      titleFont: line('Google Fonts family for titles and buttons', 40),
-      bodyFont: line('Google Fonts family for body text, easy to read', 40),
+      titleFont: line('Google Fonts family for titles and buttons: a heavy display face that reads at small sizes on a button, with solid letters: never a thin, script or text face, nor an outlined, striped or neon-tube one such as Monoton', 40),
+      bodyFont: line('Google Fonts family for body text, easy to read, with a bold weight', 40),
       revise: Type.Optional(line('Only what to change from the last drawing', 500)),
       label: Type.Optional(Type.String({ description: 'What you are doing now, for the creator, at most six words' }))
     }),

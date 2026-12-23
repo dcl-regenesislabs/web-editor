@@ -18,7 +18,8 @@ import { sayNotice } from './interactPrompt'
 import { askInventory, bagOf, myWallet, onInventory, roomFor, type InventoryAct } from './inventory'
 import { bagTotal, bagWindowLayout } from './pure/inventoryRules'
 import { DclButton, DclModal, DclText, dclButtonWidth, dclKitPalette, dclKitSizes, dclModalSize, dclModalSizes, dclRowText, dclTextWidth } from './dclKit'
-import { fitText } from './pure/dclModalLayout'
+import { pictureFace, sidePad } from './styleFace'
+import { sceneUiShape } from './uiTheme'
 import { mountWindow } from './uiWindow'
 
 export interface InventoryHudText {
@@ -66,23 +67,25 @@ function BagButton(props: { text: InventoryHudText; state: HudState }) {
   const phone = isMobile()
   const height = sizes.toast.min
   const font = sizes.text
+  const art = sceneUiShape().art
   const pad = sizes.tag.pad
+  const side = sidePad(art, 'chip', 240, pad)
   const icon = Math.round(height * 0.55)
   const value = String(bagTotal(bagOf(myWallet())))
   const name = props.text.title.toUpperCase()
   const key = phone ? '' : '1'
-  const valueWidth = dclTextWidth(value, font)
-  const nameWidth = dclTextWidth(name, font)
+  const valueWidth = dclTextWidth(value, font, art?.fonts.button)
+  const nameWidth = dclTextWidth(name, font, art?.fonts.body)
   const keyWidth = key === '' ? 0 : dclTextWidth(key, font) + pad
-  const width = pad + icon + pad + valueWidth + pad / 2 + nameWidth + (key === '' ? 0 : pad + keyWidth) + pad
+  const width = side + icon + pad + valueWidth + pad / 2 + nameWidth + (key === '' ? 0 : pad + keyWidth) + side
   return <UiEntity uiTransform={{ elementId: 'inventory-button', width, height, flexShrink: 0, flexDirection: 'row', alignItems: 'center',
-    padding: { left: pad, right: pad }, borderRadius: Math.round(height / 2), pointerFilter: 'block' }}
-    uiBackground={{ color: palette.surface }} onMouseDown={() => openBag(props.state)}>
+    padding: { left: side, right: side }, ...(art === undefined ? { borderRadius: Math.round(height / 2) } : {}), pointerFilter: 'block' }}
+    uiBackground={art === undefined ? { color: palette.surface } : pictureFace(art, 'chip')} onMouseDown={() => openBag(props.state)}>
     <UiEntity uiTransform={{ elementId: 'inventory-button-icon', width: icon, height: icon, flexShrink: 0, margin: { right: pad }, pointerFilter: 'none' }}
       uiBackground={{ texture: { src: actionIcon('bag') }, textureMode: 'stretch', color: palette.title }} />
-    <DclText id="inventory-button-value" value={value} size={font} color={palette.title} width={valueWidth} height={height} align="middle-left" />
+    <DclText id="inventory-button-value" value={value} size={font} color={palette.title} width={valueWidth} height={height} align="middle-left" font={art?.fonts.button} />
     <UiEntity uiTransform={{ width: nameWidth, height, flexShrink: 0, margin: { left: pad / 2 }, pointerFilter: 'none' }}>
-      <DclText id="inventory-button-label" value={name} size={font} color={palette.text} width={nameWidth} height={height} align="middle-left" />
+      <DclText id="inventory-button-label" value={name} size={font} color={palette.text} width={nameWidth} height={height} align="middle-left" font={art?.fonts.body} />
     </UiEntity>
     {key !== '' && <UiEntity uiTransform={{ elementId: 'inventory-button-key', width: keyWidth, height: Math.round(height * 0.6), flexShrink: 0,
       margin: { left: pad }, borderRadius: 6, alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }} uiBackground={{ color: palette.faint }}>
@@ -101,10 +104,10 @@ function BagRow(props: { id: string; kind: string; count: number; verb: string; 
   const palette = dclKitPalette()
   const { size: font, face } = dclRowText(dclModalSizes().body)
   const button = Math.min(dclButtonWidth(props.verb), Math.round(props.width * 0.42))
-  const countWidth = dclTextWidth('×00000', font)
+  const countWidth = dclTextWidth(`×${Math.max(100, props.count)}`, font, face)
   const nameWidth = props.width - button - countWidth - 16
   return <UiEntity uiTransform={{ elementId: props.id, width: props.width, height: props.height, flexShrink: 0, flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
-    <DclText id={`${props.id}-kind`} value={fitText(props.kind, nameWidth, font, 1).text} size={font} font={face} color={palette.title} width={nameWidth} height={props.height} align="middle-left" />
+    <DclText id={`${props.id}-kind`} value={props.kind} size={font} font={face} color={palette.title} width={nameWidth} height={props.height} align="middle-left" />
     <DclText id={`${props.id}-count`} value={`×${props.count}`} size={font} font={face} color={palette.text} width={countWidth} height={props.height} align="middle-right" />
     <UiEntity uiTransform={{ width: button, height: props.height, flexShrink: 0, margin: { left: 16 }, pointerFilter: 'none' }}>
       <DclButton id={`${props.id}-take`} label={props.verb} variant="secondary" width={button} height={props.height} disabled={props.disabled} onPress={props.onPress} />

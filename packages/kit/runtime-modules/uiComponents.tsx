@@ -17,10 +17,13 @@
 // a UiNotice's text is `<id>-text` (`notice-text` when the notice has no id).
 import type { Entity } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
-import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
+import { BODY_LINE, fitText, labelHeight } from './pure/dclModalLayout'
+import { LABEL_SIDES, fitLabel, fitLine } from './pure/textFit'
+import { DclText, leastText } from './dclText'
+import { PICTURE_HOVER, PICTURE_REST, inkColor, panelBox, pictureFace, sidePad } from './styleFace'
 import { bindUiTheme } from './uiTheme'
 import ReactEcs, { Label, UiEntity, type UiTransformProps } from '@dcl/sdk/react-ecs'
-import { themeColorBinding, type StyleFont, type UiColor, type UiTheme, type UiColorBinding } from './pure/uiTheme'
+import { fontWidth, themeColorBinding, type StyleFont, type UiColor, type UiTheme, type UiColorBinding } from './pure/uiTheme'
 
 export type UiSurface = 'hud' | 'window'
 export interface UiSizes { text: number; small: number; title: number; button: number; primary: number; pad: number; gap: number }
@@ -65,12 +68,16 @@ export function UiText(props: {
   mono?: boolean; nowrap?: boolean; uiTransform?: UiTransformProps
   /** A UI Theme style's font, drawn bold at `size` in place of the sans-serif or monospace face. */
   font?: StyleFont
+  /** The width of the box, when it is known: the text is kept to one line inside it, smaller first, then cut. */
+  room?: number
 }) {
-  const labelProps: Parameters<typeof Label>[0] = { value: props.font === undefined ? props.value : `<b>${props.value}</b>`,
-    fontSize: props.size ?? 20, color: props.color,
+  const asked = props.size ?? 20
+  const line = props.room === undefined ? { text: props.value, size: asked } : fitLine(props.value, asked, props.room, leastText(asked), { font: props.font, mono: props.mono })
+  const labelProps: Parameters<typeof Label>[0] = { value: props.font === undefined ? line.text : `<b>${line.text}</b>`,
+    fontSize: line.size, color: props.color,
     textAlign: props.align ?? 'middle-left', font: props.mono ? 'monospace' : 'sans-serif',
-    ...(props.nowrap === true ? { textWrap: 'nowrap' as const } : {}),
-    uiTransform: { width: '100%', height: props.height ?? labelHeight(1, props.size ?? 20, BODY_LINE), flexShrink: 0, pointerFilter: 'none', ...props.uiTransform }
+    ...(props.nowrap === true || props.room !== undefined ? { textWrap: 'nowrap' as const } : {}),
+    uiTransform: { width: props.room ?? '100%', height: props.height ?? labelHeight(1, props.size ?? 20, BODY_LINE), flexShrink: 0, pointerFilter: 'none', ...props.uiTransform }
   }
   // fontSrc is newer than some scenes' SDK, so it goes on beside the typed props
   if (props.font !== undefined) Object.assign(labelProps, { fontSrc: props.font.src })
@@ -78,22 +85,43 @@ export function UiText(props: {
 }
 
 export function UiPanel(props: { theme: UiTheme; children?: ReactEcs.JSX.ReactNode; uiTransform?: UiTransformProps }) {
-  return <ThemedEntity uiTransform={{ flexDirection: 'column', borderRadius: props.theme.radius, borderWidth: 1,
-    borderColor: props.theme.border, padding: 24, pointerFilter: 'none', ...props.uiTransform }}
-    uiBackground={{ color: props.theme.panel }}>{props.children}</ThemedEntity>
+  const { art } = props.theme
+  const { width, height } = props.uiTransform ?? {}
+  const box = panelBox(art, typeof width === 'number' ? width : 640, typeof height === 'number' ? Math.max(1, height - 48) : 240, 24)
+  return <ThemedEntity uiTransform={{ flexDirection: 'column', padding: { left: box.side, right: box.side, top: box.top, bottom: box.foot }, pointerFilter: 'none',
+    ...(art === undefined ? { borderRadius: props.theme.radius, borderWidth: 1, borderColor: props.theme.border } : {}), ...props.uiTransform }}
+    uiBackground={art === undefined ? { color: props.theme.panel } : pictureFace(art, box.piece)}>{props.children}</ThemedEntity>
 }
 
-export function UiButton(props: { theme: UiTheme; label: string; onClick(): void; secondary?: boolean; disabled?: boolean; uiTransform?: UiTransformProps }) {
+/** A press: the style's button picture and font, or the theme's colours. `width` is what it measures its label
+ *  against when its uiTransform gives no width in units. */
+export function UiButton(props: { theme: UiTheme; label: string; onClick(): void; secondary?: boolean; disabled?: boolean; width?: number; uiTransform?: UiTransformProps }) {
   const [hovered, setHovered] = ReactEcs.useState(false)
   const t = props.theme
+  const { art } = t
   const id = props.uiTransform?.elementId
-  return <ThemedEntity uiTransform={{ width: '100%', height: uiSizes('window').button, flexShrink: 0, borderRadius: 8,
+  const given = props.uiTransform?.width
+  const width = typeof given === 'number' ? given : props.width
+  const tall = props.uiTransform?.height
+  const height = typeof tall === 'number' ? tall : uiSizes('window').button
+  const size = Math.round(uiSizes('window').text * (art === undefined ? 1 : 1.2 * art.fonts.button.scale))
+  const color = props.disabled ? t.muted : props.secondary ? t.text : t.onAccent
+  const label = art?.upper.button === true ? props.label.toUpperCase() : props.label
+  const pad = width === undefined ? 0 : Math.min(sidePad(art, 'button', width, 10), Math.round(width * 0.2))
+  const room = width === undefined ? undefined : width - 2 * pad
+  const line = room === undefined ? { text: label, size } : fitLabel(label, size, room, height, size * 0.6, { font: art?.fonts.button })
+  return <ThemedEntity uiTransform={{ width: '100%', height: uiSizes('window').button, flexShrink: 0, ...(art === undefined ? { borderRadius: 8 } : {}),
+    ...(art !== undefined && props.disabled === true ? { opacity: 0.5 } : {}),
     alignItems: 'center', justifyContent: 'center', pointerFilter: 'block', ...props.uiTransform }}
-    uiBackground={{ color: props.disabled ? t.surface : props.secondary ? (hovered ? t.hover : t.surface) : (hovered ? t.accentHover : t.accent) }}
+    uiBackground={art !== undefined ? pictureFace(art, props.secondary === true ? 'secondary' : 'button', hovered ? PICTURE_HOVER : PICTURE_REST)
+      : { color: props.disabled ? t.surface : props.secondary ? (hovered ? t.hover : t.surface) : (hovered ? t.accentHover : t.accent) }}
     onMouseDown={() => { if (!props.disabled) props.onClick() }}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
-    <UiText value={props.label} color={props.disabled ? t.muted : props.secondary ? t.text : t.onAccent} size={uiSizes('window').text} align="middle-center"
-      uiTransform={id === undefined ? undefined : { elementId: `${id}-label` }} />
+    {width === undefined || art === undefined
+      ? <UiText value={line.text} color={color} size={line.size} height={line.text.includes('\n') ? height : undefined} align="middle-center" room={room} font={art?.fonts.button}
+        uiTransform={id === undefined ? undefined : { elementId: `${id}-label` }} />
+      : <DclText id={id === undefined ? undefined : `${id}-label`} value={line.text} size={line.size} width={width - 2 * pad} height={height} font={art.fonts.button}
+        {...inkColor(props.secondary === true ? art.secondary : art.button, color)} />}
   </ThemedEntity>
 }
 
@@ -106,11 +134,22 @@ export function ProgressPips(props: { value: number; maximum: number; theme: UiT
   </UiEntity>
 }
 
+const NOTICE_LINES = 3
+
+/** A message on the screen for a moment, as tall as its lines. */
 export function UiNotice(props: { theme: UiTheme; text: string; fontSize?: number; uiTransform?: UiTransformProps }) {
-  return <ThemedEntity uiTransform={{ width: 520, height: 64, padding: { left: 20, right: 20 }, borderRadius: 10,
-    borderColor: props.theme.border, borderWidth: 1, alignItems: 'center', pointerFilter: 'none', ...props.uiTransform }}
-    uiBackground={{ color: props.theme.tint }}>
-    <UiText value={props.text} color={props.theme.accentText} height={48} size={props.fontSize ?? 20} align="middle-center"
-      uiTransform={{ elementId: `${props.uiTransform?.elementId ?? 'notice'}-text` }} />
+  const { art } = props.theme
+  const size = props.fontSize ?? 20
+  const given = props.uiTransform?.width
+  const width = typeof given === 'number' ? given : 520
+  const pad = sidePad(art, 'chip', width, 20)
+  const room = width - 2 * pad
+  const { text, lines } = fitText(props.text, room - LABEL_SIDES, size * fontWidth(art?.fonts.body), NOTICE_LINES)
+  const words = labelHeight(lines, size, BODY_LINE)
+  return <ThemedEntity uiTransform={{ width, height: Math.max(64, words + 16), alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none',
+    ...(art === undefined ? { borderRadius: 10, borderColor: props.theme.border, borderWidth: 1 } : {}), ...props.uiTransform }}
+    uiBackground={art === undefined ? { color: props.theme.tint } : pictureFace(art, 'chip')}>
+    <UiText value={text} color={art === undefined ? props.theme.accentText : props.theme.text} height={words} size={size} align="middle-center" font={art?.fonts.body}
+      uiTransform={{ width: room, elementId: `${props.uiTransform?.elementId ?? 'notice'}-text` }} />
   </ThemedEntity>
 }

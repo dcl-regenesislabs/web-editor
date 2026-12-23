@@ -1,11 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { dclModalSize } from '../../runtime-modules/dclKit'
+import { DclModal, dclModalSize } from '../../runtime-modules/dclKit'
 import { UiText, uiSizes } from '../../runtime-modules/uiComponents'
 import { BODY_LINE, labelHeight } from '../../runtime-modules/pure/dclModalLayout'
 import { ActionHint } from '../../runtime-modules/actionIcons'
 import { mountStatusHud } from '../../runtime-modules/statusHud'
 import { mountInteractHint } from '../../runtime-modules/interactHint'
 import { createUiTheme } from '../../runtime-modules/pure/uiTheme'
+import { lineRoom } from '../../runtime-modules/pure/textFit'
 import { UiChoiceGrid, UiWindow, UiWindowActions, UiWindowText, uiChoiceGridHeight } from '../../runtime-modules/uiWindow'
 
 const host = vi.hoisted(() => ({ items: [] as Array<() => unknown>, phone: true }))
@@ -17,9 +18,9 @@ vi.mock('@dcl/sdk/react-ecs', () => ({
   UiEntity: (props: unknown) => ({ type: 'entity', props }),
   Label: (props: unknown) => ({ type: 'label', props })
 }))
-vi.mock('@dcl/sdk/ecs', () => ({}))
+vi.mock('@dcl/sdk/ecs', () => ({ engine: { RootEntity: 0 }, UiCanvasInformation: { getOrNull: () => null } }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.phone }))
-vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1 }), bindUiTheme: () => {} }))
+vi.mock('~runtime/uiTheme', () => ({ UI_CANVAS: { virtualWidth: 1920, virtualHeight: 1080 }, hasSceneUiTheme: () => false, sceneUiTheme: () => createUiTheme(), sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1 }), bindUiTheme: () => {} }))
 vi.mock('~runtime/hudLayout', () => ({ HUD_NOTICE_WIDTH: 440, HUD_GAP: 12, HUD_COLUMN_WIDTH: 340, markFixedWidthWindow: () => {}, addHudItem: (_slot: string, render: () => unknown) => { host.items.push(render); return () => {} } }))
 
 afterEach(() => {
@@ -63,7 +64,7 @@ it('names every text and button of a window, so the phone check measures them', 
   ] })
   expect(unnamed(window)).toEqual([])
   expect(ids(window)).toEqual([
-    'welcome-title', 'welcome-close', 'welcome-close-label', 'window-text',
+    'welcome-title', 'welcome-close', 'window-text',
     'dish-choice-0', 'dish-choice-0-label', 'dish-choice-0-detail',
     'welcome-action-0', 'welcome-action-0-label', 'welcome-action-1', 'welcome-action-1-label'
   ])
@@ -112,4 +113,20 @@ it('gives a default text and every line of the status HUD a whole line of height
     const font = node.id === 'status-hud-value' ? uiSizes('hud').text : uiSizes('hud').small
     expect(node.height).toBeGreaterThanOrEqual(labelHeight(1, font, BODY_LINE))
   }
+})
+
+it.each([true, false])('keeps the options inside a DclModal within their tiles (dense=%s)', dense => {
+  host.phone = false
+  const detail = 'Baila bajo la bola de espejos'
+  const choices = [0, 1, 2].map(() => ({ label: 'Pista', detail, image: 'star.png', onClick() {} }))
+  const grid = { columns: 3, dense }
+  const props = { id: 'welcome', title: 'Disco', size: 'large' as const, contentHeight: uiChoiceGridHeight(3, grid) }
+  // a wide window drawn before it must not lend it its width
+  UiWindow({ id: 'wide', maxWidth: 1700 })
+  const drawn = checked(DclModal({ ...props, children: UiChoiceGrid({ id: 'dance', choices, ...grid }) }))
+  expect(drawn.length).toBeGreaterThan(0)
+  const tile = dclModalSize(props).inner / 3
+  const shown = checked(UiChoiceGrid({ id: 'dance', choices, ...grid })).find((node) => node.id === 'dance-choice-0-detail')?.text ?? ''
+  expect(shown.replace('\n', ' ')).toBe(detail)
+  expect(lineRoom(shown, uiSizes('window', { dense }).small)).toBeLessThanOrEqual(tile)
 })

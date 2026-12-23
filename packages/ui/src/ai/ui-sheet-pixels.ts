@@ -29,12 +29,52 @@ const ORNAMENT_STEP = 36
 const MAX_UNEVEN = 45
 const MAX_CENTRE_NOISE = 16
 const MIN_TEXT_CONTRAST = 4.5
+// how magenta a pixel is: the backdrop's own, a hole through a piece, and the least an edge blended with either has
+const BACKDROP = 0.6
+const HOLE = 0.93
+const TINGED = 0.3
+const EDGE_REACH = 2
+
+// The backdrop: magenta reached from the sheet's edge, and what is pure magenta inside a piece (a hole through it).
+// Any other pink inside a piece is its own colour, such as a neon button's face, and stays.
+function backdropOf(magenta: Float32Array, width: number, height: number): Uint8Array {
+  const found = new Uint8Array(magenta.length)
+  const queue: number[] = []
+  const visit = (at: number) => {
+    if (found[at] === 1 || magenta[at] <= BACKDROP) return
+    found[at] = 1
+    queue.push(at)
+  }
+  for (let x = 0; x < width; x++) { visit(x); visit((height - 1) * width + x) }
+  for (let y = 0; y < height; y++) { visit(y * width); visit(y * width + width - 1) }
+  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
+    const x = at % width
+    if (x > 0) visit(at - 1)
+    if (x < width - 1) visit(at + 1)
+    if (at >= width) visit(at - width)
+    if (at < magenta.length - width) visit(at + width)
+  }
+  for (let at = 0; at < magenta.length; at++) if (magenta[at] > HOLE) found[at] = 1
+  return found
+}
 
 /** Makes the magenta backdrop transparent, in place, and takes its light off the pieces' edges. */
 export function clearBackdrop({ data, width, height }: Pixels): void {
-  for (let i = 0; i < data.length; i += 4) {
-    const magenta = Math.max(0, Math.min(data[i], data[i + 2]) - data[i + 1]) / 255
-    const alpha = magenta > 0.85 ? 0 : magenta < 0.3 ? 1 : 1 - (magenta - 0.3) / 0.55
+  const magenta = new Float32Array(width * height)
+  for (let at = 0; at < magenta.length; at++) magenta[at] = Math.max(0, Math.min(data[at * 4], data[at * 4 + 2]) - data[at * 4 + 1]) / 255
+  const backdrop = backdropOf(magenta, width, height)
+  const beside = (at: number) => {
+    const x = at % width
+    const y = (at - x) / width
+    for (let row = Math.max(0, y - EDGE_REACH); row <= Math.min(height - 1, y + EDGE_REACH); row++) {
+      for (let col = Math.max(0, x - EDGE_REACH); col <= Math.min(width - 1, x + EDGE_REACH); col++) if (backdrop[row * width + col] === 1) return true
+    }
+    return false
+  }
+  for (let at = 0; at < magenta.length; at++) {
+    const i = at * 4
+    const tinged = magenta[at] >= TINGED && (backdrop[at] === 1 || beside(at))
+    const alpha = !tinged ? 1 : magenta[at] > 0.85 ? 0 : 1 - (magenta[at] - TINGED) / 0.55
     if (alpha > 0 && alpha < 1) {
       data[i] = (data[i] - 255 * (1 - alpha)) / alpha
       data[i + 1] = data[i + 1] / alpha
