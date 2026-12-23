@@ -164,6 +164,9 @@ it('refuses land and spawn points that leave a spawn outside the scene, from the
   expect(save(lost, { parcels: ['9,9'], base: '9,9' })).toMatchObject({ scene: { base: '9,9' } })
   expect(applyAssistantSettings(lost, { title: 'Keep' }).display?.title).toBe('Keep')
   expect(applyAssistantSettings(lost, { spawnPoints: at(8) }).spawnPoints).toEqual(at(8))
+  // and does not let another point follow the lost one out
+  const second = (x: number) => [...at(40), { ...at(x)[0], name: 'Back door', default: false }]
+  expect(save(scene(['0,0'], '0,0', second(8)), { spawnPoints: second(40) })).toContain('Spawn point "Back door" stands on parcel 2,0')
 })
 
 it('does not let the assistant grow a guest\'s scene past the square a shared world gives it', () => {

@@ -119,8 +119,9 @@ function spawnsOutside(raw: RawSceneJson): Array<{ name: string; parcel: string;
 // scene, and the editor finds the scene to edit by where the player stands. One that was outside already does not
 // hold back a change to something else.
 function strandedSpawn(next: RawSceneJson, was: RawSceneJson): string | null {
-  const before = new Set(spawnsOutside(was).map((p) => p.from))
-  const out = spawnsOutside(next).find((p) => !before.has(p.from))
+  const key = (p: { name: string; from: string }): string => `${p.name}@${p.from}`
+  const before = new Set(spawnsOutside(was).map(key))
+  const out = spawnsOutside(next).find((p) => !before.has(key(p)))
   return out === undefined ? null : `Spawn point "${out.name}" stands on parcel ${out.parcel}, which is not one of the scene’s parcels`
 }
 

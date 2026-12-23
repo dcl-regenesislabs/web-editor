@@ -77,6 +77,15 @@ it('hands back the spawn write when Play starts after the last layer', async () 
   expect(host.settings).not.toHaveBeenCalled()
 })
 
+it('keeps what it built when the scene refuses the spawn, as with a district wider than the land', async () => {
+  const host = fixture()
+  host.settings.mockRejectedValueOnce(Error('Spawn point "Arrival" stands on parcel 4,1'))
+  const result = await buildDistrict({ width: 128, weather: 'clear' }, host, signal)
+  expect(result.layers).toHaveLength(host.build.mock.calls.length)
+  expect(result).toMatchObject({ spawnApplied: false, retry: [{ type: 'sceneSettings', spawnPoints: [result.spawn] }] })
+  expect(result.error).toContain('stands on parcel 4,1')
+})
+
 it('preserves the weather and spawn when only the decorative street layer fails', async () => {
   const host = fixture()
   host.build.mockResolvedValueOnce({ id: '122', model: 'Terrain' }).mockRejectedValueOnce(Error('mesh failed'))

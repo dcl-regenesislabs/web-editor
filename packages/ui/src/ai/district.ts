@@ -86,7 +86,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     if (layer !== 'ground' && (host.occupied(name) || files.has('models/src/' + modelSlug(name) + '.js')))
       throw Error(name + ' already exists. Edit its saved script.')
   }
-  const layers = []
+  const layers: Array<Record<string, unknown>> = []
   let decoration: { failed: string; error: string; pending: string[] } | undefined
   const PLAYING = 'Play started during the district build. Stop it, then request the pending layers.'
   for (const { layer, name, code } of parts) {
@@ -160,13 +160,18 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     }
   }
   signal.throwIfAborted()
-  if (!(await host.editing())) {
-    return {
-      ...plan, layers, ...decoration, retry: [{ type: 'sceneSettings', spawnPoints: [plan.spawn] }],
-      error: [decoration?.error, 'Play started before the spawn was set. Stop it, then send retry.'].filter(Boolean).join(' / '),
-      spawnApplied: false
-    }
+  const withoutSpawn = (why: string) => ({
+    ...plan, layers, ...decoration, retry: [{ type: 'sceneSettings', spawnPoints: [plan.spawn] }],
+    error: [decoration?.error, why].filter(Boolean).join(' / '),
+    spawnApplied: false
+  })
+  if (!(await host.editing())) return withoutSpawn('Play started before the spawn was set. Stop it, then send retry.')
+  try {
+    await host.settings({ spawnPoints: [plan.spawn] })
+  } catch (error) {
+    signal.throwIfAborted()
+    // a district wider than the scene's land arrives outside it; what was built stays built
+    return withoutSpawn(`The spawn was not set. ${String(error)}`)
   }
-  await host.settings({ spawnPoints: [plan.spawn] })
   return { ...plan, layers, ...decoration, spawnApplied: true }
 }
