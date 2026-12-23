@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { applyAssistantSettings, compositeFixes } from './scene-json'
+import { applyAssistantSettings, applySettings, compositeFixes, extractSettings } from './scene-json'
 
 const raw = { display: { title: 'Tower' }, scene: { parcels: ['0,0'], base: '0,0' }, main: 'bin/index.js' }
 
@@ -99,4 +99,56 @@ it('renames the scene for the assistant, keeping the rest of display, and refuse
   expect(applyAssistantSettings(raw, { title: 'Rooftop Rush', thumbnailPath: 'assets/images/thumbnail-2.jpg' }).display)
     .toEqual({ title: 'Rooftop Rush', navmapThumbnail: 'assets/images/thumbnail-2.jpg' })
   for (const title of ['', '   ', 7, 'x'.repeat(101)]) expect(() => applyAssistantSettings(raw, { title })).toThrow('title')
+})
+
+it('saves only what the creator changed in Scene settings, over what scene.json holds by then', () => {
+  const opened = { display: { title: 'My Scene' }, scene: { parcels: ['0,0'], base: '0,0' }, spawnPoints: [{ name: 'Start', default: true, position: { x: 8, y: 0, z: 8 } }] }
+  const loaded = extractSettings(opened)
+  // with the dialog open, the assistant names the scene, grows its land and moves its spawn
+  const now = applyAssistantSettings(opened, { title: 'Coin Rush', parcels: ['0,0', '1,0'], spawnPoints: [{ name: 'Start', position: { x: 20, y: 0, z: 8 } }] })
+  const save = (edited: typeof loaded) => applySettings(now, edited, loaded)
+
+  const described = save({ ...loaded, description: 'Find the coins' })
+  expect(described.display).toEqual({ title: 'Coin Rush', description: 'Find the coins' })
+  expect(described.scene).toEqual({ parcels: ['0,0', '1,0'], base: '0,0' })
+  expect(described.spawnPoints).toEqual(now.spawnPoints)
+
+  // what they did change is theirs: the parcels with their base, whichever of the two they touched
+  const moved = save({ ...loaded, title: 'Coin Dash', parcels: ['0,0', '0,1'], base: '0,1' })
+  expect(moved.display?.title).toBe('Coin Dash')
+  expect(moved.scene).toEqual({ parcels: ['0,0', '0,1'], base: '0,1' })
+})
+
+it('saves a spawn with the land it was placed on, so it does not end outside the scene', () => {
+  const at = (x: number) => [{ name: 'Start', default: true, position: { x, y: 0, z: 8 } }]
+  const opened = { scene: { parcels: ['0,0'], base: '0,0' }, spawnPoints: at(8) }
+  const loaded = extractSettings(opened)
+  const saved = (assistant: Parameters<typeof applyAssistantSettings>[1], creator: Partial<typeof loaded>) => {
+    const { scene, spawnPoints } = applySettings(applyAssistantSettings(opened, assistant), { ...loaded, ...creator }, loaded)
+    return { parcels: scene?.parcels, base: scene?.base, spawnPoints }
+  }
+  const grown = { parcels: ['0,0', '1,0'], spawnPoints: at(20) }
+
+  // the assistant's spawn at x 20 stands on 1,0: land of the creator's without it takes their own spawn, land with it keeps the assistant's
+  expect(saved(grown, { parcels: ['0,0', '0,1'] })).toEqual({ parcels: ['0,0', '0,1'], base: '0,0', spawnPoints: at(8) })
+  expect(saved(grown, { parcels: ['0,0', '1,0', '2,0'] })).toEqual({ parcels: ['0,0', '1,0', '2,0'], base: '0,0', spawnPoints: at(20) })
+  expect(saved({ spawnPoints: at(4) }, { parcels: ['0,0', '0,1'] }).spawnPoints).toEqual(at(4))
+  // the other way round: a spawn the creator placed stays on grown land, and brings its own back once the base is another
+  expect(saved(grown, { spawnPoints: at(12) })).toEqual({ parcels: ['0,0', '1,0'], base: '0,0', spawnPoints: at(12) })
+  expect(saved({ parcels: ['0,0', '1,0'], base: '1,0' }, { spawnPoints: at(12) })).toEqual({ parcels: ['0,0'], base: '0,0', spawnPoints: at(12) })
+})
+
+it('does not let the assistant grow a guest\'s scene past the square a shared world gives it', () => {
+  const guest = (from: typeof raw, settings: Record<string, unknown>) => applyAssistantSettings(from, settings, undefined, 10)
+  expect(guest(raw, { fitArea: { width: 160, depth: 160 } }).scene?.parcels).toHaveLength(100)
+  expect(() => guest(raw, { fitArea: { width: 200, depth: 48 } })).toThrow('would span 13×3 parcels')
+  expect(() => guest(raw, { fitArea: { width: 200, depth: 48 } })).toThrow('fits in 10×10 (160 × 160 m)')
+  const row = (length: number): string[] => Array.from({ length }, (_, x) => `${x},0`)
+  expect(() => guest(raw, { parcels: row(11) })).toThrow('would span 11×1 parcels')
+  // land the creator laid out themselves stays, and can be filled in, but is not widened
+  const wide = { ...raw, scene: { parcels: row(12), base: '0,0' } }
+  expect(guest(wide, { fitArea: { width: 192, depth: 32 } }).scene?.parcels).toHaveLength(24)
+  expect(() => guest(wide, { fitArea: { width: 208, depth: 16 } })).toThrow('would span 13×1 parcels')
+  // an account that can own a world is held only to what the assistant may grow
+  expect(applyAssistantSettings(raw, { fitArea: { width: 200, depth: 48 } }).scene?.parcels).toHaveLength(39)
 })

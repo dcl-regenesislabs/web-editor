@@ -558,7 +558,7 @@ describe('assistant tool bridge', () => {
 
   it('keeps a stopped turn in the conversation and tells the model it was stopped', async () => {
     const events: AssistantServerMessage[] = []
-    const asked: string[] = []
+    const asked: AiSendParams[] = []
     const save = vi.fn(async () => 'saved' as const)
     const memory = { load: vi.fn(async () => null), save, forget: vi.fn(async () => {}) }
     const ref = { id: 'b'.repeat(32), key: Buffer.alloc(32, 7).toString('base64url') }
@@ -566,7 +566,7 @@ describe('assistant tool bridge', () => {
       providers: async () => [],
       create: vi.fn(async (_params, call) => ({
         prompt: async (next: AiSendParams) => {
-          asked.push(next.text)
+          asked.push(next)
           if (asked.length === 1) await call('scene_request', { request: { type: 'batch' } }).catch(() => {})
         },
         abort: async () => {}, dispose: vi.fn(), snapshot: () => [{ type: 'message', text: 'placed the stove' }], takeUsage: () => ({ cost: 0 })
@@ -582,11 +582,13 @@ describe('assistant tool bridge', () => {
     connection.receive({ kind: 'prompt', turnId: 'two', projectId: 'scene', params: { ...params, text: 'Now the sink' }, memory: ref })
     await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: { kind: 'done', turnId: 'two', ok: true } }))
     expect(factory.create).toHaveBeenCalledOnce()
-    expect(asked[1]).toMatch(/^\[The creator stopped your previous reply.*\]\n\nNow the sink$/)
+    // beside the text, not in it: what the creator asked for is read from their own words
+    expect(asked[1]).toMatchObject({ text: 'Now the sink', context: expect.stringMatching(/\[The creator stopped your previous reply.*\]$/) })
 
     connection.receive({ kind: 'prompt', turnId: 'three', projectId: 'scene', params: { ...params, text: 'And a fridge' }, memory: ref })
     await vi.waitFor(() => expect(events).toContainEqual({ kind: 'event', event: { kind: 'done', turnId: 'three', ok: true } }))
-    expect(asked[2]).toBe('And a fridge')
+    expect(asked[2].text).toBe('And a fridge')
+    expect(asked[2].context ?? '').not.toContain('stopped your previous reply')
     await connection.close()
   })
 

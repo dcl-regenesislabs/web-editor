@@ -15,6 +15,8 @@ export function createBrowserAssistant(options: {
   fetch(url: string, init?: HostFetchInit): Promise<Response>
   wallet(): string | null
   mobilePreview?(): Pick<PhonePreviewState, 'mode' | 'ready'>
+  // for a guest, the side in parcels of the square their scene is published in; null for any other account
+  guestLandSide?(): Promise<number | null>
   project(): { id: string; tools: BrowserProject }
   // this browser's key to what the service remembers of a project's chat
   memory: {
@@ -291,9 +293,15 @@ export function createBrowserAssistant(options: {
         const memory = await rememberedChat(project.id, wallet)
         turn.controller.signal.throwIfAborted()
         const preview = options.mobilePreview?.()
-        const context = preview === undefined ? params.context : [params.context,
-          `[Mobile preview] ${JSON.stringify({ mode: preview.mode, ready: preview.ready })}`
-        ].filter(Boolean).join('\n\n')
+        const side = (await options.guestLandSide?.()) ?? null
+        turn.controller.signal.throwIfAborted()
+        const notes = [
+          ...(preview === undefined ? [] : [`[Mobile preview] ${JSON.stringify({ mode: preview.mode, ready: preview.ready })}`]),
+          // the plan's footprint grows the land by itself: said before the game is designed around more than can be published
+          ...(side === null ? [] : [`[Land] This creator is a guest: their scene is published in a shared world, where it fits in ${side}×${side} parcels ` +
+            `(${side * 16} × ${side * 16} m). Design within that.`])
+        ]
+        const context = notes.length === 0 ? params.context : [params.context, ...notes].filter(Boolean).join('\n\n')
         send({ kind: 'prompt', turnId: turn.id, projectId: project.id, params: { ...params, context }, memory })
       } catch (error) {
         if (active === turn) finish(false, error instanceof Error ? error.message : 'Could not start the assistant.', 'start_failed')

@@ -62,6 +62,25 @@ function poolRefusal(status: number, body: { error?: unknown; retryAfter?: unkno
   }
 }
 
+// an assistant turn waits for this answer before it starts
+const ZONE_ANSWER_MS = 3_000
+
+// The side, in parcels, of the square a shared world gives this account's scene. Null when the service lends it none;
+// rejects when that could not be learnt in time, since a host may leave a request pending.
+export async function sharedZoneSide(base: string, signedFetch: SignedFetch): Promise<number | null> {
+  const ask = async (): Promise<number | null> => {
+    const response = await signedFetch(`${base}/pool`)
+    const pool = (await response.json()) as { available?: unknown; zoneSize?: unknown; error?: unknown } | null
+    if (!response.ok && pool?.error !== 'pool-unavailable') throw new Error(`status ${response.status}`)
+    return pool?.available === true && typeof pool.zoneSize === 'number' && pool.zoneSize > 0 ? pool.zoneSize : null
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer in ${ZONE_ANSWER_MS} ms`)), ZONE_ANSWER_MS)
+  })
+  return Promise.race([ask(), late]).finally(() => clearTimeout(timer))
+}
+
 export function createPoolClient(base: string, signedFetch: SignedFetch): PoolClient {
   async function call(method: string, path: string, body?: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
     let response: Response

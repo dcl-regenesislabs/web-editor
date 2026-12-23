@@ -1,11 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAssetRequests } from './assets'
 import { state } from '@scene/state'
+import { playback } from '../actions/playback'
+import { entryMode } from '../features/editor/entry-mode'
+import { stopPlay } from './playtest'
 
 const { copy } = vi.hoisted(() => ({
   copy: vi.fn(async () => ({ folder: 'custom/leaderboard', reused: false }))
 }))
 vi.mock('@scene/state', () => ({ state: { frozen: true } }))
+vi.mock('../actions/playback', () => ({ playback: { by: null } }))
+vi.mock('../features/editor/entry-mode', () => ({ entryMode: vi.fn(() => true) }))
+vi.mock('./playtest', () => ({ stopPlay: vi.fn() }))
 vi.mock('../prefabs/library', () => ({
   listLibrary: async () => [
     { ref: 'builtin:leaderboard', scope: 'builtin', data: { id: 'board', name: 'Leaderboard', tags: ['round'], requiresSdk: 'auth-server' } },
@@ -26,7 +32,7 @@ function setup() {
   return { files, write, run: (request: Record<string, unknown>, signal = new AbortController().signal) => run(request, signal) }
 }
 
-afterEach(() => { vi.clearAllMocks(); state.frozen = true })
+afterEach(() => { vi.clearAllMocks(); state.frozen = true; playback.by = null; vi.mocked(entryMode).mockReturnValue(true) })
 
 describe('assistant asset workflow', () => {
   it.each(['trigger zone', 'trigger-zone', 'trigger_zone', 'Trigger Area'])('finds the area by name or slug %s', async (query) => {
@@ -83,10 +89,32 @@ describe('assistant asset workflow', () => {
   it('allows searching in Play but refuses imports and non-model inspection paths', async () => {
     const { run } = setup()
     state.frozen = false
+    playback.by = 'creator'
+    vi.mocked(entryMode).mockReturnValue(false)
     await expect(run({ action: 'search_prefabs', query: 'round' })).resolves.toMatchObject({ total: 2 })
-    await expect(run({ action: 'import_prefab', ref: 'builtin:leaderboard' })).rejects.toThrow('Stop Play')
+    await expect(run({ action: 'import_prefab', ref: 'builtin:leaderboard' })).rejects.toThrow('Ask the creator to press Stop')
+    expect(copy).not.toHaveBeenCalled()
     for (const path of ['../model.glb', 'models/.hidden.glb', 'src/index.ts']) {
       await expect(run({ action: 'inspect_model', path })).rejects.toThrow('model path')
     }
+  })
+
+  it('stops a game the creator started in Simple mode, as an edit does, then imports', async () => {
+    const { run } = setup()
+    state.frozen = false
+    playback.by = 'creator'
+    vi.mocked(stopPlay).mockImplementation(async () => { state.frozen = true })
+    await expect(run({ action: 'import_prefab', ref: 'builtin:leaderboard' })).resolves.toMatchObject({ folder: 'custom/leaderboard' })
+    expect(stopPlay).toHaveBeenCalledTimes(1)
+    expect(copy).toHaveBeenCalledWith('builtin:leaderboard')
+  })
+
+  it('leaves the creator\'s game running for a ref it cannot import', async () => {
+    const { run } = setup()
+    state.frozen = false
+    playback.by = 'creator'
+    await expect(run({ action: 'import_prefab', ref: 'invented' })).rejects.toThrow('exact prefab ref')
+    await expect(run({ action: 'import_animation', ref: 'invented' })).rejects.toThrow('exact animation ref')
+    expect(stopPlay).not.toHaveBeenCalled()
   })
 })

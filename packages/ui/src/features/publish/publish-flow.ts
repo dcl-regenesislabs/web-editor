@@ -319,7 +319,7 @@ export function confirmMove(): void {
   void (async () => {
     const settings = await read(p.dir)
     if (!live(a)) return
-    const err = await save(p.dir, { ...settings, parcels: to.parcels, base: to.base })
+    const err = await save(p.dir, { ...settings, parcels: to.parcels, base: to.base }, settings)
     if (!live(a)) return
     if (err !== null) {
       finishPublish({ phase: 'error', error: err, review: null })

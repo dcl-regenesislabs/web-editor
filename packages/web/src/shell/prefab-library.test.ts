@@ -13,6 +13,9 @@ import { ProjectStore } from '../store/project-store'
 import { createBuiltinPrefabs } from './builtin-prefabs'
 import { type ProjectFiles, createPrefabLibrary } from './prefab-library'
 
+// the import asks for edit mode through the editor's Play controls, which need a page
+vi.mock('@ui/ai/edit-mode', () => ({ needEditMode: async () => {} }))
+
 const BUILTINS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../kit/prefabs')
 const MASTERS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../kit/runtime-modules')
 const BASE = 'https://cdn.example/editor/'

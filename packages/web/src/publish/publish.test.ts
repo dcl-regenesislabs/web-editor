@@ -238,4 +238,53 @@ describe('publishing to a shared world', () => {
     // the project keeps its own parcels and world
     expect(setWorld).toBe(0)
   })
+
+  it('tells a guest the square a shared world gives their scene, and any other account nothing', async () => {
+    const asked: string[] = []
+    const publisher = (isGuest: boolean) => createPublisher({
+      host: {
+        services: { worldsContent: SERVER, projects: 'https://projects.test' },
+        identity: () => ({ address: '0xcreator', isGuest }),
+        signedFetch: async (url: string) => {
+          asked.push(url)
+          return Response.json({ available: true, zoneSize: 10 })
+        }
+      } as unknown as Parameters<typeof createPublisher>[0]['host'],
+      setWorld: async () => {},
+      files: async () => project(),
+      build: async () => { throw new Error('nothing is built') },
+      published: async () => {}
+    })
+    expect(await publisher(true).guestLandSide()).toBe(10)
+    expect(await publisher(false).guestLandSide()).toBeNull()
+    expect(asked).toEqual(['https://projects.test/pool'])
+  })
+
+  it('does not hold a turn on a service that does not answer, asks it again, and keeps an answer that there is no zone', async () => {
+    vi.useFakeTimers()
+    try {
+      const signedFetch = vi.fn<(url: string) => Promise<Response>>()
+      const publisher = createPublisher({
+        host: {
+          services: { worldsContent: SERVER, projects: 'https://projects.test' },
+          identity: () => ({ address: '0xguest', isGuest: true }),
+          signedFetch
+        } as unknown as Parameters<typeof createPublisher>[0]['host'],
+        setWorld: async () => {},
+        files: async () => project(),
+        build: async () => { throw new Error('nothing is built') },
+        published: async () => {}
+      })
+      signedFetch.mockReturnValueOnce(new Promise(() => {}))
+      const stalled = publisher.guestLandSide()
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(await stalled).toBeNull()
+      signedFetch.mockResolvedValueOnce(Response.json({ error: 'rate-limited' }, { status: 429 }))
+      expect(await publisher.guestLandSide()).toBeNull()
+      signedFetch.mockResolvedValueOnce(Response.json({ error: 'pool-unavailable' }, { status: 503 }))
+      expect(await publisher.guestLandSide()).toBeNull()
+      expect(await publisher.guestLandSide()).toBeNull()
+      expect(signedFetch).toHaveBeenCalledTimes(3)
+    } finally { vi.useRealTimers() }
+  })
 })
