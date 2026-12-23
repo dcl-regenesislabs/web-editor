@@ -47,6 +47,7 @@ import { LABEL_SIDES, fitLabel, lineRoom } from './pure/textFit'
 import { PICTURE, ribbonText } from './pure/styleRoom'
 import { PICTURE_HOVER, PICTURE_REST, inkColor, pictureFace, ribbonBox, setWindowInner, sidePad, styleScale } from './styleFace'
 import { shapeBox, shapedSizes, shieldLayout, windowKind, type WindowShapeBox } from './pure/windowShape'
+import { ArtBar } from './hudArt'
 import { Chains, WindowPanel, WindowProps } from './windowShape'
 import { HOVER_LIFT, appear, pressScale, sectionIn, shimmer, slam, toastIn, unfold, windowOut } from './pure/uiMotion'
 
@@ -547,7 +548,12 @@ export function DclProgressBar(props: { value: number; max: number; width: numbe
   const palette = props.palette ?? dclKitPalette()
   const share = props.max <= 0 ? 0 : Math.min(1, Math.max(0, props.value / props.max))
   const label = `${Math.round(props.value)}/${Math.round(props.max)}`
-  const font = sceneUiShape().art?.fonts.body
+  const { art } = sceneUiShape()
+  if (art?.hud === true) {
+    return <ArtBar id={id} art={art} value={props.value} max={props.max} width={props.width} height={progress.row} size={progress.font}
+      {...(props.showValue === false ? {} : { label, labelId: `${id}-value` })} />
+  }
+  const font = art?.fonts.body
   const labelWidth = props.showValue === false ? 0 : dclTextWidth(`${Math.round(props.max)}/${Math.round(props.max)}`, progress.font, font)
   const track = props.width - (labelWidth > 0 ? labelWidth + progress.gap : 0)
   return <UiEntity uiTransform={{ elementId: id, width: props.width, height: progress.row, flexShrink: 0, flexDirection: 'row', alignItems: 'center',

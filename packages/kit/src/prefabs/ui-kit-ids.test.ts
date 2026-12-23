@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { DclButton, DclModal, dclModalSize } from '../../runtime-modules/dclKit'
-import { HudBoard, HudChip, hudChipHeight } from '../../runtime-modules/hudKit'
+import { DclButton, DclModal, DclProgressBar, dclModalSize } from '../../runtime-modules/dclKit'
+import { HudBoard, HudChip, HudTimer, hudChipHeight } from '../../runtime-modules/hudKit'
 import { UiText, uiSizes } from '../../runtime-modules/uiComponents'
 import { BODY_LINE, labelHeight } from '../../runtime-modules/pure/dclModalLayout'
 import { ActionHint } from '../../runtime-modules/actionIcons'
@@ -21,7 +21,7 @@ vi.mock('@dcl/sdk/react-ecs', () => ({
 }))
 vi.mock('@dcl/sdk/ecs', () => ({ engine: { RootEntity: 0 }, UiCanvasInformation: { getOrNull: () => null } }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.phone }))
-vi.mock('~runtime/uiTheme', () => ({ UI_CANVAS: { virtualWidth: 1920, virtualHeight: 1080 }, hasSceneUiTheme: () => false, sceneUiTheme: () => createUiTheme(), sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1, art: host.art }), bindUiTheme: () => {} }))
+vi.mock('~runtime/uiTheme', () => ({ UI_CANVAS: { virtualWidth: 1920, virtualHeight: 1080 }, hasSceneUiTheme: () => false, sceneUiTheme: () => host.art === undefined ? createUiTheme() : { ...createUiTheme(), art: host.art }, sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1, art: host.art }), bindUiTheme: () => {} }))
 vi.mock('~runtime/hudLayout', () => ({ HUD_NOTICE_WIDTH: 440, HUD_GAP: 12, HUD_COLUMN_WIDTH: 340, markFixedWidthWindow: () => {}, addHudItem: (_slot: string, render: () => unknown) => { host.items.push(render); return () => {} } }))
 
 afterEach(() => {
@@ -184,4 +184,17 @@ it("draws a shield for a drawn style's messages, at the Window prefab's own size
   expect(shielded({ size: 'medium' })).toBe(true)
   expect(shielded({ size: 'large' })).toBe(false)
   expect(shielded({ size: 'medium', contentHeight: 300 })).toBe(false)
+})
+
+it('draws the clock, the bar and the medals of a style that has them, and the kit\'s own of one that does not', () => {
+  const drawn = (hud: boolean) => {
+    host.art = recipeArt(normalRecipe({ shape: 'Cozy', panel: '#FFFBEF', button: '#5FA84E', rim: '#E0B465', text: '#6B3F17', titleFont: 'Fredoka', bodyFont: 'Fredoka', heading: 'None', drawing: '0badc0de', ...(hud ? { hud: true } : {}) }))
+    const rows = [1, 2, 3].map((rank) => ({ rank, name: `P${rank}`, score: '10' }))
+    return checked([HudTimer({ seconds: 9 }), HudChip({ coin: true, label: 'Gold', value: '20', id: 'gold' }), DclProgressBar({ id: 'xp', value: 3, max: 10, width: 300 }), HudBoard({ id: 'top', title: 'Best', rows })])
+  }
+  const pictures = (hud: boolean) => new Set(drawn(hud).flatMap((node) => /drawn-0badc0de-(\w+)\.png/.exec(node.image ?? '')?.[1] ?? []))
+  const all = pictures(true)
+  for (const piece of ['timer', 'coin', 'bar', 'fill', 'gold', 'silver', 'bronze', 'heading']) expect(all, piece).toContain(piece)
+  for (const piece of ['timer', 'coin', 'bar', 'gold', 'heading']) expect(pictures(false), piece).not.toContain(piece)
+  expect(drawn(true).map((node) => node.text?.replace('<b>', ''))).toEqual(expect.arrayContaining(['0:09', '3/10', 'Best', 'P3']))
 })

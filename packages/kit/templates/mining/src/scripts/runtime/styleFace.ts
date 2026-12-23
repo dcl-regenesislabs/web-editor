@@ -23,8 +23,8 @@ export function styleScale(): number {
 }
 
 /** A style's picture as an entity's background. */
-export function pictureFace(art: StyleArt, piece: 'frame' | 'button' | 'secondary' | 'chip' | 'title', color?: UiColor) {
-  return { texture: { src: uiStylePicture(art, piece) }, textureMode: 'nine-slices' as const, textureSlices: UI_STYLE_SLICES[piece], ...(color === undefined ? {} : { color }) }
+export function pictureFace(art: StyleArt, piece: 'frame' | 'button' | 'secondary' | 'chip' | 'title' | 'heading', color?: UiColor) {
+  return { texture: { src: uiStylePicture(art, piece) }, textureMode: 'nine-slices' as const, textureSlices: UI_STYLE_SLICES[piece === 'heading' ? 'title' : piece], ...(color === undefined ? {} : { color }) }
 }
 
 /** The side padding of a chip or a button: `base`, or what clears the style's painted ends. */

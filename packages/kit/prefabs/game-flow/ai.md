@@ -36,7 +36,7 @@ every script already has:
   `game.round.id`, never on the number: the number counts rounds inside one wake
   of the Multiplayer Server and starts again at 1 after it sleeps, so a token
   written down in one wake would read as current in the next.
-- `game.broadcast('announce', { text })` — Game Flow tells every player who won at
+- `game.broadcast('announce', { text, win })` — Game Flow tells every player who won at
   the end of a round. If an Announcer is placed it shows the line; if not,
   nothing happens. Read custom/announcer/ai.md if one is placed.
 
