@@ -1,0 +1,331 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as T from 'three'
+import { districtSample, districtSurfaces, planDistrict } from '@dcl-editor/contract'
+import { districtOptions, generateDistrict, strew } from './district'
+import { groundCover } from './district-cover'
+import { surface } from './materials'
+import { terrain, terrainField } from './model-terrain'
+import { toSceneAxes } from './build-passes'
+
+beforeEach(() => {
+  vi.stubGlobal('OffscreenCanvas', class {
+    getContext() { return this }
+    createImageData(w: number, h: number) { return { data: new Uint8ClampedArray(w * h * 4) } }
+    pixels?: Uint8ClampedArray
+    constructor(public width: number, public height: number) {}
+    putImageData(image: ImageData) { this.pixels = image.data }
+  })
+})
+afterEach(() => vi.unstubAllGlobals())
+
+const paint = () => new T.MeshStandardMaterial()
+const custom = { ground: '#7a4a6e', path: '#b8b2a8', land: 'flat', textures: { path: 'metal-plate' }, sky: { zenith: '#101828', horizon: '#c05020' } }
+
+const trail = {
+  seed: 77, width: 64, depth: 64, setting: 'landscape', custom: { ...custom, textures: {}, ground: '#528e83', path: '#eaa55c' },
+  map: {
+    areas: [{ name: 'Gate', x: 20, z: 7, height: 0, radius: 4 }, { name: 'Shore', x: 20, z: 57, height: 0, radius: 4 }],
+    paths: [{ from: 'Gate', to: 'Shore', width: 3, bend: 7 }]
+  }
+}
+
+function ground(input: unknown, looks = {}) {
+  const root = new T.Group()
+  const used: string[] = []
+  const asked: { color?: T.ColorRepresentation; metalness?: number }[] = []
+  const named = (name: string, options: { color?: T.ColorRepresentation; metalness?: number } = {}) => {
+    used.push(name)
+    asked.push(options)
+    return Object.assign(paint(), { name })
+  }
+  const onGround = vi.fn(districtSurfaces)
+  const result = generateDistrict(root, [], input, 'ground', (options) => terrain(options, {
+    ground: paint(), rock: paint(), path: paint(), shore: paint(), ...options.materials,
+    water: paint(), lava: paint(), foam: new T.MeshBasicMaterial(), haze: new T.MeshBasicMaterial(),
+    tree: () => { throw Error('A custom world brings its own trees') }
+  }), named, looks, onGround)
+  const materials = new Set<T.Material>()
+  root.traverse((node) => { if (node instanceof T.Mesh) materials.add(node.material) })
+  return { ...(result as { trees: number[][]; lamps: number[][] }), used, asked, materials, root, onGround }
+}
+
+it('reports rebuilt terrain separately from the sky recorded in its script', () => {
+  const { onGround } = ground(trail)
+  expect(onGround).toHaveBeenCalledOnce()
+  const surfaces = onGround.mock.results[0].value
+  expect(surfaces).toMatchObject({ ground: trail.custom.ground, path: trail.custom.path, textures: {} })
+  expect(surfaces).not.toHaveProperty('sky')
+})
+
+it('keeps players on a raised game map on all four sides and at the corners, including during a jump', () => {
+  const areas = [{ name: 'Picnic', x: 32, z: 14, height: 0, radius: 6 }]
+  const input = { width: 64, depth: 48, seed: 940996355, setting: 'landscape',
+    custom: { ...custom, land: 'hills', rim: 5 }, map: { areas } }
+  const { root } = ground(input)
+  const boundary = root.getObjectByName('Perimeter_collider')
+  expect(boundary).toBeInstanceOf(T.Mesh)
+  const field = terrainField(districtOptions(planDistrict(input)))
+  expect(field.heightAt(64, 24)).toBeGreaterThan(4)
+  for (const x of [0, 32, 64]) for (const z of [0, 24, 48]) {
+    if (x === 32 && z === 24) continue
+    const direction = new T.Vector3(x - 32, 0, z - 24)
+    for (const y of [0.5, field.heightAt(x, z) + 6]) {
+      const ray = new T.Raycaster(new T.Vector3(32, y, 24), direction.normalize())
+      const { point } = ray.intersectObject(boundary!)[0]
+      expect(Math.min(point.x, point.z, 64 - point.x, 48 - point.z)).toBeCloseTo(1.25)
+    }
+  }
+  expect(new T.Raycaster(new T.Vector3(32, 10, 24), new T.Vector3(0, -1, 0)).intersectObject(boundary!)).toEqual([])
+  expect(ground({ ...input, map: { areas, edge: 'open' } }).root.getObjectByName('Perimeter_collider')).toBeUndefined()
+  expect(ground({ custom }).root.getObjectByName('Perimeter_collider')).toBeUndefined()
+})
+
+it('keeps edge clearings and the spawn inside the perimeter even on small maps', () => {
+  const areas = [{ name: 'Camp', x: 3, z: 3, height: 0, radius: 2.5 }]
+  const map = { areas, spawn: [0.5, 3] }
+  const { root } = ground({ width: 16, depth: 16, setting: 'landscape', custom: { ...custom, rim: 0 }, map })
+  const box = new T.Box3().setFromObject(root.getObjectByName('Perimeter_collider')!)
+  expect(box.min.x).toBeCloseTo(0.15)
+  expect(box.min.z).toBeCloseTo(0.5)
+  expect(box.max.x).toBeCloseTo(14.75)
+})
+
+it.each(['avenue', 'switchback', 'crescent'])('leaves the %s approach, lots and landmark view clear for the pieces designed for them', (layout) => {
+  for (const seed of [1, 7, 43]) {
+    const input = { layout, seed, alignedEntry: true, canopy: 30, custom }
+    const { route, lots, pathWidth, arrival } = planDistrict(input)
+    const target = route[route.length - 1]
+    const { trees } = ground(input)
+    expect(trees.length).toBeGreaterThan(8)
+    for (const [x, , z] of trees) {
+      if (z < target.z - target.radius) expect(Math.abs(x - districtSample(route, z).x)).toBeGreaterThan(pathWidth / 2 + 1)
+      expect(Math.hypot(x - target.x, z - target.z)).toBeGreaterThan(target.radius + 1)
+      if (z > arrival.z && z < target.z) expect(Math.abs(x - arrival.x)).toBeGreaterThan(3)
+      for (const l of lots) expect(Math.max(Math.abs(x - l.x) - (l.yaw ? l.depth : l.width) / 2, Math.abs(z - l.z) - (l.yaw ? l.width : l.depth) / 2)).toBeGreaterThan(1)
+    }
+  }
+})
+
+it('keeps spots for tall pieces when the assistant turns the built-in trees off', () => {
+  expect(ground({ seed: 7, canopy: 0, custom }).trees.length).toBeGreaterThan(8)
+})
+
+it('keeps lamps, crowns and undergrowth out of angled lanes and away from each other', () => {
+  const input = { seed: 7, layout: 'switchback', canopy: 30, custom, alignedEntry: true }
+  const field = terrainField(districtOptions(planDistrict(input)))
+  const { trees, lamps } = ground(input)
+  expect(lamps.length).toBeGreaterThan(2)
+  const clearance = (x: number, z: number) => Math.min(...field.segments.map(s => field.along(x, z, s).d - s.w / 2))
+  for (const [x, , z] of lamps) expect(clearance(x, z)).toBeGreaterThan(0.4)
+  for (const [x, , z] of trees) {
+    expect(clearance(x, z)).toBeGreaterThan(1.7)
+    for (const [lx, , lz] of lamps) expect(Math.hypot(lx - x, lz - z)).toBeGreaterThan(2.05)
+  }
+  const root = new T.Group()
+  strew(root, [new T.Mesh(new T.CircleGeometry(0.1, 3), paint())], input, { count: 500 })
+  const p = (root.children[0] as T.Mesh).geometry.getAttribute('position')
+  for (let i = 0; i < p.count; i += 5) expect(clearance(p.getX(i), p.getZ(i))).toBeGreaterThan(0.3)
+})
+
+it.each([[0, 1], [1, 0]])('keeps the opening camera clear of scattered scenery when facing %i,%i', (dx, dz) => {
+  const spawn = [32 - 25 * dx, 32 - 25 * dz]
+  const face = [spawn[0] + dx * 5, spawn[1] + dz * 5]
+  const areas = [{ name: 'Cart', x: spawn[0] + dx * 3, z: spawn[1] + dz * 3, radius: 5, height: 0 }]
+  const map = { areas, spawn, face }
+  const input = { seed: 1382507232, width: 64, depth: 64, setting: 'landscape', custom, map, canopy: 24 }
+  const root = new T.Group()
+  const copies = strew(root, [new T.Mesh(new T.CircleGeometry(0.1, 3), paint())], input, { count: 600 })
+  expect(copies).toBe(600)
+  const p = (root.children[0] as T.Mesh).geometry.getAttribute('position')
+  function clearance(x: number, z: number) {
+    const behind = (spawn[0] - x) * dx + (spawn[1] - z) * dz
+    return behind > 0 && behind <= 4.5 ? Math.abs((x - spawn[0]) * dz - (z - spawn[1]) * dx) : Infinity
+  }
+  for (let i = 0; i < p.count; i += 5) expect(clearance(p.getX(i), p.getZ(i))).toBeGreaterThan(1)
+  for (const [x, , z] of ground(input).trees) expect(clearance(x, z)).toBeGreaterThan(2.5)
+})
+
+it('paints a winding trail on the exported ground without changing its shape or mirroring its bends', () => {
+  const { root } = ground(trail)
+  const path = root.getObjectByName('Terrain path')
+  const grass = root.getObjectByName('Terrain ground')
+  if (!(path instanceof T.Mesh && grass instanceof T.Mesh)) throw Error('Missing trail')
+  expect(path.material).toBe(grass.material)
+  const { width, height, pixels } = path.material.map.image
+  const red = (x: number) => pixels[(Math.floor(height / 2) * width + Math.floor(x * width / 64)) * 4]
+  expect(red(27)).toBeGreaterThan(175)
+  expect(red(20)).toBeLessThan(140)
+  expect(red(37)).toBeLessThan(140)
+  expect(new Set([14, 15, 16, 17, 18, 19, 20].map(red)).size).toBeGreaterThan(3)
+  const plain = ground({ ...trail, custom: { ...trail.custom, wear: 0 } }).root.getObjectByName('Terrain path')
+  if (!(plain instanceof T.Mesh)) throw Error('Missing plain trail')
+  expect(path.geometry.getAttribute('position').array).toEqual(plain.geometry.getAttribute('position').array)
+  expect(path.geometry.getAttribute('uv').array).not.toEqual(plain.geometry.getAttribute('uv').array)
+  toSceneAxes(root, [])
+  const p = path.geometry.getAttribute('position'), uv = path.geometry.getAttribute('uv')
+  for (let i = 0; i < p.count; i++) {
+    expect(uv.getX(i)).toBeCloseTo(-p.getX(i) / 64)
+    expect(uv.getY(i)).toBeCloseTo(p.getZ(i) / 64)
+  }
+})
+
+it('keeps upright scenery off steep rim faces', () => {
+  const input = { ...trail, canopy: 24, custom: { ...trail.custom, rim: 12, land: 'hills', relief: 2 } }
+  const plan = planDistrict(input)
+  const field = terrainField(districtOptions(plan))
+  const plants = groundCover(plan, field, Array<number>(250).fill(0), [0.5], 0, 37)
+  const { trees } = ground(input)
+  expect(plants).toHaveLength(250)
+  expect(trees).toHaveLength(24)
+  const rise = (x: number, z: number, r: number) => Math.max(
+    ...[[r, 0], [-r, 0], [0, r], [0, -r]].map(([dx, dz]) => Math.abs(field.heightAt(x + dx, z + dz) - field.heightAt(x, z)))
+  )
+  expect(Math.max(...plants.map(({ x, z, scale }) => rise(x, z, scale * 0.5)))).toBeLessThan(0.3)
+  expect(Math.max(...trees.map(([x, , z]) => rise(x, z, 0.6)))).toBeLessThan(0.4)
+})
+
+it('places clusters along curved verges without letting wide props spill into the path', () => {
+  const field = terrainField(districtOptions(planDistrict(trail)))
+  const root = new T.Group()
+  const n = strew(root, [new T.Mesh(new T.CircleGeometry(0.65, 6).rotateX(-Math.PI / 2), paint())], trail, { count: 120 })
+  const p = (root.children[0] as T.Mesh).geometry.getAttribute('position')
+  let beside = 0
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i)
+    const gap = field.along(x, z, field.segments[0]).d - 2.25
+    expect(gap).toBeGreaterThan(0)
+    if (i % 8 === 0 && z > 14 && z < 50 && gap < 4) beside++
+  }
+  expect(n).toBe(120)
+  expect(beside).toBeGreaterThan(25)
+})
+
+it('favors a different motif near each end of a route and preserves the per-variant budget', () => {
+  const root = new T.Group()
+  const variants = [3, 6].map(n => new T.Mesh(new T.CircleGeometry(0.2, n).rotateX(-Math.PI / 2), paint()))
+  const placed = strew(root, variants, trail, { count: 200, near: 1, triangles: 900 })
+  expect(placed).toBe(200)
+  for (const [i, mesh] of root.children.entries()) {
+    if (!(mesh instanceof T.Mesh)) throw Error('Missing group')
+    const p = mesh.geometry.getAttribute('position')
+    const stride = i ? 8 : 5
+    expect(p.count / stride).toBe(100)
+    let local = 0
+    for (let j = 0; j < p.count; j += stride) if (i ? p.getZ(j) > 32 : p.getZ(j) < 32) local++
+    expect(local).toBeGreaterThan(60)
+  }
+})
+
+it('rejects an underwater game plan before changing the scene', () => {
+  const isle = { name: 'Isle', x: 8, z: 8, radius: 4, height: 1 }
+  const map = { edge: 'sea', areas: [isle] }
+  expect(() => planDistrict({ setting: 'landscape', custom, map })).toThrow(/Isle.*3\.3/)
+})
+
+it('takes each surface from the world: a color, a library texture or a material written for it', () => {
+  const input = { seed: 7, custom }
+  expect(ground(input).used).toEqual(['metal-plate', 'metal-plate'])
+  const lava = Object.assign(paint(), { name: 'Circuit' })
+  expect(ground(input, { ground: lava }).materials).toContain(lava)
+  expect(() => ground({ ...input, custom: { ...custom, textures: { path: 'cheese' } } })).toThrow('custom.textures takes')
+  expect(() => planDistrict({ custom: { ground: '#ffffff' } })).toThrow('ground and path')
+})
+
+it.each([
+  ['#6b4a30', '#6b4a30'],
+  // paler than the scan: its own brightness, and no darker
+  ['#fff4dc', '#9b8b6e']
+])('brings a sand floor asked in %s to about %s and keeps it from looking metallic', (shade, seen) => {
+  const { asked: [sand] } = ground({ seed: 7, custom: { ...custom, ground: shade, textures: { ground: 'sand' } } })
+  const result = new T.Color(sand.color).multiply(new T.Color(surface('sand').average))
+  const target = new T.Color(seen)
+  for (const c of ['r', 'g', 'b'] as const) expect(Math.abs(result[c] - target[c])).toBeLessThan(0.06)
+  expect(sand.metalness).toBe(0)
+})
+
+it('merges strewn pieces into one mesh per material on open ground within the triangle limit', () => {
+  const input = { seed: 7, custom: { ...custom, land: 'hills' } }
+  const plan = planDistrict(input)
+  const height = terrainField(districtOptions(plan)).heightAt
+  const root = new T.Group()
+  const [stem, cap] = [paint(), paint()]
+  const variants = [1, 2].map((size) => {
+    const variant = new T.Group()
+    for (const m of [stem, cap]) variant.add(new T.Mesh(new T.ConeGeometry(0.1, 0.3 * size, 4).translate(0, 0.15 * size, 0), m))
+    return variant
+  })
+  const placed = strew(root, variants, input, { count: 500, triangles: 4000 })
+  const meshes = root.children.filter((n): n is T.Mesh<T.BufferGeometry> => n instanceof T.Mesh)
+  expect(placed).toBeGreaterThan(100)
+  expect(meshes).toHaveLength(2)
+  expect(meshes.reduce((sum, m) => sum + m.geometry.index!.count / 3, 0)).toBeLessThanOrEqual(4000)
+  const p = meshes[0].geometry.getAttribute('position')
+  for (let i = 0; i < p.count; i += 7) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)]
+    expect(Math.abs(y - height(x, z))).toBeLessThan(0.8)
+    if (z < plan.route[3].z - 8) expect(Math.abs(x - districtSample(plan.route, z).x)).toBeGreaterThan(plan.pathWidth / 2)
+  }
+})
+
+it('counts each variant and its back faces and gives cover orders distinct, reproducible positions', () => {
+  const scatter = (seed: number) => {
+    const root = new T.Group()
+    const material = new T.MeshStandardMaterial({ side: T.DoubleSide })
+    const variants = [47, 9].map(sides => new T.Mesh(new T.CircleGeometry(0.1, sides), material))
+    const count = strew(root, variants, { seed: 7, custom }, { triangles: 100, seed })
+    const meshes = root.children.filter((node): node is T.Mesh<T.BufferGeometry> => node instanceof T.Mesh)
+    expect(count).toBe(1)
+    expect(meshes.reduce((n, mesh) => n + mesh.geometry.index!.count * 2 / 3, 0)).toBe(94)
+    return meshes[0].geometry.getAttribute('position').array
+  }
+  expect(scatter(5)).toEqual(scatter(5))
+  expect(scatter(6)).not.toEqual(scatter(5))
+})
+
+it('reports lamp spots at the height of the ground beside a steep path', () => {
+  const input = { seed: 3, rise: 4, custom: { ...custom, land: 'hills', relief: 4 } }
+  const height = terrainField(districtOptions(planDistrict(input))).heightAt
+  const { lamps } = ground(input)
+  expect(lamps.length).toBeGreaterThan(3)
+  for (const [x, y, z] of lamps) expect(Math.abs(y - height(x, z))).toBeLessThan(0.02)
+})
+
+it('paints the picnic game around all five paths, including the cross trail and two ways back', () => {
+  const areas = [
+    { name: 'Picnic', x: 32, z: 14, height: 1, radius: 8 },
+    { name: 'Orchard', x: 13, z: 32, height: 3, radius: 7 },
+    { name: 'Chimes', x: 49, z: 32, height: 3, radius: 7 },
+    { name: 'Starcrest', x: 32, z: 51, height: 6, radius: 7 }
+  ]
+  const paths = [[0, 1], [0, 2], [1, 2], [2, 3], [1, 3]].map(([a, b], i) => ({
+    from: areas[a].name, to: areas[b].name, width: i === 2 ? 3 : 4
+  }))
+  const features = [{ kind: 'mesa', x: 39, z: 83, radius: 24, height: 14 }, { kind: 'spire', x: 87, z: 43, radius: 26, height: 18 }]
+  const input = {
+    width: 128, depth: 128, seed: 26, setting: 'landscape', canopy: 24,
+    custom: { ground: '#91cf85', path: '#f8cea3', rim: 8, sky: { zenith: '#77bcdf', horizon: '#ffddb1' } },
+    map: { areas, paths, features, winding: false, spawn: [32, 10], face: [32, 14] }
+  }
+  const plan = planDistrict(input)
+  expect(plan.route).toEqual(areas)
+  expect(plan.arrival).toMatchObject({ x: 32, z: 10, height: 1 })
+  expect(plan.cameraTarget).toMatchObject({ x: 32, z: 14 })
+  expect(planDistrict(plan.spec)).toEqual(plan)
+  const options = districtOptions(plan)
+  expect(options).toMatchObject({ areas, paths, features, size: [128, 128], winding: false, trees: 0, boulders: 0 })
+  expect(options.sightline).toBeUndefined()
+  const field = terrainField(options)
+  for (const a of areas) {
+    expect(field.heightAt(a.x, a.z)).toBeCloseTo(a.height)
+    expect(field.sample(a.x, a.z).onPath).toBeGreaterThan(0)
+  }
+  const { trees, used, lamps } = ground(input)
+  expect(used).toEqual([])
+  expect(lamps).toEqual([])
+  expect(trees).toHaveLength(24)
+  for (const [x, y, z] of trees) {
+    expect(field.heightAt(x, z)).toBeCloseTo(y, 0)
+    expect(areas.every(a => field.distance(a, x, z) > 1.5)).toBe(true)
+    expect(field.segments.every(s => field.along(x, z, s).d > s.w / 2 + 1.5)).toBe(true)
+  }
+})

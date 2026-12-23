@@ -190,6 +190,42 @@ describe('assistant tool bridge', () => {
     connection.close()
   })
 
+  it.each([
+    [true, false, false], [false, false, false], [false, true, false], [false, true, true]
+  ])('checks terrain support (%s) before writing (batch %s, encoded %s)', async (supportsGameWorld, batch, encoded) => {
+    const calls: string[] = []
+    let failure = ''
+    const connection = createConnection({
+      logger: { error: vi.fn(), info: vi.fn() }, allowTurn: () => true,
+      send(event) {
+        if (event.kind !== 'call') return
+        calls.push(event.tool)
+        queueMicrotask(() => connection.receive({ kind: 'result', turnId: 'one', callId: event.callId, ok: true, text: '{}' }))
+      },
+      factory: {
+        providers: async () => [],
+        create: async (_params, call) => ({
+          async prompt() {
+            await call('scene_request', { request: { type: 'inspect' } })
+            const district = { setting: 'landscape', custom: { ground: '#224422' }, map: {} }
+            const terrain = { type: 'buildModel', into: 'Terrain', district }
+            const request = batch ? { type: 'batch', requests: [terrain] } : terrain
+            try { await call('scene_request', { request: encoded ? JSON.stringify(request) : request }) }
+            catch (error) { failure = String(error) }
+          },
+          abort: async () => {}, dispose: () => {}, snapshot: () => [], takeUsage: () => ({ cost: 0 })
+        })
+      }
+    })
+    try {
+      const tab = supportsGameWorld ? { supportsGameWorld: true } : {}
+      connection.receive({ kind: 'prompt', turnId: 'one', projectId: 'scene', params, ...tab })
+      await vi.waitFor(() => expect(failure || calls.length === 2).toBeTruthy())
+      expect(calls).toHaveLength(supportsGameWorld ? 2 : 1)
+      if (!supportsGameWorld) expect(failure).toMatch(/reload/i)
+    } finally { await connection.close() }
+  })
+
   it('pauses a stalled model export before a queued rewrite can run', async () => {
     const events: AssistantServerMessage[] = []
     const connection = createConnection({

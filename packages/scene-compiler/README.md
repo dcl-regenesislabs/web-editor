@@ -3,11 +3,13 @@
 Builds an SDK7 scene in the browser — no Node, no `npm install` — and writes the
 result where the page's service worker serves a preview realm from.
 
-- **Same output as `sdk-commands build`.** Same esbuild version (0.18.20, as wasm),
+- **Same output as `sdk-commands build`.** Same esbuild version (0.28.2, as wasm),
   options, defines and generated entry point as the `@dcl/sdk-commands` the scene
   templates pin; `main.crdt` comes from the same `@dcl/inspector` call.
 - **The SDK comes from a snapshot** of that pinned `@dcl/sdk` and everything it
-  imports (`dist/sdk-snapshot.json`). Those packages never come from npm.
+  imports (`dist/sdk-snapshot.json`). The templates pin the [multiplayer SDK preview](https://github.com/decentraland/dcl-one/pull/5460)
+  through exact npm aliases. The snapshot exposes its modules under the usual
+  `@dcl/*` import paths. The browser never fetches them from npm.
 - **Other packages come from npm, frozen into the project.** `resolveDependencies`
   downloads them once into a package store and writes `dcl-editor.lock.json`; a
   build reads only the store and the lock, so it never touches the network.

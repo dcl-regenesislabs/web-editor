@@ -23,13 +23,16 @@ import { uiStyleTool } from './ui-style.ts'
 import { backgroundModules, includesOperation, MODULE_PROMPT, MODULE_RULE, PROXIMITY_RULE, moduleTool } from './module-writer.ts'
 import { CRAFT_API, CRAFT_RULE, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
-import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
-import { DISTRICT_RULE, districtDirection } from './district.ts'
+import { readDirection, readPalette, updateEnvironment, type SceneStyle } from './scene-palette.ts'
+import { DISTRICT_RULE, districtDirection, modelDesign, moduleDesign } from './district.ts'
+import { buildGameWorld, gameWorld } from './game-world.ts'
+import { SITES } from './district-sites.ts'
 import { checkAssignments, expandLayout, fitPlannedLand, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
 import { bakeMotions, checkMotions } from './plan-motion.ts'
-import { changesProject, gameReview, loadedClean, validationPrompt } from './game-review.ts'
+import { gameReview, loadedClean, validationPrompt } from './game-review.ts'
+import { turnIntent, withIntent } from './turn-intent.ts'
 import { turnTiming } from './turn-timing.ts'
-import { designOf, gamePlanReceipt, GAME_PLAN_RULE, checkDesign, requestsNewGame, recordedDesign, scopeQuote } from './game-plan.ts'
+import { designOf, gamePlanReceipt, GAME_PLAN_RULE, checkDesign, recordedDesign, scopeQuote } from './game-plan.ts'
 import { COMPACTION_FOCUS, editorCompaction, type CompactionPreparation } from './compaction.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
@@ -233,14 +236,16 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       let design = recordedDesign(restore ?? [])
       // the creator's message of the turn, for the log of what creatorScope quotes
       let request = ''
-      // set by the creator's request alone: a plan the model records on its own never locks an edit or grows the land
-      let awaitingDesign = false
+      let intent = turnIntent()
+      let imageCount = 0
       const colors: SceneStyle = {}
       let district: ReturnType<typeof districtDirection>
       function applyDistrict(text: string) {
         const next = districtDirection(text, logger)
         if (next) {
           district = next
+          colors.surfaces = next.surfaces
+          colors.light = next.light
           colors.palette = next.palette
           colors.direction = undefined
         }
@@ -250,13 +255,16 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         const message = entry.message
         // whatever shape its answer was saved in: an earlier service put the plan's checks and model lists there
         if (message.role === 'toolResult' && message.toolName === 'plan_game' && message.isError !== true) review.plan()
-        if (message.role === 'toolResult' && message.toolName === 'build_models' && !message.isError && object(message.details)) {
+        if (message.role === 'toolResult' && (message.toolName === 'build_models' || message.toolName === 'plan_game') && !message.isError && object(message.details)) {
+          if (message.toolName === 'plan_game' && typeof message.details.world === 'string') applyDistrict(message.details.world)
           colors.palette = readPalette(message.details.palette) ?? colors.palette
           colors.direction = readDirection(message.details.direction) ?? colors.direction
+          if (Array.isArray(message.details.sites)) for (const site of SITES) if (message.details.sites.includes(site)) district?.sites?.used.add(site)
         }
         if (message.role === 'toolResult' && message.toolName === 'scene_request' && !message.isError && Array.isArray(message.content)) {
           for (const block of message.content) if (object(block) && typeof block.text === 'string' && block.text.includes('"spawnApplied"'))
             applyDistrict(block.text)
+          if (object(message.details)) updateEnvironment(colors, message.details.environment)
         }
         if (message.role !== 'assistant' || !Array.isArray(message.content)) continue
         for (const part of message.content) {
@@ -271,7 +279,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           text = await call(name, args, signal, options)
           return text
         } catch (error) {
-          // unlike a call that failed, one a closing turn refused never reached the editor: it changed nothing to validate
           refused = error instanceof ToolRefused
           failure = error instanceof Error ? error.message : String(error)
           throw error
@@ -292,17 +299,12 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         write: sessionWriter(runtime, model, () => current, MODEL_WRITER_PROMPT + '\n\n' + CRAFT_API),
         review: sessionWriter(runtime, model, () => current, REVIEW_PROMPT),
         revise: sessionWriter(runtime, model, () => current, CRAFT_API + '\n\n' + REVISION_PROMPT),
-        call: observedCall, logger, canStart: () => acceptingBuilds,
-        design: () => district ? {
-          ...design,
-          look: [design?.look, district.look].filter(Boolean).join(' '),
-          place: design?.place
-            ? district.place + '\nUse this gameplay camera and approach for individual pieces, including their readable faces:\n' + design.place
-            : district.place
-        } : design
+        call: observedCall, logger, canStart: () => acceptingBuilds, sites: () => district?.sites,
+        design: () => modelDesign(design, district)
       })
       const modules = backgroundModules(moduleTool({
-        design: () => design, call: observedCall, slot: builds.slot, charge: builds.charge, logger,
+        design: () => moduleDesign(design, district, colors),
+        call: observedCall, slot: builds.slot, charge: builds.charge, logger,
         write: sessionWriter(runtime, model, () => current, MODULE_PROMPT)
       }))
       const tools: ToolDefinition[] = (Object.keys(schema) as (keyof typeof schema)[]).map((name) => ({
@@ -339,7 +341,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
           if (name === 'scene_request' && object(request.request) && request.request.district !== undefined)
             applyDistrict(text)
-          if (name === 'scene_request') builds.observeExport(request.request, text)
+          const environment = name === 'scene_request' ? builds.observeExport(request.request, text) : undefined
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
           if (building.length > 0) {
             content.push({ type: 'text', text: standInsNote(building) })
@@ -350,12 +352,13 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (written) content.push({ type: 'text', text: written })
           const notes = codeReview.takeReport()
           const reported = report === null ? content : [...content, ...report.content]
-          return { content: notes === null ? reported : [...reported, { type: 'text' as const, text: notes }], details: {} }
+          return { content: notes === null ? reported : [...reported, { type: 'text' as const, text: notes }], details: environment ? { environment } : {} }
         }
       }))
       tools.push(builds.tool, modules.tool)
       const draft = planDraft(logger, () => design)
       tools.push({
+        executionMode: 'sequential',
         prepareArguments: input => draft.prepare(input),
         name: 'plan_game', label: 'Record game design', description: PART_PLAN_DESCRIPTION, parameters: PART_PLAN_SCHEMA,
         execute: async (id, args, signal, update, context) => {
@@ -373,16 +376,23 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const planned = designOf(args)
           if (!planned) throw Error('Supply the complete design before starting new files.')
           const jobs = args.revise ? undefined : args.modules
-          const models = args.revise ? undefined : args.models
+          const models = !args.revise && Array.isArray(args.models) ? args.models : undefined
+          const newGame = intent.needsPlan()
+          const building = !args.revise && (newGame || jobs !== undefined || models !== undefined)
           const grow = object(args.footprint) ? args.footprint.fit : undefined
-          const fit = (grow === undefined ? awaitingDesign : grow === true) && (jobs !== undefined || models !== undefined)
+          const fit = (grow === undefined ? newGame : grow === true) && building && (jobs !== undefined || models !== undefined || object(args.world))
           let checks: string
+          let world: ReturnType<typeof gameWorld>
           let resolvedPlan: Record<string, unknown>
           try {
-            checks = checkDesign(args, planned, awaitingDesign && !args.revise)
-            if (awaitingDesign) checkAssignments(args)
+            checks = checkDesign(args, planned, newGame)
+            if (newGame) checkAssignments(args)
+            for (const model of models ?? []) {
+              if (model.referenceImage > imageCount) throw Error(`referenceImage ${model.referenceImage} is absent from the current creator message.`)
+            }
             if (jobs !== undefined) modules.check(jobs)
-            resolvedPlan = checkMotions(args, awaitingDesign, design?.source?.avatarClips)
+            world = gameWorld(args, planned, building)
+            resolvedPlan = checkMotions(args, newGame, design?.source?.avatarClips)
           } catch (error) {
             if (args.revise) throw error
             draft.reject(args)
@@ -403,7 +413,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
           if (fit && planned.footprint) {
             try {
-              await fitPlannedLand(planned.footprint, observedCall, signal)
+              await fitPlannedLand(planned.footprint, newGame && args.world === 'interior', observedCall, signal)
             } catch (error) {
               if (signal?.aborted || error instanceof ToolRefused) throw error
               draft.reject(args)
@@ -421,11 +431,27 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                 (error instanceof Error ? error.message : String(error)))
             }
           }
+          let environment: Awaited<ReturnType<typeof buildGameWorld>> | undefined
+          if (world && building) {
+            try {
+              environment = await buildGameWorld(world, observedCall, signal)
+              applyDistrict(environment.data)
+            } catch (error) {
+              if (signal?.aborted || error instanceof ToolRefused) throw error
+              draft.reject(args)
+              throw Error('World build failed before writers started. Check the ground and retry plan_game with retry:true. ' +
+                (error instanceof Error ? error.message : String(error)))
+            }
+          }
           signal?.throwIfAborted()
           const resolved = resolvedPlan === args ? planned : designOf(resolvedPlan)!
           review.plan()
-          awaitingDesign = false
+          intent.accept()
           design = matches ? { ...resolved, text: resolved.text + matches } : resolved
+          const palette = readPalette(args.palette)
+          const direction = readDirection(args.direction)
+          if (palette) colors.palette = palette
+          if (direction) colors.direction = direction
           let next = ''
           if (jobs !== undefined) {
             const started = await modules.tool.execute(id, jobs, signal, update, context)
@@ -433,20 +459,30 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               ' Do not submit those files again. Continue with independent work.'
           }
           if (models !== undefined) {
+            const capacity = district?.sites?.spots.trees.length ?? 0
+            const skipped = environment ? models.filter(m => m.site === 'trees').slice(capacity) : []
+            const ready = models.filter(m => !skipped.includes(m))
+            if (skipped.length) next += '\nNo free spots for ' + skipped.map(m => m.into).join(', ') + '. Use explicit placements if needed.'
             try {
-              const started = await builds.tool.execute(id, { models, style: '' }, signal, update, context)
-              next += '\n' + started.content.flatMap(item => item.type === 'text' ? [item.text] : []).join(' ')
+              if (ready.length) {
+                const started = await builds.tool.execute(id, { models: ready, style: '' }, signal, update, context)
+                next += '\n' + started.content.flatMap(item => item.type === 'text' ? [item.text] : []).join(' ')
+              }
             } catch (error) {
               if (signal?.aborted || error instanceof ToolRefused) throw error
               next += '\nModel order failed. Check placements before retrying only missing art with build_models. ' +
                 (error instanceof Error ? error.message : '')
             }
           }
-          const details = args.retry === true || args.revise || resolvedPlan !== args ? { resolvedPlan } : {}
+          const details = {
+            ...(palette ? { palette } : {}), ...(direction ? { direction } : {}),
+            ...(args.retry === true || args.revise || resolvedPlan !== args ? { resolvedPlan } : {}),
+            ...(environment ? { world: environment.data, sites: [...(district?.sites?.used ?? [])] } : {})
+          }
           const receipt = args.revise
             ? 'Design revision ' + design.revision + '. Update only affected bindings in the current project. Preserve manual changes.'
             : gamePlanReceipt(design, fit)
-          return { content: [{ type: 'text', text: [receipt, checks, matches, next].filter(Boolean).join('\n') }], details }
+          return { content: [{ type: 'text', text: [receipt, environment?.report, checks, matches, next].filter(Boolean).join('\n') }], details }
         }
       })
       tools.push({
@@ -484,13 +520,18 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       // numbers the assistant's messages: a closing turn counts those that ask for tools, however many each asks for
       let asking = 0
       // asked first, so a closing turn's tool neither waits for the model builds nor runs where it never reaches the browser
-      const admitted: ToolDefinition[] = tools.map((tool) => ({ ...tool, execute: async (id, args, signal, onUpdate, context) => {
-        turn?.admit(tool.name, asking)
-        if (awaitingDesign && object(args) && changesProject(tool.name, args)) {
-          throw Error('Record an accepted plan_game before changing the project. Include ready jobs in the plan.')
+      const admitted: ToolDefinition[] = tools.map(tool => ({
+        ...tool, parameters: withIntent(tool.parameters),
+        prepareArguments(input) {
+          const args = intent.prepare(tool.name, input)
+          return tool.prepareArguments ? tool.prepareArguments(args) : args
+        },
+        execute(id, args, signal, onUpdate, context) {
+          turn?.admit(tool.name, asking)
+          intent.admit(tool.name, args)
+          return tool.execute(id, args, signal, onUpdate, context)
         }
-        return tool.execute(id, args, signal, onUpdate, context)
-      } }))
+      }))
       const sessionManager = SessionManager.inMemory(undefined, undefined, restore as FileEntry[] | undefined)
       // pi compacts once the context passes the window minus the reserve, also between the tool calls of one prompt
       // (prepareNextTurn). Rare and large, so the prompt cache is rebuilt once per compaction, not on every call.
@@ -606,7 +647,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           blocked()
           turn = close
           request = next.text
-          awaitingDesign = requestsNewGame(request)
+          intent = turnIntent()
           emittedText = false
           separator = false
           draft.reset()
@@ -629,6 +670,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
           const run = async () => {
             builds.resetImages(images)
+            imageCount = images?.length ?? 0
             acceptingBuilds = true
             close?.signal.addEventListener('abort', stopBuilds, { once: true })
             try {

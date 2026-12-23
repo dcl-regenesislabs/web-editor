@@ -43,7 +43,8 @@ export function mountStatusHud(...args: [HudPosition, () => StatusHudValue] | [E
     if (theme.art?.hud === true && isClock(content.value)) return <ClockStatus content={content} theme={theme} art={theme.art} />
     const detail = content.detail !== undefined && content.detail !== ''
     const detailHeight = detail ? hudLineHeight(content.detail ?? '', WIDTH) : 0
-    return <UiEntity uiTransform={{ width: WIDTH, height: hudChipHeight() + (detail ? HUD_GAP + detailHeight : 0), flexDirection: 'column',
+    const chipHeight = hudChipHeight({ label: content.label, value: content.value, width: WIDTH })
+    return <UiEntity uiTransform={{ width: WIDTH, height: chipHeight + (detail ? HUD_GAP + detailHeight : 0), flexDirection: 'column',
       alignItems: 'center', pointerFilter: 'none' }}>
       <HudChip label={content.label} value={content.value} width={WIDTH} id="status-hud-value" />
       {detail && <UiEntity uiTransform={{ width: WIDTH, height: HUD_GAP, flexShrink: 0, pointerFilter: 'none' }} />}

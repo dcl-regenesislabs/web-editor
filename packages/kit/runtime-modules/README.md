@@ -81,7 +81,7 @@ Rules for modules in this folder:
 | `upgrades` | each player's upgrade levels, saved in `game.playerData` and published for present players; the script API (`levelOf`, `myLevel`, `onUpgrade`, `setUpgradeLevel`); the Shop and the Resource Node start it |
 | `pure/upgradeRules` | upgrades: the "Name > price / price" list, buying the next level (checks, spend, raise, refund), and how much faster a level makes a gather |
 | `dailyReward` | Daily Rewards: each pays a player once every `hours` into their Wallet, the next of its rewards for each day in a row and day 1 again after a missed one; the server settles each claim and keeps streaks in player data; the script API (`dailyStatusOf`, `claimDaily`, `onDailyClaim`) and the chest's prompt, line and toasts (`mountDailyRewardHud`); the Daily Reward registers into it |
-| `gameScreens` | ready-made game screens on `dclKit`'s modal: results (`mountResults`, `ResultsScreen`), a reward (`showReward`), a countdown (`showCountdown`), a dialog (`showDialog`) and a leaderboard window (`LeaderboardScreen`); `.tsx` |
+| `gameScreens` | ready-made game screens on `dclKit`'s modal: results (`mountResults`, `ResultsScreen`), a reward (`showReward`), a countdown (`showCountdown`, `closeCountdown`), a dialog (`showDialog`) and a leaderboard window (`LeaderboardScreen`); `.tsx` |
 | `pure/gameScreens` | the screens' sizes, a countdown's steps and a dialog's lines |
 | `pure/dailyRules` | a claim's order (record, pay, undo), the streak and the countdown, and the rewards list |
 | `pure/walletRules` | the wallet rules: earn up to a ceiling, spend all or nothing, repair of what storage or the wire returns, and the Sell Point's price list |
@@ -127,7 +127,7 @@ Rules for modules in this folder:
 | `playerMarkers` | a coloured badge over any player's head (team, role, rank) that phones draw too, unlike AvatarNametag; client only |
 
 `spawner.ts` reproduces `@dcl/sdk-commands/dist/logic/runtime-script.js` (the
-templates' pin, installed in the repo under `@dcl/sdk-auth`) so a clone's scripts
+same pin as the templates and editor scene) so a clone's scripts
 start exactly the way a placed entity's do. That file is pinned per-commit and moves
 without notice, which is why `packages/kit/src/runtime-spawner.test.ts` asserts the
 expressions `spawner.ts` copies from it and pins the runner's version and sha256 in

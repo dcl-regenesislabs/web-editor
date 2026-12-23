@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
@@ -33,10 +34,9 @@ import {
 const modulesDir = path.resolve(__dirname, '../runtime-modules')
 const read = (rel: string): string => fs.readFileSync(path.join(modulesDir, rel), 'utf8')
 
-// The file spawner.ts shadows, from the SDK build user scenes are pinned to. The
-// repo installs that build as @dcl/sdk-auth; the root @dcl/sdk-commands is the
-// editor scene's older pin and is not what a scene runs.
-const RUNNER = path.resolve(__dirname, '../../../node_modules/@dcl/sdk-auth/node_modules/@dcl/sdk-commands')
+const fromKit = createRequire(path.join(__dirname, '../package.json'))
+const fromSdk = createRequire(fromKit.resolve('@dcl/sdk/package.json'))
+const RUNNER = path.dirname(fromSdk.resolve('@dcl/sdk-commands/package.json'))
 const runnerFile = path.join(RUNNER, 'dist/logic/runtime-script.js')
 
 function runnerSource(): string {
@@ -50,12 +50,17 @@ describe('the SDK script runner spawner.ts was checked against', () => {
     sha256: string
   }
 
-  it('is the build every template pins', () => {
-    for (const template of ['blank', 'starter', 'mining']) {
-      const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, `../templates/${template}/package.json`), 'utf8'))
-      expect(pkg.devDependencies['@dcl/sdk-commands'], `templates/${template} moved its @dcl/sdk-commands pin: re-verify spawner.ts, then runner-fingerprint.json`).toBe(fingerprint.pin)
+  it('keeps the editor and all templates on the same SDK build', () => {
+    const runner = JSON.parse(fs.readFileSync(path.join(RUNNER, 'package.json'), 'utf8'))
+    expect(runner.version).toBe(fingerprint.pin)
+    const scope = runner.name === '@dcl/sdk-commands' ? null : '@dcl-regenesislabs'
+    for (const folder of ['../scene', 'templates/blank', 'templates/starter', 'templates/mining']) {
+      const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', folder, 'package.json'), 'utf8'))
+      for (const name of ['sdk', 'sdk-commands', 'ecs', 'js-runtime', 'react-ecs']) {
+        const spec = scope ? `npm:${scope}/${name}@${fingerprint.pin}` : fingerprint.pin
+        expect(pkg.devDependencies['@dcl/' + name], `${folder} needs the same ${name} as the verified script runner`).toBe(spec)
+      }
     }
-    expect(JSON.parse(fs.readFileSync(path.join(RUNNER, 'package.json'), 'utf8')).version).toBe(fingerprint.pin)
   })
 
   it('has the bytes it had when it was checked', () => {

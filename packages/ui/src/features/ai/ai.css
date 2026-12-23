@@ -73,6 +73,15 @@
 .eui-ai-msg.assistant { align-self: stretch; display: flex; flex-direction: column; gap: 7px; }
 .eui-ai-text { color: var(--text); word-break: break-word; }
 .eui-ai-time { color: var(--text-3); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.eui-ai-time.running { display: flex; align-items: center; gap: 6px; color: var(--accent); font-weight: 600; }
+.eui-ai-time.running .dot {
+  flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor;
+  animation: eui-ai-live 1.2s ease-in-out infinite;
+}
+@keyframes eui-ai-live { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .eui-ai-time.running .dot { animation: none; }
+}
 .eui-ai-text .eui-ai-p { margin: 0 0 7px; }
 .eui-ai-text .eui-ai-p:last-child { margin-bottom: 0; }
 .eui-ai-text .eui-ai-h { font-weight: 700; font-size: var(--fs-body); margin: 4px 0 6px; }

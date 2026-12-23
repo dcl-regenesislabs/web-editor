@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { DclButton, DclModal, DclProgressBar, dclModalSize } from '../../runtime-modules/dclKit'
-import { HudBoard, HudChip, HudTimer } from '../../runtime-modules/hudKit'
+import { HudBoard, HudChip, HudTimer, hudChipHeight } from '../../runtime-modules/hudKit'
 import { UiText, uiSizes } from '../../runtime-modules/uiComponents'
 import { BODY_LINE, labelHeight } from '../../runtime-modules/pure/dclModalLayout'
 import { ActionHint } from '../../runtime-modules/actionIcons'
@@ -108,7 +108,12 @@ it.each([false, true])('fits a four-item illustrated shop in its window on both 
 
 it('gives a default text and every line of the status HUD a whole line of height', () => {
   expect(UiText({ value: 'Round', size: 20, color: createUiTheme().text }).props.uiTransform.height).toBeGreaterThanOrEqual(labelHeight(1, 20, BODY_LINE))
-  mountStatusHud('top', () => ({ label: 'Objective', value: 'Collect 5', detail: '0 / 5' }))
+  const content = { label: 'Objective', value: 'Collect 5', detail: '0 / 5' }
+  mountStatusHud('top', () => content)
+  expect(hudChipHeight({ ...content, width: 300 })).toBeGreaterThanOrEqual(
+    hudChipHeight() + labelHeight(1, uiSizes('hud').small, BODY_LINE)
+  )
+  expect(hudChipHeight({ label: 'Lap', value: '2' })).toBe(hudChipHeight())
   const card = checked(host.items[0]())
   expect(card.map(node => node.id)).toEqual(['status-hud-value-label', 'status-hud-value', 'status-hud-detail'])
   for (const node of card) {

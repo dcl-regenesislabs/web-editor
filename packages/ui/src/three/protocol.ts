@@ -1,10 +1,11 @@
-import type { ModelPreview } from '@dcl-editor/contract'
+import type { ModelPreview, DistrictSurfaces } from '@dcl-editor/contract'
 import { HIGH_DETAIL_GLB_BYTES, HIGH_DETAIL_LIMITS, MODEL_GLB_BYTES, MODEL_LIMITS } from '../../../contract/src/model-budget'
 
 export { MODEL_BUDGET, MODEL_LIMITS, HIGH_DETAIL_GLB_BYTES } from '../../../contract/src/model-budget'
 
 export type ModelDetail = 'high'
 export const modelLimits = (detail?: ModelDetail) => detail === 'high' ? HIGH_DETAIL_LIMITS : MODEL_LIMITS
+export const modelVertexLimit = (detail?: ModelDetail) => detail === 'high' ? 4_000_000 : 1_000_000
 export const modelByteLimit = (detail?: ModelDetail) => detail === 'high' ? HIGH_DETAIL_GLB_BYTES : MODEL_GLB_BYTES
 export const HIGH_DETAIL_PIXELS = 32 * 1024 * 1024
 
@@ -34,7 +35,7 @@ export interface RigNode {
 export type ThreeRequest =
   // name: the model's, which its unnamed parts are named after
   | { kind: 'build'; code: string; name: string; surface?: WorkSurface; detail?: ModelDetail; avatar?: RigNode[] }
-  | { kind: 'optimize'; bytes: ArrayBuffer; ratio: number; detail?: ModelDetail }
+  | { kind: 'optimize'; bytes: ArrayBuffer; ratio: number; detail?: ModelDetail; fit?: boolean }
   | { kind: 'preview'; bytes: ArrayBuffer; files: Record<string, ArrayBuffer> }
   // the preview: a canvas the worker draws on, and the model's bytes
   // files: what the model points at, by the uri it uses (a built model's shared materials)
@@ -51,7 +52,7 @@ export type ThreeReply =
   | { kind: 'ready' }
   // library: the shared materials this model points at, whose files the page writes beside it
   // warnings: what the worker changed so the model meets Decentraland's rules; notes: what the script reported
-  | { kind: 'built'; glb: ArrayBuffer; clips: string[]; library: string[]; warnings: string[]; notes?: string[]; times?: ModelTimes }
+  | { kind: 'built'; glb: ArrayBuffer; clips: string[]; library: string[]; warnings: string[]; notes?: string[]; times?: ModelTimes; atmosphere?: boolean; surfaces?: DistrictSurfaces }
   | { kind: 'posed'; samples: Float32Array<ArrayBuffer> }
   | { kind: 'optimized'; glb: ArrayBuffer }
   | { kind: 'shown' }

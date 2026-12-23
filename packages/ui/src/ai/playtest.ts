@@ -694,7 +694,7 @@ async function runSteps(request: Record<string, unknown>, signal: AbortSignal): 
 export async function playtest(request: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {
   signal.throwIfAborted()
   if (request.action === 'touch') return mobileTouch(request, signal)
-  return withActiveViewport(() => desktopPlaytest(request, signal))
+  return withActiveViewport(() => desktopPlaytest(request, signal), signal)
 }
 
 async function desktopPlaytest(request: Record<string, unknown>, signal: AbortSignal): Promise<unknown> {

@@ -1,32 +1,37 @@
-import { object, modelSlug, planDistrict, type DistrictLayer, type DistrictSpec } from '@dcl-editor/contract'
+import { object, modelSlug, districtLamps, districtLight, planDistrict, type DistrictLayer, type DistrictSpec, type SceneLight, type SceneSky } from '@dcl-editor/contract'
 import { cardTerrain, cardTerrainModel, TERRAIN_SCRIPT } from '../actions/terrain-ground'
 import { dataLayerListFiles, dataLayerReadFileBytes } from '../engine/datalayer'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import type { SceneSettingsEditor } from './scene'
 
+const next = (kinds: string[], landmark: number[]) =>
+  `In one build_models call commission pieces with site for ${kinds.join(', ')} (no coordinates or copies), plus a separate landmark with at:${JSON.stringify(landmark)} and no site.`
+
+const DESIGN_IT = 'A village or city is designed for its request. Send the same district with custom:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}} in this place\'s own colors, then commission its buildings.'
+
 export function districtParts(input: unknown) {
-  const { spec, lots, route, pond, pathWidth, arrival, cameraTarget, entry } = planDistrict(
-    object(input) ? { ...input, alignedEntry: true } : input
-  )
+  const layout = planDistrict(object(input) ? { ...input, alignedEntry: true } : input)
+  const { spec, lots, route, pond, pathWidth, arrival, cameraTarget, entry } = layout
   const layers: Array<[string, DistrictLayer]> = [['Terrain', 'ground']]
-  for (let i = 0; i < lots.length; i += 8) layers.push(['District block ' + (1 + i / 8), i / 8])
-  layers.push(['District streets', 'street'])
+  if (!spec.custom) layers.push(['District streets', 'street'])
   const parts = layers.map(([name, layer]) => ({
     name,
     layer,
     code:
       'const district = ' +
       JSON.stringify(spec) +
-      '\naddons.note(addons.district(root, clips, district, ' +
-      JSON.stringify(layer) +
-      '))'
+      (spec.custom
+        ? '\nconst spots = addons.district(root, clips, district, "ground")\n' +
+          // a note keeps 600 characters
+          'for (const kind in spots) for (let i = 0; i < spots[kind].length; i += 10) addons.note({ [kind]: spots[kind].slice(i, i + 10) })'
+        : '\naddons.note(addons.district(root, clips, district, ' + JSON.stringify(layer) + '))')
   }))
   const a = arrival,
     b = route[route.length - 1]
   return {
     parts,
     art: spec,
-    buildings: lots.length,
+    sites: spec.custom ? { lots: lots.length, lamps: districtLamps(layout).length } : undefined,
     landmark: [b.x, b.height, b.z],
     ...(entry ? { entry, entryLocal: [0, 0, -b.radius] } : {}),
     route,
@@ -49,11 +54,24 @@ export function districtParts(input: unknown) {
   }
 }
 
+function spots(notes: unknown, kind: 'trees' | 'lamps'): unknown[] {
+  if (!Array.isArray(notes)) return []
+  return notes.flatMap((note: unknown) => {
+    try {
+      const said: unknown = JSON.parse(String(note))
+      return object(said) && Array.isArray(said[kind]) ? said[kind] : []
+    } catch {
+      return []
+    }
+  })
+}
+
 interface DistrictHost {
   terrain: unknown
   occupied: (name: string) => boolean
   editing: () => boolean | Promise<boolean>
   build: (request: Record<string, unknown>) => Promise<Record<string, unknown>>
+  light: (light: SceneLight & { sky: SceneSky }) => Promise<unknown>
   weather: (spec: DistrictSpec) => Promise<{ id: string; script: string; texture: string }>
   settings?: SceneSettingsEditor
 }
@@ -62,7 +80,8 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     input && typeof input === 'object' && !Array.isArray(input) && !('seed' in input)
       ? { ...input, seed: crypto.getRandomValues(new Uint32Array(1))[0] >>> 1 }
       : input
-  const { parts, ...plan } = districtParts(draft)
+  const { parts, sites, ...plan } = districtParts(draft)
+  if (plan.art.setting !== 'landscape' && !plan.art.custom) throw Error(DESIGN_IT)
   if (
     !host.settings ||
     !cardTerrainModel(host.terrain) ||
@@ -87,21 +106,34 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
       throw Error(name + ' already exists. Edit its saved script.')
   }
   const layers = []
-  let decoration: { failed: string; error: string; pending: string[] } | undefined
-  const PLAYING = 'Play started during the district build. Stop it, then request the pending layers.'
+  const trees: unknown[] = []
+  const lamps: unknown[] = []
+  // only once the ground stands: the pieces need its heights
+  const land = () => {
+    if (!sites) return {}
+    const free = { ...sites, trees: trees.length, cover: 1 }
+    return { trees, lamps, sites: free, next: plan.art.map ? undefined : next(Object.entries(free).flatMap(([kind, count]) => (count > 0 ? [kind] : [])), plan.landmark) }
+  }
+  let decoration: { failed: string; error: string; pending: string[]; retry?: unknown[] } | undefined
+  const PLAYING = 'Play started during the district build. Stop it, then send retry and request any other pending layer.'
   for (const { layer, name, code } of parts) {
     signal.throwIfAborted()
+    const request = {
+      type: 'buildModel',
+      ...(layer === 'ground' ? { into: name } : { name }),
+      code,
+      position: { x: 0, y: 0, z: 0 },
+      collisions: layer === 'ground' ? 'model' : 'none'
+    }
     try {
       if (!(await host.editing())) throw Error(PLAYING)
       const started = performance.now()
-      const result = await host.build({
-        type: 'buildModel',
-        ...(layer === 'ground' ? { into: name } : { name }),
-        code,
-        position: { x: 0, y: 0, z: 0 },
-        collisions: layer === 'street' ? 'none' : 'model'
-      })
+      const result = await host.build(request)
       const { id, model, script, modelBuildMs, delivery, kb, stats } = result
+      if (layer === 'ground' && plan.art.custom) {
+        trees.push(...spots(result.notes, 'trees'))
+        lamps.push(...spots(result.notes, 'lamps'))
+      }
       layers.push({
         name,
         id,
@@ -115,8 +147,8 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
       })
     } catch (error) {
       signal.throwIfAborted()
-      if (layer === 'street') {
-        decoration = { failed: name, error: String(error), pending: [name] }
+      if (layer !== 'ground') {
+        decoration = { failed: name, error: String(error), pending: [name], retry: [request] }
         continue
       }
       return {
@@ -133,6 +165,26 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     }
   }
   signal.throwIfAborted()
+  if (plan.art.custom) {
+    const light = districtLight(plan.art.custom.sky)
+    try {
+      if (!(await host.editing())) throw Error(PLAYING)
+      await host.light(light)
+    } catch (error) {
+      signal.throwIfAborted()
+      decoration = {
+        failed: decoration?.failed ?? 'Scene light',
+        error: [decoration?.error, String(error)].filter(Boolean).join(' / '),
+        pending: [...(decoration?.pending ?? []), 'Scene light'],
+        retry: [...(decoration?.retry ?? []), { type: 'sceneLight', ...light }]
+      }
+    }
+  }
+  signal.throwIfAborted()
+  const settings = {
+    spawnPoints: [plan.spawn],
+    ...(plan.art.map && plan.art.map.edge !== 'open' ? { landscapeTerrain: false } : {})
+  }
   if (plan.art.weather !== 'clear') {
     try {
       if (!(await host.editing())) throw Error(PLAYING)
@@ -140,33 +192,36 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     } catch (error) {
       signal.throwIfAborted()
       const { texture } = weatherSource(plan.art)
-      const saved = new Set(await dataLayerListFiles())
-      const retry =
-        saved.has(WEATHER_SCRIPT) && saved.has(texture) && host.occupied(WEATHER_NAME)
-          ? [
-              { type: 'attachScript', to: WEATHER_NAME, script: WEATHER_SCRIPT },
-              { type: 'sceneSettings', spawnPoints: [plan.spawn] }
-            ]
-          : undefined
-      return {
-        ...plan,
-        layers,
-        retry,
+      const saved = new Set(await dataLayerListFiles().catch(() => []))
+      const retry = [...(decoration?.retry ?? [])]
+      if (saved.has(WEATHER_SCRIPT) && saved.has(texture) && host.occupied(WEATHER_NAME)) {
+        retry.push({ type: 'attachScript', to: WEATHER_NAME, script: WEATHER_SCRIPT })
+      }
+      decoration = {
         failed: WEATHER_NAME,
         error: [decoration?.error, String(error)].filter(Boolean).join(' / '),
         pending: [...(decoration?.pending ?? []), WEATHER_NAME],
-        spawnApplied: false
+        retry
       }
     }
   }
   signal.throwIfAborted()
+  const retrySettings = [...(decoration?.retry ?? []), { type: 'sceneSettings', ...settings }]
   if (!(await host.editing())) {
     return {
-      ...plan, layers, ...decoration, retry: [{ type: 'sceneSettings', spawnPoints: [plan.spawn] }],
+      ...plan, ...land(), layers, ...decoration, retry: retrySettings,
       error: [decoration?.error, 'Play started before the spawn was set. Stop it, then send retry.'].filter(Boolean).join(' / '),
       spawnApplied: false
     }
   }
-  await host.settings({ spawnPoints: [plan.spawn] })
-  return { ...plan, layers, ...decoration, spawnApplied: true }
+  try {
+    await host.settings(settings)
+  } catch (error) {
+    signal.throwIfAborted()
+    return {
+      ...plan, ...land(), layers, ...decoration, retry: retrySettings,
+      error: [decoration?.error, String(error)].filter(Boolean).join(' / '), spawnApplied: false
+    }
+  }
+  return { ...plan, ...land(), layers, ...decoration, spawnApplied: true }
 }

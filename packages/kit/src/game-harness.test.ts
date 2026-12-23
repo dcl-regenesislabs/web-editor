@@ -37,6 +37,7 @@ interface BudgetLog {
 class World {
   server: GameCore
   clients = new Map<Player, GameCore>()
+  positions = new Map<Player, { x: number; y: number; z: number }>()
   errors: ErrorCard[] = []
   warnings: string[] = []
   // players the core told the transport to forget — the leave-time eviction
@@ -194,7 +195,7 @@ class World {
       flushPlayerData: () => {},
       dropPlayer: (player) => void this.dropped.push(player),
       findZones: () => [],
-      playerPosition: () => null,
+      playerPosition: player => this.positions.get(player) ?? null,
       // deterministic stand-in for the SDK half's serverState stash
       takeNextSeed: () => {
         if (peer !== 'server') throw new Error('only the server draws round seeds')
@@ -1140,6 +1141,34 @@ describe('regressions the second review found', () => {
     // and the transport must still hold the replies her retries dedupe against
     expect(world.server.playerData('0xana').get()).toEqual({ points: 4200 })
     expect(world.dropped).toEqual([])
+  })
+
+  it('flags a missing position once only when gameplay needs it and the player is still present', () => {
+    const server = world.server
+    const advance = (ms: number) => {
+      world.tick(ms)
+      server.sweepZones(world.now())
+    }
+    server.presentPlayers(['0xana', '0xbo'])
+    advance(20_000)
+    expect(server.positionOf('0xana')).toBeNull()
+    expect(server.positionOf('0xbo')).toBeNull()
+    advance(9_000)
+    server.presentPlayers(['0xana'])
+    const position = { x: 4, y: 1, z: 4 }
+    world.positions.set('0xana', position)
+    advance(2_000)
+    expect(world.errors).toEqual([])
+    expect(server.positionOf('0xana')).toEqual(position)
+    world.positions.clear()
+    expect(server.positionOf('0xAna')).toBeNull()
+    advance(11_000)
+    expect(world.errors).toEqual([expect.objectContaining({ side: 'server', message: expect.stringContaining('position') })])
+    expect(server.positionOf('0xana')).toBeNull()
+    advance(11_000)
+    expect(world.errors).toHaveLength(1)
+    world.positions.set('0xana', position)
+    expect(server.positionOf('0xana')).toEqual(position)
   })
 
   it('a zone name nobody listens to is refused before anything is allocated', async () => {

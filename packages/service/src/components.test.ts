@@ -60,7 +60,7 @@ async function reviewedTurn(vars: Record<string, string>) {
   let asked = () => {}
   const reviewAsked = new Promise<void>((resolve) => { asked = resolve })
   const steps: FauxResponseStep[] = [
-    asks('write_file', { path: 'src/game.ts', content: '// '.padEnd(REVIEW_FLOOR_CHARS, 'chop, cook and plate ') + '\nlet served = 0\n', revision: null }),
+    asks('write_file', { intent: 'edit', path: 'src/game.ts', content: '// '.padEnd(REVIEW_FLOOR_CHARS, 'chop, cook and plate ') + '\nlet served = 0\n', revision: null }),
     asks('build', {}),
     // the turn's end cuts off a review still reading: the reply waits for its request, or 2 s for none
     async () => {

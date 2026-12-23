@@ -42,7 +42,7 @@ export interface WindowSample {
 }
 
 export type AssistantClientMessage =
-  | { kind: 'prompt'; turnId: string; projectId: string; params: AiSendParams; memory?: AssistantMemoryRef }
+  | { kind: 'prompt'; turnId: string; projectId: string; params: AiSendParams; memory?: AssistantMemoryRef; supportsGameWorld?: true }
   | { kind: 'result'; turnId: string; callId: string; ok: boolean; text: string; window?: WindowSample }
   | { kind: 'stop'; turnId: string }
   | { kind: 'reset' }

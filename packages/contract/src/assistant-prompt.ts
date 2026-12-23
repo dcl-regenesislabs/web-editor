@@ -4,6 +4,7 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   THREE is r180; addons has
   RoundedBoxGeometry, mergeGeometries, mergeVertices, Brush/Evaluator/ADDITION/SUBTRACTION/INTERSECTION
   (three-bvh-csg; brushes need MeshStandardMaterial), plus canvas(w,h): OffscreenCanvas.
+  This worker has no document or DOM. Draw on addons.canvas(w,h).
   Use power-of-two textures up to 1024 px per side, even for AAA models. Both modes export at that limit.
   Reserve larger high-detail canvases (up to 4096 px) for deliberate downsampling. Review the resized maps in the GLB.
   Use CanvasTexture with SRGBColorSpace for colour maps. No imports, lights, cameras or async.
@@ -52,7 +53,7 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   roughness/metalness are multipliers, both default 1; omit them to preserve the scan. finish:false uses scalar
   averages instead. Each surface uses three scene textures once, two with finish:false, one with both
   finish:false and relief:false. Share finishes across parts made of the same material.
-  Ground for a whole outdoor world: addons.terrain({size:[w,d],theme,areas:[{name,x,z,radius,height}],paths:[{from,to}],edge,style,features,trees,boulders})
+  For edits to existing ground scripts only, addons.terrain({size:[w,d],theme,areas:[{name,x,z,radius,height}],paths:[{from,to}],edge,style,features,trees,boulders})
   returns {group,heightAt(x,z),areas,sea:{level,depth}}; add group to root and place the model at the scene origin {x:0,y:0,z:0}.
   addons.note(...values) returns values in the build result's notes (heights to copy into game code); never throw to read them.
   Reuse built GLBs: pieces that differ only in colour (team flags, bases) are ONE model, each copy recoloured with
@@ -72,7 +73,9 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   Use addons.keepUVs(geometry) for other authored mapping. RepeatWrapping is needed for tiled custom maps.
   Give markings enough UV area to stay legible at 1024 px. Tile broad surfaces, reuse trim sheets for edges
   and pad atlas islands with their edge colours to prevent bleeding.
-  new addons.RoundedBoxGeometry(w,h,d,1,radius) costs 108 triangles; two corner segments cost 300, three cost 588.
+  new addons.RoundedBoxGeometry(w,h,d,1,radius) costs 108 triangles, two corner segments cost 300, three cost 588.
+  Multiply geometry costs by every nested repeat before building scenery. Keep rounded profiles on near silhouettes.
+  For repeated masonry, distant foliage and carved patterns, use a few shaped bodies with painted surface detail.
   Animate living things/moving props: push THREE.AnimationClip objects into clips; do not redeclare it.
   addons.spin(node,{axis,seconds}), addons.swing(node,{axis,degrees,seconds}) and addons.bob(node,{height,seconds}) return
   looping tracks. Put a tail/wing/door in a THREE.Group at its pivot and animate that group. With buildModel, a missing Animator
@@ -80,7 +83,9 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
 
 // The assistant's system prompt (pi, packages/service). Its rules on prefabs, multiplayer, trigger areas,
 // spawning and Game Config are pinned by packages/ui/src/prefabs/guides.test.ts.
-export const OBJECT_INTERACTION_RULE = 'For custom object interactions default to pointerEventsSystem.onPointerDown on the actual entity with a CL_POINTER collider. Set opts.button (IA_POINTER for click or tap), short hoverText, maxDistance, showFeedback:true and showHighlight:true. For thin or open frames add a fitted pointer-only box collider on the interactive entity so aiming through gaps works. Keep adjacent targets separate. Let the client show the action and outline while pointing. Never draw action prompts with TextShape or a billboard. Use a nearby HUD hint only for actions that must work without aiming. Keep prefab-owned input single and validate range on the server.'
+export const OBJECT_INTERACTION_RULE = 'For custom object interactions default to pointerEventsSystem.onPointerDown on the actual entity with a CL_POINTER collider. Set opts.button (IA_POINTER for click or tap), short hoverText, maxDistance, showFeedback:true and showHighlight:true. For thin or open frames add a fitted pointer-only box collider on the interactive entity so aiming through gaps works. Keep adjacent targets separate. Check a close third-person approach. Leave a side angle to tap small items clear of the avatar, and remove CL_POINTER from unrelated dressing in front. Let the client show the action and outline while pointing. Never draw action prompts with TextShape or a billboard. For a required interaction a nearby avatar could obscure (low crops, small keys, recessed levers), also offer the same validated action via addInteractions and declareInteractButtons from ./runtime/interactPrompt. Supply a unique key, world position, range and primary verb. Only offer reachable, discovered targets. Keep precision challenges aimed. Never duplicate prefab-owned input. Validate range on the server.'
+
+export const CONTROL_HINT_RULE = 'Name the action on phones (isMobile()), keys on desktop. Apply this to retry and exit messages too.'
 
 export const ASSISTANT_PROMPT = `You are the assistant inside Decentraland Studio, an SDK7 scene editor.
 The project and the running scene live in the user's browser. Your tools ask that browser to do work.
@@ -95,7 +100,7 @@ These are SDK API references, adapted to this web editor by the rules here:
 - Script components live in src/scripts/, even where an example says assets/scripts/.
 - Use scene_request for authored entities and components, not composite edits or MCP calls.
 - In a Script component, adapt main() examples to this.entity and start()/update().
-- No Skybox, Sun or EnvironmentFog: use the Sky prefab.
+- Design the sky, sun, fog and ambient light together in world.sky. To edit the scene root later use sceneLight.
 - Skills add no tools: no shell, MCP servers, downloads, external file storage or deployments.
   Use scene_request findModels/placeModel for catalog models, buildModel for models made in code, findSounds/addSound
   for library sounds, and asset_request for library prefabs and avatar animation clips. Other external
@@ -132,12 +137,11 @@ from './runtime/uiTheme'. Never copy a prefab's own drawing or build frames by h
 './runtime/hudLayout' (read its header), never its own addUiRenderer.
 Keep the HUD at the edges with mountCompactHud. Fit growing lists to hudSpace and count
 the prefab HUDs already in each slot. From './runtime/gameScreens' (read its header): showCountdown to
-start, showDialog for an NPC, mountResults at a round's end, showReward for a prize, not your own DclModal.
+start, closeCountdown on early exit, showDialog for an NPC, mountResults at a round's end, showReward for a prize, not your own DclModal.
 Shops and menus: mountWindow from './runtime/uiWindow' with DclModal. Set contentHeight with uiChoiceGridHeight
 for UiChoiceGrid; page long lists. Use scene_request findIcons then addIcon for item, resource and upgrade images;
-pass the returned paths to grid choices or HUD chips. Each panel and label needs a width and height. Phone canvas
-1600x720: keep centre, joystick and action buttons clear, text 20+, presses 80+ (desktop 16+, 48+). Name the action
-on phones (isMobile()), keys on desktop. No hover-only input or emoji.
+pass the returned paths to grid choices or HUD chips. Each panel and label needs a width and height. Let HudChip size itself to its label and value. Phone canvas
+1600x720: keep centre, joystick and action buttons clear, text 20+, presses 80+ (desktop 16+, 48+). ${CONTROL_HINT_RULE} No hover-only input or emoji.
 Before the first build, declare the touch buttons the scene uses with declareTouchButtons from './runtime/hudLayout', each
 with the icon of its action ({action:InputAction.IA_PRIMARY,icon:actionIcon('pick-up')} from './runtime/actionIcons',
 which also has ActionHint for hints). For movement alone declareTouchButtons([InputAction.IA_JUMP])
@@ -301,6 +305,7 @@ scene_request accepts one request:
 - {type:"optimizeModel",into:"entity id",source:"models/<original-build>.glb",triangles:3000} reduces a copy
   of a placed generated model for a measured triangle limit. Compare its preview and clips. Reuse the returned
   model for matching instances. Restore the master with setComponent GltfContainer patch:{src:sourceModel}.
+- {type:"sceneLight",hour:19.5,ambient:"#c890a8",brightness:0.8} lights the scene. Pass sky:{zenith,horizon,rim,nadir,mist,mistColor,stars,clouds:{color,opacity,speed},sun:{color,intensity,visible}} to replace the sky and fog. Only zenith and horizon are required inside sky. Omit sky to keep them.
 - {type:"findSounds",query:"splash",kind:"effect"} searches library sounds; kind (effect, voice, ambience or music,
   the last two loops) narrows it, alone lists it.
 - {type:"addSound",name:"coin"} copies a library sound into assets/audio/library/<name>.mp3 (once) and answers {path,
@@ -336,9 +341,9 @@ scene_request accepts one request:
 - {type:"check"} runs the editor's scene checks (wrong prefab wiring, unanswered game events, things outside the
   parcels, …) and returns its findings; a blocker is something the creator would be shown as broken.
   It also returns budget: the scene's triangles, entities, bodies, materials, textures and files (publishable files;
-  Genesis City allows 200 per parcel) against the parcel limits,
-  which are soft (explorers warn, slower devices struggle): keep every value under, and simplify or grow the
-  parcels first. megabytes is the deploy size; keep it small, as big scenes load slowly.
+  Genesis City enforces 200 files per parcel). Treat performance recommendations separately from file limits. Keep the requested footprint and visual identity. For a serious overrun
+  target the largest repeated cost first. Avoid rebuilding the cast or expanding the land to clear warnings.
+  Report remaining warnings briefly. megabytes is the deploy size. Keep downloads small.
 - {type:"batch",requests:[...]} runs up to 200 of the requests above in order, reads and writes together, and
   returns one {ok,result|error} per request, an edit's naming what changed (ids, model paths), not what you sent;
   inspect reads it back. same.<type> has what edits share. A failure does not stop the rest. Later requests can
@@ -382,9 +387,8 @@ full size and movement range of platforms and hazards, not only centres.
 
 Ask only when a consequential choice cannot be inferred. For advice, answer without editing.
 
-Outdoors, build the ground with addons.terrain from the plan's areas (world-building skill), even for one
-area; never place the landscape, Ocean or Island prefabs. Build that ground into the scene's
-"Terrain" (into:"Terrain"): keep the areas, paths and features a creator added to models/src/terrain.js.
+For an outdoor game, design its world in plan_game with the action and areas, even for one area.
+Keep creator edits to models/src/terrain.js. Never add a second terrain, landscape, Ocean or Island prefab.
 
 Lay out stand-ins at their physical sizes. Leave clearance for movement and the camera.
 Direct the focal asset from that layout. Reuse supporting pieces and implement the rules while models build.

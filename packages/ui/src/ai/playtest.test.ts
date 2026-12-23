@@ -34,7 +34,11 @@ vi.mock('../actions/playback', () => ({ playback: mock.playback, uiPlay: mock.pl
 vi.mock('../features/editor/entry-mode', () => ({ entryMode: () => mock.simple }))
 vi.mock('../boot/boot', () => ({ restartScene: mock.restart }))
 vi.mock('../engine/datalayer', () => ({ dataLayerListFiles: mock.files }))
-vi.mock('../engine/console', () => ({ consoleCommand: mock.command }))
+vi.mock('../engine/console', () => ({
+  engineReady: () => true,
+  consoleCommand: (command: string, ...args: [string[]?]) =>
+    command === '/session_graphics' ? Promise.resolve('') : mock.command(command, ...args)
+}))
 vi.mock('../engine/cmd', () => ({ cmd: {
   crdtSnapshot: () => mock.snapshot(), sceneLogs: async () => mock.answers.join('\n')
 } }))

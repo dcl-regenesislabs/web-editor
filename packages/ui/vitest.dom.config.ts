@@ -10,7 +10,10 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 export default defineConfig({
   resolve: {
     // same @scene seam the ui build uses (packages/ui/vite.config.ts)
-    alias: { '@scene': path.resolve(here, '../scene/src') }
+    alias: {
+      '@scene': path.resolve(here, '../scene/src'),
+      '~system/Runtime': path.resolve(here, 'src/engine/system-stub.ts')
+    }
   },
   test: {
     name: 'ui-dom',

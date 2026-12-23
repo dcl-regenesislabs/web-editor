@@ -81,17 +81,20 @@ export function AiEmpty(props: { current?: AiProviderInfo; studio: boolean; simp
   )
 }
 
-function TurnTime(props: { startedAt: number; endedAt?: number }): JSX.Element {
+function TurnTime(props: { startedAt: number; endedAt?: number; simple: boolean }): JSX.Element {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (props.endedAt !== undefined) return
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [props.endedAt])
+  const running = props.endedAt === undefined
+  const live = running && props.simple
   const elapsed = formatDuration((props.endedAt ?? now) - props.startedAt)
   return (
-    <span className="eui-ai-time" title={new Date(props.startedAt).toLocaleString()}>
-      {clockTime(props.startedAt)} · {props.endedAt === undefined ? elapsed : `took ${elapsed}`}
+    <span className={live ? 'eui-ai-time running' : 'eui-ai-time'} title={new Date(props.startedAt).toLocaleString()}>
+      {live && <span className="dot" aria-hidden="true" />}
+      {clockTime(props.startedAt)} · {running ? elapsed : `took ${elapsed}`}
     </span>
   )
 }
@@ -103,6 +106,7 @@ export function MessageList(props: {
   onShowDetail: (detail: string) => void
   // answers a choice the last reply offers
   onChoose?: (text: string) => void
+  simple?: boolean
 }): JSX.Element {
   return (
     <>
@@ -176,7 +180,7 @@ export function MessageList(props: {
                 </span>
               </div>
             )}
-            {m.startedAt !== undefined && <TurnTime startedAt={m.startedAt} endedAt={m.endedAt} />}
+            {m.startedAt !== undefined && <TurnTime startedAt={m.startedAt} endedAt={m.endedAt} simple={props.simple === true} />}
           </div>
         )
       )}

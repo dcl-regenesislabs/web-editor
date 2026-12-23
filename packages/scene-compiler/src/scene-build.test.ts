@@ -5,7 +5,7 @@ import { SceneBuildSession } from './scene-build'
 import type { SdkSnapshot } from './snapshot'
 
 vi.mock('./composite', () => ({
-  isEditorScene: () => false,
+  isEditorScene: (files: Map<string, Uint8Array>) => files.has('assets/scene/main.composite'),
   readComposites: () => ({ diagnostics: [], scripts: new Map(), compositeLines: [], maxCompositeEntity: 512 })
 }))
 
@@ -15,8 +15,11 @@ it('bundles SDK script utilities containing type-only imports and declarations',
     meta: {
       sdkVersion: 'test', sdkCommandsVersion: 'test', inspectorVersion: 'test', esbuildVersion: 'test',
       aliases: {}, provided: {}, placeholders: { entrypoint: 'ENTRY', scriptImports: 'IMPORTS', scriptsArray: 'SCRIPTS' },
-      entrypoint: { scene: "export { run } from '~sdk/script-utils'", editorScene: '' },
-      scriptUtils: "import type { Entity } from '@dcl/ecs'; declare global { var marker: Entity }; export function run(value: Entity) { return value }"
+      entrypoint: "export { run } from '~sdk/script-utils'",
+      scriptUtils: {
+        stub: "import type { Entity } from '@dcl/ecs'; declare global { var marker: Entity }; export function run(value: Entity) { return value }",
+        scene: '', editorScene: ''
+      }
     }
   }
   let release = async () => {}
@@ -43,12 +46,16 @@ it('builds an older Blank scene whose asset-packs stub predates the events entry
     meta: {
       sdkVersion: 'test', sdkCommandsVersion: 'test', inspectorVersion: 'test', esbuildVersion: 'test',
       aliases: {}, provided: {}, placeholders: { entrypoint: 'ENTRY', scriptImports: 'IMPORTS', scriptsArray: 'SCRIPTS' },
-      entrypoint: { scene: "export { run } from '~sdk/script-utils'", editorScene: '' },
-      scriptUtils: "import { getActionEvents } from '@dcl/asset-packs/dist/events'; export function run() { return getActionEvents(512) }"
+      entrypoint: "export { run } from '~sdk/script-utils'",
+      scriptUtils: {
+        stub: '', scene: '',
+        editorScene: "import { getActionEvents } from '@dcl/asset-packs/dist/events'; export function run() { return getActionEvents(512) }"
+      }
     }
   }
   const encode = (value: string) => new TextEncoder().encode(value)
   const files = new Map([
+    ['assets/scene/main.composite', encode('{}')],
     ['scene.json', encode('{"main":"bin/index.js","runtimeVersion":"7"}')],
     ['tsconfig.json', encode('{}')], ['src/index.ts', encode('export function main() {}')],
     ['package.json', encode('{"dependencies":{"@dcl/asset-packs":"file:./vendor/asset-packs-stub"}}')]
@@ -78,7 +85,7 @@ it('catches a missing method on an imported SDK component before running the sce
       aliases: { '@dcl/sdk/ecs': 'node_modules/@dcl/ecs/index.js' }, provided: {},
       componentMethods: { GltfContainer: ['deleteFrom'] },
       placeholders: { entrypoint: 'ENTRY', scriptImports: 'IMPORTS', scriptsArray: 'SCRIPTS' },
-      entrypoint: { scene: 'export * from "ENTRY"', editorScene: '' }, scriptUtils: ''
+      entrypoint: 'export * from "ENTRY"', scriptUtils: { stub: '', scene: '', editorScene: '' }
     }
   }
   const encode = (s: string) => new TextEncoder().encode(s)
