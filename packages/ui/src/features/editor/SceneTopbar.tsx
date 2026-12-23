@@ -21,7 +21,7 @@ import { SyncChip } from '../sync/SyncChip'
 import { getHost } from '../../engine/hosted'
 import { useRevealNearPointer } from './topbar-reveal'
 import { chrome, setAdvanced, setAssistantOpen } from '../../core/chrome'
-import { aiStore, canAskAssistant, prefillAssistant } from '../../panels/ai-store'
+import { aiStore, askAssistant, canAskAssistant, prefillAssistant } from '../../panels/ai-store'
 import { advancedOffered } from './entry-mode'
 import { PreviewMenu } from './PreviewMenu'
 
@@ -240,6 +240,7 @@ export function SceneTopbar(props: {
           currentWorld={world}
           onClose={() => setPublishing(false)}
           onAskAssistant={canAskAssistant() ? prefillAssistant : undefined}
+          onFixWithAssistant={canAskAssistant() ? askAssistant : undefined}
         />
       )}
     </div>

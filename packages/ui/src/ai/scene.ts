@@ -57,6 +57,7 @@ import { sceneOutline } from './roster'
 import { refreshSceneChecks } from '../features/editor/scene-check-context'
 import { materialsGrowthWarning } from '../features/editor/scene-check-budget'
 import { isPictureRequest, pictureRequest } from './picture-requests'
+import { deleteSpareFiles, deploySize } from '../deploy-files'
 
 function entity(ref: unknown): string {
   if (typeof ref !== 'string') throw new Error('An entity id or unique name is required.')
@@ -235,6 +236,11 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
         ...(f.entityId === undefined ? {} : { entity: entityName(state.snapshot, f.entityId) ?? f.entityId })
       }))
     }
+  }
+  if (request.type === 'deploySize') {
+    // which files are spare is read off the scene as authored, which a running one is not
+    await needEditMode(signal)
+    return deploySize()
   }
   if (request.type === 'inspect') {
     // a big scene doesn't fit one answer: match narrows by name, offset pages through the rest
@@ -415,6 +421,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
   }
   // the other edits name their target `to`; taking it too saves a failed call
   if (request.type === 'deleteEntity') return deleteEntity(request.entity ?? request.to)
+  if (request.type === 'deleteFiles') return deleteSpareFiles(request.paths)
   if (request.type === 'createPrefab') {
     const id = entity(request.from)
     const spawnedOnly = request.spawnedOnly !== false

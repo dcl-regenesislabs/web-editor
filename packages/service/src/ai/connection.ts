@@ -19,7 +19,8 @@ import type { WalletImages } from './thumbnail.ts'
 
 const sceneOperations = new Set([
   'buildModel', 'placeModel', 'optimizeModel', 'findModels', 'inspect', 'outline', 'check', 'sceneSettings',
-  'placePrefab', 'createPrefab', 'setParams', 'attachScript', 'createEntity', 'move', 'setComponent', 'deleteEntity'
+  'placePrefab', 'createPrefab', 'setParams', 'attachScript', 'createEntity', 'move', 'setComponent', 'deleteEntity',
+  'deploySize', 'deleteFiles'
 ])
 
 export function sceneTiming(request: unknown): string {

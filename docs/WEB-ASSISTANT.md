@@ -213,6 +213,12 @@ components; see the [service README](../packages/service/README.md).
   warnings, or `notRun` with the reason. The service adds the model builds still in flight, so the
   warnings about stations and stand-ins wait for those models, and the files written in the turn or
   since the last clean build: a script among them that runs on no entity is a blocker, where the card only warns.
+  `deploySize` answers what a publish would upload, file by file, and sets apart the files the published
+  scene does without: unused ones, older builds of a model still placed, and the masters of optimized copies
+  (`packages/ui/src/deploy-files.ts`, over the scan the Assets panel reviews from). `deleteFiles` deletes those
+  and nothing else, so a wrong guess cannot take a file the scene uses. Both need edit mode: a running scene
+  removes entities of its own, and their models would read as unplaced. Deleting has no undo, so the prompt
+  allows it only when the creator asks to clean up or a publish failed for size.
 - `build_models`: commission parallel model scripts from shared style and individual briefs.
   A model's `also` names the other targets that show the same file, each placed like `into`;
   the report counts them and says why any was refused. A rebuild moves every copy of the earlier build.

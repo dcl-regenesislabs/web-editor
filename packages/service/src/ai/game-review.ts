@@ -1,6 +1,6 @@
 import { isModelScriptPath, object } from '../../../contract/src/assistant.ts'
 
-const READ_SCENE = new Set(['outline', 'inspect', 'check', 'readThumbnail', 'findModels', 'findIcons', 'findSounds'])
+const READ_SCENE = new Set(['outline', 'inspect', 'check', 'deploySize', 'readThumbnail', 'findModels', 'findIcons', 'findSounds'])
 // A build runs nothing new after one of these is set or removed: only the entity's look changes. A model landing is
 // not among them: on a stand-in it takes the collider with the renderer and resets the size.
 const LOOK_COMPONENTS = new Set(['Material', 'MeshRenderer', 'TextShape'])

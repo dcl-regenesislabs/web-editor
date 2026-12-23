@@ -244,6 +244,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     },
     wallet,
     mobilePreview: phone.status, guestLandSide: async () => (await publisher?.guestLandSide()) ?? null,
+    guestSceneBytes: async () => (await publisher?.guestSceneBytes()) ?? null,
     memory: {
       read: async (projectId, account) => {
         const kept = await store.assistantMemory(projectId, account)

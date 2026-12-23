@@ -16,7 +16,7 @@ vi.mock('./engine/datalayer', () => ({
   dataLayerRemoveFiles: async (paths: string[]) => { removed.push(paths); return [] }
 }))
 import { state } from '@scene/state'
-import { deleteProjectFile, fileUsers, olderBuilds, unusedModelFiles } from './project-file-use'
+import { deleteProjectFile, fileUsers, olderBuilds, unplacedMasters, unusedModelFiles } from './project-file-use'
 
 // a model pointing at image files beside it
 const pointingAt = (...uris: string[]): Uint8Array => new TextEncoder().encode(JSON.stringify({
@@ -57,6 +57,7 @@ describe('model files nothing uses', () => {
     state.snapshot = { '512': { GltfContainer: { src: copy } } }
     expect(await unusedModelFiles()).toEqual([])
     expect(await olderBuilds()).toEqual([prior])
+    expect(await unplacedMasters()).toEqual([master])
     files.splice(1, 1)
     await deleteProjectFile(copy)
     expect(removed).toEqual([[copy]])
@@ -71,6 +72,16 @@ describe('model files nothing uses', () => {
     state.snapshot = { '512': { GltfContainer: { src: master } } }
     expect(await unusedModelFiles()).toEqual([])
     expect(await olderBuilds()).toEqual([prior])
+    expect(await unplacedMasters()).toEqual([])
+  })
+
+  it('does not count a master a script still names as one a deployment carries for nothing', async () => {
+    const master = 'models/tower-11111111.glb'
+    const copy = master.replace('.glb', `-optimized-${'b'.repeat(64)}.glb`)
+    files.push(master, copy, 'src/spawn.ts')
+    texts.set('src/spawn.ts', `GltfContainer.create(entity, { src: '${master}' })`)
+    state.snapshot = { '512': { GltfContainer: { src: copy } } }
+    expect(await unplacedMasters()).toEqual([])
   })
 
   it('flags an orphan, but not an older build of a model in the scene or a model a script names', async () => {
@@ -101,7 +112,7 @@ describe('shared material images nothing uses', () => {
     bytes.set('models/rock.glb', pointingAt('materials/T_Stone_D.jpg', 'materials/T_Moss_D.jpg'))
     bytes.set('models/wall.glb', pointingAt('materials/T_Stone_D.jpg'))
     state.snapshot = {}
-    await deleteProjectFile('models/rock.glb')
+    expect(await deleteProjectFile('models/rock.glb')).toEqual(['models/rock.glb', 'models/materials/T_Moss_D.jpg'])
     expect(removed).toEqual([['models/rock.glb', 'models/materials/T_Moss_D.jpg']])
   })
 })

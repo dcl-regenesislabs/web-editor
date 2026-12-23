@@ -22,10 +22,14 @@ export interface ModelBox { min: [number, number, number]; max: [number, number,
 type Counts = { restHeight: number | null; box: ModelBox | null; triangles: number; primitives: number; materials: number; textures: number; bytes: number; shared: string[]; clips: string[]; warnings: string[] }
 // The bytes and distinct files a deployment would carry, from the host that knows the publish rules;
 // without one only the placed model files are counted.
-type PublishedSize = { bytes: number; files: number }
+type PublishedSize = { bytes: number; files: number; sizes?: ReadonlyMap<string, number> }
 let publishedSize: (() => Promise<PublishedSize>) | null = null
 export function setPublishedSize(measure: (() => Promise<PublishedSize>) | null): void {
   publishedSize = measure
+}
+// The host's own measure, for what needs it file by file; null where no host measures.
+export function measurePublished(): Promise<PublishedSize> | null {
+  return publishedSize === null ? null : publishedSize()
 }
 
 const counted = new Map<string, { tick: number; counts: Promise<Counts | null> }>()

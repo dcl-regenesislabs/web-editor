@@ -25,7 +25,11 @@ export interface PublishedScene {
   at: number // epoch ms
 }
 
+// What stopped a publish, said only where the scene itself has to change before it can be published:
+// the dialog offers the assistant for these, since publishing the same scene again fails the same way.
+export type PublishCause = 'too-large' | 'build'
+
 // `cancelled`: declined in the hosting page's confirmation, or stopped.
 export type ScenePublishResult =
   | { ok: true; published: PublishedScene }
-  | { ok: false; reason: 'cancelled' | 'not-signed-in' | 'failed'; message: string; retryable: boolean }
+  | { ok: false; reason: 'cancelled' | 'not-signed-in' | 'failed'; message: string; retryable: boolean; cause?: PublishCause }
