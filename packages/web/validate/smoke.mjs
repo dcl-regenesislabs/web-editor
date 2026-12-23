@@ -271,7 +271,9 @@ const serviceServer = await getUnderlyingServer(serviceProgram.components.server
 const serviceOrigin = `http://127.0.0.1:${serviceServer.address().port}`
 service = createFakeService({ hash: contentCid, baseUrl: `${serviceOrigin}/svc` })
 
-const browser = await chromium.launch({ args: process.env.SMOKE_CDP_PORT ? [`--remote-debugging-port=${process.env.SMOKE_CDP_PORT}`] : [] })
+const args = ['--mute-audio']
+if (process.env.SMOKE_CDP_PORT) args.push(`--remote-debugging-port=${process.env.SMOKE_CDP_PORT}`)
+const browser = await chromium.launch({ headless: true, args })
 const problems = []
 
 // A page with the fake host and the editor loaded into it. `signedIn`: a v1 host
