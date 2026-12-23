@@ -36,3 +36,19 @@ it('distinguishes new games from planning, props and edits', () => {
     expect(requestsNewGame(text)).toBe(false)
   }
 })
+
+it('reads a new game whose goal follows a colon, a dash or "to"', () => {
+  for (const text of [
+    // the example Simple mode offers (SIMPLE_EXAMPLES in the ui's chat-helpers.ts)
+    'Make a game: find 10 hidden coins before time runs out',
+    'Make a game - collect coins before the timer ends',
+    'Create a racing game (two laps)',
+    'Make a game to find coins',
+    'Make an easy to learn game'
+  ]) {
+    expect(requestsNewGame(text)).toBe(true)
+  }
+  for (const text of ['Make a way to win', 'Make a sign: game over', 'Make a door to the game room']) {
+    expect(requestsNewGame(text)).toBe(false)
+  }
+})

@@ -103,8 +103,9 @@ export function requestsNewGame(text: string): boolean {
   const creation = /^\W*(?:(?:please|let['’]?s|can you|could you)\s+)*(?:make|build|create|develop|generate)\s+(?:me\s+)?(?:an?|new|another)\s+/i
   const start = creation.exec(text)
   if (!start) return false
-  const subject = text.slice(start[0].length).split(/[.,!?\n]|\s+(?:for|in|on|with|about|where|like|that|of|using|called)\s+/i, 1)[0]
-  return /\b(?:game|platformer|simulator|rpg|tycoon|obby)\s*$/i.test(subject)
+  const subject = text.slice(start[0].length).split(/[.,:;!?(\n]|\s+[-–—]+\s+|\s+(?:for|in|on|with|about|where|like|that|of|using|called)\s+/i, 1)[0]
+  // "a game to find the coins" names its goal after the game; "an easy to learn game" does not end there
+  return /\b(?:game|platformer|simulator|rpg|tycoon|obby)(?:\s+to\s.*)?\s*$/i.test(subject)
 }
 
 export const GAME_PLAN_DESCRIPTION = 'Record the game design before building. Preserve creator decisions. ' +
