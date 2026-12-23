@@ -106,14 +106,15 @@ export function createAssetRequests(project: AssetProject) {
       return { ref: animation.ref, builtIn: true, play: builtinPlayCall(animation), loop: animation.loop, requiredPermission: PLAY_EMOTE_PERMISSION,
         usage: 'Nothing to import: the explorer has it. Call this from the client for the local player; stopEmote ends a looping one.' }
     }
-    // an import writes project files the scene then loads: as with an edit, a game of the creator's gives way to it
-    await needEditMode(signal)
+    // An import writes project files the scene then loads: as with an edit, a game of the creator's gives way to it.
+    // Only once the request is one that can be done, so that a wrong ref does not end their game for nothing.
     if (request.action === 'import_animation') {
       const entry = animation
       if (entry === undefined) throw new Error('Choose an exact animation ref from search_animations.')
       const path = animationPath(entry)
       const existing = project.files().get(path)
       if (existing !== undefined && !(await matchesAnimation(existing, entry))) throw new Error(`${path} already has different content; the import will not overwrite it.`)
+      await needEditMode(signal)
       const bytes = existing ?? await downloadAnimation(entry, signal)
       signal.throwIfAborted()
       await needEditMode(signal)
@@ -125,6 +126,7 @@ export function createAssetRequests(project: AssetProject) {
     if (request.action === 'import_prefab') {
       if (typeof request.ref !== 'string') throw new Error('Choose a prefab ref from search_prefabs.')
       if (request.ref.startsWith('custom/') && project.files().has(`${request.ref}/data.json`)) {
+        await needEditMode(signal)
         return { folder: request.ref, reused: true, ...await reading(project, request.ref, signal) }
       }
       const entry = (await listLibrary()).find((p) => p.ref === request.ref)

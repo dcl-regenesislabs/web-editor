@@ -108,4 +108,13 @@ describe('assistant asset workflow', () => {
     expect(stopPlay).toHaveBeenCalledTimes(1)
     expect(copy).toHaveBeenCalledWith('builtin:leaderboard')
   })
+
+  it('leaves the creator\'s game running for a ref it cannot import', async () => {
+    const { run } = setup()
+    state.frozen = false
+    playback.by = 'creator'
+    await expect(run({ action: 'import_prefab', ref: 'invented' })).rejects.toThrow('exact prefab ref')
+    await expect(run({ action: 'import_animation', ref: 'invented' })).rejects.toThrow('exact animation ref')
+    expect(stopPlay).not.toHaveBeenCalled()
+  })
 })

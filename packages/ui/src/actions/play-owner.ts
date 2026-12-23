@@ -6,6 +6,7 @@ import { playback } from './playback'
 export const creatorsGameYields = (): boolean => entryMode() && playback.by === 'creator'
 
 // How a scene left playing gets back to edit mode, for a refusal the assistant reads. Only a playtest it started is
-// its own to stop: the web assistant has no playtest tool, so any other Play is ended by the creator's button.
+// its own to stop: any other Play is ended by the creator's button. The service offers the web assistant no playtest
+// tool, so today only the page automation (`?editorAutomation`) plays as 'assistant': a turn always reads the button.
 export const stopPlayAdvice = (): string =>
   playback.by === 'assistant' ? 'Run playtest stop' : `Ask the creator to press ${entryMode() ? 'Edit' : 'Stop'}`
