@@ -540,7 +540,7 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
             {messages.length > 0 && <div className="eui-ai-note">New conversation</div>}
           </>
         )}
-        <MessageList messages={messages} onRetry={retry} onContinue={resume} onShowDetail={setErrorDetail} onChoose={(text) => send(text)} />
+        <MessageList messages={messages} onRetry={retry} onContinue={resume} onShowDetail={setErrorDetail} onChoose={(text) => send(text)} simple={entry && mode !== 'studio'} />
       </div>
       <Composer
         available={available}
