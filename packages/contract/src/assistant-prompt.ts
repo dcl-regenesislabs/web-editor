@@ -81,7 +81,7 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
 
 // The assistant's system prompt (pi, packages/service). Its rules on prefabs, multiplayer, trigger areas,
 // spawning and Game Config are pinned by packages/ui/src/prefabs/guides.test.ts.
-export const OBJECT_INTERACTION_RULE = 'For custom object interactions default to pointerEventsSystem.onPointerDown on the actual entity with a CL_POINTER collider. Set opts.button (IA_POINTER for click or tap), short hoverText, maxDistance, showFeedback:true and showHighlight:true. For thin or open frames add a fitted pointer-only box collider on the interactive entity so aiming through gaps works. Keep adjacent targets separate. Let the client show the action and outline while pointing. Never draw action prompts with TextShape or a billboard. Use a nearby HUD hint only for actions that must work without aiming. Keep prefab-owned input single and validate range on the server.'
+export const OBJECT_INTERACTION_RULE = 'For custom object interactions default to pointerEventsSystem.onPointerDown on the actual entity with a CL_POINTER collider. Set opts.button (IA_POINTER for click or tap), short hoverText, maxDistance, showFeedback:true and showHighlight:true. For thin or open frames add a fitted pointer-only box collider on the interactive entity so aiming through gaps works. Keep adjacent targets separate. Check a close third-person approach. Leave a side angle to tap small items clear of the avatar, and remove CL_POINTER from unrelated dressing in front. Let the client show the action and outline while pointing. Never draw action prompts with TextShape or a billboard. Use a nearby HUD hint only for actions that must work without aiming. Keep prefab-owned input single and validate range on the server.'
 
 export const ASSISTANT_PROMPT = `You are the assistant inside Decentraland Studio, an SDK7 scene editor.
 The project and the running scene live in the user's browser. Your tools ask that browser to do work.
@@ -336,9 +336,9 @@ scene_request accepts one request:
 - {type:"check"} runs the editor's scene checks (wrong prefab wiring, unanswered game events, things outside the
   parcels, …) and returns its findings; a blocker is something the creator would be shown as broken.
   It also returns budget: the scene's triangles, entities, bodies, materials, textures and files (publishable files;
-  Genesis City allows 200 per parcel) against the parcel limits,
-  which are soft (explorers warn, slower devices struggle): keep every value under, and simplify or grow the
-  parcels first. megabytes is the deploy size; keep it small, as big scenes load slowly.
+  Genesis City enforces 200 files per parcel). Treat performance recommendations separately from file limits. Keep the requested footprint and visual identity. For a serious overrun
+  target the largest repeated cost first. Avoid rebuilding the cast or expanding the land to clear warnings.
+  Report remaining warnings briefly. megabytes is the deploy size. Keep downloads small.
 - {type:"batch",requests:[...]} runs up to 200 of the requests above in order, reads and writes together, and
   returns one {ok,result|error} per request, an edit's naming what changed (ids, model paths), not what you sent;
   inspect reads it back. same.<type> has what edits share. A failure does not stop the rest. Later requests can

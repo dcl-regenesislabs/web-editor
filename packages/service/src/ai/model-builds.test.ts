@@ -140,6 +140,19 @@ const master = { id: '512', model: 'models/stove-abcdea12.glb', script: 'models/
   stats: { triangles: 5200, materials: 7 }, kb: 80, modelBuildMs: 43, previewMs: 80,
   preview: { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 } }
 
+it('tells the writer how many instances share the design without adding another pass', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
+  const call = vi.fn(async () => built)
+  const builds = createModelBuilds({ write, call })
+  await builds.tool.execute('call', { style: 'Paper', models: [
+    { into: 'Lantern', brief: 'A red lantern', also: ['Lantern 2', 'Lantern 3'] }
+  ] }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(write).toHaveBeenCalledTimes(1)
+  expect(write.mock.calls[0][0][0].text).toContain('3 instances')
+  expect(call).toHaveBeenCalledTimes(1)
+})
+
 it('reduces a finished export in the browser, retains the master and describes both views with one writer call', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
   const candidate = { id: master.id, model: 'models/stove-abcdea12-optimized-123.glb', sourceModel: master.model,

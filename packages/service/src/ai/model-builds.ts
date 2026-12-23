@@ -263,7 +263,8 @@ export function createModelBuilds(options: {
     triangles ??= retry?.triangles
     const high = (level ?? retry?.detail) === 'high'
     const quality = high ? { detail: 'high' as const } : {}
-    const instructions = high ? `\n\n${HIGH_DETAIL_PROMPT}` : ''
+    const instructions = high ? `\n\n${HIGH_DETAIL_PROMPT}`
+      : !site && also.length ? `\nThis design appears in ${also.length + 1} instances. Preserve the silhouette, moving parts and close details. Paint small repeated trim, seams and rivets into the material. Avoid tessellating every small fitting or hidden face. Reuse geometry inside loops.` : ''
     // a correction cannot name its site again: the spots are taken, so the footprint and triangles come from the first order
     const placedBrief = site ? brief : retry?.placedBrief
     if (retry?.placedBrief) brief += `\n\nThe first order, whose size and triangle limits still hold:\n${retry.placedBrief}`
