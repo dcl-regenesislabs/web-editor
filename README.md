@@ -90,7 +90,8 @@ The project and downloaded ZIP retain the originals for editing. When the editor
 constructed model paths or an explicit include rule in `.dclignore`, it keeps all versions in the upload.
 
 The assistant defaults to native pointer feedback and highlighting on interactive objects.
-Nearby actions designed to work without aiming use the bottom HUD. Phones omit key names.
+For small, easy-to-obscure objectives, it also suggests a nearby action using E
+or the phone’s main button. Aiming challenges keep their intended controls.
 
 **Shortcuts:** ⌘/Ctrl+**Q W E R** switch between the Select / Move / Rotate /
 Scale tools, ⌘/Ctrl+**F** focuses the selection, **Del** deletes it — it asks

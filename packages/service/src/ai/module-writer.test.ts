@@ -8,6 +8,9 @@ it('defaults both the coordinator and script writer to native interaction feedba
   for (const prompt of [WEB_ASSISTANT_PROMPT, MODULE_PROMPT]) {
     expect(prompt).toContain('pointerEventsSystem.onPointerDown')
     expect(prompt).toContain('showHighlight:true')
+    expect(prompt).toContain('addInteractions')
+    expect(prompt).toContain('declareInteractButtons')
+    expect(prompt).toContain('same validated action')
     expect(prompt).toContain('Never draw action prompts with TextShape')
     expect(prompt).not.toContain('only for deliberate aiming')
   }

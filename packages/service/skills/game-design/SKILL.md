@@ -61,7 +61,10 @@ they would grow or collect. Place distinct scenic pieces with `at` and
 `surroundings:true`. Compose near edges, activity on the sides and a skyline
 beyond the playable space. Leave room to stand and see each discovered
 interaction from over either shoulder. Check the camera fits inside rooms.
-Keep decorative meshes clear of the reach and pointer path.
+Keep decorative meshes clear of the reach and pointer path. For a small
+required target that the avatar can cover, plan a nearby action button
+alongside tapping. Route both through one action. Preserve hidden clues
+and challenges that depend on aiming.
 
 ## Avatar
 
