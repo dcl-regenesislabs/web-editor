@@ -4,18 +4,29 @@ import { districtSample, planDistrict } from '@dcl-editor/contract'
 import { districtOptions, generateDistrict, strew } from './district'
 import { surface } from './materials'
 import { terrain, terrainField } from './model-terrain'
+import { toSceneAxes } from './build-passes'
 
 beforeEach(() => {
   vi.stubGlobal('OffscreenCanvas', class {
     getContext() { return this }
     createImageData(w: number, h: number) { return { data: new Uint8ClampedArray(w * h * 4) } }
-    putImageData() {}
+    pixels?: Uint8ClampedArray
+    constructor(public width: number, public height: number) {}
+    putImageData(image: ImageData) { this.pixels = image.data }
   })
 })
 afterEach(() => vi.unstubAllGlobals())
 
 const paint = () => new T.MeshStandardMaterial()
 const custom = { ground: '#7a4a6e', path: '#b8b2a8', land: 'flat', textures: { path: 'metal-plate' }, sky: { zenith: '#101828', horizon: '#c05020' } }
+
+const trail = {
+  seed: 77, width: 64, depth: 64, setting: 'landscape', custom: { ...custom, textures: {}, ground: '#528e83', path: '#eaa55c' },
+  map: {
+    areas: [{ name: 'Gate', x: 20, z: 7, height: 0, radius: 4 }, { name: 'Shore', x: 20, z: 57, height: 0, radius: 4 }],
+    paths: [{ from: 'Gate', to: 'Shore', width: 3, bend: 7 }]
+  }
+}
 
 function ground(input: unknown, looks = {}) {
   const root = new T.Group()
@@ -122,6 +133,62 @@ it.each([[0, 1], [1, 0]])('keeps the opening camera clear of scattered scenery w
   }
   for (let i = 0; i < p.count; i += 5) expect(clearance(p.getX(i), p.getZ(i))).toBeGreaterThan(1)
   for (const [x, , z] of ground(input).trees) expect(clearance(x, z)).toBeGreaterThan(2.5)
+})
+
+it('paints a winding trail on the exported ground without changing its shape or mirroring its bends', () => {
+  const { root } = ground(trail)
+  const path = root.getObjectByName('Terrain path')
+  const grass = root.getObjectByName('Terrain ground')
+  if (!(path instanceof T.Mesh && grass instanceof T.Mesh)) throw Error('Missing trail')
+  expect(path.material).toBe(grass.material)
+  const { width, height, pixels } = path.material.map.image
+  const red = (x: number) => pixels[(Math.floor(height / 2) * width + Math.floor(x * width / 64)) * 4]
+  expect(red(27)).toBeGreaterThan(175)
+  expect(red(20)).toBeLessThan(140)
+  expect(red(37)).toBeLessThan(140)
+  expect(new Set([14, 15, 16, 17, 18, 19, 20].map(red)).size).toBeGreaterThan(3)
+  const plain = ground({ ...trail, custom: { ...trail.custom, wear: 0 } }).root.getObjectByName('Terrain path')
+  if (!(plain instanceof T.Mesh)) throw Error('Missing plain trail')
+  expect(path.geometry.getAttribute('position').array).toEqual(plain.geometry.getAttribute('position').array)
+  expect(path.geometry.getAttribute('uv').array).not.toEqual(plain.geometry.getAttribute('uv').array)
+  toSceneAxes(root, [])
+  const p = path.geometry.getAttribute('position'), uv = path.geometry.getAttribute('uv')
+  for (let i = 0; i < p.count; i++) {
+    expect(uv.getX(i)).toBeCloseTo(-p.getX(i) / 64)
+    expect(uv.getY(i)).toBeCloseTo(p.getZ(i) / 64)
+  }
+})
+
+it('places clusters along curved verges without letting wide props spill into the path', () => {
+  const field = terrainField(districtOptions(planDistrict(trail)))
+  const root = new T.Group()
+  const n = strew(root, [new T.Mesh(new T.CircleGeometry(0.65, 6).rotateX(-Math.PI / 2), paint())], trail, { count: 120 })
+  const p = (root.children[0] as T.Mesh).geometry.getAttribute('position')
+  let beside = 0
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i)
+    const gap = field.along(x, z, field.segments[0]).d - 2.25
+    expect(gap).toBeGreaterThan(0)
+    if (i % 8 === 0 && z > 14 && z < 50 && gap < 4) beside++
+  }
+  expect(n).toBe(120)
+  expect(beside).toBeGreaterThan(25)
+})
+
+it('favors a different motif near each end of a route and preserves the per-variant budget', () => {
+  const root = new T.Group()
+  const variants = [3, 6].map(n => new T.Mesh(new T.CircleGeometry(0.2, n).rotateX(-Math.PI / 2), paint()))
+  const placed = strew(root, variants, trail, { count: 200, near: 1, triangles: 900 })
+  expect(placed).toBe(200)
+  for (const [i, mesh] of root.children.entries()) {
+    if (!(mesh instanceof T.Mesh)) throw Error('Missing group')
+    const p = mesh.geometry.getAttribute('position')
+    const stride = i ? 8 : 5
+    expect(p.count / stride).toBe(100)
+    let local = 0
+    for (let j = 0; j < p.count; j += stride) if (i ? p.getZ(j) > 32 : p.getZ(j) < 32) local++
+    expect(local).toBeGreaterThan(60)
+  }
 })
 
 it('rejects an underwater game plan before changing the scene', () => {

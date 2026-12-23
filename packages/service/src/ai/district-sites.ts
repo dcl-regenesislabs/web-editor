@@ -81,11 +81,13 @@ export function siteModels(models: SitedModel[], sites: DistrictSites | undefine
     const share = sites.budget * (SHARE[site] / total)
     if (site === 'cover') {
       const triangles = Math.min(STREW_TRIANGLES, model.triangles ?? Math.round(share / peers.length))
+      const areas = sites.spec.map?.areas.slice(0, 6).map(a => a.name)
       return {
         at: [0, 0, 0], collisions: 'none', triangles,
         cover: { spec: sites.spec, seed: peers.indexOf(model), triangles },
         brief: `${model.brief}\nDeclare const variants = [...] at script scope. Make 2 to 6 distinct clumps, each a THREE.Group standing on y=0 at its own origin, 0.5 to 1.2 m across. ` +
           'Vary silhouette, height and accents. Use about 15 to 50 triangles per clump and share up to 3 materials. ' +
+          (areas ? `Echo local details in this order: ${JSON.stringify(areas)}. Each area favors its matching variant, but they mix. Face the interesting side toward -Z. ` : '') +
           'The editor appends the scatter call and places them around paths and buildings. Leave root empty. Do not call strew or return.'
       }
     }

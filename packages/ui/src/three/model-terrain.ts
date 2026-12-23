@@ -259,18 +259,25 @@ export function terrainField(options: TerrainOptions) {
   }
 
   // Use the same diagonal as the mesh, including partial cells at the far edges.
-  function heightAt(x: number, z: number) {
-    if (!inside(x, z)) return sample(x, z).h
+  function interpolate(x: number, z: number, key: 'h' | 'onPath') {
+    if (!inside(x, z)) return sample(x, z)[key]
     const i = Math.min(nx - 1, Math.floor(x / step)), j = Math.min(nz - 1, Math.floor(z / step))
     const u = (x - i * step) / Math.min(step, W - i * step)
     const v = (z - j * step) / Math.min(step, D - j * step)
-    const left = vertex(i, j + 1).h, right = vertex(i + 1, j).h
+    const left = vertex(i, j + 1)[key], right = vertex(i + 1, j)[key]
     return u + v <= 1
-      ? (1 - u - v) * vertex(i, j).h + u * right + v * left
-      : (u + v - 1) * vertex(i + 1, j + 1).h + (1 - u) * left + (1 - v) * right
+      ? (1 - u - v) * vertex(i, j)[key] + u * right + v * left
+      : (u + v - 1) * vertex(i + 1, j + 1)[key] + (1 - u) * left + (1 - v) * right
+  }
+  const heightAt = (x: number, z: number) => interpolate(x, z, 'h')
+  const pathAt = (x: number, z: number) => segments.length ? interpolate(x, z, 'onPath') : -Infinity
+  function verge(s: (typeof segments)[number], t: number, offset: number) {
+    const length = Math.hypot(s.b.x - s.a.x, s.b.z - s.a.z) || 1
+    const run = Math.max(0, length - s.a.radius - s.b.radius)
+    return trailPoint(s.a, s.b, length, s.a.radius + run * t, s.bend * bow(t) + offset)
   }
   return { W, D, rand, areas, features, segments, along, distance, sample, steepestPath, edgeKind, base, seaLevel, cliff,
-    step, nx, nz, vertex, heightAt }
+    step, nx, nz, vertex, heightAt, pathAt, verge }
 }
 
 export function terrain(options: TerrainOptions, materials: TerrainMaterials): Terrain {

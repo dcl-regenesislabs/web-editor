@@ -109,6 +109,7 @@ function customLand(value: unknown) {
   return {
     land: choice(o.land, LANDS, 'custom.land'),
     relief: field(o.relief, 1.2, 0, 4, 'custom.relief'),
+    ...(o.wear === undefined ? {} : { wear: field(o.wear, 0.8, 0, 1, 'custom.wear') }),
     rim: field(o.rim, 4, 0, 14, 'custom.rim'),
     ground: color(o.ground, ''),
     path: color(o.path, ''),

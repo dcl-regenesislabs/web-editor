@@ -6,6 +6,8 @@ import { architecture, type Surface } from './district-architecture'
 import { bounded, count, seededRandom, type Point3 } from './model-geometry'
 import { terrainField, type TerrainOptions, type Terrain } from './model-terrain'
 import { plantBorder } from './plant-border'
+import { paintGround } from './painted-ground'
+import { gameClearance, groundCover } from './district-cover'
 import { terrainTheme } from './terrain-themes'
 import { isLibraryName, LIBRARY, surface as scan, type LibraryName } from './materials'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -225,19 +227,12 @@ function openGround(plan: DistrictPlan, height: Terrain['heightAt'], seed: numbe
   const { spec, route, pathWidth, lots, pond, arrival } = plan
   const random = seededRandom(spec.seed ^ seed)
   const field = spec.map && (terrain ?? terrainField(districtOptions(plan)))
-  const back = new T.Vector2(arrival.x - plan.cameraTarget.x, arrival.z - plan.cameraTarget.z).normalize()
+  const clear = field && gameClearance(plan, field)
   const target = route[route.length - 1]
   const lamps = districtLamps(plan)
   const free = (x: number, z: number, room: number) => {
+    if (clear) return clear(x, z, room)
     if (Math.min(x, z, spec.width - x, spec.depth - z) <= room) return false
-    if (field) {
-      // Bevy's third-person camera can sit 4.5 m behind the avatar, offset over either shoulder.
-      const dx = x - arrival.x, dz = z - arrival.z
-      const behind = Math.min(4.5, Math.max(0, dx * back.x + dz * back.y))
-      if (Math.hypot(dx - behind * back.x, dz - behind * back.y) <= 1 + room) return false
-      return field.areas.every(a => field.distance(a, x, z) > room) &&
-        field.segments.every(s => field.along(x, z, s).d > s.w / 2 + 0.75 + room) && (field.edgeKind !== 'sea' || height(x, z) > field.seaLevel + room)
-    }
     return Math.hypot(x - target.x, z - target.z) > target.radius + room &&
       laneDistance(route, x, z) > pathWidth / 2 + room &&
       lamps.every(l => Math.hypot(x - l.x, z - l.z) > room + 0.4) &&
@@ -308,11 +303,26 @@ export function strew(root: T.Group, variants: T.Object3D[], input: unknown, opt
     eligible.push(i)
   }
   const field = terrainField(districtOptions(plan))
-  const spots = openGround(plan, field.heightAt, 7717 ^ seed, field)(order.length, 0.35, 0, bounded(options.near ?? 0.75, 'near', 0, 1))
+  const near = bounded(options.near ?? 0.75, 'near', 0, 1)
   const random = seededRandom(plan.spec.seed ^ 409 ^ seed)
   const poses = parts.map(() => [] as T.Matrix4[])
-  spots.forEach((at, i) => poses[order[i]].push(new T.Matrix4().compose(new T.Vector3(...at),
-    new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), random() * Math.PI * 2), new T.Vector3().setScalar(0.75 + random() * 0.5))))
+  const place = (variant: number, at: Point3, yaw: number, scale: number) => poses[variant].push(new T.Matrix4().compose(
+    new T.Vector3(...at), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), yaw), new T.Vector3().setScalar(scale)))
+  if (plan.spec.map) {
+    const radii = parts.map(meshes => {
+      let radius = 0
+      for (const { geometry } of meshes) {
+        const p = geometry.getAttribute('position')
+        for (let i = 0; i < p.count; i++) radius = Math.max(radius, Math.hypot(p.getX(i), p.getZ(i)))
+      }
+      return radius
+    })
+    for (const { x, z, yaw, scale, variant } of groundCover(plan, field, order, radii, near, seed))
+      place(variant, [x, field.heightAt(x, z), z], yaw, scale)
+  } else {
+    const spots = openGround(plan, field.heightAt, 7717 ^ seed, field)(order.length, 0.35, 0, near)
+    spots.forEach((at, i) => place(order[i], at, random() * Math.PI * 2, 0.75 + random() * 0.5))
+  }
 
   type Batch = { material: T.Material; pieces: { geometry: T.BufferGeometry; copies: T.Matrix4[] }[] }
   const batches = new Map<string, Batch>()
@@ -358,7 +368,7 @@ export function strew(root: T.Group, variants: T.Object3D[], input: unknown, opt
     mesh.userData = { ...pieces[0].geometry.userData }
     root.add(new T.Mesh(mesh, material))
   }
-  return spots.length
+  return poses.reduce((n, group) => n + group.length, 0)
 }
 
 function libraryName(name: string): LibraryName {
@@ -417,17 +427,23 @@ function ownGround(root: T.Group, plan: DistrictPlan, make: Ground, surface: Sur
       materials[kind] = plain
     }
   }
-  const land = make({ ...districtOptions(plan), materials })
+  const options = districtOptions(plan)
+  const land = make({ ...options, materials })
+  const field = plan.spec.map && terrainField(options)
+  const wear = own.wear ?? 0.8
+  const paint = field && wear > 0 && washes.has(materials.ground!) && washes.has(materials.path!) &&
+    paintGround(field, plan.spec.seed, own.ground, own.path, wear)
   const { wash } = craft(new T.Group(), [])
   land.group.traverse((node) => {
     if (!(node instanceof T.Mesh)) return
+    if (paint && (node.material === materials.ground || node.material === materials.path)) return paint(node)
     const shade = washes.get(node.material)
     if (shade) wash(node, shade)
   })
   root.add(land.group)
   if (plan.spec.map && plan.spec.map.edge !== 'open') root.add(gamePerimeter(plan, land.group, materials.ground!))
   const count = plan.spec.map ? plan.spec.canopy ?? 0 : plan.spec.canopy || 16
-  const trees = openGround(plan, land.heightAt, 2203)(Math.min(30, count), 1.8, 3.6, 0.7)
+  const trees = openGround(plan, land.heightAt, 2203, field)(Math.min(30, count), 1.8, 3.6, 0.7)
   return {
     trees: trees.map((at) => at.map((n) => Math.round(n * 10) / 10)),
     // the ground beside a sloping path is not at the path's height
