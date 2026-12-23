@@ -176,8 +176,9 @@ export function pickAtPointer(add: boolean, toggle: boolean): void {
     direction: { $case: 'globalDirection', globalDirection: { ...dir } }
   })
   // Zones have no collider by design (see zone-pick.ts), so they can only be hit
-  // analytically — done here, while the ray is the one the user aimed with.
-  const zone = pickZone(ray.origin, dir, state.snapshot, (id) => !lockedInTree(id) && !hiddenInTree(id))
+  // analytically — done here, while the ray is the one the user aimed with. One
+  // that is not drawn is not there to click.
+  const zone = state.showGizmos ? pickZone(ray.origin, dir, state.snapshot, (id) => !lockedInTree(id) && !hiddenInTree(id)) : null
   pending = { shift: add, ctrl: toggle, zone }
 }
 

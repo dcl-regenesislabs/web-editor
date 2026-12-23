@@ -1,8 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type DclEditorHost, setHost } from '../../engine/hosted'
 import { chrome, setAdvanced } from '../../core/chrome'
-import { run } from '../../test/render'
+import { mount, run } from '../../test/render'
 import { advancedOffered, entryMode, showAdvanced } from './entry-mode'
+import { useEntryMode } from './use-entry-mode'
+
+const toScene = vi.hoisted(() => vi.fn(async () => {}))
+vi.mock('../../engine/bus', async (real) => ({ ...(await real<object>()), sendToScene: toScene }))
 
 const shellHost = window as unknown as { editorShell?: { aiSend: () => Promise<void> } }
 const webHost = (features?: { advanced?: boolean }): DclEditorHost =>
@@ -46,6 +50,20 @@ describe('entry mode', () => {
     expect(chrome.advanced).toBe(true)
     expect(entryMode()).toBe(false)
   })
+})
+
+it('turns the gizmos off in the scene in Simple mode, and on again in Advanced', () => {
+  const Page = (): JSX.Element => <p>{useEntryMode() ? 'simple' : 'advanced'}</p>
+  setHost(webHost({ advanced: true }))
+  const view = mount(<Page />)
+  expect(view.text()).toBe('simple')
+  expect(toScene).toHaveBeenLastCalledWith({ type: 'set-flags', showGizmos: false })
+  run(showAdvanced)
+  expect(view.text()).toBe('advanced')
+  expect(toScene).toHaveBeenLastCalledWith({ type: 'set-flags', showGizmos: true })
+  run(() => setAdvanced(false))
+  expect(toScene).toHaveBeenLastCalledWith({ type: 'set-flags', showGizmos: false })
+  view.unmount()
 })
 
 describe('advanced', () => {

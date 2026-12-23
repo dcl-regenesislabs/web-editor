@@ -23,7 +23,7 @@ import {
   type Entity
 } from '@dcl/sdk/ecs'
 import { Vector3, Color4 } from '@dcl/sdk/math'
-import { state } from '../state'
+import { markersShown, state } from '../state'
 import { isReservedEntity } from '../bridge-protocol'
 import { worldTransformOf } from '../world-pos'
 import { TRIGGER_AREA } from '../allowed-components'
@@ -110,7 +110,7 @@ function shownTriggers(): string[] {
 
 function updateTriggerVolumes(): void {
   if (root === null) return
-  const ids = state.status === 'ready' && state.frozen ? shownTriggers() : []
+  const ids = state.status === 'ready' && markersShown() ? shownTriggers() : []
   for (let i = 0; i < slots.length; i++) {
     const id = ids[i]
     if (id === undefined) {

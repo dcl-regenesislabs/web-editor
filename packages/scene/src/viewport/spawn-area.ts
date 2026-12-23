@@ -24,7 +24,7 @@ import {
   type Entity
 } from '@dcl/sdk/ecs'
 import { Vector3, Color4 } from '@dcl/sdk/math'
-import { state } from '../state'
+import { markersShown, state } from '../state'
 import { RELATION_LAYER } from './relations'
 
 // A spawn point's axis is a single number or a [min, max] range the engine picks
@@ -186,7 +186,7 @@ function updateSpawnAreas(): void {
   // one switch for the whole overlay (on by default): personas while the scene
   // is STOPPED — that's when you're placing things where players land; range
   // boxes alongside them. Gone during play, when real avatars exist.
-  const overlayOn = state.showSpawnAreas && state.frozen
+  const overlayOn = state.showSpawnAreas && markersShown()
   const boxPoints = overlayOn ? all.filter(hasVolume) : []
   const personaPoints = overlayOn ? all : []
   for (let i = 0; i < boxes.length; i++) {

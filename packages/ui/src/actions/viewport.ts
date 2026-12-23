@@ -38,6 +38,12 @@ export const uiToggleSnap = (): void => {
   void sendToScene({ type: 'set-flags', snap: state.snap })
 }
 
+// The handles and markers for placing by hand, off in Simple mode. Selecting works without them.
+export const uiShowGizmos = (on: boolean): void => {
+  state.showGizmos = on
+  void sendToScene({ type: 'set-flags', showGizmos: on })
+}
+
 // Inspect a playing scene: the editor and the gizmo come back over the game so
 // values can be tuned live (they revert on Stop) and copied.
 export const uiSetPlayInspect = (on: boolean): void => {

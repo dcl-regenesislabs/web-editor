@@ -28,7 +28,7 @@ import { LogsDrawer, type LogsTab } from './LogsDrawer'
 import { stripAnsi, useSceneHealth, errorLocation, type SceneHealth } from './scene-health'
 import { SceneChecksCard } from './SceneChecksCard'
 import { SceneInsightsDock } from './SceneInsightsDock'
-import { entryMode } from './entry-mode'
+import { useEntryMode } from './use-entry-mode'
 import { openCodeAt } from '../../panels/ai-store'
 import { baseName } from '../../script/project-files'
 import { chrome, toggleUiHidden } from '../../core/chrome'
@@ -167,7 +167,7 @@ export function Editor(props: { params: URLSearchParams; preview?: number }): JS
     return () => clearTimeout(t)
   }, [health, ready, revealed])
   const uiHidden = useStore(() => chrome.uiHidden)
-  const entry = useStore(entryMode)
+  const entry = useEntryMode()
   const frozen = useStore(() => state.frozen)
   // Lives here, not in shortcuts.ts: that hook is inside <App/>, which unmounts
   // while the chrome is hidden — the key that brings it back has to outlive it.
