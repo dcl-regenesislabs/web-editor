@@ -11,6 +11,10 @@ export function leastText(size: number, phone = isMobile()): number {
   return Math.max(Math.min(size, phone ? 20 : 13), size * 0.62)
 }
 
+/** A style's text, bold to the end. The tag stays open: a closing one would take a "<" in the text ("<", "<3") as the
+ *  start of a tag, and the engine draws nothing for it. */
+export const boldText = (text: string): string => `<b>${text}`
+
 /** Text in a box. Without `wrap` it is one line, kept inside `width`. */
 export function DclText(props: { id?: string; value: string; size: number; color: UiColor; width: number; height: number;
   align?: 'middle-left' | 'middle-center' | 'middle-right' | 'top-left' | 'top-center'; wrap?: boolean
@@ -24,7 +28,7 @@ export function DclText(props: { id?: string; value: string; size: number; color
   rim?: number }) {
   // one line stays inside its box: smaller first, then cut with an ellipsis
   const fitted = props.wrap === true ? { text: props.value, size: props.size } : fitLine(props.value, props.size, props.width, leastText(props.size), { font: props.font })
-  const value = props.font === undefined ? fitted.text : `<b>${fitted.text}</b>`
+  const value = props.font === undefined ? fitted.text : boldText(fitted.text)
   const layered = props.shadow !== undefined || props.outline !== undefined
   const label = (key: string, color: UiColor, id: string | undefined, left: number, top: number) => {
     const labelProps: Parameters<typeof Label>[0] = { key, value, color, fontSize: fitted.size, font: 'sans-serif',

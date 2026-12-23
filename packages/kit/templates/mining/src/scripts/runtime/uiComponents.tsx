@@ -19,7 +19,7 @@ import type { Entity } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, fitText, labelHeight } from './pure/dclModalLayout'
 import { LABEL_SIDES, fitLabel, fitLine } from './pure/textFit'
-import { DclText, leastText } from './dclText'
+import { DclText, boldText, leastText } from './dclText'
 import { PICTURE_HOVER, PICTURE_REST, inkColor, panelBox, pictureFace, sidePad } from './styleFace'
 import { bindUiTheme } from './uiTheme'
 import ReactEcs, { Label, UiEntity, type UiTransformProps } from '@dcl/sdk/react-ecs'
@@ -73,7 +73,7 @@ export function UiText(props: {
 }) {
   const asked = props.size ?? 20
   const line = props.room === undefined ? { text: props.value, size: asked } : fitLine(props.value, asked, props.room, leastText(asked), { font: props.font, mono: props.mono })
-  const labelProps: Parameters<typeof Label>[0] = { value: props.font === undefined ? line.text : `<b>${line.text}</b>`,
+  const labelProps: Parameters<typeof Label>[0] = { value: props.font === undefined ? line.text : boldText(line.text),
     fontSize: line.size, color: props.color,
     textAlign: props.align ?? 'middle-left', font: props.mono ? 'monospace' : 'sans-serif',
     ...(props.nowrap === true || props.room !== undefined ? { textWrap: 'nowrap' as const } : {}),

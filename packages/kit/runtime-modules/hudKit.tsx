@@ -30,7 +30,7 @@ import ReactEcs, { UiEntity, type UiTransformProps } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, fitText, labelHeight } from './pure/dclModalLayout'
-import { LABEL_SIDES, lineRoom } from './pure/textFit'
+import { LABEL_SIDES, fitLabel, fitLine, lineRoom } from './pure/textFit'
 import { inkColor, panelBox, pictureFace, sidePad, titleInk } from './styleFace'
 import { DclText, leastText } from './dclText'
 import { hudChipWidth } from './pure/hudChip'
@@ -195,11 +195,11 @@ export function HudPanel(props: { children?: ReactEcs.JSX.ReactNode; uiTransform
 
 export interface HudBoardRow { rank: number; name: string; score: string; me?: boolean }
 
-function boardLayout(rows: number, kind: boolean, width: number, theme: UiTheme) {
+function boardLayout(rows: number, kind: boolean, width: number, theme: UiTheme, titleLines = 1) {
   const phone = isMobile()
   const size = uiSizes('hud', { dense: phone })
   const row = phone ? 30 : 36
-  const title = labelHeight(1, size.title, BODY_LINE)
+  const title = labelHeight(titleLines, size.title, BODY_LINE)
   const under = kind && !phone ? labelHeight(1, size.small, BODY_LINE) : 0
   return { size, row, title, under, text: phone ? size.small : Math.round(18 * Math.max(0.85, theme.art?.fonts.body.scale ?? 1)), box: hudPanelBox(width, title + under + Math.max(1, rows) * row, theme, size.pad) }
 }
@@ -214,17 +214,26 @@ export function HudBoard(props: { title: string; rows: HudBoardRow[]; kind?: str
   const id = props.id ?? 'hud-board'
   const width = props.width ?? HUD_COLUMN_WIDTH
   const rows = props.rows.slice(0, props.most ?? (phone ? 3 : 10))
-  const { size, row, title, under, text, box } = boardLayout(rows.length, props.kind !== undefined && props.kind !== '', width, theme)
-  const { inner } = box
+  const kind = props.kind !== undefined && props.kind !== ''
   const body = theme.art?.fonts.body
+  const empty = props.empty ?? 'No scores yet'
+  // an empty board's line takes two rows when it would be cut in one
+  const line = boardLayout(1, kind, width, theme)
+  const { size } = line
+  const heading = { font: theme.art?.fonts.title }
+  const twoLines = fitLine(props.title, size.title, line.box.inner, leastText(size.title), heading).text !== props.title
+  const tall = rows.length === 0 && lineRoom(empty, leastText(line.text), { font: body }) > line.box.inner
+  const lines = tall ? 2 : Math.max(1, rows.length)
+  const { row, title, under, text, box } = boardLayout(lines, kind, width, theme, twoLines ? 2 : 1)
+  const { inner } = box
   const rank = Math.max(lineRoom('00', text, { mono: true, font: body }), 32)
   // the scores take what the widest one needs, up to half the row; the name has the rest
   const score = Math.min(Math.round((inner - rank) * 0.5), Math.max(56, ...rows.map((entry) => lineRoom(entry.score, text, { mono: true, font: body }))))
   const name = inner - rank - score
-  return <HudPanel theme={theme} width={width} content={title + under + Math.max(1, rows.length) * row} pad={size.pad} uiTransform={{ elementId: id }}>
-    <DclText id={`${id}-title`} value={props.title} size={size.title} width={inner} height={title} font={theme.art?.fonts.title} {...titleInk(theme.art, theme.panel, theme.text)} />
+  return <HudPanel theme={theme} width={width} content={title + under + lines * row} pad={size.pad} uiTransform={{ elementId: id }}>
+    <DclText id={`${id}-title`} value={twoLines ? fitLabel(props.title, size.title, inner, title, leastText(size.title), heading).text : props.title} size={size.title} width={inner} height={title} font={theme.art?.fonts.title} {...titleInk(theme.art, theme.panel, theme.text)} />
     {under > 0 && <UiText value={props.kind ?? ''} color={theme.muted} size={size.small} height={under} room={inner} align="middle-center" font={body} uiTransform={{ elementId: `${id}-kind` }} />}
-    {rows.length === 0 && <UiText value={props.empty ?? 'No scores yet'} color={theme.muted} size={text} height={row} room={inner} align="middle-center" font={body} uiTransform={{ elementId: `${id}-empty` }} />}
+    {rows.length === 0 && <UiText value={empty} color={theme.muted} size={text} height={lines * row} {...(tall ? {} : { room: inner })} align="middle-center" font={body} uiTransform={{ elementId: `${id}-empty` }} />}
     {rows.map((entry, i) => {
       const kick = kickScale(changedFor(`${id}-score-${entry.name}`, entry.score))
       return <ThemedEntity key={i} uiTransform={{ width: inner, height: row, flexDirection: 'row', flexShrink: 0, borderRadius: 6, pointerFilter: 'none' }}

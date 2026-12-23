@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { DclModal, dclModalSize } from '../../runtime-modules/dclKit'
-import { HudChip } from '../../runtime-modules/hudKit'
+import { DclButton, DclModal, dclModalSize } from '../../runtime-modules/dclKit'
+import { HudBoard, HudChip } from '../../runtime-modules/hudKit'
 import { UiText, uiSizes } from '../../runtime-modules/uiComponents'
 import { BODY_LINE, labelHeight } from '../../runtime-modules/pure/dclModalLayout'
 import { ActionHint } from '../../runtime-modules/actionIcons'
@@ -152,4 +152,20 @@ it('keeps the label of a narrow chip whole, its value set smaller', () => {
     expect(texts).toContain(label)
     expect(texts).toContain(value)
   }
+})
+
+it('keeps a "<" in styled text, which a closing tag would swallow', () => {
+  host.art = recipeArt(normalRecipe({ shape: 'Fantasy' }))
+  const theme = { ...createUiTheme(), art: host.art }
+  for (const piece of [DclButton({ id: 'previous', label: '<', width: 60, onPress: () => {} }), HudChip({ id: 'chip', value: 'I <3 you', theme })]) {
+    const drawn = checked(piece).flatMap((node) => node.text ?? [])
+    expect(drawn.some((text) => /^<b>(<|I <3 you)$/.test(text))).toBe(true)
+  }
+})
+
+it('gives an empty board and its title two lines before cutting them', () => {
+  host.phone = false
+  const theme = { ...createUiTheme(), art: recipeArt(normalRecipe({ shape: 'Fantasy' })) }
+  const board = (title: string, empty: string) => checked(HudBoard({ id: 'board', title, empty, rows: [], theme })).flatMap((node) => node.text ?? [])
+  for (const text of board('Prop Hunt Champions of the Garden', 'No scores yet — be the first to find them all!')) expect(text).not.toContain('…')
 })

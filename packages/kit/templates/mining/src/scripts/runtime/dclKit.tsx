@@ -171,11 +171,11 @@ export function dclTextWidth(text: string, fontSize: number, font?: StyleFont): 
 
 // ---------------------------------------------------------------- basics
 
-/** Row text inside a kit window (a shop's items, a bag's kinds, a pager): the style's body face at the kit's own
- *  size, set in that face's scale so it is measured and drawn alike. */
+/** Row text inside a kit window (a shop's items, a bag's kinds, a pager): the style's body face, grown half as
+ *  much as a window's text, since a row's name shares its line with a price and a button. */
 export function dclRowText(size: number): { size: number; face?: StyleFont } {
   const art = sceneUiShape().art
-  return art === undefined ? { size } : { size: Math.round(size * art.fonts.body.scale), face: art.fonts.body }
+  return art === undefined ? { size } : { size: styledSize(size, (1 + art.scale.body) / 2, art.fonts.body, isMobile()), face: art.fonts.body }
 }
 
 /** The kit's window sizes for a style: its text larger, as its fonts are drawn, its buttons and close button bigger. */

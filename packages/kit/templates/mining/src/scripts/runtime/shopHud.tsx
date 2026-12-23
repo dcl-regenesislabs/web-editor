@@ -114,9 +114,9 @@ function ShopRow(props: { id: string; label: string; level: string; priceText: s
     {props.level === ''
       ? <DclText id={`${props.id}-name`} value={props.label} size={font} font={face} color={palette.title} width={props.columns.name} height={props.height} align="middle-left" />
       : <UiEntity uiTransform={{ width: props.columns.name, height: props.height, flexShrink: 0, flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
-        <DclText id={`${props.id}-name`} value={props.label} size={font} font={face} color={palette.title} width={props.columns.name} height={Math.round(font * 1.3)} align="middle-left" />
+        <DclText id={`${props.id}-name`} value={props.label} size={font} font={face} color={palette.title} width={props.columns.name} height={Math.round(font * 1.45)} align="middle-left" />
         <DclText id={`${props.id}-level`} value={props.level} size={shopLevelFont(font)} font={face}
-          color={palette.muted} width={props.columns.name} height={Math.round(shopLevelFont(font) * 1.3)} align="middle-left" />
+          color={palette.muted} width={props.columns.name} height={Math.round(shopLevelFont(font) * 1.45)} align="middle-left" />
       </UiEntity>}
     <UiEntity uiTransform={{ elementId: `${props.id}-price`, width: props.columns.price, height: props.height, flexShrink: 0, flexDirection: 'row',
       alignItems: 'center', margin: { left: props.gap }, pointerFilter: 'none' }}>
