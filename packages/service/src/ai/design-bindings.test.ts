@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { balanceNote, bindingIssue, type Bindings } from './design-bindings.ts'
-import { checkDesign, designOf, modelAssignment } from './game-plan.ts'
+import { checkDesign, designOf, gamePlanReceipt, modelAssignment } from './game-plan.ts'
 import { checkAssignments, planDraft } from './prefab-plan.ts'
 
 const race = {
@@ -23,6 +23,22 @@ const island = {
   loop: 'Choose a route', feedback: 'Chips', session: 'Race', content: 'Forge', bindings,
   footprint: { width: 128, depth: 96 }, assumptions: ['Banked coins survive a knockout']
 }
+
+it('hands the same banked course to the terrain, script and controller writers only for track games', () => {
+  const points = [[8, 11, 3], [32, 8, 24, 6], [55, 1, 60]]
+  const plan = { ...island, course: { points, width: 6 } }
+  const design = designOf(plan)!
+  expect(() => checkDesign(plan, design)).not.toThrow()
+  const brief = modelAssignment({ into: 'Bridge', brief: 'Oak' }, design).brief
+  expect(brief).toContain('addons.makeCourse(' + JSON.stringify(points))
+  for (const text of [design.text, gamePlanReceipt(design)]) {
+    expect(text).toContain('./runtime/pure/course')
+    expect(text).toContain('makeCourse(' + JSON.stringify(points))
+  }
+  expect(designOf(island)!.text).not.toContain('makeCourse')
+  const invalid = { ...island, course: { points: [points[0], points[0]], width: 6 } }
+  expect(() => checkDesign(invalid, designOf(invalid)!)).toThrow(/separation/)
+})
 
 it('shares one revised price across scripts and HUD without reordering art or changing the initial plan', () => {
   const first = designOf(island)!

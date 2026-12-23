@@ -7,9 +7,26 @@ import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
 import { createHash } from 'node:crypto'
 import { BINDINGS, bindingIssue, balanceNote, type Bindings } from './design-bindings.ts'
 
+function courseBrief(course: unknown, model = false): string {
+  if (!object(course) || !Array.isArray(course.points)) return ''
+  const api = model ? 'addons.makeCourse' : 'makeCourse'
+  const usage = model
+    ? 'Build the surface, edges and scenery from these samples, subtracting this model’s placement from world positions. Keep vehicles and riders in their own local frame, facing +Z.'
+    : 'Import { makeCourse } from "./runtime/pure/course". Share one course across simulation, traffic, chase camera and HUD. ' +
+      'For coasting integrate 9.81*grade against rolling resistance, drag proportional to speed squared (lower in a tuck) and braking. ' +
+      'Use speed squared times bend for outward drift. Reward skilled lines. Match board pitch and wheel contact to the surface, ' +
+      'show rider weight transfer, slip and recovery. Give hard impacts a distinct consequence and safe re-entry.'
+  return '\nShared course in world metres, full width ' + course.width + '. ' +
+    'Build once with const track=' + api + '(' + JSON.stringify(course.points) + '). ' +
+    'track.length in metres. track.at(distanceMetres, rightMetres=0) returns {x,y,z,heading,downhill,bank,grade,bend}. ' +
+    'Angles in degrees from +Z, positive right, nose down, right edge down. grade is downhill gravity fraction, bend is signed radians/m (+right). ' + usage
+}
+
 export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
   spec: T, design?: Pick<RecordedDesign, 'source' | 'revision'>
 ): T {
+  const course = courseBrief(design?.source?.course, true)
+  if (course) spec = { ...spec, brief: spec.brief + course }
   const models = design?.source?.models
   if (Array.isArray(models) && models.some(m => object(m) && m.into === spec.into && m.surroundings === true)) {
     spec = { ...spec, brief: spec.brief + '\nFrame the play space with overlapping silhouettes at different depths. Preserve negative space around the action. Use simple profiles and grouped variation for distant repeats.' }
@@ -77,6 +94,10 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   place: section('How the environment transforms play from the opening view to the payoff. Include camera and scale.'),
   screen: section(SECTIONS.screen),
   bindings: BINDINGS,
+  course: Type.Optional(Type.Object({
+    width: positive,
+    points: Type.Array(Type.Array(Type.Number(), { minItems: 3, maxItems: 4 }), { minItems: 2, maxItems: 48 })
+  }, { description: 'For continuous race or ride tracks. Full width in metres and ordered world [x,y,z,bankDegrees?] points (+bank lowers right edge). Include runout, vary turn radius and grade, allow for width. Shared smooth distance sampler supplied to writers.' })),
   avatarMotions,
   assumptions: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
   revise: Type.Optional(Type.String({ description: 'Revision from the receipt. Supply only changed fields. Lists replace in full. No jobs.' })),
@@ -114,6 +135,7 @@ export const VEHICLE_CAMERA_RULE = 'If a chase camera leaves the avatar behind, 
 
 export const GAME_PLAN_RULE = `Interpret the whole creator request in its language, with the conversation, images and project. Set intent once on the first tool call of each creator message, including a read. Keep it through retries and follow-ups.
 Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design.
+For races on a track set course in plan_game. Use one sampled path for road geometry and motion. Give bends, crests, braking, passing and recovery distinct effects. Prefer the player avatar for riding unless the brief needs a separate character.
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
 Use "plan" for advice or design only. Keep the project read-only.
@@ -140,9 +162,10 @@ const AREAS_HEADING = 'AREAS, in route order:'
 const AREAS_RECORDED = '\nUse the same area names, positions and heights for art and gameplay.'
 
 export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = false): string {
+  const course = courseBrief(design?.source?.course)
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
   const clips = design?.source?.avatarClips
-  const motion = Array.isArray(clips) ? '\nPlayer avatar clips supplied to writers: ' + JSON.stringify(clips) : ''
+  const motion = course + (Array.isArray(clips) ? '\nPlayer avatar clips supplied to writers: ' + JSON.stringify(clips) : '')
   const bindings = design?.source?.bindings
   const prefab = object(bindings) && Array.isArray(bindings.actions) && bindings.actions.some(a =>
     object(a) && ['chop', 'stir', 'mine'].includes(String(a.avatar)))
@@ -207,6 +230,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   }
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   let place = plan.place
+  if (plan.course !== undefined) sections.push(courseBrief(plan.course))
   if (plan.world !== undefined) sections.push('WORLD. ' + JSON.stringify(plan.world))
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
@@ -293,6 +317,14 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
   const outside = (x: number, z: number, r = 0) =>
     size && (x - r < 0 || z - r < 0 || x + r > size.width || z + r > size.depth)
   const ceiling = size ? buildLimit(size) : Infinity
+  if (object(plan.course) && Array.isArray(plan.course.points)) {
+    const points = plan.course.points as number[][]
+    for (const [i, [x, y, z]] of points.entries()) {
+      if (outside(x, z) || y < 0 || y > ceiling) throw Error('Course point ' + (i + 1) + ' is outside the planned build volume.')
+      const prev = points[i - 1]
+      if (prev && Math.hypot(x - prev[0], z - prev[2]) < 0.001) throw Error('Course points need horizontal separation.')
+    }
+  }
   const distances: string[] = []
   let farthest = 0
   let metres = 0

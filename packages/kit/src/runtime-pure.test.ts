@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { makeCourse } from '../runtime-modules/pure/course'
 import { createRng, rngRange, rngInt, rngPick } from '../runtime-modules/pure/rng'
 import { ntpSample, combineSamples } from '../runtime-modules/pure/time-math'
 import {
@@ -117,6 +118,39 @@ import {
 } from '../runtime-modules/pure/walletRules'
 import fs from 'node:fs'
 import path from 'node:path'
+
+describe('sample a course for both geometry and motion', () => {
+  it('measures distance down a banked slope, keeping the wheels perpendicular to travel', () => {
+    const road = makeCourse([[0, 6, 1, 30], [0, 0, 9, 30]])
+    expect(road.length).toBeCloseTo(10)
+    const p = road.at(5), q = road.at(5, 2)
+    expect(p.y).toBeCloseTo(3)
+    expect(p.grade).toBeCloseTo(0.6)
+    expect(q.x).toBeCloseTo(Math.sqrt(3))
+    expect(q.y).toBeCloseTo(2.2)
+    expect(q.z).toBeCloseTo(4.4)
+    expect(road.at(-4).z).toBe(1)
+    expect(road.at(12).z).toBe(9)
+  })
+
+  it('distinguishes a crest and a right turn without a heading jump through south', () => {
+    const road = makeCourse([[0, 1, 0], [4, 6, -20], [0, 1, -40]])
+    const p = road.at(road.length / 2)
+    expect(p.heading).toBeCloseTo(180)
+    expect(p.bend).toBeGreaterThan(0)
+    expect(p.grade).toBeCloseTo(0)
+    expect(road.at(5).grade).toBeLessThan(0)
+    expect(road.at(road.length - 5).grade).toBeGreaterThan(0)
+    expect(road.at(road.length / 2 + 0.1).heading).toBeGreaterThan(180)
+    expect(road.at(road.length / 2, 2).x).toBeCloseTo(2)
+  })
+
+  it('refuses a collapsed course before returning invalid positions', () => {
+    expect(() => makeCourse([[1, 0, 1]])).toThrow(/two/)
+    expect(() => makeCourse([[1, 0, 1], [1, 3, 1]])).toThrow(/separation/)
+    expect(() => makeCourse([[1, 0, 1], [2, 2, 3], [1, 0, 1]])).toThrow(/turn/)
+  })
+})
 
 describe('_runtime rng', () => {
   it('is deterministic per seed', () => {

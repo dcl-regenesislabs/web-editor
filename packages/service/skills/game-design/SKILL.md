@@ -31,6 +31,15 @@ across landmarks. Trace shortcuts at 10 m/s with 11 m jumps and 30–40 m
 glides (game-feel/movement.md). Fit land to the journey and horizon unless
 the creator fixed it.
 
+For a continuous race or ride use `course` for the width and world points [x,y,z,bankDegrees].
+Use unevenly spaced bends, a dip and a crest when the terrain calls for them.
+Lay out room to see a change of line and to recover after the finish. Share
+the exact points with the road and motion writers. Sample by distance, including
+for chase camera lookahead, traffic, progress and visible markers. A gravity
+racer should gain speed downhill, carry momentum over rises and trade speed
+for grip when the player brakes or slides. Show weight transfer on the rider,
+contact at the wheels and a distinct hard landing or fall with recovery.
+
 For fresh outdoor play, design `world` here even for one area. Pick ground,
 path, skyline, mist, ambient light, sun angle and weather from the mood and
 the same palette and finish as the playable pieces. Give the air and land
