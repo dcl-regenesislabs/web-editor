@@ -193,7 +193,8 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
           const layout = (raw: ReturnType<typeof parseSceneJson>) => JSON.stringify([raw?.scene?.parcels, raw?.scene?.base])
           await flushPendingSave()
           const before = layout(parseSceneJson(await readFile(open.id, 'scene.json')))
-          await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings, open.files))
+          const side = settings.fitArea === undefined && settings.parcels === undefined ? null : await publisher?.guestLandSide()
+          await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings, open.files, side ?? undefined))
           const raw = parseSceneJson(await readFile(open.id, 'scene.json'))
           // state.scene is what the engine loaded: patch the new name so the top bar shows it now
           if (state.scene !== undefined && raw?.display?.title !== undefined && raw.display.title !== state.scene.title) state.scene = { ...state.scene, title: raw.display.title }
@@ -242,7 +243,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       return services.signedFetch(url, init)
     },
     wallet,
-    mobilePreview: phone.status,
+    mobilePreview: phone.status, guestLandSide: async () => (await publisher?.guestLandSide()) ?? null,
     memory: {
       read: async (projectId, account) => {
         const kept = await store.assistantMemory(projectId, account)

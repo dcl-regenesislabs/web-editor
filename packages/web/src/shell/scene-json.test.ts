@@ -119,3 +119,18 @@ it('saves only what the creator changed in Scene settings, over what scene.json 
   expect(moved.scene).toEqual({ parcels: ['0,0', '0,1'], base: '0,1' })
   expect(moved.spawnPoints).toEqual(now.spawnPoints)
 })
+
+it('does not let the assistant grow a guest\'s scene past the square a shared world gives it', () => {
+  const guest = (from: typeof raw, settings: Record<string, unknown>) => applyAssistantSettings(from, settings, undefined, 10)
+  expect(guest(raw, { fitArea: { width: 160, depth: 160 } }).scene?.parcels).toHaveLength(100)
+  expect(() => guest(raw, { fitArea: { width: 200, depth: 48 } })).toThrow('would span 13×3 parcels')
+  expect(() => guest(raw, { fitArea: { width: 200, depth: 48 } })).toThrow('fits in 10×10 (160 × 160 m)')
+  const row = (length: number): string[] => Array.from({ length }, (_, x) => `${x},0`)
+  expect(() => guest(raw, { parcels: row(11) })).toThrow('would span 11×1 parcels')
+  // land the creator laid out themselves stays, and can be filled in, but is not widened
+  const wide = { ...raw, scene: { parcels: row(12), base: '0,0' } }
+  expect(guest(wide, { fitArea: { width: 192, depth: 32 } }).scene?.parcels).toHaveLength(24)
+  expect(() => guest(wide, { fitArea: { width: 208, depth: 16 } })).toThrow('would span 13×1 parcels')
+  // an account that can own a world is held only to what the assistant may grow
+  expect(applyAssistantSettings(raw, { fitArea: { width: 200, depth: 48 } }).scene?.parcels).toHaveLength(39)
+})

@@ -258,8 +258,17 @@ function point(v: unknown): { x: number; y: number; z: number } | null {
   return [x, y, z].every((n) => typeof n === 'number' && Number.isFinite(n)) ? { x: x as number, y: y as number, z: z as number } : null
 }
 
+// the parcels a layout spans each way
+function span(parcels: string[]): [number, number] {
+  const points = parcels.map((p) => p.split(',').map(Number))
+  const across = (axis: 0 | 1): number => (points.length === 0 ? 0 : Math.max(...points.map((p) => p[axis])) - Math.min(...points.map((p) => p[axis])) + 1)
+  return [across(0), across(1)]
+}
+
 // Adds permissions, replaces the title, the spawn points, the parcels and the thumbnail; throws on anything it would not write.
-export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSettings, files?: ReadonlyMap<string, Uint8Array>): RawSceneJson {
+// `sharedSide` is the side, in parcels, of the square a shared world gives a scene, for a creator who can publish
+// nowhere else (a guest): a layout the assistant grew past it could not be published. One the creator made larger stays.
+export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSettings, files?: ReadonlyMap<string, Uint8Array>, sharedSide?: number): RawSceneJson {
   const next: RawSceneJson = { ...raw }
   if (s.title !== undefined) {
     // the service refuses control characters and bidi controls in a name
@@ -303,6 +312,14 @@ export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSetti
       next.scene = { ...current, parcels: list, base }
     }
     if (!connected(layout)) throw new Error('parcels must form one connected area: each one shares an edge with another')
+    if (sharedSide !== undefined && next.scene !== raw.scene) {
+      const [width, depth] = span(layout)
+      const [hadWidth, hadDepth] = span(Array.isArray(current.parcels) ? current.parcels.filter((p) => PARCEL_RE.test(p)) : [])
+      if (width > Math.max(sharedSide, hadWidth) || depth > Math.max(sharedSide, hadDepth)) {
+        throw new Error(`The layout would span ${width}×${depth} parcels, and a guest's scene is published in a shared world, where it fits in ` +
+          `${sharedSide}×${sharedSide} (${sharedSide * 16} × ${sharedSide * 16} m). Plan a footprint within that.`)
+      }
+    }
   }
   if (s.spawnPoints !== undefined) {
     if (!Array.isArray(s.spawnPoints) || s.spawnPoints.length > 16) throw new Error('spawnPoints must be a list of up to 16 points')

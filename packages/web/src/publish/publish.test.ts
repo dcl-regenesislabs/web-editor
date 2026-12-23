@@ -238,4 +238,25 @@ describe('publishing to a shared world', () => {
     // the project keeps its own parcels and world
     expect(setWorld).toBe(0)
   })
+
+  it('tells a guest the square a shared world gives their scene, and any other account nothing', async () => {
+    const asked: string[] = []
+    const publisher = (isGuest: boolean) => createPublisher({
+      host: {
+        services: { worldsContent: SERVER, projects: 'https://projects.test' },
+        identity: () => ({ address: '0xcreator', isGuest }),
+        signedFetch: async (url: string) => {
+          asked.push(url)
+          return Response.json({ available: true, zoneSize: 10 })
+        }
+      } as unknown as Parameters<typeof createPublisher>[0]['host'],
+      setWorld: async () => {},
+      files: async () => project(),
+      build: async () => { throw new Error('nothing is built') },
+      published: async () => {}
+    })
+    expect(await publisher(true).guestLandSide()).toBe(10)
+    expect(await publisher(false).guestLandSide()).toBeNull()
+    expect(asked).toEqual(['https://projects.test/pool'])
+  })
 })

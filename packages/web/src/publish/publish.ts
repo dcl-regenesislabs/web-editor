@@ -10,7 +10,7 @@ import { trackCreator } from '@ui/analytics'
 import type { DclEditorHostV1 } from '@ui/engine/hosted'
 import { buildDeployment, type Deployment } from './entity'
 import { PublishError } from './errors'
-import { type PoolClient, type SharedLease, createPoolClient, placeInZone } from './shared'
+import { type PoolClient, type SharedLease, createPoolClient, placeInZone, sharedZoneSide } from './shared'
 import { uploadDeployment, validAuthChain } from './upload'
 import { worldLink } from './worlds'
 
@@ -32,6 +32,9 @@ export interface Publisher {
   publishShared?: (id: string, onProgress: (progress: PublishProgress) => void) => Promise<ScenePublishResult>
   // stop the publish under way; the server may still finish an upload it has received
   stop(): void
+  // A guest can publish only to a shared world, which gives a scene a square of parcels: its side, so the assistant
+  // plans within it and does not grow their scene past what they can publish. Null for any other account.
+  guestLandSide(): Promise<number | null>
 }
 
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -185,11 +188,23 @@ export function createPublisher(source: PublishSource): Publisher {
     return result
   }
 
+  // asked once per guest: the pool's zone size does not change under a running page
+  let square: { guest: string; side: number } | null = null
+  async function guestLandSide(): Promise<number | null> {
+    const { address, isGuest } = host.identity()
+    if (!isGuest || address === null || projects === null) return null
+    if (square?.guest === address) return square.side
+    const side = await sharedZoneSide(projects, (url, init) => host.signedFetch(url, init))
+    if (side !== null) square = { guest: address, side }
+    return side
+  }
+
   return {
     publish: (id, world, onProgress) => start(id, world, onProgress),
     ...(pool === undefined ? {} : { publishShared: (id: string, onProgress: (progress: PublishProgress) => void) => start(id, null, onProgress) }),
     stop() {
       running?.abort()
-    }
+    },
+    guestLandSide
   }
 }

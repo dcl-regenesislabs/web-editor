@@ -3,6 +3,7 @@
 // built and signs it with the pool wallet. The upload still goes from here to the Worlds
 // server; the service never relays content.
 import type { AuthChain } from '@ui/engine/hosted'
+import { log } from '@ui/log'
 import { type RawSceneJson, parseSceneJson } from '../shell/scene-json'
 import { PublishError } from './errors'
 
@@ -59,6 +60,19 @@ function poolRefusal(status: number, body: { error?: unknown; retryAfter?: unkno
     default:
       if (status >= 500) return new PublishError('busy', `Shared worlds had a problem (${code}). ${later}`, true, detail)
       return new PublishError('refused', `The shared world refused this scene: ${code}`, false, detail)
+  }
+}
+
+// The side, in parcels, of the square a shared world gives this account's scene. Null when the service lends it none,
+// or could not be asked: then nothing is known to hold the scene to.
+export async function sharedZoneSide(base: string, signedFetch: SignedFetch): Promise<number | null> {
+  try {
+    const response = await signedFetch(`${base}/pool`)
+    const pool = (response.ok ? await response.json() : null) as { available?: unknown; zoneSize?: unknown } | null
+    return pool?.available === true && typeof pool.zoneSize === 'number' && pool.zoneSize > 0 ? pool.zoneSize : null
+  } catch (error) {
+    log.warn('could not ask the shared world for its zone size', error)
+    return null
   }
 }
 
