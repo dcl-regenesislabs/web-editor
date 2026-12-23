@@ -209,6 +209,13 @@ The assistant connects through the editor service. You don't install a coding
 tool on your computer: it reads and edits the project open
 in your browser, including imported projects, and builds there. Sign in to
 Decentraland and use the assistant when the hosting service has enabled it.
+
+You can switch tabs while the assistant edits or builds your scene. Keep the
+editor tab open. The hidden engine runs at up to 10 FPS while a tool needs it and
+pauses again when idle. Leaving the editor restores your **Run in Background**
+setting for play. If the browser freezes the tab, work that needs the editor
+waits until the tab resumes.
+
 For a new game the assistant plans the opening, world, actions, progression and art together.
 Simple mode shows the authored arrival when a scene opens or its starting view changes.
 Play starts there again. Advanced mode keeps your editing camera.
