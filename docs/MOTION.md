@@ -46,7 +46,7 @@ Use `mountGear` from `./runtime/motion` for a collider-free visual at the soles.
 - **Surface** defaults to the entry height. Return `{ height, dx, dz, rise, grip, material }` from `surface(x, z, seconds)`. Only height is required. The derivatives are slopes along X and Z and vertical speed at a fixed point. Grip multiplies the steering grip. Return `undefined` over a gap. Sample the same surface for the visible mesh.
 - **Course** uses `const road = courseSurface(track, width, 'snow')` from `./runtime/pure/courseSurface` with a `makeCourse` track and full width. Pass `...road` for banks and side rails, or only `surface: road.surface` for free travel. `road.locate(x, z)` gives progress and lateral offset as `distance` and `right`. Define finish, out-of-bounds and recovery in the game. For stacked crossings select the surface by game progress.
 - **Forces and obstacles** use `force(body, input)` for extra acceleration in m/s² and `sweep(from, to, time)` for a blocking point and outward horizontal normal. Supply a material and bounce for a custom impact. The simulation handles one horizontal hit per step. It has no rigid bodies or automatic scene-wide raycasts.
-- **Camera** follows the actual player, samples terrain and eases back out of obstructions. For a lower view during a tuck, pass `offset: f => ({ up: f.tuck ? -0.65 : 0, side: -0.22 * f.lean })` inside `camera`. Offsets in metres along the camera’s right, up and back axes ease with the camera. For walls, return the clear fraction of the arm from `camera.clear(pivot, eye)`. Set `camera: false` to keep an authored view.
+- **Camera** follows the actual player, samples terrain and eases back out of obstructions. For a lower view during a tuck, pass `offset: f => ({ up: f.tuck ? -0.65 : 0, side: -0.22 * f.lean })` inside `camera`. Offsets in metres along the camera’s right, up and back axes use critically damped springs. The camera retracts immediately at a terrain hit and eases back when clear. The rider’s pitch and bank settle independently of the simulation so a jump still starts on input. For walls, return the clear fraction of the arm from `camera.clear(pivot, eye)`. Set `camera: false` to keep an authored view.
 - **Feedback** uses `onContact` for jump, slide, impact and landing. Each event includes the point, normal, time, material and a strength from 0 to 1. Return a burst name and/or a scene sound path in `{ burst, sound }`. Drive continuous trails or a loop from speed and slip instead.
 
 For example, change the ground to a travelling swell and add a current without touching the input, avatar, camera or event handling.
@@ -76,10 +76,11 @@ An early road test recorded one 2.89 m camera displacement between updates. The 
 
 > Make a tropical surfing game at sunrise. Let me catch a wave, cut back and duck inside the barrel.
 
-Two fresh Astra 6.3 runs used this same prompt in the muted headless editor. Each time includes planning, generation, repairs and build. Manual playtesting came afterward.
+Three fresh Astra 6.3 runs used this same prompt in the muted headless editor. Each time includes planning, generation, repairs and build. Manual playtesting came afterward.
 
 - **5m 02s.** The writer used the clock and implemented steering and camera itself.
-- **7m 53s.** After adding guided velocity and changing the planner handoff, the writer used `createMotionController` with a velocity target, the wave height and movement clips. It still wrote a separate camera. This run also hit geometry limits twice and recovered a failed model request. Two samples cannot isolate the cost of the controller.
+- **7m 53s.** After adding guided velocity and changing the planner handoff, the writer used `createMotionController` with a velocity target, the wave height and movement clips. It still wrote a separate camera. This run also hit geometry limits twice and recovered a failed model request. The run times include that extra work.
+- **4m 53s.** After the offset guidance and smoother stance transitions, the generated game used the shared controller, camera offsets and avatar animations together. The first playthrough missed the barrel. On the second, I cleared both buoys and the barrel. No game code was edited for that run. These three runs cannot isolate the cost of any single change.
 
 I duplicated the second scene and replaced its chase camera with the shared one. The following frames are from Play on the same course. Timing and the HUD vary between runs.
 
@@ -93,6 +94,26 @@ The first tuck lowered the camera by 0.65 m. The wave lip covered the rider’s 
 | --- | --- |
 | ![Wave lip covers the head](motion/shallow.jpg) | ![Rider visible under the wave](motion/lower.jpg) |
 
-Both runs registered the high line, cutback and 3.4 seconds in the barrel for [800 points](motion/score.jpg). Reset returned the player to spawn with ordinary movement and the default view. This is a manual integration check. A fresh generation with the offset instructions remains untested.
+Both runs registered the high line, cutback and 3.4 seconds in the barrel for [800 points](motion/score.jpg). Reset returned the player to spawn with ordinary movement and the default view. That was a manual integration check.
+
+### Full-detail replay
+
+I rebuilt the third game's original wave script in a separate guest copy after removing the triangle caps. The exported mesh went from 100,000 to 154,574 triangles. I kept the original game scripts and played through again with the updated runtime and soft particle textures. In this run, E starts the ride, D and A steer through the yellow and red buoys, holding E enters the barrel and F restores the default view. The 4m 53s timing above predates the export change.
+
+| First view | In the barrel | Finish |
+| --- | --- | --- |
+| ![Sunrise at the starting line](motion/lineup.jpg) | ![The player's avatar inside the wave](motion/ride.jpg) | ![Both buoys and the barrel cleared](motion/ride-end.jpg) |
+
+The crest still has some rigid spray shapes and the start of the wave meets the flat water at a visible seam. More geometry alone did little for these issues. A separate experiment with a transparent edge exposed the back of the wave. I left that experiment out.
+
+### Curved models
+
+I reshaped a previously generated van by hand using `loft` with rounded cross-sections, fitted `surface` trim and `smallParts` for repeated fittings. Both images use the same location and camera. This demonstrates the tools. It does not measure automatic adoption by model writers.
+
+| Original · 34,312 triangles | Revised · 17,230 triangles |
+| --- | --- |
+| ![Original van with a flat roof and squared cabin](motion/van-before.jpg) | ![Curved roof and wraparound glass with fitted trim](motion/van-after.jpg) |
+
+A separate [96-palm terrain test](motion/grove.jpg) exported 206,578 triangles in a standard browser build. A higher triangle count can increase draw time and download size. Test on the intended devices.
 
 For a new run, prompt the editor, inspect the generated controller for movement and camera ownership, and use the generated controls. Check that the real avatar turns with the board, ducks under the wave, earns points and dismounts. The course and controls can change on each generation.
