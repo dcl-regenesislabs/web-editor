@@ -31,6 +31,8 @@ import { LABEL_SIDES, fitLine, lineRoom } from './pure/textFit'
 import { DclText, leastText } from './dclText'
 import { inkColor, panelBox, pictureFace, ribbonBox, setWindowInner, sidePad, styleScale, titleInk, windowInnerOr } from './styleFace'
 import { ribbonText } from './pure/styleRoom'
+import { scrollRoom } from './pure/windowShape'
+import { Chains, Roller } from './windowShape'
 import { DclCloseButton } from './dclKit'
 import { UI_CANVAS, sceneUiTheme } from './uiTheme'
 import { ThemedEntity, UiButton, UiText, uiSizes } from './uiComponents'
@@ -50,8 +52,11 @@ function windowBox(theme: UiTheme, dense: boolean | undefined, maxWidth: number 
   const size = uiSizes('window', { dense })
   const width = phone ? fullWidth(true) : Math.min(fullWidth(false), maxWidth ?? 960)
   // a window's frame never turns into a bar, however little it holds
-  const box = panelBox(theme.art, width, Math.max(160, content), size.pad)
-  return { phone, size, width, box, inner: width - 2 * box.side - (theme.art === undefined && !phone ? 2 : 0) }
+  const plain = panelBox(theme.art, width, Math.max(160, content), size.pad)
+  // a phone's window fills the screen: its scroll has no rollers
+  const scroll = theme.art?.window === 'Scroll' && !phone ? scrollRoom(theme.art.rims, phone, styleScale()) : null
+  const box = scroll === null ? plain : { ...plain, side: plain.side + scroll.side, top: Math.max(plain.top, scroll.top), foot: Math.max(plain.foot, scroll.foot) }
+  return { phone, size, width, box, scroll, inner: width - 2 * box.side - (theme.art === undefined && !phone ? 2 : 0) }
 }
 
 export function UiWindow(props: { id: string; title?: string; onClose?: () => void; dense?: boolean; maxWidth?: number; contentHeight?: number; theme?: UiTheme; children?: ReactEcs.JSX.ReactNode }) {
@@ -60,7 +65,7 @@ export function UiWindow(props: { id: string; title?: string; onClose?: () => vo
   const header = props.title !== undefined || props.onClose !== undefined
   const close = props.onClose === undefined ? 0 : uiSizes('window', { dense: props.dense }).button
   const headerHeight = Math.max(labelHeight(1, uiSizes('window', { dense: props.dense }).title, BODY_LINE), close)
-  const { phone, size, box, inner } = windowBox(theme, props.dense, props.maxWidth, (props.contentHeight ?? 400) + headerHeight)
+  const { phone, size, width, box, scroll, inner } = windowBox(theme, props.dense, props.maxWidth, (props.contentHeight ?? 400) + headerHeight)
   setWindowInner(inner)
   const height = props.contentHeight === undefined ? 'auto' as const
     : props.contentHeight + box.top + box.foot + 2 + (header ? headerHeight + size.gap : 0)
@@ -69,7 +74,7 @@ export function UiWindow(props: { id: string; title?: string; onClose?: () => vo
   // the title is centred on the window: the close button's room is kept on both sides of it
   // a style's close button sits in the frame's corner, as a DclModal's does, and takes only what reaches past the border
   const corner = 8
-  const titleWidth = inner - 2 * (close === 0 ? 0 : art === undefined ? close + size.gap : Math.max(0, close + corner - box.side))
+  const titleWidth = inner - 2 * (close === 0 ? 0 : art === undefined ? close + size.gap : Math.max(0, close + corner + (scroll?.inset ?? 0) - box.side))
   const title = art?.upper.title === true ? (props.title ?? '').toUpperCase() : props.title ?? ''
   const font = art?.fonts.title
   const titleSize = Math.round(size.title * (art === undefined ? 1 : 1.2 * art.fonts.title.scale))
@@ -82,10 +87,21 @@ export function UiWindow(props: { id: string; title?: string; onClose?: () => vo
   const crest = art?.emblem === true && ribbon !== null && !phone && typeof height === 'number' ? Math.round(size.title * 3) : 0
   // the crest stands above the window, so it is drawn only where the screen has that room left
   const crested = crest > 0 && typeof height === 'number' && height + 2 * crest <= UI_CANVAS.virtualHeight
+  // a sign's chains rise from the window's top edge, behind its title's board
+  const chains = art?.window === 'Sign' && ribbon !== null && !phone ? Math.round(size.title * 2.4) : 0
   return <ThemedEntity uiTransform={{ elementId: props.id, ...frame, flexDirection: 'column', padding: { left: box.side, right: box.side, top: box.top, bottom: box.foot },
     ...(art === undefined ? { borderRadius: phone ? 0 : theme.radius, borderWidth: phone ? 0 : 1, borderColor: theme.border } : {}), pointerFilter: 'block' }}
-    uiBackground={art === undefined ? { color: theme.panel } : pictureFace(art, 'frame')}>
+    uiBackground={art === undefined ? { color: theme.panel } : scroll === null ? pictureFace(art, 'frame') : undefined}>
+    {scroll !== null && art !== undefined && <UiEntity uiTransform={{ elementId: `${props.id}-scroll`, positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%', pointerFilter: 'none' }}>
+      <UiEntity uiTransform={{ elementId: `${props.id}-paper`, positionType: 'absolute', position: { left: scroll.inset, right: scroll.inset, top: scroll.roller / 2, bottom: scroll.roller / 2 }, pointerFilter: 'none' }}
+        uiBackground={pictureFace(art, 'frame')} />
+      <Roller id={`${props.id}-roller-top`} art={art} width={width} height={scroll.roller} top={0} />
+      <UiEntity uiTransform={{ elementId: `${props.id}-foot`, positionType: 'absolute', position: { left: 0, bottom: 0 }, width, height: scroll.roller, pointerFilter: 'none' }}>
+        <Roller id={`${props.id}-roller-foot`} art={art} width={width} height={scroll.roller} top={0} />
+      </UiEntity>
+    </UiEntity>}
     {header && <UiEntity uiTransform={{ width: '100%', height: headerHeight, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 0, margin: { bottom: size.gap }, pointerFilter: 'none' }}>
+      {chains > 0 && art !== undefined && <Chains id={`${props.id}-chains`} art={art} width={inner} apart={bannerWidth * 0.7} top={-box.top - chains} bottom={8 - box.top} />}
       {ribbon !== null && art !== undefined && <UiEntity uiTransform={{ elementId: `${props.id}-banner`, positionType: 'absolute',
         position: { left: (inner - bannerWidth) / 2, top: (headerHeight - bannerHeight) / 2 + ribbon.drop }, width: bannerWidth, height: bannerHeight, pointerFilter: 'none' }}
         uiBackground={pictureFace(art, 'title')} />}
@@ -94,7 +110,7 @@ export function UiWindow(props: { id: string; title?: string; onClose?: () => vo
         uiBackground={{ texture: { src: uiStylePicture(art, 'emblem') }, textureMode: 'stretch' }} />}
       <DclText id={`${props.id}-title`} value={line.text} size={line.size} width={titleWidth} height={headerHeight}
         font={font} {...(ribbon === null ? titleInk(art, theme.panel, theme.text) : inkColor(art?.title, theme.text))} />
-      {props.onClose !== undefined && <UiEntity uiTransform={{ positionType: 'absolute', position: art === undefined ? { right: 0, top: (headerHeight - close) / 2 } : { right: corner - box.side, top: corner - box.top }, width: close, height: close, pointerFilter: 'none' }}>
+      {props.onClose !== undefined && <UiEntity uiTransform={{ positionType: 'absolute', position: art === undefined ? { right: 0, top: (headerHeight - close) / 2 } : { right: corner + (scroll?.inset ?? 0) - box.side, top: (scroll === null ? corner : scroll.roller + 4) - box.top }, width: close, height: close, pointerFilter: 'none' }}>
         <DclCloseButton id={`${props.id}-close`} size={close} onPress={props.onClose} />
       </UiEntity>}
     </UiEntity>}

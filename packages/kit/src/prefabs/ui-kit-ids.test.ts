@@ -174,3 +174,14 @@ it('gives an empty board and its title two lines before cutting them', () => {
   const board = (title: string, empty: string) => checked(HudBoard({ id: 'board', title, empty, rows: [], theme })).flatMap((node) => node.text ?? [])
   for (const text of board('Prop Hunt Champions of the Garden', 'No scores yet — be the first to find them all!')) expect(text).not.toContain('…')
 })
+
+it("draws a shield for a drawn style's messages, at the Window prefab's own size too, and frames the rest", () => {
+  host.phone = false
+  host.art = recipeArt(normalRecipe({ drawing: '0badc0de', window: 'Shield' }))
+  const shielded = (over: object) => checked(DclModal({ id: 'hello', title: 'Royal Tournament', description: 'Win three duels.',
+    actions: [{ label: 'Fight', onPress: () => {} }], ...over })).some((drawn) => drawn.image?.endsWith('-shield.png') === true)
+  expect(shielded({})).toBe(true)
+  expect(shielded({ size: 'medium' })).toBe(true)
+  expect(shielded({ size: 'large' })).toBe(false)
+  expect(shielded({ size: 'medium', contentHeight: 300 })).toBe(false)
+})

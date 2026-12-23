@@ -11,8 +11,12 @@
     "hud",
     "design"
   ],
-  "version": "1.8.1",
+  "version": "1.9.0",
   "changelog": [
+    {
+      "version": "1.9.0",
+      "notes": "A style drawn for the game can have windows shaped as a scroll, a hanging sign or a shield, with objects of its theme beside them."
+    },
     {
       "version": "1.8.1",
       "notes": "The guide says how text of your own is kept inside its box in every style."

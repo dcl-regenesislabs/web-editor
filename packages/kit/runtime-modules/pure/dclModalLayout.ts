@@ -15,6 +15,9 @@ export interface DclModalSizes {
   foot?: number
   /** The top's padding, when a frame's painted border needs more than `pad`. */
   top?: number
+  /** Under a title that stands above its panel (a sign's): down to the panel, and down to where its text starts. */
+  hang?: number
+  titleGap?: number
   /** Between the image, the text and the actions. */
   section: number
   /** Between the title and the description. */
@@ -324,7 +327,7 @@ export function dclModalLayout(input: DclModalContent, width: number, sizes: Dcl
 
   const measure = (bodyLines: number, image: number) => {
     const description = labelHeight(bodyLines, sizes.body, BODY_LINE)
-    const text = title + description + (title > 0 && description > 0 ? sizes.textGap : 0)
+    const text = title + description + (title > 0 && description > 0 ? sizes.textGap : 0) + (title > 0 ? sizes.titleGap ?? 0 : 0)
     const sections = [image, text, content, actions].filter((part) => part > 0)
     const body = sections.reduce((sum, part) => sum + part, 0) + Math.max(0, sections.length - 1) * sizes.section
     // An empty modal still clears its close button.
