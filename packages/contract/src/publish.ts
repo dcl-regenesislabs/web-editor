@@ -25,8 +25,8 @@ export interface PublishedScene {
   at: number // epoch ms
 }
 
-// What stopped a publish, said only where the scene itself has to change before it can be published:
-// the dialog offers the assistant for these, since publishing the same scene again fails the same way.
+// What stopped a publish, said only where changing the scene's files gets it published: they weigh or number too
+// much, or its code does not build. The dialog offers the assistant for these.
 export type PublishCause = 'too-large' | 'build'
 
 // `cancelled`: declined in the hosting page's confirmation, or stopped.

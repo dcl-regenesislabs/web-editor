@@ -302,7 +302,7 @@ export function createBrowserAssistant(options: {
           ...(preview === undefined ? [] : [`[Mobile preview] ${JSON.stringify({ mode: preview.mode, ready: preview.ready })}`]),
           // the plan's footprint grows the land by itself: said before the game is designed around more than can be published
           ...(side === null ? [] : [`[Land] This creator is a guest: their scene is published in a shared world, where it fits in ${side}×${side} parcels ` +
-            `(${side * 16} × ${side * 16} m)${room === null ? '' : ` and ${Math.floor(room / 1024 / 1024)} MB, as deploySize measures it`}. Design within that.`])
+            `(${side * 16} × ${side * 16} m)${room === null ? '' : ` and ${Math.floor(room / 1024 / 1024)} MB with the build's own code, which deploySize leaves out`}. Design within that.`])
         ]
         const context = notes.length === 0 ? params.context : [params.context, ...notes].filter(Boolean).join('\n\n')
         send({ kind: 'prompt', turnId: turn.id, projectId: project.id, params: { ...params, context }, memory })

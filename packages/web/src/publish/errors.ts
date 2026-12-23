@@ -8,7 +8,9 @@ export type PublishFailure =
   | 'build'
   | 'invalid-scene'
   | 'permission'
+  // its files weigh or number too much: what removing or shrinking files gets past, so the dialog offers the assistant
   | 'too-large'
+  | 'too-many-parcels'
   | 'expired'
   | 'changed'
   | 'refused'
@@ -86,7 +88,7 @@ export function refusal(status: number, body: string, world: string): PublishErr
   if (count !== null) return error('too-large', `This scene has ${count[2]} files and a world takes ${count[1]} at most.`)
   const parcels = /Max allowed scene dimensions is (\d+) parcels/i.exec(said)
   if (parcels !== null) {
-    return error('too-large', `This scene covers more parcels than ${world} allows (${parcels[1]}). Use fewer parcels in Scene settings.`)
+    return error('too-many-parcels', `This scene covers more parcels than ${world} allows (${parcels[1]}). Use fewer parcels in Scene settings.`)
   }
   if (/secs ago/i.test(said)) {
     return error('expired', 'The confirmation took more than five minutes, so the signature expired. Publish again.', true)

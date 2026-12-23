@@ -1,5 +1,6 @@
 // What a deployment weighs file by file, and which of those files the published scene does without: what the
 // assistant reads to make a scene fit where it is published, and the only files it may delete.
+import { log } from './log'
 import { deleteProjectFile, olderBuilds, unplacedMasters, unusedModelFiles } from './project-file-use'
 import { measurePublished } from './scene-budget'
 
@@ -22,34 +23,46 @@ async function spareFiles(): Promise<Map<string, SpareUse>> {
   ])
 }
 
-async function published(): Promise<{ bytes: number; files: number; sizes: ReadonlyMap<string, number> }> {
+async function published(): Promise<{ bytes: number; files: number; sizes: ReadonlyMap<string, number>; contents: ReadonlyMap<string, string> }> {
   const measured = await measurePublished()
   if (measured?.sizes === undefined) throw new Error('This editor cannot measure what a publish uploads.')
-  return { bytes: measured.bytes, files: measured.files, sizes: measured.sizes }
+  return { bytes: measured.bytes, files: measured.files, sizes: measured.sizes, contents: measured.contents ?? new Map() }
+}
+
+// A publish uploads identical files once, so deleting the spare ones frees only the contents no kept file holds.
+function freed(sizes: ReadonlyMap<string, number>, contents: ReadonlyMap<string, string>, spare: ReadonlyMap<string, SpareUse>): number {
+  const content = (path: string): string => contents.get(path) ?? path
+  const kept = new Set([...sizes.keys()].filter((path) => !spare.has(path)).map(content))
+  const gone = new Map<string, number>()
+  for (const [path, size] of sizes) if (spare.has(path) && !kept.has(content(path))) gone.set(content(path), size)
+  return [...gone.values()].reduce((total, size) => total + size, 0)
 }
 
 export async function deploySize() {
-  const { bytes, files, sizes } = await published()
+  const { bytes, files, sizes, contents } = await published()
   const spare = await spareFiles()
-  const rows = [...sizes].sort(([, a], [, b]) => b - a).map(([path, size]) => ({ path, kb: Math.ceil(size / 1024), bytes: size, use: spare.get(path) }))
+  const rows = [...sizes].sort(([, a], [, b]) => b - a).map(([path, size]) => ({ path, kb: Math.ceil(size / 1024), use: spare.get(path) }))
   const deletable = rows.filter((row) => row.use !== undefined)
   const inUse = rows.filter((row) => row.use === undefined)
   return {
     megabytes: megabytes(bytes),
     files,
     deletable: {
-      megabytes: megabytes(deletable.reduce((total, row) => total + row.bytes, 0)),
+      megabytes: megabytes(freed(sizes, contents, spare)),
       files: deletable.slice(0, MAX_LISTED).map(({ path, kb, use }) => ({ path, kb, use })),
       ...(deletable.length > MAX_LISTED ? { more: deletable.length - MAX_LISTED } : {})
     },
     largest: inUse.slice(0, MAX_LISTED).map(({ path, kb }) => ({ path, kb })),
-    note: 'Every file a publish uploads, before the scene build adds its code. deletable is what the published scene does without, and all deleteFiles takes: ' +
+    note: 'Every file a publish uploads, before the scene build adds its code; megabytes count identical files once, as a publish does. ' +
+      'deletable is what the published scene does without, and all deleteFiles takes: ' +
       'unused (nothing placed or named by a script uses it), older build (an earlier build of a model the scene still places) and master ' +
       '(the full-detail source of an optimized copy; without it that model changes only by building it again from its script). largest is in use.'
   }
 }
 
-export async function deleteSpareFiles(paths: unknown): Promise<{ deleted: string[]; refused: { path: string; why: string }[]; megabytes: number }> {
+export async function deleteSpareFiles(
+  paths: unknown
+): Promise<{ deleted: string[]; refused: { path: string; why: string }[]; megabytes?: number; files?: number; note?: string }> {
   if (!Array.isArray(paths) || paths.length === 0 || paths.length > MAX_DELETED || paths.some((path) => typeof path !== 'string')) {
     throw new Error(`deleteFiles needs paths: 1–${MAX_DELETED} of the deletable files deploySize lists.`)
   }
@@ -69,5 +82,16 @@ export async function deleteSpareFiles(paths: unknown): Promise<{ deleted: strin
       refused.push({ path, why: error instanceof Error ? error.message : String(error) })
     }
   }
-  return { deleted: [...deleted], refused, megabytes: megabytes((await published()).bytes) }
+  // what went is answered whatever the measure does: there is no undo, and asking again would find those paths gone
+  const left = await published().catch((error: unknown) => {
+    log.warn('could not measure the deployment after deleting files', error)
+    return null
+  })
+  return {
+    deleted: [...deleted],
+    refused,
+    ...(left === null
+      ? { note: 'The deleted files are gone, but what is left could not be measured: run deploySize.' }
+      : { megabytes: megabytes(left.bytes), files: left.files })
+  }
 }

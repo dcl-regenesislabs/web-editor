@@ -217,8 +217,10 @@ components; see the [service README](../packages/service/README.md).
   scene does without: unused ones, older builds of a model still placed, and the masters of optimized copies
   (`packages/ui/src/deploy-files.ts`, over the scan the Assets panel reviews from). `deleteFiles` deletes those
   and nothing else, so a wrong guess cannot take a file the scene uses. Both need edit mode: a running scene
-  removes entities of its own, and their models would read as unplaced. Deleting has no undo, so the prompt
-  allows it only when the creator asks to clean up or a publish failed for size.
+  removes entities of its own, and their models would read as unplaced, so in Simple mode `deploySize` too stops a
+  game the creator is playing. Megabytes count identical files once, as a publish uploads them. Deleting has no
+  undo, so the prompt allows it only when the creator asks to clean up or a publish failed for its size or its
+  number of files, and `deleteFiles` answers what it deleted even when what is left cannot be measured.
 - `build_models`: commission parallel model scripts from shared style and individual briefs.
   A model's `also` names the other targets that show the same file, each placed like `into`;
   the report counts them and says why any was refused. A rebuild moves every copy of the earlier build.

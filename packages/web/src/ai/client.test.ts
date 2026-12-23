@@ -102,7 +102,7 @@ it('tells it how large that shared world lets the scene be, where the service sa
   try {
     await assistant.shell.aiSend({ provider: 'claude' as const, text: 'Make a racing game' })
     const prompt = Socket.instances[0].sent.find((message) => message.kind === 'prompt')
-    expect(prompt?.params.context).toContain('10×10 parcels (160 × 160 m) and 50 MB, as deploySize measures it. Design within that.')
+    expect(prompt?.params.context).toContain("10×10 parcels (160 × 160 m) and 50 MB with the build's own code, which deploySize leaves out. Design within that.")
   } finally { assistant.dispose() }
 })
 

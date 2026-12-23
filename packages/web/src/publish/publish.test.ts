@@ -162,7 +162,8 @@ describe('publishing to a world', () => {
   it('says what the server refused in words', () => {
     const cases: [number, string, PublishError['reason'], boolean][] = [
       [400, 'Deployment failed: The deployment is too big. The maximum total size allowed is 104857600 bytes for scenes. You can upload up to 104857600 bytes but you tried to upload 209715200.', 'too-large', false],
-      [400, 'Deployment failed: Max allowed scene dimensions is 4 parcels.', 'too-large', false],
+      [400, 'Deployment failed: The maximum allowed is 1000 but the deployment has 1200 files.', 'too-large', false],
+      [400, 'Deployment failed: Max allowed scene dimensions is 4 parcels.', 'too-many-parcels', false],
       [400, 'Deployment failed: Deployment was created 420.5 secs ago. Max allowed: 300 secs.', 'expired', true],
       [400, "Deployment failed: Scene thumbnail 'a.png' must be a file included in the deployment.", 'invalid-scene', false],
       [400, 'Deployment failed: scene.json needs to specify a worldConfiguration section with a valid name inside.', 'invalid-scene', false],
@@ -293,7 +294,7 @@ describe('publishing to a shared world', () => {
     expect(lines).toContain("src/index.ts:3:7: ERROR: Cannot find name 'coin'.")
   })
 
-  it('names a scene the world server found too large the same way, and no other refusal', async () => {
+  it('names a scene the world server found too large the same way, and no refusal that removing files does not get past', async () => {
     const owner = await signer()
     const said = { message: 'Deployment failed: The deployment is too big. The maximum total size allowed is 104857600 bytes for scenes. You can upload up to 104857600 bytes but you tried to upload 209715200.' }
     serveWith(createFakeWorlds({ worlds: { [WORLD]: { owner: owner.address } } }), (url) => (url.endsWith('/entities') ? Response.json(said, { status: 400 }) : undefined))
@@ -310,6 +311,10 @@ describe('publishing to a shared world', () => {
       published: async () => {}
     })
     expect(await publisher.publish('p1', WORLD, () => {})).toMatchObject({ ok: false, reason: 'failed', retryable: false, cause: 'too-large' })
+    said.message = 'Deployment failed: Max allowed scene dimensions is 4 parcels.'
+    const parcels = await publisher.publish('p1', WORLD, () => {})
+    expect(parcels).toMatchObject({ ok: false, reason: 'failed', retryable: false, message: expect.stringContaining('Use fewer parcels in Scene settings.') })
+    expect(parcels).not.toHaveProperty('cause')
     said.message = 'Deployment failed: Deployment was created 420.5 secs ago. Max allowed: 300 secs.'
     const expired = await publisher.publish('p1', WORLD, () => {})
     expect(expired).toMatchObject({ ok: false, reason: 'failed', retryable: true })
