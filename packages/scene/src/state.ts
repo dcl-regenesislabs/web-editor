@@ -141,6 +141,9 @@ export const state = reactive({
   // ⋯ menu toggle is the opt-out.
   spawnPoints: [] as SpawnPointSpec[],
   showSpawnAreas: true,
+  // viewport: the editor's own drawings over the scene (handles, markers, links, drag-box). The page turns
+  // them off in Simple mode, where the assistant does the placing
+  showGizmos: true,
   // viewport: snap gizmo drags to the grid (Shift inverts it while dragging)
   snap: false,
   savedBaseline: null as Snapshot | null,
@@ -281,6 +284,12 @@ export function setActiveAction(action: string): void {
   }
   if (TOOLS.includes(action)) state.lastTool = action as 'translate' | 'rotate' | 'scale'
   state.activeAction = action
+}
+
+// Whether the markers of what the scene does not draw (spawn points, trigger zones, seats) are shown: over a
+// stopped scene, where things are being placed.
+export function markersShown(): boolean {
+  return state.frozen && state.showGizmos
 }
 
 export function clearSelection(): void {

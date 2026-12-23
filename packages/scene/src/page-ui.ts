@@ -154,6 +154,7 @@ async function handle(msg: PageToSceneMessage): Promise<void> {
       if (msg.showLinks !== undefined) state.showLinks = msg.showLinks
       if (msg.snap !== undefined) state.snap = msg.snap
       if (msg.showSpawnAreas !== undefined) state.showSpawnAreas = msg.showSpawnAreas
+      if (msg.showGizmos !== undefined) state.showGizmos = msg.showGizmos
       if (msg.playInspect !== undefined) state.playInspect = msg.playInspect
       if (msg.baseCorner !== undefined) adoptBaseCorner(msg.baseCorner)
       break

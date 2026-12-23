@@ -40,6 +40,7 @@ function finishBox(): void {
     pickAtPointer(box.add, box.remove)
     return
   }
+  if (!state.showGizmos) return
   const minX = Math.min(box.startX, box.curX)
   const maxX = Math.max(box.startX, box.curX)
   const minY = Math.min(box.startY, box.curY)
@@ -99,7 +100,7 @@ export function startSelectBox(): void {
 // The rubber-band rectangle while a drag-box is in progress.
 function selectionBox(): ReactEcs.JSX.Element | [] {
   const b = state.selectBox
-  if (b === null) return []
+  if (b === null || !state.showGizmos) return []
   const color = b.remove ? BOX_REMOVE : b.add ? BOX_ADD : BOX_REPLACE
   return (
     <UiEntity

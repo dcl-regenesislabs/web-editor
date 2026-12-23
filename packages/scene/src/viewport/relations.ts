@@ -138,7 +138,7 @@ function showLine(i: number, on: boolean): void {
 function updateRelations(): void {
   if (relCamera === null || relRoot === null) return
 
-  if (!state.showLinks || state.selected.size === 0) {
+  if (!state.showLinks || !state.showGizmos || state.selected.size === 0) {
     for (let i = 0; i < lines.length; i++) showLine(i, false)
     return
   }
