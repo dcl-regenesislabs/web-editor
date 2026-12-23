@@ -21,7 +21,7 @@ export async function pictureRequest(request: Record<string, unknown>, signal: A
     announceThumbnail({ path: saved.path, version: saved.version })
     return saved
   }
-  if (request.type === 'uiSheetTemplate') return uiSheetTemplate()
+  if (request.type === 'uiSheetTemplate') return uiSheetTemplate(request.window)
   if (request.type === 'saveUiStyle') return saveUiSheet(request, dataLayerSaveFileBytes, signal)
   if (request.type === 'readThumbnail') return readThumbnail(await dataLayerReadFile('scene.json'), dataLayerReadFileBytes)
   if (request.type === 'useThumbnail') {

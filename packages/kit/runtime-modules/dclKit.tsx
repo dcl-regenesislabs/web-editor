@@ -46,6 +46,8 @@ import { DclText, leastText } from './dclText'
 import { LABEL_SIDES, fitLabel, lineRoom } from './pure/textFit'
 import { PICTURE, ribbonText } from './pure/styleRoom'
 import { PICTURE_HOVER, PICTURE_REST, inkColor, pictureFace, ribbonBox, setWindowInner, sidePad, styleScale } from './styleFace'
+import { shapeBox, shapedSizes, shieldLayout, windowKind, type WindowShapeBox } from './pure/windowShape'
+import { Chains, WindowPanel, WindowProps } from './windowShape'
 import { HOVER_LIFT, appear, pressScale, sectionIn, shimmer, slam, toastIn, unfold, windowOut } from './pure/uiMotion'
 
 export { DCL_MODAL_WIDTHS, DclText, type DclModalSize }
@@ -306,6 +308,8 @@ export interface DclModalProps {
 }
 
 const MAX_ACTIONS = 3
+// the objects beside a drawn window; a phone has no room past its sides
+const PROP_SIZE = 108
 
 // the labels of a row are set alike: at the size the longest one needs
 function rowFont(actions: DclAction[], widths: number[], sizes: DclModalSizes, art: StyleArt | undefined): number {
@@ -323,17 +327,24 @@ function modalSizeOf(props: DclModalProps, phone: boolean): DclModalSize {
 function modalLayout(props: DclModalProps, size: DclModalSize, phone: boolean) {
   const art = sceneUiShape().art
   const title = props.title ?? ''
-  const styled = styledModalSizes(dclModalSizes(phone), art, phone)
+  const kitSizes = styledModalSizes(dclModalSizes(phone), art, phone)
+  // a caller that picks a width for rows of its own lays them out in it, so its window is never a shield
+  const kind = windowKind(art?.window, { title: title !== '', image: (props.image ?? '') !== '',
+    message: (title !== '' || (props.description ?? '') !== '') && (props.size === undefined || props.size === 'small' || props.size === 'medium' && props.contentHeight === undefined) })
+  const styled = art === undefined ? kitSizes : shapedSizes(kind, kitSizes, art.rims, phone, styleScale())
   // a ribbon hangs over the frame's top border; any other title, or an image, starts under it
   const hangs = art === undefined || (art.heading === 'ribbon' && title !== '' && (props.image ?? '') === '')
-  const sizes = hangs ? styled : { ...styled, top: Math.max(styled.pad, Math.round(art.rims.top / styleScale()) + 4) }
+  const sizes = hangs || kind === 'Scroll' ? styled : { ...styled, top: Math.max(styled.pad, Math.round(art.rims.top / styleScale()) + 4) }
   const width = DCL_MODAL_WIDTHS[size][phone ? 'phone' : 'desktop']
   const needs = (props.actions ?? []).slice(0, MAX_ACTIONS).map((action) => dclButtonNeed(action.label, sizes, art))
-  return { needs, layout: dclModalLayout({ title: art?.upper.title === true ? title.toUpperCase() : title, description: props.description ?? '', imageAspect: (props.image ?? '') === '' ? 0 : props.imageAspect ?? 9 / 16,
+  const lay = (across: number, sizes: DclModalSizes) => dclModalLayout({ title: art?.upper.title === true ? title.toUpperCase() : title, description: props.description ?? '', imageAspect: (props.image ?? '') === '' ? 0 : props.imageAspect ?? 9 / 16,
     buttons: needs.length, divider: props.divider === true, closeButton: props.onClose !== undefined,
     maxLines: props.maxLines ?? (phone ? 6 : 10), content: props.contentHeight ?? 0, titleWide: fontWidth(art?.fonts.title), bodyWide: fontWidth(art?.fonts.body),
-    ...(art?.heading === 'ribbon' ? { titleMax: ribbonText(art.rims, ribbonMax(width, sizes, props.onClose !== undefined), styleScale()) - Math.round(sizes.title * 0.6) } : {}),
-    buttonNeeds: needs }, width, sizes) }
+    ...(art?.heading === 'ribbon' ? { titleMax: ribbonText(art.rims, ribbonMax(across, sizes, props.onClose !== undefined), styleScale()) - Math.round(sizes.title * 0.6) } : {}),
+    buttonNeeds: needs }, across, sizes)
+  const shield = kind === 'Shield' ? shieldLayout(sizes, needs, DCL_MODAL_WIDTHS.small[phone ? 'phone' : 'desktop'] - (phone ? 80 : 0), DCL_MODAL_WIDTHS.large[phone ? 'phone' : 'desktop'], lay) : null
+  const layout = shield ?? lay(width, sizes)
+  return { needs, layout, box: shapeBox(kind === 'Shield' && shield === null ? 'Frame' : kind, layout, phone) }
 }
 
 export function dclModalSize(props: DclModalProps, phone = isMobile()) {
@@ -349,8 +360,21 @@ function dclButtonNeed(label: string, sizes: DclModalSizes, art: StyleArt | unde
   return dclTextWidth(buttonLabel(label, art), sizes.buttonFont, art?.fonts.button) + 2 * sidePad(art, 'button', PICTURE.button.width, 16)
 }
 
+// a scroll's close button is under its roller, and a sign's on its board's corner, over the edge
+function closeTop(box: WindowShapeBox, sizes: DclModalSizes): number {
+  if (box.kind === 'Scroll') return box.roller + 4
+  return box.kind === 'Sign' ? box.panel.top - Math.round(sizes.close * 0.55) : dclModalSizes().closeInset
+}
+
+// the crest stands on the title's banner, or over the top edge of a scroll or a shield
+function crestTop(box: WindowShapeBox, sizes: DclModalSizes, crest: number): number {
+  if (box.kind === 'Scroll') return -crest * 0.5
+  if (box.kind === 'Shield') return -crest * 0.36
+  return (box.kind === 'Sign' ? sizes.top ?? sizes.pad : sizes.pad) - sizes.title * 0.4 - crest
+}
+
 export function DclModal(props: DclModalProps) {
-  const layout = dclModalSize(props)
+  const { layout, box } = modalLayout(props, modalSizeOf(props, isMobile()), isMobile())
   const { sizes, inner } = layout
   setWindowInner(inner)
   const palette = props.palette ?? dclKitPalette()
@@ -370,9 +394,9 @@ export function DclModal(props: DclModalProps) {
   // a style's ribbon sits behind the title, its tails past the words
   const ribbonHeight = layout.title + Math.round(titleSize * 0.9)
   const ribbon = art?.heading === 'ribbon' && layout.title > 0 ? ribbonBox(art, titleRoom + titleSize * 0.6, ribbonHeight) : null
-  const banner = ribbon === null || art === undefined ? null : { width: Math.max(ribbon.width, Math.round(titleSize * 6)), height: ribbonHeight, drop: ribbon.drop }
+  const banner = ribbon === null || art === undefined ? null : { width: Math.max(ribbon.width, Math.round(titleSize * 6), box.kind === 'Sign' ? Math.round(layout.width * 0.6) : 0), height: ribbonHeight, drop: ribbon.drop }
   // a drawn style's crest stands on the banner; a phone has no height to spare for it
-  const crest = art?.emblem === true && banner !== null && !isMobile() ? Math.round(sizes.title * 3) : 0
+  const crest = art?.emblem === true && (banner !== null || box.kind === 'Scroll') && !isMobile() ? Math.round(sizes.title * 3) : 0
   const align = art?.align === 'left' ? 'top-left' as const : 'top-center' as const
   const mark = art === undefined ? null : hexColor(art.mark)
   const ruleWidth = Math.min(titleWidth, Math.round(sizes.title * 3.2))
@@ -406,7 +430,7 @@ export function DclModal(props: DclModalProps) {
           width: ruleWidth, height: art.heading === 'rule' ? 4 : 6, pointerFilter: 'none' }} uiBackground={{ color: mark }} />}
       </UiEntity>}
       {layout.description > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-description-box`, width: inner, height: layout.description, flexShrink: 0,
-        margin: { top: layout.title > 0 ? sizes.textGap : 0 }, overflow: 'hidden', pointerFilter: 'none' }}>
+        margin: { top: layout.title > 0 ? sizes.textGap + (sizes.titleGap ?? 0) : 0 }, overflow: 'hidden', pointerFilter: 'none' }}>
         <DclText id={`${props.id}-description`} value={layout.descriptionText} size={sizes.body} color={art === undefined ? palette.text : hexColor(art.body.text)} width={inner}
           height={layout.description} align={align} wrap font={art?.fonts.body} shadow={art?.body.shadow === undefined ? undefined : hexColor(art.body.shadow)} />
       </UiEntity>}
@@ -437,15 +461,16 @@ export function DclModal(props: DclModalProps) {
   }
   const out = leaving === null ? 1 : windowOut(leaving)
   const scale = leaving === null ? 1 : 0.9 + 0.1 * out
+  const shown = leaving === null ? sectionIn(open.content, 0).opacity : 1
   const panelWidth = layout.width * scale
   const panelHeight = leaving === null ? Math.max(4, layout.height * open.down) : layout.height * scale
   return <UiEntity uiTransform={{ elementId: props.id, width: layout.width, height: layout.height, flexShrink: 0, pointerFilter: 'block',
     opacity: leaving === null ? appear(opened, 0, 0.08) : out }}>
-    <UiEntity uiTransform={{ elementId: `${props.id}-panel`, positionType: 'absolute', position: { left: (layout.width - panelWidth) / 2, top: (layout.height - panelHeight) / 2 },
-      width: panelWidth, height: panelHeight, pointerFilter: 'none',
-      ...(art !== undefined ? {} : { borderRadius: Math.min(sizes.radius * shape.corner, panelHeight / 2),
-        ...(shape.outline > 0 ? { borderWidth: shape.outline, borderColor: palette.divider } : {}) }) }}
-      uiBackground={art === undefined ? { color: palette.surface } : pictureFace(art, 'frame')} />
+    {art !== undefined ? <WindowPanel id={props.id} art={art} box={box} slot={layout} width={panelWidth} height={panelHeight} />
+      : <UiEntity uiTransform={{ elementId: `${props.id}-panel`, positionType: 'absolute', position: { left: (layout.width - panelWidth) / 2, top: (layout.height - panelHeight) / 2 },
+        width: panelWidth, height: panelHeight, pointerFilter: 'none', borderRadius: Math.min(sizes.radius * shape.corner, panelHeight / 2),
+        ...(shape.outline > 0 ? { borderWidth: shape.outline, borderColor: palette.divider } : {}) }} uiBackground={{ color: palette.surface }} />}
+    {box.kind === 'Sign' && art !== undefined && banner !== null && <Chains id={`${props.id}-chains`} art={art} width={layout.width} apart={banner.width * 0.7} top={0} bottom={box.panel.top + 8} opacity={shown} />}
     {leaving === null && open.brackets > 0 && <DclBrackets id={`${props.id}-brackets`} width={layout.width} height={layout.height} across={open.across}
       down={open.down} opacity={open.brackets} color={palette.primary} />}
     <UiEntity uiTransform={{ elementId: `${props.id}-body`, positionType: 'absolute', position: { left: 0, top: 0 }, width: layout.width, height: layout.height,
@@ -457,11 +482,12 @@ export function DclModal(props: DclModalProps) {
           margin: { top: (i === 0 ? 0 : sizes.section) + motion.offset, bottom: -motion.offset }, opacity: motion.opacity, pointerFilter: 'none' }}>{section.element}</UiEntity>
       })}
     </UiEntity>
+    {art?.window !== undefined && !isMobile() && <WindowProps id={`${props.id}-props`} art={art} box={box} width={layout.width} height={layout.height} size={PROP_SIZE} opacity={shown} />}
     {crest > 0 && art !== undefined && <UiEntity uiTransform={{ elementId: `${props.id}-emblem`, positionType: 'absolute', position: { left: (layout.width - crest) / 2,
-      top: sizes.pad - sizes.title * 0.4 - crest }, width: crest, height: crest, opacity: leaving === null ? sectionIn(open.content, 0).opacity : 1, pointerFilter: 'none' }}
+      top: crestTop(box, sizes, crest) }, width: crest, height: crest, opacity: shown, pointerFilter: 'none' }}
       uiBackground={{ texture: { src: uiStylePicture(art, 'emblem') }, textureMode: 'stretch' }} />}
-    {props.onClose !== undefined && <UiEntity uiTransform={{ elementId: `${props.id}-close-slot`, positionType: 'absolute', position: { top: sizes.closeInset, right: sizes.closeInset },
-      width: sizes.close, height: sizes.close, opacity: leaving === null ? sectionIn(open.content, 0).opacity : 1, pointerFilter: 'none' }}>
+    {props.onClose !== undefined && <UiEntity uiTransform={{ elementId: `${props.id}-close-slot`, positionType: 'absolute', position: { top: closeTop(box, sizes), right: sizes.closeInset },
+      width: sizes.close, height: sizes.close, opacity: shown, pointerFilter: 'none' }}>
       <DclCloseButton id={`${props.id}-close`} palette={palette} onPress={props.onClose} />
     </UiEntity>}
   </UiEntity>

@@ -4,19 +4,21 @@ import type { ImageProvider } from './images.ts'
 import type { BrowserCall } from './types.ts'
 import { drawUiStyle } from './ui-style.ts'
 
-const args = { theme: 'a football stadium at night', emblem: 'a football over a laurel', panel: 'pitch green #0F4A2A', banner: 'navy', button: 'trophy gold',
+const args = { theme: 'a football stadium at night', window: 'Shield', props: 'left: a whistle; right: a boot', emblem: 'a football over a laurel', panel: 'pitch green #0F4A2A', banner: 'navy', button: 'trophy gold',
   text: '#FFFFFF', titleFont: 'Bebas Neue', bodyFont: 'Roboto Condensed' }
 const ownStyle = { shape: 'Decentraland', drawing: '0badc0de' }
 
 function setup(cuts: unknown[], refusals: Array<string | null> = []) {
   const requests: string[] = []
+  const windows: unknown[] = []
   const call: BrowserCall = async (_tool, input) => {
     const type = object(input.request) ? String(input.request.type) : ''
     requests.push(type)
+    windows.push(object(input.request) ? input.request.window : undefined)
     return JSON.stringify(type === 'uiSheetTemplate' ? { template: 'TEMPLATE' } : cuts.shift())
   }
   const generate = vi.fn<ImageProvider['generate']>(async () => ({ mimeType: 'image/png', data: 'SHEET' }))
-  return { call, requests, generate, images: { generate, refusal: async () => refusals.shift() ?? null } }
+  return { call, requests, windows, generate, images: { generate, refusal: async () => refusals.shift() ?? null } }
 }
 
 describe('draw_ui_style', () => {
@@ -60,6 +62,21 @@ describe('draw_ui_style', () => {
     expect((await drawUiStyle(args, call, images)).content).toEqual([{ type: 'text',
       text: expect.stringMatching(/usage limit\. Try again later\. In your reply tell the creator.*Own style without a drawing/) }])
     await expect(drawUiStyle(args, call, images, AbortSignal.abort())).rejects.toThrow('usage limit')
+  })
+
+  it('asks for the window shape it was given, on the template, in the words and in the cut', async () => {
+    const { call, windows, generate, images } = setup([{ ownStyle }])
+    await drawUiStyle(args, call, images)
+    expect(windows).toEqual(['Shield', 'Shield'])
+    expect(generate.mock.calls[0][0].prompt).toContain('the window as a shield')
+    expect(generate.mock.calls[0][0].prompt).toContain('left: a whistle; right: a boot')
+    const words: Record<string, string> = { Scroll: 'one roller', Sign: 'vertical chain', Frame: 'the window, a sturdy decorated border' }
+    for (const [window, said] of Object.entries(words)) {
+      const other = setup([{ ownStyle }])
+      await drawUiStyle({ ...args, window }, other.call, other.images)
+      expect(other.generate.mock.calls[0][0].prompt).toContain(said)
+    }
+    await expect(drawUiStyle({ ...args, window: 'Hexagon' }, call, images)).rejects.toThrow('window (Frame, Scroll, Sign or Shield)')
   })
 
   it('refuses a brief with a part missing', async () => {

@@ -170,6 +170,13 @@ describe('an Own style', () => {
     expect(uiStylePicture(art, 'emblem')).toBe('assets/images/ui-styles/drawn-0badc0de-emblem.png')
     expect(stylePieces(art)).toEqual(['frame', 'button', 'secondary', 'chip', 'close', 'title', 'emblem'])
     expect(recipeArt(normalRecipe({ ...christmas, button: '#F08010', drawing: '0badc0de' })).button.text).toBe('#111111')
+    const shaped = normalRecipe({ ...christmas, drawing: '0badc0de', window: 'Scroll' })
+    expect(shaped.window).toBe('Scroll')
+    expect(stylePieces(recipeArt(shaped))).toEqual(expect.arrayContaining(['roller', 'left', 'right']))
+    // one drawn before there were shapes asks for none of their pictures, and a baked one has no shape
+    expect(stylePieces(art)).not.toContain('left')
+    expect(normalRecipe({ ...christmas, drawing: '0badc0de', window: 'Star' })).not.toHaveProperty('window')
+    expect(normalRecipe({ ...christmas, window: 'Scroll' })).not.toHaveProperty('window')
     for (const drawing of ['', '../../x', 7]) expect(normalRecipe({ ...christmas, drawing })).toEqual(normalRecipe(christmas))
   })
 
