@@ -114,7 +114,7 @@ it.each(['src/scripts/DistrictWeather.ts', 'assets/weather/rain.png', 'models/sr
     expect(host.build).not.toHaveBeenCalled()
   }
 )
-it('keeps successful models and reports failed weather attachment', async () => {
+it('applies the planned spawn and landscape even when snowfall needs reattaching', async () => {
   const host = fixture()
   host.weather.mockImplementationOnce(async () => {
     host.occupied = () => true
@@ -126,13 +126,26 @@ it('keeps successful models and reports failed weather attachment', async () => 
   expect(result).toMatchObject({
     failed: 'District weather',
     pending: ['District weather'],
-    spawnApplied: false,
-    retry: [
-      { type: 'attachScript', to: 'District weather', script: 'src/scripts/DistrictWeather.ts' },
-      { type: 'sceneSettings', spawnPoints: [result.spawn], landscapeTerrain: false }
-    ]
+    spawnApplied: true,
+    retry: [{ type: 'attachScript', to: 'District weather', script: 'src/scripts/DistrictWeather.ts' }]
   })
+  expect(host.settings).toHaveBeenCalledWith({ spawnPoints: [result.spawn], landscapeTerrain: false })
+})
+
+it('keeps both retries if Play interrupts the weather attachment', async () => {
+  const host = fixture()
+  host.weather.mockImplementationOnce(async () => {
+    host.editing.mockReturnValue(false)
+    host.occupied = () => true
+    vi.mocked(dataLayerListFiles).mockResolvedValue(['assets/weather/rain.png', 'src/scripts/DistrictWeather.ts'])
+    throw Error('paused')
+  })
+  const result = await buildDistrict({ custom, weather: 'rain' }, host, signal)
   expect(host.settings).not.toHaveBeenCalled()
+  expect(result).toMatchObject({
+    spawnApplied: false,
+    retry: [{ type: 'attachScript' }, { type: 'sceneSettings', spawnPoints: [result.spawn] }]
+  })
 })
 
 it.each(['landscape', 'village', 'city'])('frames a nearby subject beside the player for %s', (setting) => {
@@ -175,7 +188,7 @@ it('keeps the free spots of a custom world, and what to send again, when its lig
   const result = await buildDistrict({ seed: 7, weather: 'rain', custom }, host, signal)
   expect(result.layers.map((l) => l.name)).toEqual(['Terrain'])
   expect(result).toMatchObject({
-    spawnApplied: false, trees: [[1, 0, 2]], sites: { trees: 1 }, pending: ['Scene light', 'District weather'],
+    spawnApplied: true, trees: [[1, 0, 2]], sites: { trees: 1 }, pending: ['Scene light', 'District weather'],
     retry: [{ type: 'sceneLight', hour: 20, ambient: '#8090c0', brightness: 0.6, sky: { horizon: '#c05020' } }]
   })
   const broken = fixture()

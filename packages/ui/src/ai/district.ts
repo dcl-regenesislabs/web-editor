@@ -193,23 +193,16 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     } catch (error) {
       signal.throwIfAborted()
       const { texture } = weatherSource(plan.art)
-      const saved = new Set(await dataLayerListFiles())
-      const retry =
-        saved.has(WEATHER_SCRIPT) && saved.has(texture) && host.occupied(WEATHER_NAME)
-          ? [
-              { type: 'attachScript', to: WEATHER_NAME, script: WEATHER_SCRIPT },
-              { type: 'sceneSettings', ...settings }
-            ]
-          : undefined
-      return {
-        ...plan,
-        ...land(),
-        layers,
-        retry: retry ? [...(decoration?.retry ?? []), ...retry] : decoration?.retry,
+      const saved = new Set(await dataLayerListFiles().catch(() => []))
+      const retry = [...(decoration?.retry ?? [])]
+      if (saved.has(WEATHER_SCRIPT) && saved.has(texture) && host.occupied(WEATHER_NAME)) {
+        retry.push({ type: 'attachScript', to: WEATHER_NAME, script: WEATHER_SCRIPT })
+      }
+      decoration = {
         failed: WEATHER_NAME,
         error: [decoration?.error, String(error)].filter(Boolean).join(' / '),
         pending: [...(decoration?.pending ?? []), WEATHER_NAME],
-        spawnApplied: false
+        retry
       }
     }
   }
