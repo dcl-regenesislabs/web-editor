@@ -14,7 +14,6 @@
 //     cannotBuyText: 'You cannot buy that right now', maxText: 'Max', levelText: 'Level {level}/{max}' })
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { PointerLock, engine, type Entity } from '@dcl/sdk/ecs'
-import { Color4 } from '@dcl/sdk/math'
 import { isMobile } from '@dcl/sdk/platform'
 import { DclButton, DclModal, DclText, dclButtonWidth, dclKitPalette, dclModalSize, dclModalSizes, dclRowText, styledModalSizes, type DclModalSize, showDclToast } from './dclKit'
 import { addInteractions } from './interactPrompt'
@@ -23,7 +22,7 @@ import { entityWorld } from './sceneNames'
 import { buyFrom, shopCurrency, shopItems, shopUpgrades, type BuyReason } from './shop'
 import { mountWindow } from './uiWindow'
 import { canAfford, myAddress } from './wallet'
-import { dclPalette } from './pure/dclUi'
+import { CoinMark } from './hudArt'
 import { fontWidth } from './pure/uiTheme'
 import { sceneUiShape } from './uiTheme'
 import { levelLine, purchaseNotice, shopCoin, shopColumnNeeds, shopLayout, shopLevelFont, shopPriceText, shopRows } from './pure/shopRules'
@@ -120,8 +119,9 @@ function ShopRow(props: { id: string; label: string; level: string; priceText: s
       </UiEntity>}
     <UiEntity uiTransform={{ elementId: `${props.id}-price`, width: props.columns.price, height: props.height, flexShrink: 0, flexDirection: 'row',
       alignItems: 'center', margin: { left: props.gap }, pointerFilter: 'none' }}>
-      <UiEntity uiTransform={{ elementId: `${props.id}-coin`, width: coin, height: coin, flexShrink: 0, borderRadius: Math.round(coin / 2),
-        margin: { right: space }, pointerFilter: 'none' }} uiBackground={{ color: props.coin ? dclPalette.brand.yellow : Color4.Clear() }} />
+      <UiEntity uiTransform={{ width: coin, height: coin, flexShrink: 0, margin: { right: space }, pointerFilter: 'none' }}>
+        {props.coin && <CoinMark id={`${props.id}-coin`} art={sceneUiShape().art} size={coin} />}
+      </UiEntity>
       <DclText id={`${props.id}-price-text`} value={priceText} size={font} font={face}
         color={props.can ? palette.text : palette.muted} width={priceWidth} height={props.height} align="middle-left" />
     </UiEntity>

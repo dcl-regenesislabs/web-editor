@@ -95,10 +95,12 @@ Rules for modules in this folder:
 | `uiComponents` | themed React-ECS panels, text, buttons, progress pips and notices, and `uiSizes`: the one size set per surface (HUD or window) and platform; `.tsx` |
 | `hudKit` | the compact HUD set (timer, score, objective line, status, icon button) and `mountCompactHud`, for what stays on screen during play; `.tsx` |
 | `uiWindow` | windows for the moments the player interacts (shop, choice, dialog, results): `UiWindow`, a thumb-sized choice grid and action row, `uiChoiceGridHeight` for fitting the grid inside a modal, and `mountWindow` in the modal slot; `.tsx` |
-| `uiMotion` | the clock behind the kit's motion: how long ago a window opened, a button was pressed or a value changed (`shownFor`, `markMotion`, `changedFor`, `countedValue`), and the closing window the layout keeps drawing; `dclKit`, `hudKit`, `walletHud` and `hudLayout` use it |
+| `uiMotion` | the clock behind the kit's motion: how long ago a window opened, a button was pressed or a value changed (`shownFor`, `markMotion`, `changedFor`, `countedValue`, `barShown`), and the closing window the layout keeps drawing; `dclKit`, `hudKit`, `walletHud` and `hudLayout` use it |
 | `pure/uiMotion` | the curves and timings: a window unfolding (brackets, panel, landing title) and its staggered content, a press's dip, a hover's lift, a main button's shimmer, a value's kick and count-up, a toast's drop-in |
 | `screenWindow` | the Window prefab's windows: title, text, image and up to three buttons, drawn as dcl-one's Modal with `dclKit`, opened on start, on entering a zone or from a script (`openWindow`, `closeWindow`, `isWindowOpen`, `onWindowButton`), every box a fixed size; client only; `.tsx` |
 | `dclKit` | dcl-one's UI components ported to React-ECS, each sizing itself from its props: `DclModal` (title, description, image, actions, close), `DclButton`, `DclCloseButton`, `DclTag`, `DclProgressBar`, `DclToast` and `showDclToast`, `DclSwitch`, `DclCheckbox`, `DclTabs` (pill, underline), `DclDropdown`, `DclInput`, in Decentraland's brand colors or the scene's UI Theme; client only; `.tsx` |
+| `hudArt`, `pure/hudArt` | what stays on screen during play in a drawn UI Theme style's own pictures: framed bars, the clock, the coin and the medals; the kit's HUD pieces use them by themselves; `.tsx` |
+| `award` | `showAward(title, { detail })`: a win on the drawn style's banner, or a toast with any other look; `celebrate` and the Announcer use it; `.tsx` |
 | `windowShape`, `pure/windowShape` | the scroll, sign and shield windows of a drawn UI Theme style, and the objects beside them; the kit's modals and windows use them |
 | `pure/dclModalLayout` | the measurements of dcl-one's Modal for desktop and phone, and `dclModalLayout`, which sizes each part of a modal from its content |
 | `pure/dclUi` | Decentraland's design tokens (semantic colors, the palette under them, radii, spacing) generated from dcl-one `library/ui/foundations` by `scripts/sync-dcl-ui.mjs` |
@@ -118,7 +120,7 @@ Rules for modules in this folder:
 | `pure/harvestRules` | the resource-node rules the server runs: start, cancel on walking away or leaving, hand over, run out, come back |
 | `interactPrompt`, `interactHint` | E/F press and hold dispatch for actions that work without aiming, with a bottom HUD hint and separate notice; `interactHint` is `.tsx` |
 | `pure/interactPick` | nearest candidate within range, prompt text per device, and where a kind goes in a verb |
-| `juice` | client-side game feel: one-shot particle bursts by name (`burst`, `burstOn`), a scale `punch`, and `celebrate(winners)` (confetti, the winner's emote, a toast naming them) |
+| `juice` | client-side game feel: one-shot particle bursts by name (`burst`, `burstOn`), a scale `punch`, and `celebrate(winners)` (confetti, the winner's emote, a banner naming them) |
 | `pure/juicePresets` | the bursts as data: hit, sparkle, confetti, explosion, dust, smoke, sized for the phone's and Unity's particle budgets |
 | `shove` | one player knocks another back: the server picks the victim in front from trusted positions, the victim's client applies the impulse and a short stun; `startShove`, `shove`, `onShoved`, `onShoveLanded` |
 | `pure/shoveRules` | who a shove hits (range, cone, height), the push direction, the cooldown |

@@ -4,14 +4,14 @@
 import { normalRecipe, recipeArt, uiStylePicture, type UiStyleRecipe, type UiWindowShape } from '../../../kit/runtime-modules/pure/uiTheme'
 import { ROLLER_ASPECT, ROLLER_CAP, SHIELD } from '../../../kit/runtime-modules/pure/windowShape'
 import { sha256Hex } from '../prefabs/hashes'
-import { clearBackdrop, findPiece, finishPiece, hiddenButton, placeProblem, rimColor, SHEET, SHEET_ZONES, windowShape, type Pixels, type SheetPiece, type Zone } from './ui-sheet-pixels'
+import { clearBackdrop, dropNeighbours, findPiece, finishPiece, hiddenButton, placeProblem, rimColor, SHEET, SHEET_ZONES, windowShape, type Pixels, type SheetPiece, type Zone } from './ui-sheet-pixels'
 
 const MAX_INPUT_BYTES = 12 * 1024 * 1024
 const TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const PREVIEW = { width: 560, height: 420 }
 const piecesOf = (shape: UiWindowShape) => Object.entries(SHEET_ZONES[shape]) as Array<[SheetPiece, Zone]>
 
-function canvasOf(width: number, height: number): { canvas: OffscreenCanvas; ctx: OffscreenCanvasRenderingContext2D } {
+export function canvasOf(width: number, height: number): { canvas: OffscreenCanvas; ctx: OffscreenCanvasRenderingContext2D } {
   const canvas = new OffscreenCanvas(width, height)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (ctx === null) throw new Error('The UI style could not be drawn.')
@@ -19,13 +19,13 @@ function canvasOf(width: number, height: number): { canvas: OffscreenCanvas; ctx
   return { canvas, ctx }
 }
 
-function toBase64(bytes: Uint8Array): string {
+export function toBase64(bytes: Uint8Array): string {
   let binary = ''
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
   return btoa(binary)
 }
 
-async function encoded(canvas: OffscreenCanvas, options: ImageEncodeOptions): Promise<Uint8Array> {
+export async function encoded(canvas: OffscreenCanvas, options: ImageEncodeOptions): Promise<Uint8Array> {
   return new Uint8Array(await (await canvas.convertToBlob(options)).arrayBuffer())
 }
 
@@ -40,7 +40,7 @@ function shieldPath(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number
 }
 
 // the sheet's silhouettes: the model fills what the template outlines, so a rectangle there is a rectangle in the game
-function outline(ctx: OffscreenCanvasRenderingContext2D, points: Array<[number, number]>): void {
+export function outline(ctx: OffscreenCanvasRenderingContext2D, points: Array<[number, number]>): void {
   ctx.beginPath()
   points.forEach(([x, y], i) => { if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y) })
   ctx.closePath()
@@ -96,18 +96,20 @@ export async function uiSheetTemplate(window?: unknown): Promise<{ template: str
   return { template: toBase64(await encoded(canvas, { type: 'image/png' })) }
 }
 
-type CutPiece = { canvas: OffscreenCanvas; pixels: Pixels; color: string }
+export type CutPiece = { canvas: OffscreenCanvas; pixels: Pixels; color: string }
+export type CutPieces = Partial<Record<SheetPiece, CutPiece>>
 type Cut = Partial<Record<SheetPiece, CutPiece>> & Record<'frame' | 'button', CutPiece>
 
-function cutSheet(sheet: ImageBitmap, text: string, shape: UiWindowShape): { cut?: Cut; problems: string[] } {
+/** Every piece of a sheet cut out of its place, and what is wrong with them. */
+export function cutPieces(sheet: ImageBitmap, text: string, pieces: Array<[SheetPiece, Zone]>): { cut: CutPieces; problems: string[] } {
   const { canvas, ctx } = canvasOf(SHEET.width, SHEET.height)
   ctx.drawImage(sheet, 0, 0, SHEET.width, SHEET.height)
   const whole = ctx.getImageData(0, 0, SHEET.width, SHEET.height)
   clearBackdrop(whole)
   ctx.putImageData(whole, 0, 0)
   const problems: string[] = []
-  const cut: Partial<Cut> = {}
-  for (const [piece, zone] of piecesOf(shape)) {
+  const cut: CutPieces = {}
+  for (const [piece, zone] of pieces) {
     const box = findPiece(whole, zone)
     const misplaced = placeProblem(piece, zone, box)
     if (misplaced !== null) problems.push(misplaced)
@@ -118,13 +120,20 @@ function cutSheet(sheet: ImageBitmap, text: string, shape: UiWindowShape): { cut
     const fit = zone.object === true ? Math.min(width / box.w, height / box.h) : 0
     const w = fit === 0 ? width : box.w * fit
     const h = fit === 0 ? height : box.h * fit
-    out.ctx.drawImage(canvas, box.x, box.y, box.w, box.h, (width - w) / 2, (height - h) / 2, w, h)
+    const from = zone.grow === undefined ? box : { x: zone.x - zone.grow, y: zone.y - zone.grow, w: zone.w + 2 * zone.grow, h: zone.h + 2 * zone.grow }
+    out.ctx.drawImage(canvas, from.x, from.y, from.w, from.h, (width - w) / 2, (height - h) / 2, w, h)
     const pixels = out.ctx.getImageData(0, 0, width, height)
+    if (zone.grow !== undefined) dropNeighbours(pixels, { ...zone, grow: zone.grow })
     const finished = finishPiece(piece, zone, pixels, text)
     problems.push(...finished.problems)
     out.ctx.putImageData(pixels, 0, 0)
     cut[piece] = { canvas: out.canvas, pixels, color: finished.color }
   }
+  return { cut, problems }
+}
+
+function cutSheet(sheet: ImageBitmap, text: string, shape: UiWindowShape): { cut?: Cut; problems: string[] } {
+  const { cut, problems } = cutPieces(sheet, text, piecesOf(shape))
   const { frame, button } = cut
   if (frame === undefined || button === undefined) return { problems }
   const hidden = hiddenButton(frame.color, button.color)
@@ -132,7 +141,7 @@ function cutSheet(sheet: ImageBitmap, text: string, shape: UiWindowShape): { cut
   return problems.length > 0 ? { problems } : { cut: { ...cut, frame, button }, problems }
 }
 
-function drawSliced(ctx: OffscreenCanvasRenderingContext2D, picture: OffscreenCanvas, slices: Zone['slices'], x: number, y: number, w: number, h: number): void {
+export function drawSliced(ctx: OffscreenCanvasRenderingContext2D, picture: OffscreenCanvas, slices: Zone['slices'], x: number, y: number, w: number, h: number): void {
   if (slices === undefined) { ctx.drawImage(picture, x, y, w, h); return }
   const side = picture.width * slices.left
   const band = picture.height * slices.top
@@ -205,15 +214,19 @@ async function previewOf(cut: Cut, recipe: UiStyleRecipe, shape: UiWindowShape):
 
 export type UiSheetSaved = { problems: string[] } | { ownStyle: UiStyleRecipe; preview: string }
 
-export async function saveUiSheet(request: Record<string, unknown>, save: (path: string, bytes: Uint8Array) => Promise<void>, signal: AbortSignal): Promise<UiSheetSaved> {
-  const { image, mimeType, text } = request
-  const shape = windowShape(request.window)
+/** The sheet an image model sent back, checked before it is decoded. */
+export function sheetBytes(image: unknown, mimeType: unknown): { bytes: Uint8Array<ArrayBuffer>; type: string } {
   if (typeof mimeType !== 'string' || !TYPES.includes(mimeType) || typeof image !== 'string' || image.length > Math.ceil(MAX_INPUT_BYTES / 3) * 4 ||
-    !/^[A-Za-z0-9+/]+={0,2}$/.test(image) || typeof text !== 'string' || !/^#[\da-f]{6}$/i.test(text)) {
-    throw new Error('saveUiStyle needs the image model\'s sheet and the text colour.')
-  }
-  const bytes = Uint8Array.from(atob(image), (c) => c.charCodeAt(0))
-  const sheet = await createImageBitmap(new Blob([bytes], { type: mimeType }))
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(image)) throw new Error('A UI style needs the image model\'s sheet.')
+  return { bytes: Uint8Array.from(atob(image), (c) => c.charCodeAt(0)), type: mimeType }
+}
+
+export async function saveUiSheet(request: Record<string, unknown>, save: (path: string, bytes: Uint8Array) => Promise<void>, signal: AbortSignal): Promise<UiSheetSaved> {
+  const { text } = request
+  const shape = windowShape(request.window)
+  const { bytes, type } = sheetBytes(request.image, request.mimeType)
+  if (typeof text !== 'string' || !/^#[\da-f]{6}$/i.test(text)) throw new Error('saveUiStyle needs the text colour.')
+  const sheet = await createImageBitmap(new Blob([bytes], { type }))
   let result: ReturnType<typeof cutSheet>
   try { result = cutSheet(sheet, text, shape) } finally { sheet.close() }
   const { cut, problems } = result

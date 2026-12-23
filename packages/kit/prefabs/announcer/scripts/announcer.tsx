@@ -3,11 +3,12 @@ import type { Entity } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
 import { game } from '~runtime/game'
 import { sceneUiTheme } from '~runtime/uiTheme'
+import { showAward } from '~runtime/award'
 import { UiNotice } from '~runtime/uiComponents'
 import { addHudItem, HUD_NOTICE_WIDTH } from '~runtime/hudLayout'
 import { onZone } from '~runtime/zoneBus'
 import type { ZoneName } from '~runtime/authoring'
-import { clampHold, toastText } from './pure/toast'
+import { clampHold, isWin, toastText } from './pure/toast'
 
 const ANNOUNCE = 'announce'
 
@@ -46,6 +47,10 @@ export class Announcer {
   private show(data: unknown): void {
     const text = toastText(data)
     if (text === null) return
+    if (isWin(data) && sceneUiTheme().art?.hud === true) {
+      showAward(text, { seconds: clampHold(this.holdSeconds) })
+      return
+    }
     this.text = text
     this.leftS = clampHold(this.holdSeconds)
   }
