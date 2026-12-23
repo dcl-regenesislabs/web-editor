@@ -7,6 +7,7 @@ import { REBUILDING_FOR_PLAY } from '@scene/notices'
 import { cmd } from '../engine/cmd'
 import { flushPendingSave, refreshDerivedScripts } from '../core/autosave'
 import { reactive } from '../core/store'
+import { lostPreview } from '../features/editor/simple-notice'
 import { entryMode } from '../features/editor/entry-mode'
 import { awaitFreshBundle, flushServerRestart, noteSceneUpToDate, sceneNeedsReload, wireSceneHealth } from '../features/editor/scene-health'
 import { consumePlayOverride, playBlockingFindings, revealSceneChecks } from '../features/editor/scene-checks'
@@ -168,8 +169,25 @@ async function play(gen: number, by: PlayedBy): Promise<void> {
   await moveToSpawn()
   if (superseded(gen)) return
   playback.by = by
+  const hash = state.scene?.hash
+  if (lostPreview(state.saveStatus)) state.saveStatus = ''
   await run(playScene(), false)
-  if (state.frozen) return
+  if (superseded(gen)) return
+  if (state.frozen && hash && lostPreview(state.saveStatus)) {
+    // During a reload the old scene can disappear before its replacement is inspectable.
+    await sleep(500)
+    if (superseded(gen)) return
+    if (state.scene?.hash === hash && state.frozen && lostPreview(state.saveStatus)) {
+      state.saveStatus = ''
+      await run(playScene(), false)
+      if (superseded(gen)) return
+    }
+  }
+  if (state.frozen) {
+    playback.by = null
+    backToEditing()
+    return
+  }
   trackCreator('play_started', { forced: blocking.length > 0, ...(simple ? { by, during_turn: aiStore.turnRunning } : {}) })
 }
 
