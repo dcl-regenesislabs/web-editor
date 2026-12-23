@@ -328,7 +328,8 @@ scene_request accepts one request:
   replaces its spawn points, in scene metres. parcels:["0,0","1,0"] (and optionally base, one of them) replaces
   the scene's parcels, all connected edge to edge. Or fitArea:{width:40,depth:24,x:0,z:0}
   expands a flexible layout to cover that rectangle in metres from the base (x and z default to 0), keeping its parcels and base. Positions are metres from the
-  base parcel's south-west corner, so add parcels east/north of the base to keep existing positions inside. The
+  base parcel's south-west corner, so add parcels east/north of the base to keep existing positions inside. A spawn
+  point off the land is refused: when the parcels under one go, send spawnPoints in the same request. The
   request waits for the new parcels to load. title:"Rooftop Rush" renames the scene: only when the creator asks, with
   the name they gave.
 - {type:"check"} runs the editor's scene checks (wrong prefab wiring, unanswered game events, things outside the

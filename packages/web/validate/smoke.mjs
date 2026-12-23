@@ -973,10 +973,12 @@ async function checkSignedEditor() {
   await shot('5-assistant', first)
   const expanded = await first.evaluate(async () => ({
     opens: window.__smoke.openPreview.length,
-    parcels: (await window.__manifest()).entity.metadata.scene.parcels
+    parcels: (await window.__manifest()).entity.metadata.scene.parcels,
+    spawns: (await window.__manifest()).entity.metadata.spawnPoints.map((p) => p.position)
   }))
   assert.ok(expanded.opens >= 2, 'the assistant reopens the preview during its turn')
   assert.deepEqual([...expanded.parcels].sort(), ['0,0', '1,0', '2,0', '3,0'])
+  assert.ok(expanded.spawns.every((p) => p.x >= 0 && p.x < 64 && p.z >= 0 && p.z < 16), `players arrive on the new land: ${JSON.stringify(expanded.spawns)}`)
   ok('assistant: resize → preview reload → continued browser read/write/build → streamed chat, with no server workspace')
 
   if (!process.env.ASSISTANT_LIVE_AUTH) {

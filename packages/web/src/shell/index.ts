@@ -60,7 +60,6 @@ import {
   IMG_MIME,
   compositeFixes,
   type RawSceneJson,
-  applySettings,
   applyAssistantSettings,
   compositeEntityIds,
   extensionOf,
@@ -69,8 +68,8 @@ import {
   laysOutLand,
   parseSceneJson,
   sceneJsonBytes,
-  spawnWorldPosition,
-  validateSettings
+  saveSettings,
+  spawnWorldPosition
 } from './scene-json'
 
 const MAX_LOG_LINES = 4000
@@ -719,10 +718,9 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       return { ...settings, thumbnail: await thumbnail(id, settings.thumbnailPath) }
     },
     saveSceneSettings: async (id, settings, loaded) => {
-      const problem = validateSettings(settings)
-      if (problem !== null) return problem
-      await editSceneJson(id, (raw) => applySettings(raw, settings, loaded))
-      return null
+      let problem: string | null = null
+      await editSceneJson(id, (raw) => saveSettings(raw, settings, loaded, (why) => (problem = why)))
+      return problem
     },
     pickSceneThumbnail: async (id) => {
       const picked = await pickFile(Object.values(IMG_MIME).join(','))
