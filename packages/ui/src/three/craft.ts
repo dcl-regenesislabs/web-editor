@@ -2,7 +2,7 @@ import * as T from 'three'
 import { bevelBox } from './bevel-box'
 import { takeGrainMapping } from './library-glb'
 import { count, lathe, tube, type Point3 } from './model-geometry'
-import { canopy, point, shell, type Section } from './craft-surfaces'
+import { canopy, loftSurface, point, shell, type Section } from './craft-surfaces'
 import { computeSurfaceTangents } from './surface-tangents'
 import { mergeStatic } from './build-passes'
 import { bladeRails, brushed, pile, type Pattern } from './craft-detail'
@@ -27,8 +27,8 @@ const crafted = new WeakSet<T.Group>()
 export function craft(root: T.Group, clips: unknown[]) {
   const tools = basics(root, clips)
   function smallParts() {
-    const { oval, rod, wire, ring, turn } = basics(root, clips, true, tools.mat)
-    return { oval, rod, wire, ring, turn }
+    const { oval, rod, wire, ring, turn, loft } = basics(root, clips, true, tools.mat)
+    return { oval, rod, wire, ring, turn, loft }
   }
   return { ...tools, smallParts, ...parts(tools), ...structure(tools), ...ramps(tools), ...growth(tools), ...anatomy(root, tools), ...figure(tools), ...soft(tools) }
 }
@@ -126,8 +126,11 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
   function sculpt(p: Node, m: Paint, ...args: Parameters<typeof sculptGeometry>) {
     return mesh(p, m, sculptGeometry(...args))
   }
-  function loft(p: Node, m: Paint, sections: Section[], sides = 24) {
-    return mesh(p, m, shell(sections, sides))
+  function loft(p: Node, m: Paint, sections: Section[], sides = small ? 12 : 24, profile = 2) {
+    const steps = small ? 2 : 4
+    const geometry = shell(sections, sides, steps, profile)
+    const surface = loftSurface(geometry, (sections.length - 1) * steps, sides)
+    return Object.assign(mesh(p, m, geometry), { surface })
   }
   function panel(
     p: Node,
