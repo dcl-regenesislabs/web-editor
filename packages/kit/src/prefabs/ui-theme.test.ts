@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createUiTheme, defaultRecipe, normalRecipe, recipeArt, recipeId, styleArt, styledSize, stylePieces, themeColorBinding, uiStyle, uiStylePicture, uiStylePictures,
   UI_STYLE_DIR, type UiColor } from '../../runtime-modules/pure/uiTheme'
+import { fontScale } from '../../runtime-modules/pure/uiFonts'
 import { dclColor, dclPalette } from '../../runtime-modules/pure/dclUi'
 
 // WCAG 2.x relative luminance, independent of the module under test.
@@ -124,6 +125,9 @@ describe('an Own style', () => {
   it('keeps a recipe in range: a shape, colours, family names and a heading of its own or the shape\'s', () => {
     expect(normalRecipe(christmas)).toEqual({ ...christmas, shape: 'Cozy' })
     expect(normalRecipe(undefined)).toEqual(defaultRecipe())
+    // a face of outlines or stripes stays on the titles
+    expect(recipeArt(normalRecipe({ ...christmas, titleFont: 'Monoton' })).fonts.button.src).toBe(recipeArt(normalRecipe(christmas)).fonts.body.src)
+    expect(recipeArt(normalRecipe(christmas)).fonts.button.src).toBe('Mountains of Christmas')
     const broken = normalRecipe({ shape: 'Steampunk', panel: 'red', button: '#12', rim: 7, text: '#ZZZZZZ', titleFont: '<script>', bodyFont: '', heading: 'Huge' })
     expect(broken).toEqual(defaultRecipe('Cozy'))
     expect(normalRecipe({ shape: 'Sci-Fi' })).toEqual(defaultRecipe('Sci-Fi'))
@@ -146,7 +150,7 @@ describe('an Own style', () => {
     const art = recipeArt(recipe)
     expect(art.name).toBe(`own-${recipeId(recipe)}`)
     expect(art.heading).toBe('ribbon')
-    expect(art.fonts.title).toEqual({ src: 'Mountains of Christmas', scale: 0.85 })
+    expect(art.fonts.title).toEqual({ src: 'Mountains of Christmas', scale: fontScale('Mountains of Christmas') })
     expect(art.fonts.body.scale).toBeLessThanOrEqual(1)
     // dark red on a red ribbon does not read: the title goes white there, and keeps its colour with a plain rule
     expect(art.title.text).toBe('#FFFFFF')

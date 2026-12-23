@@ -49,8 +49,17 @@ describe('draw_ui_style', () => {
     expect((await drawUiStyle(args, spent.call, spent.images)).content).toEqual([{ type: 'text', text: expect.stringContaining('No more today.') }])
     expect(spent.requests).toEqual([])
     const last = setup([{ problems: ['x'] }], [null, 'No more today.'])
-    await drawUiStyle(args, last.call, last.images)
+    const result = await drawUiStyle(args, last.call, last.images)
     expect(last.generate).toHaveBeenCalledTimes(1)
+    expect(result.content).toEqual([{ type: 'text', text: expect.stringMatching(/No more today\. In your reply tell the creator.*Own style without a drawing/) }])
+  })
+
+  it('has the creator told when the image model itself is at its limit, and leaves a stopped turn stopped', async () => {
+    const { call, generate, images } = setup([])
+    generate.mockRejectedValue(new Error('The image model has reached its ChatGPT usage limit. Try again later.'))
+    expect((await drawUiStyle(args, call, images)).content).toEqual([{ type: 'text',
+      text: expect.stringMatching(/usage limit\. Try again later\. In your reply tell the creator.*Own style without a drawing/) }])
+    await expect(drawUiStyle(args, call, images, AbortSignal.abort())).rejects.toThrow('usage limit')
   })
 
   it('refuses a brief with a part missing', async () => {

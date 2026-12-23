@@ -10,6 +10,11 @@
 export interface DclModalSizes {
   /** Inside the panel, on every side. */
   pad: number
+  /** Where a style's painted border is wider than `pad`: the padding at the sides and at the foot. */
+  side?: number
+  foot?: number
+  /** The top's padding, when a frame's painted border needs more than `pad`. */
+  top?: number
   /** Between the image, the text and the actions. */
   section: number
   /** Between the title and the description. */
@@ -239,6 +244,14 @@ export interface DclModalContent {
   maxLines: number
   /** The height of content of the caller's own between the text and the actions; 0 for none. */
   content?: number
+  /** How much wider than the built-in face the title's font runs (./uiTheme fontWidth); 1 by default. */
+  titleWide?: number
+  /** The same for the text's font. */
+  bodyWide?: number
+  /** The widest the title's text may be, when what it stands on (a ribbon) is narrower than the panel. */
+  titleMax?: number
+  /** The width each button needs for its label; the row is shared equally without it, or while every label fits. */
+  buttonNeeds?: number[]
 }
 
 export interface DclModalLayout {
@@ -259,21 +272,54 @@ export interface DclModalLayout {
   content: number
   divider: number
   actions: number
-  buttonWidth: number
+  /** The title's size: smaller than asked when that keeps a long title whole. */
+  titleSize: number
+  buttonWidths: number[]
   height: number
 }
 
+// the explorer's own space beside a label's glyphs, so a line measured to fit is not wrapped again
+const TITLE_SIDES = 10
+const TITLE_STEPS = [1, 0.92, 0.85]
+const TITLE_STEPS_WRAPPED = [1, 0.9, 0.8, 0.7]
+
+/** A title whole on one line, a little smaller if that is what it takes; else on two lines, smaller while it would be
+ *  cut. */
+function fitTitle(text: string, width: number, size: number, wide: number): { text: string; lines: number; size: number } {
+  for (const step of TITLE_STEPS) {
+    if (wrapText(text, width, size * step * wide).length <= 1) return { ...fitText(text, width, size * step * wide, 1), size: Math.round(size * step) }
+  }
+  for (const step of TITLE_STEPS_WRAPPED) {
+    const lines = wrapText(text, width, size * step * wide)
+    if (lines.length <= TITLE_LINES && cutWords(lines, paragraphs(text).join(' ').split(/\s+/).filter((word) => word !== '')) <= 0) {
+      return { text: lines.join('\n'), lines: lines.length, size: Math.round(size * step) }
+    }
+  }
+  const least = size * TITLE_STEPS_WRAPPED[TITLE_STEPS_WRAPPED.length - 1]
+  return { ...fitText(text, width, least * wide, TITLE_LINES), size: Math.round(least) }
+}
+
+/** The widths of buttons side by side: equal while every label fits, else each by what its label needs. */
+export function shareRow(needs: number[], width: number, gap: number): number[] {
+  const free = width - Math.max(0, needs.length - 1) * gap
+  const equal = Math.floor(free / Math.max(1, needs.length))
+  if (needs.every((need) => need <= equal)) return needs.map(() => equal)
+  const total = needs.reduce((sum, need) => sum + need, 0)
+  const spare = free - total
+  return needs.map((need) => Math.floor(spare >= 0 ? need + spare / needs.length : free * need / total))
+}
+
 export function dclModalLayout(input: DclModalContent, width: number, sizes: DclModalSizes): DclModalLayout {
-  const inner = width - 2 * sizes.pad
-  const titleInset = input.closeButton ? Math.max(24, sizes.closeInset + sizes.close - sizes.pad + 8) : 0
-  const titleFit = fitText(input.title, inner - 2 * titleInset, sizes.title, TITLE_LINES)
-  const title = labelHeight(titleFit.lines, sizes.title, TITLE_LINE)
+  const side = sizes.side ?? sizes.pad
+  const inner = width - 2 * side
+  const titleInset = input.closeButton ? Math.max(24, sizes.closeInset + sizes.close - side + 8) : 0
+  const { size: titleSize, ...titleFit } = fitTitle(input.title, Math.min(inner - 2 * titleInset, input.titleMax ?? inner) - TITLE_SIDES, sizes.title, input.titleWide ?? 1)
+  const title = labelHeight(titleFit.lines, titleSize, TITLE_LINE)
   const buttons = Math.max(0, input.buttons)
   const divider = input.divider && buttons > 0 ? 1 + sizes.dividerGap : 0
   const actions = buttons === 0 ? 0 : divider + sizes.button
-  const buttonWidth = buttons === 0 ? 0
-    : buttons === 1 && sizes.single > 0 ? Math.min(inner, sizes.single)
-      : Math.floor((inner - (buttons - 1) * sizes.buttonGap) / buttons)
+  const needs = input.buttonNeeds ?? Array.from({ length: buttons }, () => 0)
+  const buttonWidths = buttons === 1 && sizes.single > 0 ? [Math.min(inner, Math.max(sizes.single, needs[0]))] : shareRow(needs, inner, sizes.buttonGap)
   const content = Math.max(0, input.content ?? 0)
 
   const measure = (bodyLines: number, image: number) => {
@@ -282,11 +328,13 @@ export function dclModalLayout(input: DclModalContent, width: number, sizes: Dcl
     const sections = [image, text, content, actions].filter((part) => part > 0)
     const body = sections.reduce((sum, part) => sum + part, 0) + Math.max(0, sections.length - 1) * sizes.section
     // An empty modal still clears its close button.
-    return { description, text, height: 2 * sizes.pad + Math.max(body, input.closeButton ? sizes.close : 0) }
+    return { description, text, height: (sizes.top ?? sizes.pad) + (sizes.foot ?? sizes.pad) + Math.max(body, input.closeButton ? sizes.close : 0) }
   }
 
+  const bodyRoom = inner - TITLE_SIDES
+  const bodySize = sizes.body * (input.bodyWide ?? 1)
   // The text keeps its lines before the image keeps its size: an image is decoration, the text is the message.
-  let bodyLines = fitText(input.description, inner, sizes.body, input.maxLines).lines
+  let bodyLines = fitText(input.description, bodyRoom, bodySize, input.maxLines).lines
   while (bodyLines > 1 && measure(bodyLines, 0).height > sizes.maxHeight) bodyLines--
   let image = 0
   if (input.imageAspect > 0) {
@@ -295,8 +343,8 @@ export function dclModalLayout(input: DclModalContent, width: number, sizes: Dcl
     if (image < sizes.minImage) image = 0
   }
   const imageWidth = image === 0 ? 0 : Math.min(inner, Math.round(image / input.imageAspect))
-  const descriptionFit = fitText(input.description, inner, sizes.body, bodyLines)
+  const descriptionFit = fitText(input.description, bodyRoom, bodySize, bodyLines)
   const { description, text, height } = measure(descriptionFit.lines, image)
   return { sizes, width, inner, titleInset, image, imageWidth, title, description, titleText: titleFit.text, descriptionText: descriptionFit.text,
-    text, content, divider, actions, buttonWidth, height }
+    text, content, divider, actions, titleSize, buttonWidths, height }
 }

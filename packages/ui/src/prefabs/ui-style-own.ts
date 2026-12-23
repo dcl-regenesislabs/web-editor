@@ -24,8 +24,7 @@ export function ownStylePlan(snapshot: Snapshot, files: string[]): { recipe?: Ui
   const wanted = recipe === undefined ? [] : ownStylePictures(recipe)
   return {
     ...(recipe !== undefined ? { recipe } : {}),
-    // a drawn style's lost pieces are baked from its colours; its emblem has nothing to be baked from
-    missing: wanted.filter((path) => !files.includes(path) && !path.endsWith('-emblem.png')),
+    missing: wanted.filter((path) => !files.includes(path)),
     stale: files.filter((path) => OWN_PICTURE.test(path) && !wanted.includes(path))
   }
 }
@@ -38,6 +37,9 @@ function loadImage(base64: string): Promise<HTMLImageElement> {
     image.src = `data:image/png;base64,${base64}`
   })
 }
+
+// a drawn style's lost pieces are baked from its colours; its emblem has nothing to be baked from, so it is left clear
+const CLEAR_PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII='
 
 let sources: Promise<BakeSources> | null = null
 async function loadSources(): Promise<BakeSources> {
@@ -56,11 +58,13 @@ export async function ensureOwnUiStyle(snapshot: Snapshot, files: string[]): Pro
   if (plan.recipe === undefined || plan.missing.length === 0) return []
   sources ??= loadSources()
   const art = recipeArt(plan.recipe)
-  const baked = bakeStyle(await sources, plan.recipe.shape, recipePalette(plan.recipe), art.heading === 'ribbon')
+  // beside a drawn style's other pieces the plain shape would look unfinished: a full one in the same colours stands in
+  const shape = plan.recipe.drawing !== undefined && plan.recipe.shape === 'Decentraland' ? 'Cozy' : plan.recipe.shape
+  const baked = bakeStyle(await sources, shape, recipePalette(plan.recipe), art.heading === 'ribbon')
   const written: string[] = []
   for (const path of plan.missing) {
     const piece = path.slice(`${UI_STYLE_DIR}/${art.name}-`.length, -'.png'.length)
-    const url = baked[piece]
+    const url = piece === 'emblem' ? CLEAR_PIXEL : baked[piece]
     if (url === undefined) continue
     await dataLayerSaveFileBytes(path, bytesOf(url))
     written.push(path)

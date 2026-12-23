@@ -11,8 +11,12 @@
     "hud",
     "design"
   ],
-  "version": "1.8.0",
+  "version": "1.8.1",
   "changelog": [
+    {
+      "version": "1.8.1",
+      "notes": "The guide says how text of your own is kept inside its box in every style."
+    },
     {
       "version": "1.8.0",
       "notes": "An Own style: one of the styles' shapes in your colours and Google Fonts families, set in Own Style. The editor draws its pictures when you save. It can also hold a style the assistant drew for the game, with an emblem over the title."

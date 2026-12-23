@@ -29,6 +29,18 @@ describe('a drawn UI sheet', () => {
     expect(Math.min(edge[0], edge[2])).toBeLessThanOrEqual(edge[1])
   })
 
+  it('keeps a neon pink inside a piece, and clears a hole through one', () => {
+    const PINK: Rgb = [255, 40, 220]
+    const sheet = blank(60, 60, MAGENTA)
+    fill(sheet, 10, 10, 40, 40, GREEN)
+    fill(sheet, 14, 14, 32, 14, PINK)
+    fill(sheet, 20, 34, 10, 10, MAGENTA)
+    clearBackdrop(sheet)
+    expect(at(sheet, 30, 20)).toEqual([...PINK, 255])
+    expect(at(sheet, 25, 39)[3]).toBe(0)
+    expect(at(sheet, 2, 2)[3]).toBe(0)
+  })
+
   it('finds a piece the model drew a few pixels off, and says when it is missing, spilling or the wrong size', () => {
     const zone = SHEET_ZONES.button
     const sheet = blank(SHEET.width, SHEET.height, MAGENTA)
