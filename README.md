@@ -454,8 +454,12 @@ It keeps fixed and changing time under one explicit scene controller; builds do 
 For new games and substantial redesigns the service loads the
 [game design skill](./packages/service/skills/game-design/SKILL.md) automatically.
 Edit that file and restart the service to change the design guidance for new sessions.
-The assistant records the decisions in `plan_game`. For recognized English creation requests
-the service holds project changes until the game plan passes. A new game records
+The assistant interprets each creator message once, using the conversation, references
+and current project. It declares the intent on its first tool call without a separate
+classification request. Playable experiences, including exploration and free play,
+require an accepted `plan_game` before project changes in any language. Standalone
+scenery, assets and targeted edits can proceed directly. Planning stays read-only.
+A new game records
 the opening strategy, what rewards adapting, the payoff and the responsible
 action in `playthrough`. This design step leaves Play closed.
 The plan supplies
@@ -478,7 +482,7 @@ On mobile, actions and Work Stations can stop a loop even when Godot
 omits the emote reply. Moving poses still depend on Bevy’s `AvatarMovement`.
 The assistant designs the world before choosing its footprint. Area distances and
 shortcut estimates guide the design. With ready jobs the editor fits
-the land before dispatch for recognized new games. Set `footprint.fit` explicitly
+the land before dispatch for new games. Set `footprint.fit` explicitly
 to request growth or keep existing land. Fitting preserves the base and every
 existing parcel. Planning alone does not change the land.
 Rules and HUD share action names and values. A `runtime:` binding shares the named

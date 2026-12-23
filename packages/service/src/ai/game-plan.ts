@@ -103,17 +103,6 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   }))
 })
 
-// Catch explicit creation requests before the coordinator has selected a skill.
-export function requestsNewGame(text: string): boolean {
-  const creation = /^\W*(?:(?:please|let['’]?s|can you|could you)\s+)*(?:make|build|create|develop|generate|i want|i['’]d like)\s+(?:me\s+)?(?:an?|new|another)\s+/i
-  const brief = /^\s*an?\s+(?![^.!?\n]*\?)/i
-  const start = creation.exec(text) ?? brief.exec(text)
-  if (!start) return false
-  const subject = text.slice(start[0].length).split(/[.,:;!?(\n]|\s+[-–—]+\s+|\s+(?:for|in|on|at|with|about|where|like|that|of|using|called|to (?:the|an?))\s+/i, 1)[0]
-  // "a game to find the coins" names its goal after the game; "an easy to learn game" does not end there
-  return /\b(?:game|platformer|simulator|rpg|tycoon|obby|treasure hunt|escape room)(?:\s+to\s.*)?\s*$/i.test(subject)
-}
-
 export const GAME_PLAN_DESCRIPTION = 'Record the game design before building. Preserve creator decisions. ' +
   'To revise a recorded design, send revise with its revision ID and only changed fields. Replace lists in full.'
 
@@ -123,7 +112,11 @@ const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look an
 
 export const VEHICLE_CAMERA_RULE = 'If a chase camera leaves the avatar behind, place the avatar outside the full course, facing the vehicle. Allow launch from there and restore camera and input on exit or failure.'
 
-export const GAME_PLAN_RULE = `Call plan_game before implementing a new game or substantial redesign.
+export const GAME_PLAN_RULE = `Interpret the whole creator request in its language, with the conversation, images and project. Set intent once on the first tool call of each creator message, including a read. Keep it through retries and follow-ups.
+Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design.
+Use "scene" for standalone scenery without gameplay. Design the setting as a district.
+Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
+Use "plan" for advice or design only. Keep the project read-only.
 For a new visual theme set palette and direction here so parallel writers share exact colors, proportions, finish and a recurring motif. Vary the silhouettes and the way that motif appears across pieces. Put the most detail where the player acts. When the creator attaches references, set referenceImage on each relevant model.
 Design the whole setting in world in the same plan as gameplay, look, models and modules. Every fresh outdoor game, including a one-area game, needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}. Use #rrggbb colors from the same palette as the figures and props. Choose the air, light, landforms and weather for the requested mood. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Use mistColor for colored air, sky.clouds for cloud tint and motion (opacity:0 clears them), sky.rim for a horizon glow, stars at night and sun:{color,intensity,visible} to tint or soften direct light. Let exploration include hidden destinations.
 Put spawn:[x,z] within the first area and face:[x,z] toward the first action. ${VEHICLE_CAMERA_RULE} Supply paths between named areas for forks and loops. Use winding:true for curves. Use site:"trees" for tall silhouettes and one site:"cover" for small, place-specific traces along the route. Echo what happened here with different variants for the first few areas. Leave deliberate empty spaces. Put exact story beats at coordinates with surroundings:true. Choose weather (petals, motes, embers, leaves, rain, snow, blowing dust or rising bubbles) with weatherColor and weatherIntensity (.1 sparse, .5 ordinary, 1 storm) to match the air and motion. Use clear for still air. Set wear:0 for clean graphics. The editor builds this world and places site models automatically. Never order another ground, sky, district or sceneLight for it.
@@ -179,7 +172,7 @@ const HEADINGS = Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>
 /** A brief an earlier service took is no design: its style sentence was that conversation's first style, not a look to keep. */
 export function designOf(plan: unknown): RecordedDesign | undefined {
   if (!object(plan) || typeof plan.look !== 'string' || typeof plan.place !== 'string') return undefined
-  const { avatarMotions: _motions, modules: _jobs, defer: _defer, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
+  const { intent: _intent, avatarMotions: _motions, modules: _jobs, defer: _defer, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
   const revision = createHash('sha256').update(JSON.stringify(source)).digest('hex').slice(0, 12)
   const sections = ['Design revision ' + revision]
   for (const key of HEADINGS) {

@@ -18,6 +18,7 @@ import { MODULE_PROMPT } from './module-writer.ts'
 import { createPiFactory, exploring, PUBLIC_MODEL, standInsNote } from './pi.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { CODE_REVIEW_PROMPT, readChecklist, reviewRequest } from './code-review.ts'
+import type { Intent } from './turn-intent.ts'
 import type { TurnRecord } from './session-log.ts'
 import { ModelChoiceError, ProviderLimited, ToolRefused } from './types.ts'
 import type { AssistantAgent, CompactionStep } from './types.ts'
@@ -220,7 +221,7 @@ it('summarizes the start of a long turn between its tool calls, keeping the requ
     return runtime
   })
   const script = [
-    fauxAssistantMessage(fauxToolCall('write_file', { path: 'src/game.ts', content: 'export {}', revision: null }), { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxToolCall('write_file', { intent: 'edit', path: 'src/game.ts', content: 'export {}', revision: null }), { stopReason: 'toolUse' }),
     fauxAssistantMessage(fauxToolCall('read_file', { path: 'src/index.ts' }), { stopReason: 'toolUse' }),
     fauxAssistantMessage(fauxToolCall('build', {}), { stopReason: 'toolUse' }),
     fauxAssistantMessage(fauxToolCall('read_file', { path: 'src/hud.ts' }), { stopReason: 'toolUse' }),
@@ -286,7 +287,7 @@ it('restates the art direction of build_models word for word after every summary
   const style = "Chunky picnic toys. addons.material('oak',{color:'#8a5a2b'}); " +
     "new THREE.MeshStandardMaterial({color:'#e63946',roughness:0.6}); new THREE.MeshStandardMaterial({color:'#f1faee',roughness:0.9})"
   const script = [
-    fauxAssistantMessage(fauxToolCall('build_models', { style, models: [{ into: 'Stove', brief: 'A stove, 1 m wide', triangles: 300 }] }), { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxToolCall('build_models', { intent: 'asset', style, models: [{ into: 'Stove', brief: 'A stove, 1 m wide', triangles: 300 }] }), { stopReason: 'toolUse' }),
     ...Array.from({ length: 8 }, (_, index) => fauxAssistantMessage(fauxToolCall('read_file', { path: `src/part${index}.ts` }), { stopReason: 'toolUse' })),
     fauxAssistantMessage('Done.')
   ]
@@ -476,7 +477,7 @@ it('sends the provider medium effort for the assistant, its writers, repairs and
   const replies = { repair: 'no patch', review: '{"finding":"ok","edits":[]}', module: 'export const go = 1', model: 'root.clear()' }
   const modules = { contract: 'export go', files: [{ path: 'src/scripts/Press.ts', job: 'Run the press' }] }
   const coordinator = [
-    fauxAssistantMessage(fauxToolCall('plan_game', { ...DESIGN, modules }), { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxToolCall('plan_game', { intent: 'edit', ...DESIGN, modules }), { stopReason: 'toolUse' }),
     fauxAssistantMessage(fauxToolCall('build_models', { style: 'Steel', models: [{ into: 'Press', brief: 'A working press' }] }), { stopReason: 'toolUse' })
   ]
   const efforts: Record<string, unknown[]> = {}
@@ -534,7 +535,7 @@ it.each(['tool response', 'continuation'] as const)('delivers parallel-model pre
   const faux = registerTestModel()
   const image = (await readFile(new URL('./avatar-lineup.jpg', import.meta.url))).toString('base64')
   const requests = [
-    fauxAssistantMessage(fauxToolCall('build_models', { style: 'Steel', models: [{ into: 'Press', brief: 'A working press', triangles: 1000 }] }), { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxToolCall('build_models', { intent: 'asset', style: 'Steel', models: [{ into: 'Press', brief: 'A working press', triangles: 1000 }] }), { stopReason: 'toolUse' }),
     delivery === 'tool response' ? fauxAssistantMessage(fauxToolCall('view', {}), { stopReason: 'toolUse' }) : fauxAssistantMessage('Built.'),
     fauxAssistantMessage('Inspected the model.')
   ]
@@ -579,7 +580,7 @@ it('puts the selected creator reference and the current target preview into the 
   const script = 'models/src/press.js'
   const spec = { into: 'Press', brief: 'A folding enamel press', referenceImage: 2 }
   const order = (model: typeof spec & { script?: string; usePreview?: boolean }) =>
-    fauxAssistantMessage(fauxToolCall('build_models', { style: 'Enamel', models: [model] }), { stopReason: 'toolUse' })
+    fauxAssistantMessage(fauxToolCall('build_models', { intent: 'asset', style: 'Enamel', models: [model] }), { stopReason: 'toolUse' })
   const coordinator = [
     order(spec), fauxAssistantMessage(fauxToolCall('view', {}), { stopReason: 'toolUse' }),
     order({ ...spec, script, usePreview: true }), fauxAssistantMessage('Done.'), fauxAssistantMessage('Done.')
@@ -615,7 +616,7 @@ it('passes the focal JPEG to each sibling writer through the provider on a text-
   const jpeg = readFileSync(new URL('./avatar-lineup.jpg', import.meta.url)).toString('base64')
   const parts = ['Dock Crane', 'Winch', 'Bollard']
   const order = (targets: string[], styleFrom?: string) => fauxAssistantMessage(fauxToolCall('build_models', {
-    style: 'Weathered copper', ...(styleFrom ? { styleFrom } : {}), models: targets.map(into => ({ into, brief: `Model the ${into}.` }))
+    intent: 'asset', style: 'Weathered copper', ...(styleFrom ? { styleFrom } : {}), models: targets.map(into => ({ into, brief: `Model the ${into}.` }))
   }), { stopReason: 'toolUse' })
   const coordinator = [order([parts[0]]), fauxAssistantMessage(fauxToolCall('view', {}), { stopReason: 'toolUse' }),
     order(parts.slice(1), parts[0]), fauxAssistantMessage('Done.')]
@@ -642,7 +643,7 @@ it('drains builds submitted during the build follow-up, sent as the writers\' ow
   const faux = registerTestModel()
   const hud = { path: 'src/scripts/hud.tsx', content: 'addHudItem("left", () => null)', revision: null }
   const requests = [
-    fauxAssistantMessage(fauxToolCall('read_skill', { path: 'game-feel/SKILL.md' }), { stopReason: 'toolUse' }),
+    fauxAssistantMessage(fauxToolCall('read_skill', { intent: 'edit', path: 'game-feel/SKILL.md' }), { stopReason: 'toolUse' }),
     fauxAssistantMessage(fauxToolCall('write_file', hud), { stopReason: 'toolUse' }),
     fauxAssistantMessage('HUD ready.')
   ]
@@ -678,7 +679,13 @@ it('drains builds submitted during the build follow-up, sent as the writers\' ow
 })
 
 type Asked = readonly [string, Parameters<typeof fauxToolCall>[1]]
-const asks = (steps: readonly Asked[]) => steps.map(([name, args]) => fauxAssistantMessage(fauxToolCall(name, args), { stopReason: 'toolUse' }))
+const callsFor = (intent?: Intent) => (steps: readonly Asked[]) => steps.map(([name, args], index) =>
+  fauxAssistantMessage(fauxToolCall(name, index === 0 && intent ? { intent, ...args } : args), { stopReason: 'toolUse' }))
+const asks = callsFor('edit')
+const newGame = callsFor('game')
+const scenery = callsFor('scene')
+const planning = callsFor('plan')
+const unclassified = callsFor()
 
 /** The design the creator wrote for Build B ("Mercado Rush"), word for word, with the two headings it leaves out decided. */
 const DESIGN = {
@@ -800,7 +807,7 @@ it('resolves a catalog action before script writing', async () => {
     modules: { contract: 'Control Board', files: [{ path: 'src/scripts/Prep.ts', job: 'Handle work' }] }
   }
   const events: string[] = []
-  const turn = await gameTurn([...asks([
+  const turn = await gameTurn([...newGame([
     ['plan_game', plan], ['plan_game', { retry: true, avatarMotions: [job] }], ['build', {}]
   ]), fauxAssistantMessage('Done.')], (tool, args) => {
     if (tool === 'asset_request' && args.action === 'import_animation') {
@@ -844,7 +851,7 @@ it('waits for real avatar clips before dispatch and restores paths without the p
     modules: { contract: 'Use Board', files: [{ path: 'src/scripts/Control.ts', job: 'Control player' }] }
   }
   const events: string[] = []
-  const turn = await gameTurn([...asks([
+  const turn = await gameTurn([...newGame([
     ['plan_game', { ...plan, avatarMotions: [{ ...job, action: 'unknown' }] }],
     ['plan_game', { retry: true, avatarMotions: [job] }],
     ['plan_game', { retry: true, avatarMotions: [job] }], ['build', {}]
@@ -877,12 +884,17 @@ it('waits for real avatar clips before dispatch and restores paths without the p
   expect(design.source).not.toHaveProperty('avatarMotions')
 })
 
-it('keeps a new game read-only through a failed design and dispatches ready jobs on acceptance', async () => {
+it.each([
+  'Make a multiplayer game on a tropical island.',
+  'Build me a cozy farm where I grow and sell fruit.',
+  'Haceme una granja donde pueda cultivar y vender fruta.',
+  '果物を育てて売る小さな農場を作って。'
+])('keeps a new game read-only through a failed design and dispatches ready jobs on acceptance for "%s"', async text => {
   const sent: string[] = []
   const land: unknown[] = []
   const settings = { type: 'sceneSettings', fitArea: DESIGN.footprint }
   const modules = { contract: 'Use Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
-  const turn = await gameTurn([...asks([
+  const turn = await gameTurn([...newGame([
     ['scene_request', { request: { type: 'outline' } }],
     ['scene_request', { request: { type: 'batch', requests: [settings] } }],
     ['build_models', { style: 'oak', models: [{ into: 'Board', brief: 'Kitchen board', triangles: 100 }] }],
@@ -894,7 +906,7 @@ it('keeps a new game read-only through a failed design and dispatches ready jobs
     if (tool === 'scene_request' && object(args.request) && args.request.type === 'sceneSettings') land.push(args.request)
     if (tool === 'write_file') return JSON.stringify({ created: true })
     return answered(tool, args)
-  }, [], undefined, 'Make a multiplayer game on a tropical island.')
+  }, [], undefined, text)
   expect(land).toEqual([{ ...settings, landscapeTerrain: false, interior: true }])
   expect(turn.errors.filter(e => e.includes('accepted plan_game'))).toHaveLength(4)
   expect(turn.errors.filter(e => e.includes('ready modules'))).toHaveLength(1)
@@ -902,18 +914,69 @@ it('keeps a new game read-only through a failed design and dispatches ready jobs
   expect(sent.sort()).toEqual(['build', 'scene_request', 'scene_request', 'write_file'])
 })
 
-it('holds a prefab import until a treasure hunt has a shared design', async () => {
+it('holds an unclassified write and runs an import batched after a plan only once the plan passes', async () => {
   const sent: string[] = []
   const prefab = { action: 'import_prefab', ref: 'pickup' }
-  const plan = { ...DESIGN, world: 'existing', defer: { models: 'Use the catalog', modules: 'Need pickup parameters' } }
-  const turn = await gameTurn([...asks([
-    ['asset_request', prefab], ['plan_game', plan], ['asset_request', prefab]
-  ]), fauxAssistantMessage('Done.')], (tool, args) => {
-    sent.push(tool)
+  const plan = { ...DESIGN, parts: ['pickup'], world: 'existing', defer: { models: 'Use the catalog', modules: 'Need pickup parameters' } }
+  const turn = await gameTurn([
+    ...unclassified([['asset_request', prefab]]),
+    fauxAssistantMessage([fauxToolCall('plan_game', plan), fauxToolCall('asset_request', prefab)], { stopReason: 'toolUse' }),
+    fauxAssistantMessage('Done.')
+  ], async (tool, args) => {
+    if (args.action === 'search_prefabs') await new Promise(resolve => setImmediate(resolve))
+    sent.push(String(args.action))
     return answered(tool, args)
-  }, [], undefined, 'Make a pirate treasure hunt on a rocky cove.')
+  }, [], undefined, 'Buscá dos tesoros en una cala pirata.')
   expect(turn.errors).toEqual([expect.stringContaining('accepted plan_game')])
-  expect(sent).toEqual(['asset_request'])
+  expect(sent).toEqual(['search_prefabs', 'import_prefab'])
+})
+
+it('refuses to switch a rejected game to an edit or to use the previous design as the new plan', async () => {
+  const { place: _place, ...incomplete } = DESIGN
+  const calls: string[] = []
+  const previous = await gameTurn([...planning([['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')])
+  const revision = recordedDesign(previous.snapshot)!.revision!
+  const turn = await gameTurn([...newGame([
+    ['plan_game', incomplete],
+    ['write_file', { ...HUD[1], intent: 'edit' }],
+    ['plan_game', { revise: revision, look: 'painted' }], HUD,
+    ['plan_game', { retry: true, place: 'A sheltered garden', defer: { models: 'Use existing art', modules: 'Use kit' } }]
+  ]), fauxAssistantMessage('Waiting.')], (tool, args) => {
+    calls.push(tool)
+    return answered(tool, args)
+  }, previous.snapshot, undefined, 'Ahora quiero cultivar tomates.')
+  expect(recordedDesign(turn.snapshot)?.place).toContain('A sheltered garden')
+  expect(turn.errors).toEqual([
+    expect.stringContaining('- place:'), expect.stringContaining('intent'),
+    expect.stringContaining('full plan'), expect.stringContaining('accepted plan_game')
+  ])
+  expect(calls).toEqual([])
+})
+
+it('keeps planning read-only, then allows an edit in the same conversation without passing intent to the browser', async () => {
+  const faux = registerTestModel()
+  const modules = { contract: 'Use Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
+  faux.setResponses([
+    ...planning([['plan_game', { ...DESIGN, modules }], ['plan_game', DESIGN], HUD]), fauxAssistantMessage('Planned.'),
+    ...asks([HUD, ['build', {}]]), fauxAssistantMessage('Updated.')
+  ])
+  const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+  const params = { provider: 'claude' as const, model: 'test', text: 'Diseñame una cocina, solo el plan.' }
+  const calls: [string, Record<string, unknown>][] = []
+  const agent = await factory.create(params, async (tool, args) => {
+    calls.push([tool, args])
+    return answered(tool, args)
+  }, () => {})
+  try {
+    await agent.prompt(params)
+    const snapshot = agent.snapshot()
+    expect(calls).toEqual([])
+    expect(JSON.stringify(snapshot).match(/Planning is read-only/g)).toHaveLength(2)
+    expect(recordedDesign(snapshot)?.revision).toBe(designOf(DESIGN)?.revision)
+    await agent.prompt({ ...params, text: 'Ahora agregá el contador.' })
+    expect(calls[0]).toEqual(HUD)
+    expect(calls.map(([name]) => name)).toEqual(['write_file', 'build'])
+  } finally { agent.dispose() }
 })
 
 it('leaves an ordinary edit writable after the plan it recorded on its own is refused', async () => {
@@ -963,7 +1026,7 @@ it('holds the writers when an obstacle course can ship without a planned decisio
     defer: { models: 'Use existing objects' }
   }
   const calls: string[] = []
-  const turn = await gameTurn([...asks([['plan_game', course]]), fauxAssistantMessage('Waiting.')], (tool, args) => {
+  const turn = await gameTurn([...unclassified([['plan_game', course]]), fauxAssistantMessage('Waiting.')], (tool, args) => {
     calls.push(tool)
     return answered(tool, args)
   }, [], undefined, 'Build a colourful rooftop platform game where I collect three tokens, dodge moving obstacles, and reach the finish.')
@@ -982,13 +1045,13 @@ it('fits the whole journey before placing art and retries a failed fit without s
     defer: { modules: 'Use kit behaviors', surroundings: 'Existing coast and cliffs' }
   }
   const { models: _models, defer: _defer, ...outline } = trip
-  const planned = await gameTurn([...asks([['plan_game', outline]]), fauxAssistantMessage('Planned.')],
+  const planned = await gameTurn([...planning([['plan_game', outline]]), fauxAssistantMessage('Planned.')],
     answered, [], undefined, 'Plan a delivery game.')
   expect(planned.errors).toEqual([])
   expect(planned.writers).toBe(0)
 
   const calls: unknown[] = []
-  const turn = await gameTurn([...asks([
+  const turn = await gameTurn([...newGame([
     ['plan_game', trip], ['plan_game', { retry: true }], ...VALIDATED_GAME.slice(2)
   ]), fauxAssistantMessage('Done.')], (tool, args) => {
     if (tool === 'scene_request' && object(args.request)) {
@@ -1017,7 +1080,7 @@ it('keeps fixed land free of automatic parcel edits', async () => {
   }
   const fixed = { ...DESIGN, footprint: { ...DESIGN.footprint, fit: false },
     modules: { contract: 'Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }, defer: { models: 'Existing art' } }
-  const turn = await gameTurn([...asks([['plan_game', fixed]]), fauxAssistantMessage('Done.')], editor, [], undefined, 'Make a game on this land.')
+  const turn = await gameTurn([...newGame([['plan_game', fixed]]), fauxAssistantMessage('Done.')], editor, [], undefined, 'Make a game on this land.')
   expect(turn.errors).toEqual([])
   expect(JSON.stringify(turn.snapshot)).toContain('Keep the existing parcels')
   expect(requests).not.toContainEqual(expect.objectContaining({ type: 'sceneSettings' }))
@@ -1289,7 +1352,7 @@ it('stops the model writers when the turn reaches its limit, so the reply does n
   } finally { agent.dispose() }
 }, 4000)
 
-const EDIT = fauxToolCall('edit_file', { path: 'src/scripts/hud.tsx', old: 'left', new: 'right' })
+const EDIT = fauxToolCall('edit_file', { intent: 'edit', path: 'src/scripts/hud.tsx', old: 'left', new: 'right' })
 const PAUSED = { kind: 'error', turnId: 'one', message: 'The turn read as much as one turn can hold.', resumable: true }
 const DONE = { kind: 'done', turnId: 'one', ok: true }
 
@@ -1596,7 +1659,7 @@ it('rejects a missing location before starting either writer', async () => {
 it('checks actions in interactive districts even without a game plan', async () => {
   const request = { type: 'buildModel', into: 'Terrain', district: { seed: 42, weather: 'rain' } }
   const checks: unknown[] = []
-  await gameTurn([...asks([['scene_request', { request }], ['build', {}]]), fauxAssistantMessage('Built.')], (name, args) => {
+  await gameTurn([...scenery([['scene_request', { request }], ['build', {}]]), fauxAssistantMessage('Built.')], (name, args) => {
     if (name === 'scene_request') return JSON.stringify({ art: request.district, spawnApplied: true })
     if (name === 'build') checks.push(args.reviewMotion)
     return answered(name, args)
@@ -1619,7 +1682,7 @@ it('stands the pieces designed for a custom world on its free spots once, also a
     return JSON.stringify({ results: requests.map((_, i) => ({ ok: true, result: { id: String(512 + i) } })) })
   }
   const request = { type: 'buildModel', into: 'Terrain', district: art }
-  const turn = await gameTurn([...asks([['scene_request', { request }], ['build_models', kit]]), fauxAssistantMessage('Built.')], browser)
+  const turn = await gameTurn([...scenery([['scene_request', { request }], ['build_models', kit]]), fauxAssistantMessage('Built.')], browser)
   expect(turn).toMatchObject({ writers: 2, errors: [] })
   expect(placed.filter(p => p.name.startsWith('Spire')).map(p => p.components.Transform.position.x)).toEqual([10, 50])
   const scale = placed.find(p => p.name === 'Spire 2')?.components.Transform
@@ -1760,7 +1823,7 @@ it('builds the designed game world once before the first art order, including on
   const { world: _world, ...base } = DESIGN
   const draft = { ...base, palette, direction, footprint: { width: 128, depth: 128 }, areas, models: [cart], defer: { modules: 'Kit' } }
   const events: string[] = []
-  const turn = await gameTurn([...asks([
+  const turn = await gameTurn([...newGame([
     ['plan_game', draft],
     ['plan_game', { retry: true, world, models: [cart, { into: 'Berry canopy', site: 'trees', brief: 'Rounded strawberry crowns' }] }],
     ...VALIDATED_GAME.slice(2)
@@ -1825,11 +1888,11 @@ it('keeps a world plan read-only until building and does not replace edited terr
     }
     return answered(tool, args)
   }
-  const advice = await gameTurn([...asks([['plan_game', plan]]), fauxAssistantMessage('Planned.')], editor, [], undefined, 'Plan a horror game.')
+  const advice = await gameTurn([...planning([['plan_game', plan]]), fauxAssistantMessage('Planned.')], editor, [], undefined, 'Plan a horror game.')
   expect(advice.errors).toEqual([])
   expect(seen).toEqual([])
   const jobs = { models: [{ into: 'Gate', at: [12, 0, 10], brief: 'Bent iron', surroundings: true }], defer: { modules: 'Kit' } }
-  const turn = await gameTurn([...asks([
+  const turn = await gameTurn([...newGame([
     ['plan_game', { ...plan, ...jobs, world: { ...world, sky: { zenith: '#10102c' } } }],
     ['plan_game', { retry: true, world }],
     ['plan_game', { retry: true, world: 'existing' }], ...VALIDATED_GAME.slice(2)
@@ -1844,7 +1907,7 @@ it('keeps playable work and reports just the failed sky when a small map has no 
   const areas = [{ name: 'Gate', x: 8, z: 8, radius: 8, height: 0, landmark: 'Iron gate', introduces: 'Ring the bell', mood: 'Fog' }]
   const models: Asked[1][] = [{ into: 'Bell', at: [12, 0, 10], brief: 'Bent iron' }, { into: 'Ash', site: 'trees', brief: 'Twisted trees' }]
   const plan = { ...DESIGN, areas, models, world, footprint: { width: 16, depth: 16 }, defer: { modules: 'Kit' } }
-  const turn = await gameTurn([...asks([['plan_game', plan], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Stopped.')], (tool, args) => {
+  const turn = await gameTurn([...newGame([['plan_game', plan], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Stopped.')], (tool, args) => {
     if (tool === 'scene_request' && object(args.request) && args.request.district) {
       return JSON.stringify({ art: args.request.district, sites: { trees: 0 }, spawnApplied: true,
         error: 'Sky update interrupted', pending: ['Scene light'], retry: [{ type: 'sceneLight', sky: world.sky }] })
