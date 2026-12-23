@@ -659,9 +659,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   if (detail !== undefined && detail !== 'high') throw new Error('buildModel detail must be "high" or omitted.')
   const buildStarted = performance.now()
   const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail)
-  const { bytes, info, sourceTextures, reducedFrom } = await prepareModelExport(raw, detail, signal)
+  const { bytes, info, sourceTextures } = await prepareModelExport(raw, detail, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
-  if (reducedFrom) notes.push(`Reduced the mesh from ${reducedFrom} to ${info.triangles} triangles. The source script is unchanged.`)
   if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')
   checkExport(info.clipDetails ?? [], warnings)
   // the only files a built model may point at are the shared materials written beside it

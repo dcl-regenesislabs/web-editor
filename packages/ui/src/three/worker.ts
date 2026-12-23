@@ -23,7 +23,7 @@ import { libraryProjection, externalizeLibraryImages, grainUVs } from './library
 import { expandVectorTracks } from './vector-tracks'
 import { geometryAudit, supplyMissingUVs } from './geometry-audit'
 import { keepUVs, lathe, rock, seededRandom, tube } from './model-geometry'
-import { foliage, leafMaterial, leavesFor, scatteredTree, scatteredTreeSize, tree, treeKind, type TreeOptions } from './model-nature'
+import { foliage, leafMaterial, leavesFor, scatteredTreeSize, tree, treeKind, type TreeOptions } from './model-nature'
 import { terrainTheme, type TerrainColor } from './terrain-themes'
 import { terrain, type TerrainOptions } from './model-terrain'
 import { palette } from './model-palette'
@@ -187,12 +187,12 @@ const addons = {
       lava: new THREE.MeshStandardMaterial({ color: '#ff5a1f', emissive: colors.lava ?? '#ff4a10', emissiveIntensity: 2.5 }),
       foam: foamMaterial(),
       haze: hazeMaterial(colors.horizon ?? (edge === 'sea' ? '#cfe6ee' : '#d9d4c8')),
-      tree: (o, triangles) => {
+      tree: (o) => {
         trunk ??= libraryMaterial('bark', { color: theme?.bark })
         leaves ??= kind === 'broadleaf' ? leafMaterial(theme?.leaves, 'sprig') : leavesFor(kind, theme?.leaves)
-        const variant = scatteredTree({
+        const variant = tree({
           ...o, kind, width: o.width * canopyWidth, height: o.height * tall, trunkMaterial: trunk, leafMaterial: leaves
-        }, triangles)
+        })
         mergeStatic(variant, [], 2)
         return variant
       }

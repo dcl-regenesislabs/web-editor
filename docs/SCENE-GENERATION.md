@@ -181,18 +181,17 @@ things go:
 
 | `site` | Placed on | Told to the writer |
 |---|---|---|
-| `lots` | every building lot, facing the path | footprint, copies, triangles |
-| `trees` | open ground, clear of the paths and the view to the landmark | copies, triangles |
-| `lamps` | alternating sides of the path | copies, triangles |
-| `cover` | all open ground, as one merged model through `addons.strew` | triangles |
+| `lots` | every building lot, facing the path | footprint and copy count |
+| `trees` | open ground, clear of the paths and the view to the landmark | copy count |
+| `lamps` | alternating sides of the path | copy count |
+| `cover` | all open ground, as one merged model through `addons.strew` | clump size and variety |
 
-Pieces that share a site split its spots. Each kind of piece gets a share of the scene's triangle budget
-(10,000 per parcel) after the ground; `triangles` on a model overrides it. The shares are
-the same whether the kit is ordered in one call or several. A site takes one set of pieces:
-refine them through their saved scripts, or place more with `at`.
+Pieces that share a site split its spots. Placement preserves the authored geometry.
+Specify `triangles` only for a creator-requested delivery target. Each site takes one
+set of pieces. Refine them through their saved scripts or place more with `at`.
 
 For cover, the writer defines a top-level `variants` array of small groups.
-The editor appends the scatter call with the saved map, seed and triangle allowance.
+The editor appends the scatter call with the saved map, seed and any requested triangle target.
 Reuse materials between variants so compatible pieces can share one mesh.
 Each copy counts its actual triangles, including back faces on double-sided materials.
 

@@ -206,8 +206,8 @@ it('scopes high detail to the requested model and still delivers an explicit tri
   const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'order', name: 'build_models', arguments: order })
   await builds.tool.execute('order', args, undefined, undefined, {} as never)
   await builds.settled()
-  expect(write.mock.calls[0][0][0].text).toContain('400000 triangles')
-  expect(write.mock.calls[1][0][0].text).not.toContain('400000 triangles')
+  expect(write.mock.calls[0][0][0].text).toContain('32 materials, 24 custom textures')
+  expect(write.mock.calls[1][0][0].text).not.toContain('32 materials, 24 custom textures')
   expect(call.mock.calls.map(([, args]) => args.request)).toEqual([
     { type: 'buildModel', into: 'Range', code: 'root.add(mesh)', detail: 'high' },
     { type: 'optimizeModel', into: master.id, source: master.model, triangles: 120000 },
@@ -279,7 +279,17 @@ it('builds a focal asset without an allocation, keeps the first accepted export 
   expect(report).not.toContain('OVER its share')
 })
 
-it.each([null, '1500', 49, 80.5, 100001])('rejects an invalid explicit triangle allocation %s before starting writers', async (triangles) => {
+it('accepts an explicit delivery target above both former triangle limits', async () => {
+  const call = vi.fn(async () => built)
+  const builds = createModelBuilds({ write: async () => ({ text: 'root.add(mesh)', usage }), call })
+  const args = { style: 'Enamel.', models: [{ into: 'Tray', brief: 'A baking tray.', triangles: 480_000 }] }
+  const input = validateToolArguments(builds.tool, { type: 'toolCall', name: 'build_models', id: 'call', arguments: args })
+  await builds.tool.execute('call', input, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(call).toHaveBeenCalledTimes(1)
+})
+
+it.each([null, '1500', 49, 80.5, Number.MAX_SAFE_INTEGER + 1])('rejects an invalid explicit triangle allocation %s before starting writers', async (triangles) => {
   const write = vi.fn<ModelWriter>()
   const builds = createModelBuilds({ write, call: vi.fn(async () => built) })
   await expect(builds.tool.execute('call', {

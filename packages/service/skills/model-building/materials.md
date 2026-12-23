@@ -82,8 +82,9 @@ slots in use would lose a gameplay cue without improving the reported count. For
 start with hidden faces and subdivisions the gameplay camera cannot resolve. Check the affected
 metric in the revised export and include repeated objects when estimating scene cost.
 
-The default browser build accepts 100,000 triangles, 16 materials, 16 custom textures,
-1024 px per side and a 20 MiB GLB. Explicit high detail accepts 400,000 triangles,
+Triangle counts are advisory. Keep the authored mesh unless the creator requests a reduction.
+The default browser build accepts 16 materials, 16 custom textures,
+1024 px per side and a 20 MiB GLB. Explicit high detail accepts
 32 materials, 24 custom textures and a 50,000,000-byte GLB.
 
 Use power-of-two textures up to 1024 px per side in both modes. Reserve larger high-detail

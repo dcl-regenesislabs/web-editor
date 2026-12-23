@@ -35,7 +35,7 @@ export interface RigNode {
 export type ThreeRequest =
   // name: the model's, which its unnamed parts are named after
   | { kind: 'build'; code: string; name: string; surface?: WorkSurface; detail?: ModelDetail; avatar?: RigNode[] }
-  | { kind: 'optimize'; bytes: ArrayBuffer; ratio: number; detail?: ModelDetail; fit?: boolean }
+  | { kind: 'optimize'; bytes: ArrayBuffer; ratio: number; detail?: ModelDetail }
   | { kind: 'preview'; bytes: ArrayBuffer; files: Record<string, ArrayBuffer> }
   // the preview: a canvas the worker draws on, and the model's bytes
   // files: what the model points at, by the uri it uses (a built model's shared materials)

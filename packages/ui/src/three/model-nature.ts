@@ -115,66 +115,11 @@ export function tree(options: TreeOptions): THREE.Group {
   return fitted(KINDS[kind].build(options), width, height)
 }
 
-export function scatteredTree(options: TreeOptions, triangles: number): THREE.Group {
-  const { width = 3.4, height = 5, branches = 5, leaves = 110, kind = 'broadleaf' } = options
-  let result: THREE.Group
-  if (kind === 'palm') result = palm(options, triangles)
-  else if (kind === 'conifer') result = conifer(options, triangles)
-  else if (kind === 'cactus') result = cactus(options, triangles)
-  else {
-    // Full limbs cost 252 faces each. Reserve the trunk, roots and two sides of each leaf.
-    const fixed = (kind === 'bare' ? 512 : 608) + 252 * branches
-    const cards = Math.min(leaves, Math.floor((triangles - fixed) / 4))
-    if (kind === 'bare' ? triangles >= fixed : cards >= branches * 12)
-      return tree({ ...options, leaves: Math.max(cards, branches * 6) })
-    result = woodland(options, triangles)
-  }
-  return fitted(result, width, height)
-}
-
-function woodland({ width = 3.4, height: h = 5, kind, trunkMaterial, leafMaterial, seed }: TreeOptions, triangles: number) {
-  const rng = seededRandom(seed)
-  const root = new THREE.Group()
-  const lean = h * (rng() - 0.5) * 0.15
-  const trunk = (t: number): Point3 => [lean * t * t, t * h, 0]
-  root.add(new THREE.Mesh(tube({
-    points: [trunk(0), trunk(0.11), trunk(0.6), trunk(0.95)],
-    radii: [h * 0.054, h * 0.032, h * 0.019, h * 0.002], segments: 7, sides: 6
-  }), trunkMaterial))
-  const limbs = Math.min(8, Math.max(4, Math.floor(triangles / 110)))
-  const bare = kind === 'bare'
-  const cards = Math.max(4, Math.floor((triangles - 96 - limbs * 24) / (4 * (limbs + 1))))
-  for (let i = 0; i < limbs; i++) {
-    const angle = i * 2.4 + rng() * 0.4
-    const t = i / limbs
-    const start = trunk(0.3 + t * 0.48)
-    const reach = width * (0.48 - 0.17 * t) * (0.8 + rng() * 0.3)
-    const rise = h * (0.12 + rng() * 0.11)
-    const at = (f: number, y: number): Point3 => [
-      start[0] + Math.cos(angle) * reach * f, start[1] + rise * y, Math.sin(angle) * reach * f
-    ]
-    const branch = [start, at(0.55, 0.32), at(1, 1)]
-    root.add(new THREE.Mesh(tube({ points: branch, radii: [h * 0.015, h * 0.009, h * 0.001], segments: 3, sides: 4, capped: false }), trunkMaterial))
-    if (bare) {
-      for (const side of [-1, 1]) {
-        const [x, y, z] = at(0.82, 1.22)
-        const tip: Point3 = [x - side * Math.sin(angle) * width * 0.17, y, z + side * Math.cos(angle) * width * 0.17]
-        root.add(new THREE.Mesh(tube({ points: [branch[1], tip], radii: [h * 0.006, h * 0.0008], segments: 2, sides: 3, capped: false }), trunkMaterial))
-      }
-    } else {
-      root.add(new THREE.Mesh(foliage({ path: [at(0.37, 0.22), ...branch.slice(1)], leaves: cards, leafLength: h * 0.21, seed: Math.floor(rng() * 1e7) }), leafMaterial))
-    }
-  }
-  if (!bare) root.add(new THREE.Mesh(foliage({ path: [trunk(0.72), trunk(0.95)], leaves: cards, leafLength: h * 0.18, seed }), leafMaterial))
-  return root
-}
-
 function broadleaf({ height = 5, width = 3.4, branches = 9, leaves, seed = 1, trunkMaterial, leafMaterial }: TreeOptions, bare: boolean): THREE.Group {
   count(branches, 'branches', 3, 16)
-  // Reserve trunk, roots, leader leaves and each branch before allocating two-sided foliage.
-  const maximum = Math.min(1500, Math.floor((MODEL_BUDGET.triangles - 608 - branches * 252) / 4))
-  leaves ??= Math.min(1200, maximum)
-  if (!bare) count(leaves, 'leaves', branches * 6, maximum)
+  // Reserve the trunk, roots and branches when choosing a default leaf count.
+  leaves ??= Math.min(1200, Math.floor((MODEL_BUDGET.triangles - 608 - branches * 252) / 4))
+  if (!bare) count(leaves, 'leaves', branches * 6, 1500)
   const random = seededRandom(seed)
   const root = new THREE.Group()
   const bendX = (random() - 0.5) * height * 0.09, bendZ = (random() - 0.5) * height * 0.09
@@ -240,11 +185,10 @@ function fitted(root: THREE.Group, width: number, height: number): THREE.Group {
 }
 
 // a leaning ringed trunk under a crown of drooping fronds
-function palm({ height = 6, seed = 1, trunkMaterial, leafMaterial }: TreeOptions, triangles = Infinity): THREE.Group {
+function palm({ height = 6, seed = 1, trunkMaterial, leafMaterial }: TreeOptions): THREE.Group {
   const random = seededRandom(seed)
   const root = new THREE.Group()
-  const segments = triangles < 1984 ? 9 : 24
-  const leaflets = Math.max(4, Math.min(22, Math.floor((triangles - (segments + 1) * 16) / 72)))
+  const segments = 24, leaflets = 22
   const lean = (0.12 + random() * 0.1) * height, turn = random() * Math.PI * 2
   const trunkAt = (t: number): Point3 => [Math.cos(turn) * lean * t * t, height * t, Math.sin(turn) * lean * t * t]
   root.add(new THREE.Mesh(tube({
@@ -296,12 +240,12 @@ function frond(path: Point3[], length: number, leaflets: number): THREE.BufferGe
 }
 
 // tiers of drooping boughs that narrow to a spire
-function conifer({ height = 7, seed = 1, trunkMaterial, leafMaterial }: TreeOptions, triangles = Infinity): THREE.Group {
+function conifer({ height = 7, seed = 1, trunkMaterial, leafMaterial }: TreeOptions): THREE.Group {
   const random = seededRandom(seed)
   const root = new THREE.Group()
   root.add(new THREE.Mesh(tube({ points: [[0, 0, 0], [0, height * 0.5, 0], [0, height, 0]], radii: [height * 0.035, height * 0.02, height * 0.003], segments: 8, sides: 8 }), trunkMaterial))
   const tiers = 6
-  const leaves = Math.max(2, Math.min(14, Math.floor((triangles - 144) / 120)))
+  const leaves = 14
   for (let tier = 0; tier < tiers; tier++) {
     const t = tier / tiers
     const y = height * (0.18 + t * 0.74)
@@ -311,17 +255,17 @@ function conifer({ height = 7, seed = 1, trunkMaterial, leafMaterial }: TreeOpti
       const angle = i / boughs * Math.PI * 2 + tier * 0.7 + random() * 0.3
       const out = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle))
       const path = [0.05, 0.5, 1].map((k) => new THREE.Vector3(0, y - reach * 0.35 * k * k, 0).addScaledVector(out, reach * k).toArray())
-      root.add(new THREE.Mesh(foliage({ path, leaves, leafLength: height * 0.1 * Math.sqrt(14 / leaves), seed: Math.floor(random() * 2147483647) }), leafMaterial))
+      root.add(new THREE.Mesh(foliage({ path, leaves, leafLength: height * 0.1, seed: Math.floor(random() * 2147483647) }), leafMaterial))
     }
   }
   return root
 }
 
 // a column with arms that bend up, skinned with the leaf material (a plain green one, not leaf cards)
-function cactus({ height = 3, seed = 1, leafMaterial }: TreeOptions, triangles = Infinity): THREE.Group {
+function cactus({ height = 3, seed = 1, leafMaterial }: TreeOptions): THREE.Group {
   const random = seededRandom(seed)
   const root = new THREE.Group()
-  const segments = Math.max(5, Math.min(12, Math.floor(triangles / 68) - 1))
+  const segments = 12
   const r = height * 0.08
   root.add(new THREE.Mesh(tube({ points: [[0, 0, 0], [0, height * 0.5, 0], [0, height * 0.97, 0], [0, height, 0]], radii: [r, r, r * 0.8, r * 0.2], segments, sides: 10 }), leafMaterial))
   const arms = 1 + Math.floor(random() * 3)

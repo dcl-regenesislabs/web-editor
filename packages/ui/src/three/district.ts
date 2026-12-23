@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { districtLamps, districtSample, laneDistance, planDistrict, type DistrictPlan, type DistrictLayer, type DistrictSpec } from '@dcl-editor/contract'
-import { STREW_TRIANGLES } from '../../../contract/src/model-budget'
+import { HIGH_DETAIL_GLB_BYTES } from './protocol'
 import { craft } from './craft'
 import { architecture, type Surface } from './district-architecture'
 import { bounded, count, seededRandom, type Point3 } from './model-geometry'
@@ -278,7 +278,7 @@ export function strew(root: T.Group, variants: T.Object3D[], input: unknown, opt
   const plan = planDistrict(input)
   count(variants.length, 'strewn variants', 1, 8)
   const wanted = count(options.count ?? 400, 'strewn copies', 1, 3000)
-  const limit = count(options.triangles ?? 24000, 'strewn triangles', 50, STREW_TRIANGLES)
+  const limit = options.triangles === undefined ? Infinity : count(options.triangles, 'strewn triangles', 50, Number.MAX_SAFE_INTEGER)
   const seed = count(options.seed ?? 0, 'strewn seed', 0, 2147483647)
   const parts = variants.map((variant) => {
     variant.removeFromParent()
@@ -361,10 +361,12 @@ export function strew(root: T.Group, variants: T.Object3D[], input: unknown, opt
       batches.set(key, batch)
     }
   })
+  let totalBytes = 0
   for (const { material, pieces } of batches.values()) {
     const vertices = pieces.reduce((sum, p) => sum + p.geometry.getAttribute('position').count * p.copies.length, 0)
     const indices = pieces.reduce((sum, p) => sum + (p.geometry.index?.count ?? p.geometry.getAttribute('position').count) * p.copies.length, 0)
-    if (vertices > STREW_TRIANGLES * 3) throw Error('Remove unused vertices from the strewn variants.')
+    totalBytes += vertices * (pieces[0].geometry.hasAttribute('uv') ? 32 : 24) + indices * (vertices < 65536 ? 2 : 4)
+    if (totalBytes > HIGH_DETAIL_GLB_BYTES) throw Error('The strewn geometry exceeds the browser build size. Use fewer copies or simpler variants.')
     const position = new Float32Array(vertices * 3)
     const normal = new Float32Array(position.length)
     const uv = pieces[0].geometry.hasAttribute('uv') ? new Float32Array(vertices * 2) : undefined
