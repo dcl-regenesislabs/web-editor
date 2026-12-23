@@ -190,7 +190,9 @@ describe('assistant tool bridge', () => {
     connection.close()
   })
 
-  it.each([[true, false], [false, false], [false, true]])('checks custom terrain support (%s) before writing (batch %s)', async (supportsGameWorld, batch) => {
+  it.each([
+    [true, false, false], [false, false, false], [false, true, false], [false, true, true]
+  ])('checks terrain support (%s) before writing (batch %s, encoded %s)', async (supportsGameWorld, batch, encoded) => {
     const calls: string[] = []
     let failure = ''
     const connection = createConnection({
@@ -208,7 +210,7 @@ describe('assistant tool bridge', () => {
             const district = { setting: 'landscape', custom: { ground: '#224422' }, map: {} }
             const terrain = { type: 'buildModel', into: 'Terrain', district }
             const request = batch ? { type: 'batch', requests: [terrain] } : terrain
-            try { await call('scene_request', { request }) }
+            try { await call('scene_request', { request: encoded ? JSON.stringify(request) : request }) }
             catch (error) { failure = String(error) }
           },
           abort: async () => {}, dispose: () => {}, snapshot: () => [], takeUsage: () => ({ cost: 0 })

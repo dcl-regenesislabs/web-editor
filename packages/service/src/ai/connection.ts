@@ -223,6 +223,9 @@ function parseMemory(value: unknown): MemoryRef | null | undefined {
 
 // Older tabs silently replace a custom landscape with a preset settlement.
 function needsGameWorld(request: unknown): boolean {
+  if (typeof request === 'string') {
+    try { request = JSON.parse(request) } catch { return false }
+  }
   const items: unknown[] = object(request) && request.type === 'batch' && Array.isArray(request.requests) ? request.requests : [request]
   return items.some(item => object(item) && item.type === 'buildModel' && object(item.district) &&
     (item.district.custom !== undefined || item.district.map !== undefined))
