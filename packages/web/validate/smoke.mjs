@@ -128,9 +128,9 @@ function packedSceneFiles() {
       return [name, Buffer.from(JSON.stringify(scene, null, 2))]
     }
     if (name === 'src/index.ts') return [name, Buffer.from(`import { marker } from 'smoke-dep'
-import { rideFrame } from './scripts/runtime/ride'
+import { createMovementClock, rideFrame } from './scripts/runtime/ride'
 import { playAction } from './scripts/runtime/avatarAction'
-console.log(marker, rideFrame(45), playAction)
+console.log(marker, rideFrame(45), createMovementClock(), playAction)
 ${bytes.toString()}`)]
     return [name, bytes]
   })
@@ -864,7 +864,7 @@ async function checkGuestEditor() {
     }, slug)
   const [packedId] = await page.evaluate(() => window.__idsOf('Packed scene'))
   const online = await bundleOf(packedId)
-  assert.ok(online.text.includes('function rideFrame(') && online.text.includes('function playAction('),
+  assert.ok(online.text.includes('function rideFrame(') && online.text.includes('function createMovementClock(') && online.text.includes('function playAction('),
     'the first browser build includes both imported avatar helpers')
   assert.ok(online.text.includes('marker-of-the-smoke:') && online.text.includes('leaf-of-the-smoke'), 'the bundle holds the package and the package it depends on')
   const lock = JSON.parse(await page.evaluate(async (id) => {
