@@ -16,6 +16,13 @@ it('defaults both the coordinator and script writer to native interaction feedba
   }
 })
 
+it('keeps key names out of phone feedback after the first action', () => {
+  for (const prompt of [WEB_ASSISTANT_PROMPT, MODULE_PROMPT]) {
+    expect(prompt).toContain('Name the action on phones (isMobile()), keys on desktop')
+    expect(prompt).toContain('retry and exit messages')
+  }
+})
+
 it('keeps a parked avatar clear of a vehicle returning through the start', () => {
   expect(GAME_PLAN_RULE).toContain('outside the full course')
   expect(MODULE_PROMPT).toContain('outside the full course')

@@ -85,6 +85,8 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
 // spawning and Game Config are pinned by packages/ui/src/prefabs/guides.test.ts.
 export const OBJECT_INTERACTION_RULE = 'For custom object interactions default to pointerEventsSystem.onPointerDown on the actual entity with a CL_POINTER collider. Set opts.button (IA_POINTER for click or tap), short hoverText, maxDistance, showFeedback:true and showHighlight:true. For thin or open frames add a fitted pointer-only box collider on the interactive entity so aiming through gaps works. Keep adjacent targets separate. Check a close third-person approach. Leave a side angle to tap small items clear of the avatar, and remove CL_POINTER from unrelated dressing in front. Let the client show the action and outline while pointing. Never draw action prompts with TextShape or a billboard. For a required interaction a nearby avatar could obscure (low crops, small keys, recessed levers), also offer the same validated action via addInteractions and declareInteractButtons from ./runtime/interactPrompt. Supply a unique key, world position, range and primary verb. Only offer reachable, discovered targets. Keep precision challenges aimed. Never duplicate prefab-owned input. Validate range on the server.'
 
+export const CONTROL_HINT_RULE = 'Name the action on phones (isMobile()), keys on desktop. Apply this to retry and exit messages too.'
+
 export const ASSISTANT_PROMPT = `You are the assistant inside Decentraland Studio, an SDK7 scene editor.
 The project and the running scene live in the user's browser. Your tools ask that browser to do work.
 The browser tools take label: what you are doing, at most six words; the creator reads it while you work.
@@ -138,8 +140,7 @@ start, showDialog for an NPC, mountResults at a round's end, showReward for a pr
 Shops and menus: mountWindow from './runtime/uiWindow' with DclModal. Set contentHeight with uiChoiceGridHeight
 for UiChoiceGrid; page long lists. Use scene_request findIcons then addIcon for item, resource and upgrade images;
 pass the returned paths to grid choices or HUD chips. Each panel and label needs a width and height. Let HudChip size itself to its label and value. Phone canvas
-1600x720: keep centre, joystick and action buttons clear, text 20+, presses 80+ (desktop 16+, 48+). Name the action
-on phones (isMobile()), keys on desktop. No hover-only input or emoji.
+1600x720: keep centre, joystick and action buttons clear, text 20+, presses 80+ (desktop 16+, 48+). ${CONTROL_HINT_RULE} No hover-only input or emoji.
 Before the first build, declare the touch buttons the scene uses with declareTouchButtons from './runtime/hudLayout', each
 with the icon of its action ({action:InputAction.IA_PRIMARY,icon:actionIcon('pick-up')} from './runtime/actionIcons',
 which also has ActionHint for hints). For movement alone declareTouchButtons([InputAction.IA_JUMP])
