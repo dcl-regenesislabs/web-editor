@@ -23,13 +23,21 @@ defines the choices. A held chopping action names its Work Station in the
 plan. Placement sets its work animation and the station plays it while the
 player works. A timed cooker can run without an avatar.
 
-For a ride, `bindings.locomotion` lists action IDs and the gear target, for
-example `{ actions: ['cruise', 'turn'], gear: 'Deck' }`. Each ID uses
-`avatar: 'clip'` and `playback: 'movement'`. The gear builder gets the foot
-contacts. The controller animates the local player's avatar, including
-wearables, and restores ordinary movement on exit. A clip on the deck alone
-cannot satisfy this check. The build also flags unconditional avatar hiding
-in a modifier area when the game uses player movement clips.
+Each physical action in `bindings.actions` defaults to `avatar: 'clip'` when
+building a game. Pair its ID with one `avatarMotions` job. Choose playback
+from what the player does, regardless of theme.
+
+| Action | Playback |
+| --- | --- |
+| Control custom movement or hold a stance during it | `movement` on the player's avatar |
+| Reach down to pick up a stone | `emote` for a full-body action |
+| Throw while walking | `emote` with `upperBody: true` |
+| Ordinary travel, menus or automatic world events | Use `avatar: 'walk'`, `'ui'` or `'world'` respectively, without a job |
+
+Use `tool` for equipment. The equipment builder gets the contact points.
+A prop clip alone cannot animate the player. The build also flags unconditional
+avatar hiding in a modifier area when the game uses player movement clips.
+Old plans can retain `native` on edits.
 
 For a custom action such as pulling a lever, the assistant supplies an importable
 catalog reference or writes a pose script. The planner resolves the GLB before

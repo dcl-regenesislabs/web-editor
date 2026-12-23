@@ -704,7 +704,7 @@ const DESIGN = {
     mastery: 'Prepare the next order while keeping two soups off the boil.',
     action: 'chop'
   },
-  bindings: { owner: 'server', locomotion: 'onFoot', targets: ['Board'], actions: [{ id: 'chop', target: 'Board', input: 'hold', result: 'slice', via: 'work-station', avatar: 'chop', motion: 'knife stroke', contact: 'board height', feedback: 'tap on contact', cancel: 'release' }] },
+  bindings: { owner: 'server', targets: ['Board'], actions: [{ id: 'chop', target: 'Board', input: 'hold', result: 'slice', via: 'work-station', avatar: 'chop', motion: 'knife stroke', contact: 'board height', feedback: 'tap on contact', cancel: 'release' }] },
   game: '"Mercado Rush": a street-food stall in a covered market at midday, run by 1 to 4 cooks. Everything is built from market things: counters are stacked fruit crates with a painted plank on top, stoves are cut oil drums with a grill, the sink is an enamel basin on a crate, the serving window is a striped awning with a brass bell.',
   look: 'Three colours and nothing else: chili red, market teal, cream. One material: hand-painted wood with a lighter stripe along every top edge. Every station is one family: same crate base, same plank top, same stripe, and a painted sign on its front with an icon of what it does. Stations are 2.4 m wide and 1.1 m tall so they read from the game camera; food on a counter is 0.5 m or larger. No text lying on the floor: words live on the signs and on the screen.',
   place: 'A covered market hall: a chequered red and cream tile floor, teal fruit stalls closing every side, striped red and cream awnings with hanging lamps overhead. The camera looks down from the south and frames the whole stall.',
@@ -855,7 +855,7 @@ it('waits for real avatar clips before dispatch and restores paths without the p
   const path = 'animations/kneel-20134a21_emote.glb'
   const job = { action: 'chop', name: 'Kneel', playback: 'movement', loop: true, code: 'pose(0,{});pose(1,{})' }
   const plan = {
-    ...DESIGN, bindings: { ...DESIGN.bindings, locomotion: { actions: ['chop'] }, actions: [{ ...DESIGN.bindings.actions[0], avatar: 'clip' }] }, avatarMotions: [job], defer: { models: 'Keep existing equipment' },
+    ...DESIGN, bindings: { ...DESIGN.bindings, actions: [{ ...DESIGN.bindings.actions[0], avatar: 'clip' }] }, avatarMotions: [job], defer: { models: 'Keep existing equipment' },
     modules: { contract: 'Use Board', files: [{ path: 'src/scripts/Control.ts', job: 'Control player' }] }
   }
   const events: string[] = []
@@ -883,6 +883,7 @@ it('waits for real avatar clips before dispatch and restores paths without the p
   expect(turn.moduleBriefs).toHaveLength(1)
   expect(turn.moduleBriefs[0]).toContain(path)
   expect(turn.moduleBriefs[0]).toContain('AvatarMovement.createOrReplace(engine.PlayerEntity')
+  expect(turn.moduleBriefs[0]).toContain('clock.advance(dt, simulate)')
   expect(turn.moduleBriefs[0]).toContain('...rideFrame(heading, downhill, bank)')
   expect(turn.moduleBriefs[0]).toContain('mountGear(visual, localOffset)')
   expect(turn.moduleBriefs[0]).toContain('ride.ts')
@@ -1029,7 +1030,7 @@ it('holds the writers when an obstacle course can ship without a planned decisio
   const course = {
     ...old, game: 'Collect three tokens and reach the arch', loop: 'Jump the same gap and sweeper each time',
     footprint: { width: 64, depth: 64 },
-    bindings: { owner: 'local', locomotion: 'onFoot', targets: ['Gate'], actions: [{ id: 'pass', target: 'Gate', via: 'Rules', input: 'run', result: 'finish', avatar: 'native' }] },
+    bindings: { owner: 'local', targets: ['Gate'], actions: [{ id: 'pass', target: 'Gate', via: 'Rules', input: 'run', result: 'finish', avatar: 'walk' }] },
     modules: { contract: 'Use Gate', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] },
     defer: { models: 'Use existing objects' }
   }

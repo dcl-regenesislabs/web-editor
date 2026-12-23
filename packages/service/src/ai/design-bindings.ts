@@ -11,21 +11,17 @@ export const BINDINGS = Type.Object({
   owner: Type.Union([Type.Literal('local'), Type.Literal('server')]),
   targets: Type.Array(name, { uniqueItems: true, description: 'Exact scene, model or actor names including any equipment.' }),
   starter: Type.Optional(name),
-  locomotion: Type.Optional(Type.Union([
-    Type.Literal('onFoot'), Type.Literal('remote'),
-    Type.Object({
-      actions: Type.Array(name, { minItems: 1, uniqueItems: true, description: 'IDs of all player stances or moves. One avatar:clip and movement job per ID.' }),
-      gear: Type.Optional(Type.String({ pattern: '\\S', description: 'Exact equipment target worn or ridden by the player. Omit for unassisted movement.' }))
-    }, { additionalProperties: false })
-  ], { description: 'Required for new games. onFoot for default walking/running/jumping, remote only for devices operated from afar. For riding, driving or custom travel use {actions,gear?}. Always animate the actual player.' })),
   actions: Type.Array(Type.Object({
     id: name, target: name, input: detail, result: detail,
     via: detail, tool: Type.Optional(name), motion: Type.Optional(detail), contact: Type.Optional(detail),
-    avatar: Type.Optional(Type.Union(['native', 'chop', 'stir', 'mine', 'clip'].map(v => Type.Literal(v)), {
-      description: 'Required for each new game action. native only for ordinary travel, UI or automation. Riding requires clip. chop/stir for Work Station, mine for Resource Node, clip for avatarMotions.'
+    avatar: Type.Optional(Type.Union([
+      Type.Literal('clip'), Type.Literal('chop'), Type.Literal('stir'), Type.Literal('mine'),
+      Type.Literal('walk'), Type.Literal('ui'), Type.Literal('world'), Type.Literal('native')
+    ], {
+      description: 'Defaults to clip on the player. Work Station supports chop/stir and Resource Node mine. Exceptions: walk for standard walking/running/jumping, ui for menu commands, world for automatic events. native is legacy only.'
     })),
     feedback: Type.Optional(detail), clip: Type.Optional(clip), cancel: Type.Optional(detail)
-  }), { minItems: 1, description: 'One per required action. via names its producer (kit slug, script or runtime:module without extension to share its API with writers). For physical actions give avatar, motion, contact, feedback and cancel. Name equipment as tool. clip is an exact GLB clip on target.' }),
+  }), { minItems: 1, description: 'One per action, including implied physical steps. via names the kit slug, script or runtime:module. Give physical actions motion, contact, feedback and cancel. Name equipment as tool. clip animates only the target GLB.' }),
   race: Type.Optional(Type.Object({
     payout: positive, goal: positive, sale: name, work: name,
     workSeconds: positive, tripSeconds: Type.Number({ minimum: 0 }),

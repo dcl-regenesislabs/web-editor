@@ -23,10 +23,11 @@ it('keeps key names out of phone feedback after the first action', () => {
   }
 })
 
-it('keeps the player and chase camera together in both planning and implementation', () => {
+it('shares the player and camera timing rule between planning and implementation', () => {
   for (const prompt of [GAME_PLAN_RULE, MODULE_PROMPT]) {
     expect(prompt).toContain('own Decentraland avatar with wearables')
-    expect(prompt).toContain('Follow their actual position')
+    expect(prompt).toContain('same motion sample')
+    expect(prompt).toContain('reset smoothing on teleport')
     expect(prompt).toContain('Restore camera and input')
     expect(prompt).not.toContain('outside the full course')
   }

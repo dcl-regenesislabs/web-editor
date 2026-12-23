@@ -1,6 +1,12 @@
 # Create an avatar emote
 
-For a custom motion or a gap in the catalog, write the choreography yourself.
+Choose playback by what the body does, independent of theme or input.
+- The game controls travel or balance. Use movement on the player for the base stance and each maneuver.
+- The player keeps walking while acting. Use emote with upperBody:true and keep hips and legs free.
+- The whole body acts in place. Use emote, including the bend, contact and recovery.
+Time grabbing, carrying and releasing props to the hands. A moving throw needs
+a windup and follow-through. Reach the object before lifting it from the ground.
+Use an exact animation match or write the choreography yourself.
 For a new game, use `plan_game.avatarMotions` with one
 `{action, name, playback:"movement"|"emote", loop, code}` per clip. The editor
 bakes them before sending their paths to writers. For a matching importable
@@ -54,12 +60,12 @@ bow(1.6,.03,0)
 - Edit the returned models/src script and pass its path as script instead of code to rebuild.
   Rebind the returned animations/*_emote.glb path when it changes. Keep existing clips in use.
 
-## Compact riding stance
+## Keeping the hands low
 
 Plan shoulders and wrists as well as feet. Arms inherit the entire spine bend.
 Adding a large backward arm pitch to a deep bow can lift the hands above
 the head. For a speed tuck, anchor both wrists by the hips with Reach.
-Keep the eyes ahead. Reuse the same plant contacts for every board pose.
+Keep the eyes ahead. Reuse the same plant contacts while feet stay fixed.
 Adapt this example to the equipment and keep hand targets within reach.
 
 ```js
@@ -95,8 +101,15 @@ the player's collider.
 
 The web editor's Bevy runtime supports moving poses on AvatarMovement.animation.
 For other runtimes check support before relying on it.
-Only take over when the game controls movement. Import `rideFrame` from
-`./runtime/ride`. For forward travel use heading = Math.atan2(velocity.x, velocity.z) * 180 / Math.PI.
+Only take over when the game controls movement. Import `createMovementClock`
+and `rideFrame` from `./runtime/ride`. Use one clock per controller and call
+`clock.advance(dt, simulate)` once each update with seconds. Consume queued
+input in the fixed steps. Write the resulting velocity and play contact cues
+once after stepping. In free motion use position + velocity * frame.remainder
+for presentation between steps. Keep the simulated state at the last step.
+On discontinuity resync to the avatar's actual position.
+Call `clock.reset()` when restarting or changing controllers.
+For forward travel use heading = Math.atan2(velocity.x, velocity.z) * 180 / Math.PI.
 Keep facing at rest. All angles are degrees, positive right, nose down, bank right.
 For a rigid platform under both feet use `const unmount = mountGear(visual, offset)`
 from the same module once on entry. Use a collider-free visual with +Z forward and

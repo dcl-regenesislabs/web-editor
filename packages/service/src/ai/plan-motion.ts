@@ -4,7 +4,7 @@ import type { Bindings } from './design-bindings.ts'
 import type { BrowserCall } from './types.ts'
 
 export const avatarMotions = Type.Optional(Type.Array(Type.Object({
-  action: Type.String({ minLength: 1, description: 'Action ID from bindings.actions with avatar:clip.' }),
+  action: Type.String({ minLength: 1, description: 'ID of the player action in bindings.actions.' }),
   name: Type.String({ minLength: 1, maxLength: 44 }),
   playback: Type.Union([Type.Literal('movement'), Type.Literal('emote')]),
   loop: Type.Boolean(),
@@ -13,7 +13,7 @@ export const avatarMotions = Type.Optional(Type.Array(Type.Object({
   code: Type.Optional(Type.String({ pattern: '\\S', maxLength: 60_000, description: 'Otherwise write a pose script from game-feel/avatar-motion.md.' }))
 }, { additionalProperties: false }), {
   minItems: 1,
-  description: 'Resolve exact library matches or bake custom poses before dispatch. Use movement for locomotion and emote for actions. For planning only, omit jobs and leave new avatar choices unset.'
+  description: 'One job for each custom player action. Use movement when controlling travel, emote with upperBody:true for actions during ordinary walking, or emote for full-body actions. Omit jobs when planning only.'
 }))
 
 type Motion = Static<typeof avatarMotions>[number]
@@ -21,8 +21,13 @@ type Motion = Static<typeof avatarMotions>[number]
 export function checkMotions(plan: Record<string, unknown>, newGame = false, previous?: unknown): Record<string, unknown> {
   const jobs = plan.avatarMotions as Motion[] | undefined
   if (plan.revise && jobs) throw Error('Send design edits without avatar motion jobs.')
-  const { actions, targets, locomotion } = plan.bindings as Bindings
+  const bindings = plan.bindings as Bindings
+  let { actions } = bindings
   const building = !plan.revise && (newGame || plan.models || plan.modules || plan.defer || jobs)
+  if (building && actions.some(a => !a.avatar)) {
+    actions = actions.map(a => a.avatar ? a : { ...a, avatar: 'clip' })
+    plan = { ...plan, bindings: { ...bindings, actions } }
+  }
   const retained = !newGame && Array.isArray(previous) ? previous.filter(c => object(c) &&
     actions.some(a => a.avatar === 'clip' && a.id === c.action) && !jobs?.some(job => job.action === c.action)) : []
   const names = new Set<string>()
@@ -35,19 +40,6 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     if (motion.ref?.startsWith('builtin:')) throw Error('Choose an importable clip or write a pose. Built-in social emotes have no clip file.')
     if (motion.upperBody && motion.playback !== 'emote') throw Error('Only emotes support upperBody.')
   }
-  if (newGame && !locomotion) throw Error('Set bindings.locomotion. For riding or custom travel supply {actions,gear?} with movement clips on the player. Use onFoot for ordinary travel or remote for remote devices.')
-  if ((building || plan.revise) && typeof locomotion === 'object') {
-    if (locomotion.gear && !targets.includes(locomotion.gear)) throw Error('Missing locomotion gear target ' + locomotion.gear)
-    const available = [...(jobs ?? []), ...retained]
-    for (const id of locomotion.actions) {
-      const action = actions.find(a => a.id === id)
-      const clips = available.filter(c => c.action === id)
-      if (action?.avatar !== 'clip' || !clips.length || clips.some(c => c.playback !== 'movement'))
-        throw Error(id + ' needs avatar:clip with avatarMotions playback:movement on the player. A model clip cannot pose the player.')
-    }
-  }
-  const undecided = actions.find(a => !a.avatar)
-  if (building && undecided) throw Error(undecided.id + ' needs an explicit avatar choice. Use native for ordinary travel, UI or automatic processes.')
   for (const a of actions) {
     const ordered = jobs?.some(m => m.action === a.id)
     if (a.avatar === 'clip' && !ordered && !retained.some(c => c.action === a.id)) {
@@ -56,8 +48,11 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     }
     if (!building) continue
     if (a.avatar !== 'clip' && ordered) throw Error(a.id + ' has conflicting playback. Use avatar:clip for avatarMotions.')
-    if (a.avatar === 'native') {
+    if (a.avatar === 'native' && newGame)
+      throw Error(a.id + ' needs avatarMotions for player actions. Use walk only for ordinary travel, ui for menus or world for automatic events.')
+    if (a.avatar === 'native' || a.avatar === 'walk' || a.avatar === 'ui' || a.avatar === 'world') {
       if (a.tool || a.motion || a.contact) throw Error(a.id + ' describes physical work. Bind a matching prefab motion or avatar:clip.')
+      if (a.clip && (a.avatar === 'walk' || a.avatar === 'ui')) throw Error(a.id + ' has only a prop clip. Animate the player or separate an automatic world event.')
       continue
     }
     if (!a.motion || !a.contact || !a.feedback || !a.cancel)
@@ -66,7 +61,7 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     const station = a.avatar !== 'mine'
     const via = station ? 'work-station' : 'resource-node'
     if (a.via !== via && a.via !== 'builtin:' + via) throw Error(a.id + ' needs ' + via + ' for ' + a.avatar + ' or avatar:clip for custom scripts.')
-    if (actions.some(other => other.target === a.target && (other.via === via || other.via === 'builtin:' + via) && other.avatar !== 'native' && other.avatar !== a.avatar))
+    if (actions.some(other => other.target === a.target && (other.via === via || other.via === 'builtin:' + via) && other.avatar !== a.avatar && (other.avatar === 'mine' || other.avatar === 'chop' || other.avatar === 'stir')))
       throw Error(a.target + ' cannot play different built-in work motions. Use separate stations or a custom controller.')
   }
   if (!retained.length && plan.avatarClips === undefined) return plan

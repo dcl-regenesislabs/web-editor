@@ -37,13 +37,10 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
   const target = placement?.name ?? spec.into
   const race = bindings.race
   const upgradedWork = object(race) && object(race.upgrade) && race.upgrade.grants === spec.into ? race.work : undefined
-  const travel = bindings.locomotion
-  const gear = object(travel) && (travel.gear === spec.into || travel.gear === target)
-  const moves = gear && Array.isArray(travel.actions) ? travel.actions : []
   const actions = bindings.actions.filter(object).filter(a =>
-    moves.includes(a.id) || a.target === target || a.target === spec.into || a.tool === spec.into ||
+    a.target === target || a.target === spec.into || a.tool === spec.into || a.tool === target ||
     (upgradedWork !== undefined && upgradedWork === a.id))
-  if (!actions.length && !gear) return spec
+  if (!actions.length) return spec
   const clips = actions.flatMap(a => (a.target === target || a.target === spec.into) && typeof a.clip === 'string' ? [a.clip] : [])
   const use = actions.map(({ id, target, tool, avatar, motion, contact, feedback, clip }) =>
     ({ id, target, tool: id === upgradedWork ? spec.into : tool, avatar, motion, contact, feedback, clip }))
@@ -51,8 +48,8 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
   const cue = object(play) && actions.some(a => a.id === play.action) ? '\nMake this decision readable: ' + String(play.change) : ''
   const avatar = design?.source?.avatarClips
   const tool = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a =>
-    a.id === c.action && (a.tool === spec.into || a.id === upgradedWork)))
-  const equipment = gear || tool ? '\nModel the equipment alone without a body or rider. Match the player avatar contacts.' : ''
+    a.id === c.action && (a.tool === spec.into || a.tool === target || a.id === upgradedWork)))
+  const equipment = tool ? '\nModel the equipment alone without a body. Match the player avatar’s contact points.' : ''
   const brief = spec.brief + equipment + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
   return {
     ...spec, brief, ...(placement ? { placePrefab: placement } : {}),
@@ -135,19 +132,17 @@ const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look an
   'Resolve avatarMotion.blockers after build. Check clip paths, permissions and action bindings in code. ' +
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
-export const VEHICLE_CAMERA_RULE = 'The player is always their own Decentraland avatar with wearables. Never park, hide or replace them with a model. Follow their actual position with the chase camera. Restore camera and input on exit, reset or failure.'
+export const PLAYER_RULE = 'The player is always their own Decentraland avatar with wearables. Never park, hide or replace them with a model. For follow cameras use the same motion sample as the avatar, damp the view and reset smoothing on teleport. Restore camera and input on exit, reset or failure.'
 
 export const GAME_PLAN_RULE = `Interpret the whole creator request in its language, with the conversation, images and project. Set intent once on the first tool call of each creator message, including a read. Keep it through retries and follow-ups.
 Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design.
-For races on a track set course in plan_game. Use one sampled path for road geometry and motion. Give bends, crests, braking, passing and recovery distinct effects. Set bindings.locomotion for every new game. For riding or custom travel give {actions:[action IDs],gear:"equipment target"} (omit gear if none). Read game-feel/avatar-motion.md. Bake a distinct avatar:clip with avatarMotions playback:"movement" for each stance and maneuver, including the default ride. Plan both foot and hand contacts. For a low tuck use hip-relative wrist targets as in the skill. Model only the gear for the player. Separate characters are for NPCs and rivals.
+Physical actions default to the player's avatar. Read game-feel/avatar-motion.md for avatarMotions, including implied actions like picking up a prop. Share contact points with equipment and controller writers. ${PLAYER_RULE}
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
 Use "plan" for advice or design only. Keep the project read-only.
-For a new visual theme set palette and direction here so parallel writers share exact colors, proportions, finish and a recurring motif. In direction.reference describe a physical detail from a familiar real example or a supplied image. Adapt its construction or growth to this style. Vary the silhouettes and the way that motif appears across pieces. Put the most detail where the player acts. When the creator attaches references, set referenceImage on each relevant model.
-Design the whole setting in world in the same plan as gameplay, look, models and modules. Every fresh outdoor game, including a one-area game, needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}. Use #rrggbb colors from the same palette as the figures and props. Choose the air, light, landforms and weather for the requested mood. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Use mistColor for colored air, sky.clouds for cloud tint and motion (opacity:0 clears them), sky.rim for a horizon glow, stars at night and sun:{color,intensity,visible} to tint or soften direct light. Let exploration include hidden destinations.
-Put spawn:[x,z] within the first area. Set face:[x,z] to a point that frames the opening view. ${VEHICLE_CAMERA_RULE} Supply paths between named areas for forks and loops. Use winding:true for curves. Use site:"trees" for tall silhouettes and one site:"cover" for small, place-specific traces along the route. Echo what happened here with different variants for the first few areas. Leave deliberate empty spaces. Put exact story beats at coordinates with surroundings:true. Choose weather (petals, motes, embers, leaves, rain, snow, blowing dust or rising bubbles) with weatherColor and weatherIntensity (.1 sparse, .5 ordinary, 1 storm) to match the air and motion. Use clear for still air. Set wear:0 for clean graphics. The editor builds this world and places site models automatically. Never order another ground, sky, district or sceneLight for it.
-Use world:"existing" to preserve authored land and world:"interior" only for enclosed play. A new fitted interior starts with a flat floor at y=0. Design the visible floor just above it, the room lighting and what appears through openings. The blank card meadow is fresh land.
-For a small change inspect the existing scene and revise only affected decisions. Preserve everything else.
+Share one palette and direction across model jobs. Use direction.reference for a physical detail from life or a supplied image. Set referenceImage on relevant models.
+Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}, even for one area. Choose the light, weather and terrain for the requested mood. Use #rrggbb. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Tune mistColor, clouds, rim, stars and sun for the atmosphere. Use wear:0 for clean graphics.
+Put spawn:[x,z] inside the first area. Aim face:[x,z] for the opening view. Use winding:true for curves. The editor builds the world and places site models automatically. Never order another ground, sky, district or sceneLight for it. The blank card meadow is fresh land.
 Only start work for a build request. For a planning request omit jobs and stop after presenting the design.`
 
 interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
@@ -216,9 +211,14 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   if (Array.isArray(plan.avatarClips)) {
     sections.push('PLAYER AVATAR. Use the exact paths for these actions. ' + JSON.stringify(plan.avatarClips))
     if (plan.avatarClips.some(c => object(c) && c.playback === 'movement')) {
-      sections.push('For movement the local controller updates AvatarMovement.createOrReplace(engine.PlayerEntity, ' +
+      sections.push('For custom movement use createMovementClock(), rideFrame and optional mountGear from ./runtime/ride. ' +
+        'Create one clock per local controller. Once per update call const frame = clock.advance(dt, simulate) with dt in seconds. ' +
+        'Step physics only in simulate(seconds), queue edge inputs until consumed and emit contacts with position and strength once. ' +
+        'For free motion sample position + velocity * frame.remainder between steps. Respect contact limits. Drive pose, camera, sound and effects from the same sample and contacts. ' +
+        'On frame.discontinuity resync to the player. Reset the clock and camera on restart. ' +
+        'Once per update write AvatarMovement.createOrReplace(engine.PlayerEntity, ' +
         '{velocity, ...rideFrame(heading, downhill, bank), groundDirection:{x:0,y:-1,z:0}, animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) ' +
-        'each tick. Align the actual avatar to the start on entry, then correct velocity from the difference between the desired and actual player positions. Never teleport each frame. Supply gravity and state changes. Use ./runtime/ride. Heading = atan2(vx,vz) in degrees (+X right), ' +
+        'Align on entry. Limit velocity corrections and respect collisions. Supply gravity. Heading = atan2(vx,vz) in degrees (+X right), ' +
         'retain facing at rest. Positive downhill pitches the nose down and positive bank leans right. ' +
         'For rigid gear underfoot call mountGear(visual, localOffset) once on entry. Match the support surface to ' +
         'the planted soles. Never move or rotate the gear separately. Call the returned cleanup on dismount. ' +
