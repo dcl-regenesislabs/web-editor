@@ -40,6 +40,7 @@ export const GAME_WORLD = Type.Union([
     seed: Type.Optional(Type.Integer({ minimum: 0, maximum: 2147483647 })),
     weather: Type.Optional(Type.Union(DISTRICT_WEATHER.map(v => Type.Literal(v)))),
     weatherColor: Type.Optional(shade),
+    weatherIntensity: Type.Optional(Type.Number({ minimum: 0.05, maximum: 1, description: '0.1 for a trace, 0.5 normal, 1 for a wind-driven storm or dense stream.' })),
     canopy: Type.Optional(Type.Integer({ minimum: 0, maximum: 30, description: 'Number of tall pieces placed from models with site trees. Omit for automatic count.' })),
     spawn: Type.Optional(point), face: Type.Optional(point),
     features: Type.Optional(Type.Array(Type.Object({
@@ -66,13 +67,13 @@ export function gameWorld(plan: Record<string, unknown>, design: RecordedDesign,
       throw Error('A site places its own copies. Omit at, area, face, also and placePrefab.')
   }
   if (!object(world)) return
-  const { seed, canopy, weather, weatherColor, spawn, face, paths, features, winding, edge, ...custom } = world
+  const { seed, canopy, weather, weatherColor, weatherIntensity, spawn, face, paths, features, winding, edge, ...custom } = world
   const trees = sites.filter(m => m.site === 'trees').length
   const count = canopy ?? (trees ? 16 : 0)
   if (building && typeof count === 'number' && ((count > 0 && !trees) || count < trees))
     throw Error('Provide site:"trees" models for the canopy, at least one spot per model.')
   const district = {
-    ...design.footprint, setting: 'landscape', seed, canopy: count, weather, weatherColor, custom,
+    ...design.footprint, setting: 'landscape', seed, canopy: count, weather, weatherColor, weatherIntensity, custom,
     map: { areas: design.origins, paths, winding, features, edge, spawn, face }
   }
   districtSpec(district)

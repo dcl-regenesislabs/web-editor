@@ -413,7 +413,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
           if (fit && planned.footprint) {
             try {
-              await fitPlannedLand(planned.footprint, observedCall, signal)
+              await fitPlannedLand(planned.footprint, awaitingDesign && args.world === 'interior', observedCall, signal)
             } catch (error) {
               if (signal?.aborted || error instanceof ToolRefused) throw error
               draft.reject(args)

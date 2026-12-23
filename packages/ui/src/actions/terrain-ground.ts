@@ -77,5 +77,18 @@ export function terrainScript(theme: TerrainThemeName, [width, depth]: [number, 
     `if (t.sea) addons.note(JSON.stringify(t.sea))`,
     ''
   ].join('\n')
+  return cardScript(body)
+}
+
+export function interiorGround({ corner, size: [width, depth] }: Ground): string {
+  return cardScript([
+    `const floor = new THREE.Mesh(new THREE.BoxGeometry(${width}, 0.05, ${depth}), new THREE.MeshStandardMaterial({ color: 0x242432 }))`,
+    `floor.position.set(${corner.x + width / 2}, -0.025, ${corner.z + depth / 2})`,
+    'root.add(floor)',
+    ''
+  ].join('\n'))
+}
+
+function cardScript(body: string): string {
   return `// Ground for the whole scene, from the Terrain card (${fingerprint(body)}).\n${body}`
 }

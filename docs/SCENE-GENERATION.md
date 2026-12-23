@@ -141,7 +141,10 @@ pieces. Set `palette` (base, trim, accent, metal, light) and `direction`
 (forms, materials, lighting, surfaces, motifs, motion) on the plan. Later model
 orders inherit them. Use `referenceImage` on each relevant model to select
 an attachment from this turn, starting at 1. Use `world: "existing"` to keep authored land or `world: "interior"`
-for an enclosed setting. Saved scripts from earlier versions still run.
+for an enclosed setting. When fitting an interior on blank land the editor hides
+the surrounding landscape and builds a flat, solid floor at y=0. The meadow
+model and its source must both match the blank template. The art jobs supply
+the visible floor, walls and any scenery framed by the windows.
 
 On a painted game map, `world.wear` controls ground variation and trail
 edges from 0 (clean lines) to 1 (strongest wear). The default is 0.8. The
@@ -149,10 +152,11 @@ ground and paths share one color map. Scanned or custom surface materials
 keep their own textures. Rebuilding saved terrain and cover scripts applies
 the new paint and placement rules. Already exported models stay unchanged.
 
-For motion, set `world.weather` to `petals`, `motes`, `embers`, `rain`, `leaves`
-or `snow` and optionally tint the particles with `world.weatherColor` in #rrggbb.
-Petals drift down, motes float just above ground and embers rise. The SDK
-emitter follows the player in Play. Omit weather or use `clear` for still air.
+For motion, set `world.weather` to `petals`, `motes`, `embers`, `rain`, `leaves`,
+`snow`, `dust` or `bubbles`. Use `world.weatherColor` to tint the particles in #rrggbb.
+`world.weatherIntensity` ranges from 0.05 to 1, with 0.5 for ordinary motion. High
+settings bring faster wind and denser particles. A single client emitter follows
+the player in Play with up to 800 particles. Omit weather or use `clear` for still air.
 
 The terrain carries an invisible perimeter just inside the four edges, even when
 the scene has extra parcels. Fog has no effect on movement. Set `rim: 0`

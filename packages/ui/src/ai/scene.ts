@@ -1,6 +1,8 @@
 import { buildAvatar } from './avatar-build'
 import { rememberBounds } from './model-framing'
 import { buildDistrict } from './district'
+import { groundFor, interiorGround, terrainScript, TERRAIN_NAME, TERRAIN_SCRIPT } from '../actions/terrain-ground'
+import { parcelRects } from '../features/editor/scene-check-space'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import { attachScript } from '../script/attach'
 import { isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
@@ -129,6 +131,32 @@ export interface AssistantSceneSettings {
 
 export type SceneSettingsEditor = (settings: AssistantSceneSettings) => Promise<unknown>
 
+function originalPose(transform: unknown): boolean {
+  if (transform === undefined) return true
+  if (!object(transform) || transform.parent) return false
+  const { position, rotation, scale } = transform
+  return (!object(position) || !(position.x || position.y || position.z)) &&
+    (!object(rotation) || (!(rotation.x || rotation.y || rotation.z) && (rotation.w ?? 1) === 1)) &&
+    (!object(scale) || ['x', 'y', 'z'].every(axis => (scale[axis] ?? 1) === 1))
+}
+
+async function prepareInterior(signal: AbortSignal): Promise<void> {
+  const hash = 'f2bddd396a9d6008a287a1273feadfe87cf8debcf339ce4464fc6da542bbedd7'
+  const src = `models/terrain-${hash.slice(0, 8)}.glb`
+  const matches = Object.keys(state.snapshot).filter(id => {
+    const model = state.snapshot[id].GltfContainer
+    return object(model) && model.src === src
+  })
+  const [into] = matches
+  if (matches.length !== 1 || entityName(state.snapshot, into) !== TERRAIN_NAME) return
+  const script = await dataLayerReadFile(TERRAIN_SCRIPT).catch(() => '')
+  if (script.replace(/\r\n/g, '\n') !== terrainScript('meadow', [64, 64], 11)) return
+  if (await sha256Hex(await dataLayerReadFileBytes(src)) !== hash || !originalPose(state.snapshot[into]?.Transform)) return
+  const rects = parcelRects(state.snapshot, state.scene?.parcels)
+  if (!rects) throw Error('Wait for the scene parcels before fitting the interior.')
+  await buildModel({ into, code: interiorGround(groundFor(rects)), collisions: 'model' }, signal, undefined, false)
+}
+
 const MAX_BATCH = 200
 
 function cutShort(ran: number, of: number, reason: unknown): string {
@@ -204,10 +232,14 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
   }
   if (request.type === 'sceneSettings') {
     if (settings === undefined) throw new Error('Scene settings cannot be changed here.')
-    return settings({
+    const result = await settings({
       permissions: request.permissions, spawnPoints: request.spawnPoints, landscapeTerrain: request.landscapeTerrain,
       parcels: request.parcels, base: request.base, fitArea: request.fitArea, title: request.title
     })
+    if (request.interior === true && request.fitArea && request.landscapeTerrain === false && object(result) && result.previewReady === true) {
+      await prepareInterior(signal)
+    }
+    return result
   }
   if (isPictureRequest(request.type)) return pictureRequest(request, signal, settings)
   if (request.type === 'outline') {

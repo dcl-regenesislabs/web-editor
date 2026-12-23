@@ -31,7 +31,9 @@ specific prompt. The mood should survive when the HUD is hidden.
   the horizon band (`sky.rim`) and the lower sky (`sky.nadir`) to the setting.
   Control clouds with `clouds:{color,opacity,speed}` in the sky. Opacity 0
   clears them. Speed 0 holds them still. Choose `weather` from clear, rain,
-  snow, leaves, petals, motes or embers. Tint particles with `weatherColor`
+  snow, leaves, petals, motes, embers, blowing dust or rising bubbles.
+  Use `weatherIntensity` near 0.1 for a trace, 0.5 for steady movement or 1
+  for a storm. Match the mist to the air. Tint particles with `weatherColor`
   in #rrggbb. Petals tumble down, motes drift near the ground and embers rise.
   Let quiet or barren places stay still. Set `wear` from 0 to 1 for painted
   ground and path edges (0 for clean graphic lines, default 0.8).

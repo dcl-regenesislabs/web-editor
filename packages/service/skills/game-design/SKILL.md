@@ -34,12 +34,17 @@ the creator fixed it.
 For fresh outdoor play, design `world` here even for one area. Pick ground,
 path, skyline, mist, ambient light, sun angle and weather from the mood and
 the same palette and finish as the playable pieces. Give the air and land
-a recognizable identity even with every model hidden. Choose how much the
+a recognizable identity even with every model hidden. Coordinate mist, cloud
+motion and `weatherIntensity` with the mood. Let wind, water or heat affect
+something in the scene, such as a snapping rope or swaying fronds. Choose how much the
 player discovers gradually. Put spawn inside the first area and face it
 toward the opening action. Use named paths for loops and forks. The editor
 builds the ground, sky, light, weather and spawn together from these choices.
 Preserve existing scenery with `world:"existing"`. Use `world:"interior"`
-when the setting is entirely enclosed.
+when the setting is entirely enclosed. Fit the light to the room and compose
+what shows through windows. On fresh fitted land the editor hides surrounding
+hills and replaces the starter meadow with a plain floor at y=0. Place the
+finished floor just above it and match the positions of feet and furniture.
 
 ## Art
 
@@ -51,9 +56,12 @@ materials, light and motifs. Use `referenceImage` to point each relevant
 model at the matching attachment. Spend detail where players get close.
 Include models for the surrounding world in the same order. Use `site:"trees"`
 for repeated tall silhouettes and `site:"cover"` for small ground clusters.
-Invent both for this setting. Place distinct scenic pieces with `at` and
+Vary silhouette, age or condition among repeated pieces and group them where
+they would grow or collect. Place distinct scenic pieces with `at` and
 `surroundings:true`. Compose near edges, activity on the sides and a skyline
-beyond the playable space. Keep contact clear.
+beyond the playable space. Leave room to stand and see each discovered
+interaction from over either shoulder. Check the camera fits inside rooms.
+Keep decorative meshes clear of the reach and pointer path.
 
 ## Avatar
 

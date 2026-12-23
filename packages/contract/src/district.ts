@@ -1,5 +1,5 @@
 export const MAX_CANOPY = 96
-export const DISTRICT_WEATHER = ['clear', 'rain', 'leaves', 'snow', 'petals', 'motes', 'embers'] as const
+export const DISTRICT_WEATHER = ['clear', 'rain', 'leaves', 'snow', 'petals', 'motes', 'embers', 'dust', 'bubbles'] as const
 
 export interface DistrictPoint {
   x: number
@@ -221,6 +221,7 @@ export function districtSpec(input: unknown) {
     window,
     theme,
     weather,
+    weatherIntensity: field(o.weatherIntensity, 0.5, 0.05, 1, 'weatherIntensity'),
     ...(o.weatherColor === undefined ? {} : { weatherColor: color(o.weatherColor, '') }),
     rise,
     pond: o.pond === true,

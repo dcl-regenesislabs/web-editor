@@ -879,6 +879,7 @@ it('waits for real avatar clips before dispatch and restores paths without the p
 
 it('keeps a new game read-only through a failed design and dispatches ready jobs on acceptance', async () => {
   const sent: string[] = []
+  const land: unknown[] = []
   const settings = { type: 'sceneSettings', fitArea: DESIGN.footprint }
   const modules = { contract: 'Use Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
   const turn = await gameTurn([...asks([
@@ -890,9 +891,11 @@ it('keeps a new game read-only through a failed design and dispatches ready jobs
     ['plan_game', { retry: true, modules, defer: { models: 'Use existing art' } }], ['build', {}]
   ]), fauxAssistantMessage('Done.')], (tool, args) => {
     sent.push(tool)
+    if (tool === 'scene_request' && object(args.request) && args.request.type === 'sceneSettings') land.push(args.request)
     if (tool === 'write_file') return JSON.stringify({ created: true })
     return answered(tool, args)
   }, [], undefined, 'Make a multiplayer game on a tropical island.')
+  expect(land).toEqual([{ ...settings, landscapeTerrain: false, interior: true }])
   expect(turn.errors.filter(e => e.includes('accepted plan_game'))).toHaveLength(4)
   expect(turn.errors.filter(e => e.includes('ready modules'))).toHaveLength(1)
   expect(turn.writers).toBe(0)
@@ -983,6 +986,7 @@ it('fits the whole journey before placing art and retries a failed fit without s
   }, [], undefined, 'Make a delivery game.')
   expect(turn.errors).toEqual([expect.stringContaining('Land fit failed')])
   const fit = { type: 'sceneSettings', fitArea: { width: 224, depth: 128 } }
+  expect(calls[0]).not.toHaveProperty('landscapeTerrain')
   expect(calls.slice(0, 3)).toMatchObject([fit, fit, {
     type: 'batch', requests: [{ components: { Transform: { position: { x: 197, y: 1, z: 64 } } } }]
   }])
@@ -1604,6 +1608,9 @@ it('stands the pieces designed for a custom world on its free spots once, also a
   const turn = await gameTurn([...asks([['scene_request', { request }], ['build_models', kit]]), fauxAssistantMessage('Built.')], browser)
   expect(turn).toMatchObject({ writers: 2, errors: [] })
   expect(placed.filter(p => p.name.startsWith('Spire')).map(p => p.components.Transform.position.x)).toEqual([10, 50])
+  const scale = placed.find(p => p.name === 'Spire 2')?.components.Transform
+  expect(scale).toHaveProperty('scale.x', expect.any(Number))
+  expect(placed.find(p => p.name === 'Dome 2')?.components.Transform).not.toHaveProperty('scale')
   expect(placed.filter(p => p.name.startsWith('Dome')).length).toBeGreaterThan(3)
   for (const brief of turn.briefs) {
     expect(brief).toContain('#7a4a6e')
@@ -1731,7 +1738,7 @@ it('builds the designed game world once before the first art order, including on
   const areas = [{ name: 'Picnic', x: 32, z: 14, height: 1, radius: 8, landmark: 'Tea cart', introduces: 'Feed your pet', mood: 'Honey sunlight' }]
   const world = {
     ground: '#91cf85', path: '#ffdda2', sky: { zenith: '#77bcdf', horizon: '#ffddb1', mist: 0.25, hour: 14, ambient: '#ffe9d1', brightness: 1 },
-    spawn: [32, 10], face: [32, 14], weather: 'petals', weatherColor: '#ff9ac0', wear: 0.65
+    spawn: [32, 10], face: [32, 14], weather: 'petals', weatherColor: '#ff9ac0', weatherIntensity: 0.25, wear: 0.65
   }
   const cart = { into: 'Tea cart', area: 'Picnic', at: [0, 0, 0], brief: 'Painted berry cart', surroundings: true, referenceImage: 1 }
   const palette = { base: '#955342', trim: '#f3db98', accent: '#ac1d32', metal: '#947538', light: '#ffeba9' }
@@ -1750,7 +1757,7 @@ it('builds the designed game world once before the first art order, including on
       if (r.district) {
         events.push('world')
         expect(r).toMatchObject({ into: 'Terrain', district: {
-          width: 128, depth: 128, weather: 'petals', weatherColor: '#ff9ac0',
+          width: 128, depth: 128, weather: 'petals', weatherColor: '#ff9ac0', weatherIntensity: 0.25,
           custom: { sky: world.sky, ground: world.ground, wear: 0.65 }, map: { areas: [{ name: 'Picnic', height: 1 }] }
         } })
         return JSON.stringify({ art: r.district, spawnApplied: true, sites: { trees: 1 }, trees: [[12, 1, 15]] })

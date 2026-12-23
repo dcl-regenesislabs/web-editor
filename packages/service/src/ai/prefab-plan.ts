@@ -81,9 +81,9 @@ export function checkAssignments(plan: Record<string, unknown>): void {
   }
 }
 
-export async function fitPlannedLand(footprint: { width: number; depth: number }, call: BrowserCall, signal?: AbortSignal) {
+export async function fitPlannedLand(footprint: { width: number; depth: number }, interior: boolean, call: BrowserCall, signal?: AbortSignal) {
   const result: unknown = JSON.parse(await call('scene_request', {
-    request: { type: 'sceneSettings', fitArea: footprint }, label: 'Fitting the planned land'
+    request: { type: 'sceneSettings', fitArea: footprint, ...(interior ? { landscapeTerrain: false, interior: true } : {}) }, label: 'Fitting the planned land'
   }, signal))
   if (!object(result) || result.previewReady !== true) throw Error('The editor did not confirm the planned parcels.')
 }
@@ -294,6 +294,7 @@ export interface TargetSpec {
   script?: string
   /** A placed copy of this model: it shares the model's file, so the model's writer is not told to leave room for it. */
   copyOf?: string
+  canopyScale?: number
 }
 
 export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: Pick<RecordedDesign, 'origins'>) {
@@ -355,7 +356,11 @@ export async function createTargets(models: TargetSpec[], design: Pick<RecordedD
     if (m.script || (!transform && !Array.isArray(m.at)) || (m.parent !== undefined && (typeof m.parent !== 'string' || !m.parent.trim()))) {
       throw Error('Include at:[x,y,z] for a new target. Omit at, area and parent to refine an existing one.')
     }
-    const frame = transform ?? { position: position({ ...m }, design), ...orientation(m.at, m.face) }
+    const s = m.copyOf && m.canopyScale
+    const frame = transform ?? {
+      position: position({ ...m }, design), ...orientation(m.at, m.face),
+      ...(s ? { scale: { x: s, y: s, z: s } } : {})
+    }
     if (!m.placePrefab) return { model: m, frame }
     const { slug: ref, name, params, offset } = m.placePrefab
     if (typeof name !== 'string' || !name.trim() || name.length > 100 || names.has(key(name)) ||

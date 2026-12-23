@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as T from 'three'
 import { districtSample, planDistrict } from '@dcl-editor/contract'
 import { districtOptions, generateDistrict, strew } from './district'
+import { groundCover } from './district-cover'
 import { surface } from './materials'
 import { terrain, terrainField } from './model-terrain'
 import { toSceneAxes } from './build-passes'
@@ -157,6 +158,21 @@ it('paints a winding trail on the exported ground without changing its shape or 
     expect(uv.getX(i)).toBeCloseTo(-p.getX(i) / 64)
     expect(uv.getY(i)).toBeCloseTo(p.getZ(i) / 64)
   }
+})
+
+it('keeps upright scenery off steep rim faces', () => {
+  const input = { ...trail, canopy: 24, custom: { ...trail.custom, rim: 12, land: 'hills', relief: 2 } }
+  const plan = planDistrict(input)
+  const field = terrainField(districtOptions(plan))
+  const plants = groundCover(plan, field, Array<number>(250).fill(0), [0.5], 0, 37)
+  const { trees } = ground(input)
+  expect(plants).toHaveLength(250)
+  expect(trees).toHaveLength(24)
+  const rise = (x: number, z: number, r: number) => Math.max(
+    ...[[r, 0], [-r, 0], [0, r], [0, -r]].map(([dx, dz]) => Math.abs(field.heightAt(x + dx, z + dz) - field.heightAt(x, z)))
+  )
+  expect(Math.max(...plants.map(({ x, z, scale }) => rise(x, z, scale * 0.5)))).toBeLessThan(0.3)
+  expect(Math.max(...trees.map(([x, , z]) => rise(x, z, 0.6)))).toBeLessThan(0.4)
 })
 
 it('places clusters along curved verges without letting wide props spill into the path', () => {

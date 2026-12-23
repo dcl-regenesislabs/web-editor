@@ -81,6 +81,14 @@ The viewport is a live scene, paused. A few things are worth knowing:
 On first Play and after Stop, the editor uses the default spawn's camera target when one
 is set. Pause and resume keep your position. Stop reloads the client scene. A multiplayer
 server can retain progress, so use the game's restart control for a fresh attempt.
+Closing one project keeps previews open in other tabs. If the server cannot locate
+a player for 10 seconds after a game requests their position, check the runtime log.
+Close unused preview tabs and reconnect before retrying pickups or checkpoints.
+
+Publishing omits superseded generated models when the editor can identify their source and active versions.
+The project and downloaded ZIP retain the originals for editing. When the editor detects
+constructed model paths or an explicit include rule in `.dclignore`, it keeps all versions in the upload.
+
 The assistant defaults to native pointer feedback and highlighting on interactive objects.
 Nearby actions designed to work without aiming use the bottom HUD. Phones omit key names.
 
@@ -388,7 +396,7 @@ and paths. Designed worlds save their sky, fog and lighting on the scene root.
 Villages, cities and invented worlds are designed for each request: `custom` colors build the land, paths, sky,
 mist and weather, and the assistant then designs every building, tree, lamp and plant for that world and names a `site` for each in `build_models`. The editor
 places the copies and divides the scene's triangles between them ([how it works](docs/SCENE-GENERATION.md#worlds-with-their-own-look)).
-For rain, snow, leaves, petals, motes or embers it attaches `src/scripts/DistrictWeather.ts` and a sprite under
+For rain, snow, leaves, petals, motes, embers, dust or bubbles it attaches `src/scripts/DistrictWeather.ts` and a sprite under
 `assets/weather/`. The client runs a particle emitter near the player in Play. Existing projects
 keep their authored weather. Model writers receive the shared palette and route. Use explicit terrain
 and custom geometry for existing layouts. Omit the seed to get a new layout. The generated
@@ -398,15 +406,17 @@ For new outdoor games, `plan_game.world` builds terrain, paths, a custom sky,
 lighting, weather and spawn on untouched starter land. It uses the game's footprint,
 area heights and routes, including forks and loops. Painted paths blend into the
 ground and small props grow in groups along the route. Set `world.wear` to 0
-for crisp edges and use `world.weatherColor` to tint particles. Bevy renders fog by distance
-when the player has fog enabled. A separate perimeter keeps the player on the terrain.
+for crisp edges and use `world.weatherColor` to tint particles. Set `world.weatherIntensity`
+from 0.05 to 1 for sparse drift through storms (default 0.5). Use `clear` for still air.
+Bevy renders fog by distance when the player has fog enabled. A separate perimeter keeps the player on the terrain.
 Single-scene Bevy realms hide the surrounding landscape for these closed maps.
 Use `world.edge: "open"`
 when the game leads onto adjoining land. The same design supplies
 the palette and camera to the art writers. Set `world.sky.clouds.opacity` to 0
 for a clear sky, or give clouds a color, opacity and drift speed. Choose `world: "interior"` for
-enclosed play or `world: "existing"` to keep authored land. Planning without
-jobs and revising a recorded design leave the scene intact.
+enclosed play. Fitting a new interior hides the surrounding landscape and replaces
+the untouched starter meadow with a flat floor. Use `world: "existing"` to keep authored land.
+Planning without jobs and revising a recorded design leave the scene intact.
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.
 After a plan fails schema validation, the assistant can retry just the

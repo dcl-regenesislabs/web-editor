@@ -13,9 +13,15 @@ export function gameClearance({ arrival, cameraTarget }: DistrictPlan, field: Fi
     const dx = x - arrival.x, dz = z - arrival.z
     const behind = Math.min(4.5, Math.max(0, (dx * bx + dz * bz) / length)) / length
     if (Math.hypot(dx - behind * bx, dz - behind * bz) <= 1 + room) return false
-    return field.areas.every(a => field.distance(a, x, z) > room) &&
-      field.segments.every(s => field.along(x, z, s).d > s.w / 2 + 0.75 + room) &&
-      (field.edgeKind !== 'sea' || field.heightAt(x, z) > field.seaLevel + room)
+    if (field.areas.some(a => field.distance(a, x, z) <= room) ||
+        field.segments.some(s => field.along(x, z, s).d <= s.w / 2 + 0.75 + room)) return false
+    const y = field.heightAt(x, z)
+    if (field.edgeKind === 'sea' && y <= field.seaLevel + room) return false
+    // A crown can overhang a slope. The base needs solid ground beneath it.
+    const r = Math.min(room, 0.6)
+    const rise = r * 0.4
+    return Math.abs(field.heightAt(x - r, z) - y) <= rise && Math.abs(field.heightAt(x + r, z) - y) <= rise &&
+      Math.abs(field.heightAt(x, z - r) - y) <= rise && Math.abs(field.heightAt(x, z + r) - y) <= rise
   }
 }
 

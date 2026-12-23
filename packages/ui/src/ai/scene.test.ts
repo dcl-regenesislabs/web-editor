@@ -406,6 +406,45 @@ describe('optimizeModel', () => {
 })
 
 describe('assistant scene requests', () => {
+  it('clears the blank meadow outside interior windows while preserving authored terrain', async () => {
+    const src = 'models/terrain-f2bddd39.glb'
+    const starter = new URL('../../../kit/templates/blank/', import.meta.url)
+    const script = readFileSync(new URL('models/src/terrain.js', starter), 'utf8')
+    const settings = vi.fn().mockResolvedValue({ previewReady: true })
+    const fit = { type: 'sceneSettings', fitArea: { width: 32, depth: 16 }, landscapeTerrain: false }
+    const apply = (request: typeof fit & { interior?: boolean }) => browserSceneRequest(request, new AbortController().signal, settings)
+    const budget = await sceneBudget()
+    editing({ '5': {}, '512': { 'core::Name': { value: 'Terrain' }, GltfContainer: { src } } })
+    const previous = state.scene
+    Object.assign(state, { scene: { parcels: [{ x: 0, y: 0 }, { x: 1, y: 0 }] } })
+    try {
+      vi.mocked(buildCodeModel).mockClear()
+      await apply(fit)
+      vi.mocked(dataLayerReadFile).mockResolvedValueOnce(script + '\n// my edits')
+      await apply({ ...fit, interior: true })
+      vi.mocked(dataLayerReadFile).mockResolvedValueOnce(script)
+      vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new Uint8Array([1, 2, 3]))
+      await apply({ ...fit, interior: true })
+      const bytes = new Uint8Array(readFileSync(new URL(src, starter)))
+      state.snapshot['512'].Transform = { position: { x: 0, y: 4, z: 0 } }
+      vi.mocked(dataLayerReadFile).mockResolvedValueOnce(script)
+      vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(bytes)
+      await apply({ ...fit, interior: true })
+      expect(buildCodeModel).not.toHaveBeenCalled()
+      state.snapshot['512'].Transform = { position: { x: 0, y: 0, z: 0 }, parent: 0 }
+      vi.mocked(dataLayerReadFile).mockResolvedValueOnce(script)
+      vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(bytes)
+      buildOnce(budget, -0.05, 0.05)
+      await expect(apply({ ...fit, interior: true })).resolves.toEqual({ previewReady: true })
+      const code = vi.mocked(buildCodeModel).mock.lastCall?.[0]
+      expect(code).toContain('BoxGeometry(32, 0.05, 16)')
+      expect(code).toContain('position.set(16, -0.025, 8)')
+      expect(state.snapshot['512'].GltfContainer).toMatchObject({ visibleMeshesCollisionMask: 3 })
+    } finally {
+      state.scene = previous
+    }
+  })
+
   it('hands a requested metre footprint to the host scene-settings editor', async () => {
     const fitArea = { width: 37, depth: 21, x: -4, z: 3 }
     const settings = vi.fn().mockResolvedValue({ parcels: ['0,0', '1,0'] })
