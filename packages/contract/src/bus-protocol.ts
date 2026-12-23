@@ -73,6 +73,8 @@ export type PageToSceneMessage =
       showLinks?: boolean
       snap?: boolean
       showSpawnAreas?: boolean
+      // false in Simple mode: no handles, markers, links or drag-box over the view; a click still picks
+      showGizmos?: boolean
       // Play with the inspector open: the gizmo and selection show over the running scene
       playInspect?: boolean
       // init's baseCorner again: a scene instance started after boot never got init
