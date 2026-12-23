@@ -11,13 +11,14 @@ import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { showDclToast } from './dclKit'
 import { DclText } from './dclText'
+import { Glint } from './hudArt'
 import { addHudItem } from './hudLayout'
 import { inkColor } from './styleFace'
 import { sceneUiTheme } from './uiTheme'
 import { Picture } from './windowShape'
 import { faceSpot, plaqueHeight, plaqueSpot } from './pure/hudArt'
 import { fitLabel } from './pure/textFit'
-import { slam, toastIn } from './pure/uiMotion'
+import { SHIMMER, dropIn, slam, toastIn } from './pure/uiMotion'
 import type { StyleArt, UiTheme } from './pure/uiTheme'
 
 const awardWidth = (): number => isMobile() ? 480 : 640
@@ -33,13 +34,19 @@ export function AwardBanner(props: { id: string; theme: UiTheme; art: StyleArt; 
   const size = Math.round(face.height * 0.46)
   // a wide title font would rather be small on one line than smaller on two
   const small = isMobile() ? 20 : 18
+  const since = props.since ?? 9
+  // one glint once it has landed
+  const glint = (since - 0.6) / SHIMMER.cross
   const line = fitLabel(props.title, size, face.width, words, small, heading)
   return <UiEntity uiTransform={{ elementId: id, width, height, flexShrink: 0, pointerFilter: 'none' }}>
+    <UiEntity uiTransform={{ elementId: `${id}-drop`, positionType: 'absolute', position: { left: 0, top: -Math.round(height * dropIn(since)) }, width, height, pointerFilter: 'none' }}>
     <Picture id={`${id}-banner`} art={art} piece="award" spot={plaqueSpot('award', width)} />
     <UiEntity uiTransform={{ positionType: 'absolute', position: { left: face.left, top: face.top }, width: face.width, height: face.height, flexDirection: 'column', pointerFilter: 'none' }}>
-      <DclText id={`${id}-title`} value={line.text} size={line.size * slam(props.since ?? 9, 0.1).scale} width={face.width} height={words} wrap={line.text.includes('\n')}
+      <DclText id={`${id}-title`} value={line.text} size={line.size * slam(since, 0.2).scale} width={face.width} height={words} wrap={line.text.includes('\n')}
         font={art.fonts.title} {...inkColor(art.title, theme.text)} />
       {detail > 0 && <DclText id={`${id}-detail`} value={props.detail ?? ''} size={small} width={face.width} height={detail} color={theme.text} font={art.fonts.body} />}
+    </UiEntity>
+    {glint > 0 && glint < 1 && <Glint id={`${id}-glint`} at={glint} left={face.left} top={face.top} width={face.width} height={face.height} />}
     </UiEntity>
   </UiEntity>
 }

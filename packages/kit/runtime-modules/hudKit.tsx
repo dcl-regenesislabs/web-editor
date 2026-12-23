@@ -11,7 +11,8 @@
 // - score: the player's score in the right column, `scoreLabel` beside it (default 'Score') and optional `scoreIcon` image;
 // - status: one short line in the left column (what you hold, lives, round 2/3), tinted by `tone`.
 // The pieces, to place yourself with addHudItem:
-//   <HudChip label="Coins" value="12" icon={actionIcon('pick-up')} tone="good" id="hud-coins" />
+//   <HudChip label="Fish" value="12" icon={actionIcon('pick-up')} tone="good" id="hud-fish" />
+//   <HudChip coin label="Gold" value={String(gold)} id="gold" />   money: the style's coin, hopping when there is more
 //   <HudTimer seconds={42} />  <HudObjective text="Reach the tower" />  <HudStatus text="Holding: tomato" />
 //   (with a drawn style a timer is the style's own clock, taller than a chip: hudTimerHeight() measures it)
 //   <HudIconButton icon={actionIcon('use')} label="Menu" onClick={openMenu} id="hud-menu" />
@@ -35,12 +36,12 @@ import { LABEL_SIDES, fitLabel, fitLine, lineRoom } from './pure/textFit'
 import { inkColor, panelBox, pictureFace, sidePad, titleInk } from './styleFace'
 import { DclText, leastText } from './dclText'
 import { hudChipWidth } from './pure/hudChip'
-import { ArtTimer, RankMedal, artTimerHeight, artTimerWidth } from './hudArt'
+import { ArtTimer, CoinMark, RankMedal, artTimerHeight, artTimerWidth } from './hudArt'
 import { sceneUiTheme } from './uiTheme'
 import { ThemedEntity, UiText, uiSizes } from './uiComponents'
 import { addHudItem, HUD_COLUMN_WIDTH } from './hudLayout'
-import { changedFor, countedValue } from './uiMotion'
-import { kickScale } from './pure/uiMotion'
+import { changedFor, countedValue, raisedFor } from './uiMotion'
+import { hop, kickScale } from './pure/uiMotion'
 import { medalOf } from './pure/hudArt'
 import { fontWidth, type UiColor, type UiTheme } from './pure/uiTheme'
 
@@ -74,22 +75,25 @@ export function formatClock(seconds: number): string {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
 }
 
-export function HudChip(props: { value: string; label?: string; icon?: string; tone?: HudTone; width?: number; id?: string; theme?: UiTheme; still?: boolean }) {
+export function HudChip(props: { value: string; label?: string; icon?: string; coin?: boolean; tone?: HudTone; width?: number; id?: string; theme?: UiTheme; still?: boolean }) {
   const theme = props.theme ?? sceneUiTheme()
   const size = uiSizes('hud')
   const height = hudChipHeight()
   const iconSize = height - 2 * size.pad
+  const marked = props.icon !== undefined || props.coin === true
   const pad = sidePad(theme.art, 'chip', props.width ?? HUD_COLUMN_WIDTH, size.pad * 1.5)
-  const fit = hudChipWidth({ label: props.label, value: props.value, icon: props.icon !== undefined }, { ...size, pad: pad / 1.5 }, iconSize, props.width ?? HUD_COLUMN_WIDTH,
+  const fit = hudChipWidth({ label: props.label, value: props.value, icon: marked }, { ...size, pad: pad / 1.5 }, iconSize, props.width ?? HUD_COLUMN_WIDTH,
     { label: fontWidth(theme.art?.fonts.body), value: fontWidth(theme.art?.fonts.button) })
   // a changed value kicks and a whole number counts up to it (./uiMotion)
   const key = props.id ?? `hud-chip:${props.label ?? ''}`
   const shown = props.still === true ? props.value : countedValue(key, props.value)
   const kick = props.still === true ? 1 : kickScale(changedFor(key, props.value))
+  // a drawn style's coin hops when there are more of them
+  const up = theme.art?.hud === true && props.coin === true && props.still !== true ? Math.round(iconSize * hop(raisedFor(key))) : 0
   const face = chipFace(theme, theme.panel)
   // a fixed width leaves the label its share: past that both shrink rather than run into each other
   const total = props.width ?? fit.width
-  const free = total - 2 * pad - (props.icon === undefined ? 0 : iconSize + size.gap) - (props.label === undefined ? 0 : size.gap)
+  const free = total - 2 * pad - (marked ? iconSize + size.gap : 0) - (props.label === undefined ? 0 : size.gap)
   const bodyFont = theme.art?.fonts.body
   const valueFace = { font: theme.art?.fonts.button, mono: true }
   const labelRoom = props.label === undefined ? 0 : Math.round(Math.min(lineRoom(props.label, size.small, { font: bodyFont }), Math.max(free * 0.5, free - lineRoom(props.value, size.text, valueFace),
@@ -97,11 +101,13 @@ export function HudChip(props: { value: string; label?: string; icon?: string; t
     Math.min(lineRoom(props.label, leastText(size.small), { font: bodyFont }), free - lineRoom(props.value, leastText(size.text), valueFace)))))
   return <ThemedEntity uiTransform={{ width: total, height, flexDirection: 'row', alignItems: 'center', padding: { left: pad, right: pad },
     ...face.shape, flexShrink: 0, pointerFilter: 'none' }} uiBackground={face.background}>
-    {props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
+    {props.coin === true ? <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}>
+      <CoinMark id={`${key}-coin`} art={theme.art} size={iconSize} at={{ left: 0, top: -up }} />
+    </UiEntity> : props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}
       uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: toneColor(theme, props.tone) }} />}
     {props.label !== undefined && <UiText value={props.label} color={theme.muted} size={size.small} height={iconSize} room={labelRoom} font={theme.art?.fonts.body} uiTransform={{ margin: { right: size.gap }, ...(props.id === undefined ? {} : { elementId: `${props.id}-label` }) }} />}
     <UiText value={shown} color={toneColor(theme, props.tone)} size={size.text * kick} height={iconSize} mono room={free - labelRoom} font={theme.art?.fonts.button}
-      align={props.label === undefined && props.icon === undefined ? 'middle-center' : 'middle-right'}
+      align={props.label === undefined && !marked ? 'middle-center' : 'middle-right'}
       uiTransform={props.id === undefined ? undefined : { elementId: props.id }} />
   </ThemedEntity>
 }

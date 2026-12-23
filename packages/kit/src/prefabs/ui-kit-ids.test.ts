@@ -185,11 +185,11 @@ it('draws the clock, the bar and the medals of a style that has them, and the ki
   const drawn = (hud: boolean) => {
     host.art = recipeArt(normalRecipe({ shape: 'Cozy', panel: '#FFFBEF', button: '#5FA84E', rim: '#E0B465', text: '#6B3F17', titleFont: 'Fredoka', bodyFont: 'Fredoka', heading: 'None', drawing: '0badc0de', ...(hud ? { hud: true } : {}) }))
     const rows = [1, 2, 3].map((rank) => ({ rank, name: `P${rank}`, score: '10' }))
-    return checked([HudTimer({ seconds: 9 }), DclProgressBar({ id: 'xp', value: 3, max: 10, width: 300 }), HudBoard({ id: 'top', title: 'Best', rows })])
+    return checked([HudTimer({ seconds: 9 }), HudChip({ coin: true, label: 'Gold', value: '20', id: 'gold' }), DclProgressBar({ id: 'xp', value: 3, max: 10, width: 300 }), HudBoard({ id: 'top', title: 'Best', rows })])
   }
   const pictures = (hud: boolean) => new Set(drawn(hud).flatMap((node) => /drawn-0badc0de-(\w+)\.png/.exec(node.image ?? '')?.[1] ?? []))
   const all = pictures(true)
-  for (const piece of ['timer', 'bar', 'fill', 'gold', 'silver', 'bronze', 'heading']) expect(all, piece).toContain(piece)
-  for (const piece of ['timer', 'bar', 'gold', 'heading']) expect(pictures(false), piece).not.toContain(piece)
+  for (const piece of ['timer', 'coin', 'bar', 'fill', 'gold', 'silver', 'bronze', 'heading']) expect(all, piece).toContain(piece)
+  for (const piece of ['timer', 'coin', 'bar', 'gold', 'heading']) expect(pictures(false), piece).not.toContain(piece)
   expect(drawn(true).map((node) => node.text?.replace('<b>', ''))).toEqual(expect.arrayContaining(['0:09', '3/10', 'Best', 'P3']))
 })

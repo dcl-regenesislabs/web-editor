@@ -6,16 +6,36 @@ import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { DclText } from './dclText'
 import { inkColor } from './styleFace'
-import { changedFor, motionNow } from './uiMotion'
+import { barShown, changedFor, motionNow, motionStill, shownFor } from './uiMotion'
 import { Picture, Strip } from './windowShape'
 import { dclPalette } from './pure/dclUi'
-import { HUD_ART, capWidth, faceSpot, fillSpot, medalOf, plaqueHeight, plaqueSpot } from './pure/hudArt'
-import { kickScale } from './pure/uiMotion'
+import { HUD_ART, capWidth, faceSpot, fillSpot, medalOf, plaqueHeight, plaqueSpot, type HudSpot } from './pure/hudArt'
+import { kickScale, medalIn, shimmer } from './pure/uiMotion'
 import { hexColor, type StyleArt, type UiTheme } from './pure/uiTheme'
 
 // on a bar the words cross from the fill to the dark channel: white with a dark rim reads on both
 const ON_BAR = { color: hexColor('#FFFFFF'), outline: hexColor('#141414') }
 const LOW = 0.25
+// seconds between two glints on a bar: often enough to feel alive, seldom enough to forget
+const GLINT_EVERY = 5
+// how bright each slice of it is: soft at both sides, so no slice shows as a stripe
+const GLINT = [0.03, 0.07, 0.13, 0.19, 0.22, 0.19, 0.13, 0.07, 0.03]
+
+/** A band of light at `at` of its way across a box, 0 to 1; it is cut at the box's sides. */
+export function Glint(props: { id: string; at: number; left: number; top: number; width: number; height: number }) {
+  const band = Math.min(Math.round(props.height * 1.2), Math.round(props.width / 2))
+  return <UiEntity uiTransform={{ elementId: props.id, positionType: 'absolute', position: { left: props.left, top: props.top }, width: props.width, height: props.height, overflow: 'hidden', pointerFilter: 'none' }}>
+    <UiEntity uiTransform={{ positionType: 'absolute', position: { left: -band + (props.width + band) * props.at, top: 0 }, width: band, height: props.height, flexDirection: 'row', pointerFilter: 'none' }}>
+      {GLINT.map((alpha, i) => <UiEntity key={i} uiTransform={{ width: band / GLINT.length, height: props.height, pointerFilter: 'none' }} uiBackground={{ color: { r: 1, g: 1, b: 1, a: alpha } }} />)}
+    </UiEntity>
+  </UiEntity>
+}
+
+function Glow(props: { id: string; spot: HudSpot; alpha: number }) {
+  const { spot } = props
+  return <UiEntity uiTransform={{ elementId: props.id, positionType: 'absolute', position: { left: spot.left, top: spot.top }, width: spot.width, height: spot.height, borderRadius: Math.floor(Math.min(spot.width, spot.height) / 2), pointerFilter: 'none' }}
+    uiBackground={{ color: { r: 1, g: 1, b: 1, a: props.alpha } }} />
+}
 
 /** A bar `height` tall in a drawn frame, with words over it and a mark at its left end. */
 export function ArtBar(props: { id: string; art: StyleArt; value: number; max: number; width: number; height: number; label?: string; labelId?: string; size?: number; mark?: 'life' | 'coin' }) {
@@ -24,14 +44,20 @@ export function ArtBar(props: { id: string; art: StyleArt; value: number; max: n
   const icon = props.mark === undefined ? 0 : Math.round(height * 1.25)
   const left = Math.round(icon * 0.6)
   const long = width - left
-  const fill = fillSpot(long, height, share)
-  // a low health beats once a second
-  const beat = props.mark === 'life' && share <= LOW ? kickScale(motionNow() % 1) : 1
+  const moving = barShown(id, share)
+  const fill = fillSpot(long, height, moving.share)
+  const trail = moving.trail > moving.share ? fillSpot(long, height, moving.trail) : null
+  const glint = motionStill() || fill === null || fill.width < 2 * height ? null : shimmer(motionNow(), GLINT_EVERY)
+  // the mark jumps at a hit, and a low health beats once a second
+  const beat = Math.max(1 + 0.25 * moving.flash, props.mark === 'life' && share <= LOW && !motionStill() ? kickScale(motionNow() % 1) : 1)
   const shown = Math.round(icon * beat)
   return <UiEntity uiTransform={{ elementId: id, width, height: Math.max(height, icon), flexShrink: 0, pointerFilter: 'none' }}>
     <UiEntity uiTransform={{ elementId: `${id}-track`, positionType: 'absolute', position: { left, top: Math.round((Math.max(height, icon) - height) / 2) }, width: long, height, pointerFilter: 'none' }}>
       <Strip id={`${id}-frame`} art={art} piece="bar" cap={HUD_ART.bar.cap} end={capWidth('bar', long, height)} spot={{ left: 0, top: 0, width: long, height }} />
+      {trail !== null && <Glow id={`${id}-trail`} spot={trail} alpha={0.75} />}
       {fill !== null && <Strip id={`${id}-fill`} art={art} piece="fill" cap={HUD_ART.fill.cap} end={capWidth('fill', fill.width, fill.height)} spot={fill} />}
+      {fill !== null && moving.flash > 0 && <Glow id={`${id}-flash`} spot={fill} alpha={0.55 * moving.flash} />}
+      {fill !== null && glint !== null && <Glint id={`${id}-glint`} at={glint} left={fill.left + Math.round(fill.height / 3)} top={fill.top + Math.round(fill.height * 0.15)} width={fill.width - 2 * Math.round(fill.height / 3)} height={Math.round(fill.height * 0.7)} />}
       {props.label !== undefined && <DclText id={props.labelId ?? `${id}-label`} value={props.label} size={props.size ?? 16} width={long} height={height} font={art.fonts.body} {...ON_BAR} />}
     </UiEntity>
     {props.mark !== undefined && <Picture id={`${id}-mark`} art={art} piece={props.mark} spot={{ left: (icon - shown) / 2, top: (icon - shown) / 2, width: shown, height: shown }} />}
@@ -42,16 +68,21 @@ export function ArtBar(props: { id: string; art: StyleArt; value: number; max: n
 export const artTimerWidth = (): number => isMobile() ? 220 : 210
 export const artTimerHeight = (width = artTimerWidth()): number => plaqueHeight('timer', width)
 
-/** A clock on its plaque; `warn` turns its digits red and has them beat each second. */
+/** A clock on its plaque; `warn` turns its digits red and has it all beat each second, the digits the most. */
 export function ArtTimer(props: { id: string; theme: UiTheme; art: StyleArt; value: string; width?: number; warn?: boolean }) {
   const { id, art, theme } = props
   const width = props.width ?? artTimerWidth()
   const height = artTimerHeight(width)
-  const face = faceSpot('timer', width, height)
   const kick = props.warn === true ? kickScale(changedFor(id, props.value)) : 1
+  const wide = Math.round(width * (1 + (kick - 1) * 0.35))
+  const tall = artTimerHeight(wide)
+  const left = (width - wide) / 2
+  const top = (height - tall) / 2
+  const face = faceSpot('timer', wide, tall)
+  const plaque = plaqueSpot('timer', wide)
   return <UiEntity uiTransform={{ elementId: `${id}-plaque`, width, height, flexShrink: 0, pointerFilter: 'none' }}>
-    <Picture id={`${id}-face`} art={art} piece="timer" spot={plaqueSpot('timer', width)} />
-    <UiEntity uiTransform={{ positionType: 'absolute', position: { left: face.left, top: face.top }, width: face.width, height: face.height, pointerFilter: 'none' }}>
+    <Picture id={`${id}-face`} art={art} piece="timer" spot={{ ...plaque, left: left + plaque.left, top: top + plaque.top }} />
+    <UiEntity uiTransform={{ positionType: 'absolute', position: { left: left + face.left, top: top + face.top }, width: face.width, height: face.height, pointerFilter: 'none' }}>
       <DclText id={id} value={props.value} size={Math.round(face.height * 0.72) * kick} width={face.width} height={face.height} font={art.fonts.button}
         {...(props.warn === true ? { color: theme.danger } : inkColor(art.title, theme.text))} />
     </UiEntity>
@@ -71,7 +102,7 @@ export function CoinMark(props: { id: string; art: StyleArt | undefined; size: n
 export function RankMedal(props: { id: string; art: StyleArt | undefined; rank: number; width: number; height: number }) {
   const medal = medalOf(props.rank)
   if (props.art?.hud !== true || medal === null) return null
-  const tall = Math.round(props.height * 0.92)
+  const tall = Math.round(props.height * 0.92 * medalIn(shownFor(props.id), props.rank))
   const wide = Math.round(tall * 0.75)
   return <UiEntity uiTransform={{ elementId: props.id, width: props.width, height: props.height, flexShrink: 0, pointerFilter: 'none' }}>
     <Picture id={`${props.id}-medal`} art={props.art} piece={medal} spot={{ left: Math.round((props.width - wide) / 2), top: Math.round((props.height - tall) / 2), width: wide, height: tall }} />
