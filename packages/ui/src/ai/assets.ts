@@ -1,5 +1,4 @@
 import { assistantReadable } from '@dcl-editor/contract'
-import { state } from '@scene/state'
 import { listLibrary, copyLibraryPrefabIntoProject } from '../prefabs/library'
 import { readPrefabData } from '../prefabs/storage'
 import { runtimeImportsOf, transitiveModules } from '../prefabs/vendoring'
@@ -7,6 +6,7 @@ import { runtimeMaster, runtimeMasterPath } from '../prefabs/runtime-masters'
 import { inspectModel } from '../model-info'
 import { avatarAnimations, animationPath, builtinPlayCall, downloadAnimation, matchesAnimation, PLAY_EMOTE_PERMISSION, type AvatarAnimation } from '../avatar-animations'
 import { searchAnimations } from '../avatar-animations/search'
+import { needEditMode } from './edit-mode'
 
 const PAGE_SIZE = 30
 
@@ -106,7 +106,8 @@ export function createAssetRequests(project: AssetProject) {
       return { ref: animation.ref, builtIn: true, play: builtinPlayCall(animation), loop: animation.loop, requiredPermission: PLAY_EMOTE_PERMISSION,
         usage: 'Nothing to import: the explorer has it. Call this from the client for the local player; stopEmote ends a looping one.' }
     }
-    if (!state.frozen) throw new Error('Stop Play before importing assets.')
+    // an import writes project files the scene then loads: as with an edit, a game of the creator's gives way to it
+    await needEditMode(signal)
     if (request.action === 'import_animation') {
       const entry = animation
       if (entry === undefined) throw new Error('Choose an exact animation ref from search_animations.')
@@ -115,7 +116,7 @@ export function createAssetRequests(project: AssetProject) {
       if (existing !== undefined && !(await matchesAnimation(existing, entry))) throw new Error(`${path} already has different content; the import will not overwrite it.`)
       const bytes = existing ?? await downloadAnimation(entry, signal)
       signal.throwIfAborted()
-      if (!state.frozen) throw new Error('Stop Play before importing assets.')
+      await needEditMode(signal)
       if (existing === undefined) await project.write(path, bytes, null, signal)
       return { path, reused: existing !== undefined, clips: inspectModel(bytes).animations, seconds: entry.seconds,
         requiredPermission: PLAY_EMOTE_PERMISSION,
@@ -129,7 +130,7 @@ export function createAssetRequests(project: AssetProject) {
       const entry = (await listLibrary()).find((p) => p.ref === request.ref)
       if (entry === undefined) throw new Error('Choose an exact prefab ref from search_prefabs.')
       signal.throwIfAborted()
-      if (!state.frozen) throw new Error('Stop Play before importing assets.')
+      await needEditMode(signal)
       const result = await copyLibraryPrefabIntoProject(entry.ref)
       return { ...result, ...await reading(project, result.folder, signal) }
     }

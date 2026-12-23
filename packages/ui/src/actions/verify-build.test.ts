@@ -10,6 +10,9 @@ const { state, cmd, pauseScene, reloadSnapshot } = vi.hoisted(() => ({
   reloadSnapshot: vi.fn(async () => {})
 }))
 vi.mock('@scene/state', () => ({ state }))
+const play = vi.hoisted(() => ({ by: null as 'creator' | 'assistant' | null, simple: false }))
+vi.mock('./playback', () => ({ playback: play }))
+vi.mock('../features/editor/entry-mode', () => ({ entryMode: () => play.simple }))
 vi.mock('../engine/cmd', () => ({ cmd }))
 const server = vi.hoisted(() => ({
   enabled: false, restartedAt: 0,
@@ -36,6 +39,7 @@ const NOT_YET = "no scene matching 'b64-scene'"
 describe('running a fresh build', () => {
   beforeEach(() => {
     dirty.value = true
+    Object.assign(play, { by: null, simple: false })
     server.enabled = false
     server.restartedAt = 0
     server.logs = []
@@ -121,8 +125,24 @@ describe('running a fresh build', () => {
   it('says the build was not loaded while the scene is playing', async () => {
     state.frozen = false
     const result = await runFreshBuild()
-    expect(result).toMatchObject({ reloaded: false, reason: expect.stringContaining('Stop the playtest') })
+    expect(result).toMatchObject({ reloaded: false, reason: expect.stringContaining('Ask the creator to press Stop, then build again.') })
     expect(cmd.reload).not.toHaveBeenCalled()
+  })
+
+  it('stops a game the creator started in Simple mode for the scene checks, with nothing new to load', async () => {
+    dirty.value = false
+    Object.assign(play, { by: 'creator', simple: true })
+    state.frozen = false
+    const stopPlay = vi.fn(async () => {
+      state.frozen = true
+    })
+    await expect(runFreshBuild(stopPlay)).resolves.toMatchObject({ reloaded: false, stoppedPlay: true, check: { notRun: 'The project files could not be read.' } })
+    expect(stopPlay).toHaveBeenCalledTimes(1)
+    // in the whole editor that game is the creator's to end, and the assistant has no playtest to stop it with
+    play.simple = false
+    state.frozen = false
+    await expect(runFreshBuild(stopPlay)).resolves.toMatchObject({ check: { notRun: expect.stringContaining('Ask the creator to press Stop, then build again.'), playing: true } })
+    expect(stopPlay).toHaveBeenCalledTimes(1)
   })
 
   it('stops Play when it can, then loads the build', async () => {
@@ -189,6 +209,7 @@ describe('running a fresh build', () => {
     project.context = null
     expect((await runFreshBuild()).check).toEqual({ notRun: 'The project files could not be read.' })
     state.frozen = false
+    play.by = 'assistant'
     // marked, so the service keeps the verdict of the build before it
     expect((await runFreshBuild()).check).toEqual({ notRun: expect.stringContaining('Run playtest stop, then build again.'), playing: true })
   })

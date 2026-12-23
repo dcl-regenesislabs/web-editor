@@ -6,6 +6,7 @@ import { setLibraryBytes } from './library-bytes'
 import { state } from '@scene/state'
 
 vi.mock('@scene/state', () => ({ state: { frozen: true } }))
+vi.mock('./edit-mode', () => ({ needEditMode: async () => {} }))
 vi.mock('../prefabs/library', () => ({ listLibrary: vi.fn(), copyLibraryPrefabIntoProject: vi.fn() }))
 
 const SHIPPED = fileURLToPath(new URL('../../../kit/animations/', import.meta.url))

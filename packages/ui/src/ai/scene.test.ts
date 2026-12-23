@@ -1030,7 +1030,7 @@ describe('a batch that creates a run of placed entities', () => {
     state.frozen = false
     onTestFinished(() => { state.frozen = true })
     const result = await browserSceneRequest({ type: 'batch', requests: [box('West Wall', 2), box('East Wall', 4)] }, new AbortController().signal)
-    expect(result).toEqual({ results: [{ ok: false, error: expect.stringContaining('The scene is playing.') }, { ok: false, error: 'As request 1.' }] })
+    expect(result).toEqual({ results: [{ ok: false, error: expect.stringContaining('The scene is playing') }, { ok: false, error: 'As request 1.' }] })
     expect(uiAddEntities).not.toHaveBeenCalled()
   })
 
