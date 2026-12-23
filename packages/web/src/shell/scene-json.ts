@@ -82,7 +82,7 @@ export function extractSettings(raw: RawSceneJson): Omit<SceneSettings, 'thumbna
 
 const PARCEL_RE = /^-?\d+,-?\d+$/
 
-export function validateSettings(s: SceneSettings): string | null {
+function validateSettings(s: SceneSettings): string | null {
   if (s.title.trim() === '') return 'The scene needs a name'
   if (s.parcels.length === 0) return 'The scene needs at least one parcel'
   const bad = s.parcels.find((p) => !PARCEL_RE.test(p))
@@ -101,6 +101,27 @@ export function validateSettings(s: SceneSettings): string | null {
     }
   }
   return null
+}
+
+// The spawn points that stand on none of the scene's parcels. A position is relative to the base, so `from` (the
+// parcels between the two) stays the same when the whole scene moves.
+function spawnsOutside(raw: RawSceneJson): Array<{ name: string; parcel: string; from: string }> {
+  const { parcels, base, spawnPoints } = extractSettings(raw)
+  const [bx, by] = (base || (parcels[0] ?? '0,0')).split(',').map(Number)
+  const land = new Set(parcels.map((p) => p.split(',').map(Number).join(',')))
+  return spawnPoints.map(({ name, position }) => {
+    const [x, y] = [Math.floor(position.x / 16), Math.floor(position.z / 16)]
+    return { name, parcel: `${bx + x},${by + y}`, from: `${x},${y}` }
+  }).filter((p) => land.size > 0 && !land.has(p.parcel))
+}
+
+// Why `next` cannot be written over `was`: a spawn point it leaves outside the scene. Players would arrive off the
+// scene, and the editor finds the scene to edit by where the player stands. One that was outside already does not
+// hold back a change to something else.
+function strandedSpawn(next: RawSceneJson, was: RawSceneJson): string | null {
+  const before = new Set(spawnsOutside(was).map((p) => p.from))
+  const out = spawnsOutside(next).find((p) => !before.has(p.from))
+  return out === undefined ? null : `Spawn point "${out.name}" stands on parcel ${out.parcel}, which is not one of the scene’s parcels`
 }
 
 type SavedSettings = Omit<SceneSettings, 'thumbnail'>
@@ -151,6 +172,15 @@ export function applySettings(raw: RawSceneJson, edited: SavedSettings, loaded?:
     scene: { ...(raw.scene ?? {}), parcels: [...s.parcels], base: s.base },
     spawnPoints
   }
+}
+
+// applySettings where the dialog's save is one the scene can hold; else `raw` as it is, and `refuse` hears why.
+export function saveSettings(raw: RawSceneJson, edited: SceneSettings, loaded: SceneSettings | undefined, refuse: (problem: string) => void): RawSceneJson {
+  const next = applySettings(raw, edited, loaded)
+  const problem = validateSettings(edited) ?? strandedSpawn(next, raw)
+  if (problem === null) return next
+  refuse(problem)
+  return raw
 }
 
 // Where Stop puts the player back, in world space ("x,y,z"): the authored spawn
@@ -354,6 +384,8 @@ export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSetti
       }
     })
   }
+  const stranded = strandedSpawn(next, raw)
+  if (stranded !== null) throw new Error(`${stranded}. Positions are metres from the base parcel's corner. Put it on the scene's land, or change land and spawn point in one request.`)
   if (next.scene !== raw.scene && sceneJsonBytes(next).byteLength > ASSISTANT_MAX_FILE_BYTES) {
     throw new Error('The new parcel layout would make scene.json too large for the assistant to read.')
   }

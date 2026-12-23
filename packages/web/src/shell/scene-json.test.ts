@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { applyAssistantSettings, applySettings, compositeFixes, extractSettings } from './scene-json'
+import { applyAssistantSettings, applySettings, compositeFixes, extractSettings, saveSettings } from './scene-json'
 
 const raw = { display: { title: 'Tower' }, scene: { parcels: ['0,0'], base: '0,0' }, main: 'bin/index.js' }
 
@@ -136,6 +136,34 @@ it('saves a spawn with the land it was placed on, so it does not end outside the
   // the other way round: a spawn the creator placed stays on grown land, and brings its own back once the base is another
   expect(saved(grown, { spawnPoints: at(12) })).toEqual({ parcels: ['0,0', '1,0'], base: '0,0', spawnPoints: at(12) })
   expect(saved({ parcels: ['0,0', '1,0'], base: '1,0' }, { spawnPoints: at(12) })).toEqual({ parcels: ['0,0'], base: '0,0', spawnPoints: at(12) })
+})
+
+it('refuses land and spawn points that leave a spawn outside the scene, from the dialog and from the assistant', () => {
+  const at = (x: number, z = 8) => [{ name: 'Start', default: true, position: { x, y: 0, z } }]
+  const scene = (parcels: string[], base: string, spawnPoints: ReturnType<typeof at>) => ({ display: { title: 'Tower' }, scene: { parcels, base }, spawnPoints })
+  const save = (from: ReturnType<typeof scene>, change: Partial<ReturnType<typeof extractSettings>>) => {
+    const loaded = { ...extractSettings(from), thumbnail: null }
+    let problem: string | null = null
+    const next = saveSettings(from, { ...loaded, ...change }, loaded, (why) => (problem = why))
+    return problem ?? next
+  }
+  const two = scene(['4,7', '5,7'], '4,7', at(20))
+
+  // 20 m east of the base's corner is parcel 5,7: off it, or without it, the save says which parcel the spawn is on
+  for (const [change, parcel] of [[{ spawnPoints: at(40) }, '6,7'], [{ spawnPoints: at(8, -1) }, '4,6'], [{ parcels: ['4,7'] }, '5,7'], [{ base: '5,7' }, '6,7']] as const) {
+    const problem = `Spawn point "Start" stands on parcel ${parcel}, which is not one of the scene’s parcels`
+    expect(save(two, { ...change } as Partial<ReturnType<typeof extractSettings>>)).toBe(problem)
+    expect(() => applyAssistantSettings(two, { ...change })).toThrow(problem)
+  }
+  expect(save(two, { parcels: ['4,7'], spawnPoints: at(8) })).toMatchObject({ scene: { parcels: ['4,7'] }, spawnPoints: at(8) })
+  expect(applyAssistantSettings(two, { parcels: ['4,7', '4,8'], spawnPoints: at(8, 20) }).spawnPoints).toEqual(at(8, 20))
+
+  // a scene saved with its spawn outside can still be renamed, moved whole, and put right
+  const lost = scene(['0,0'], '0,0', at(40))
+  expect(save(lost, { title: 'Keep' })).toMatchObject({ display: { title: 'Keep' } })
+  expect(save(lost, { parcels: ['9,9'], base: '9,9' })).toMatchObject({ scene: { base: '9,9' } })
+  expect(applyAssistantSettings(lost, { title: 'Keep' }).display?.title).toBe('Keep')
+  expect(applyAssistantSettings(lost, { spawnPoints: at(8) }).spawnPoints).toEqual(at(8))
 })
 
 it('does not let the assistant grow a guest\'s scene past the square a shared world gives it', () => {
