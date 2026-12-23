@@ -65,14 +65,15 @@ function unplacedBuilds(files: string[]) {
     const model = generatedModelPath(file)
     return model?.optimized ? [model.source] : []
   }))
-  const older: string[] = [], unused: string[] = []
+  const older: string[] = [], unused: string[] = [], masters: string[] = []
   for (const file of files) {
-    if (!MODEL.test(file) || placed.has(file) || sources.has(file)) continue
+    if (!MODEL.test(file) || placed.has(file)) continue
     const family = generatedModelPath(file)?.slug
-    if (family !== undefined && families.has(family)) older.push(file)
+    if (sources.has(file)) masters.push(file)
+    else if (family !== undefined && families.has(family)) older.push(file)
     else unused.push(file)
   }
-  return { older, unused }
+  return { older, unused, masters }
 }
 
 export async function unusedModelFiles(): Promise<string[]> {
@@ -84,6 +85,13 @@ export async function unusedModelFiles(): Promise<string[]> {
 export async function olderBuilds(): Promise<string[]> {
   const files = await dataLayerListFiles(IGNORED_DIRS)
   return notInScripts(files, unplacedBuilds(files).older)
+}
+
+// The full-detail source of an optimized copy, when nothing draws the source itself: the editor keeps it to
+// optimize again, and a deployment carries it though the published scene never loads it.
+export async function unplacedMasters(): Promise<string[]> {
+  const files = await dataLayerListFiles(IGNORED_DIRS)
+  return notInScripts(files, unplacedBuilds(files).masters)
 }
 
 // only writes the scan reads count, so an autosave of the scene does not rescan every model
@@ -110,7 +118,10 @@ export async function filesDeletedWith(path: string): Promise<string[]> {
   return [...(others.length === 0 && files.includes(script) ? [script] : []), ...images]
 }
 
-export async function deleteProjectFile(path: string): Promise<void> {
-  const failed = await dataLayerRemoveFiles([path, ...(await filesDeletedWith(path))])
+// Resolves every file that went: the one asked and what goes with it.
+export async function deleteProjectFile(path: string): Promise<string[]> {
+  const all = [path, ...(await filesDeletedWith(path))]
+  const failed = await dataLayerRemoveFiles(all)
   if (failed.includes(path)) throw new Error(`${path} could not be deleted`)
+  return all.filter((file) => !failed.includes(file))
 }

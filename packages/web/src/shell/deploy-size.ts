@@ -1,11 +1,19 @@
 import { publishedFiles } from './published-files'
 import { contentKey } from './published-paths'
 
-// What a publish would upload: the bytes once per content, as publishing stores identical files once, and every
-// path as a file, as the deployment's content list and its file limit count them.
-export async function publishedSize(files: Map<string, Uint8Array>): Promise<{ bytes: number; files: number }> {
+// Count each deployed path, but only pay for each distinct payload once.
+export async function publishedSize(
+  files: Map<string, Uint8Array>
+): Promise<{ bytes: number; files: number; sizes: Map<string, number>; contents: Map<string, string> }> {
   const kept = await publishedFiles(files)
   const unique = new Map<string, number>()
-  for (const bytes of kept.values()) unique.set(await contentKey(bytes), bytes.byteLength)
-  return { bytes: [...unique.values()].reduce((total, size) => total + size, 0), files: kept.size }
+  const sizes = new Map<string, number>()
+  const contents = new Map<string, string>()
+  for (const [path, bytes] of kept) {
+    const key = await contentKey(bytes)
+    unique.set(key, bytes.byteLength)
+    sizes.set(path, bytes.byteLength)
+    contents.set(path, key)
+  }
+  return { bytes: [...unique.values()].reduce((total, size) => total + size, 0), files: sizes.size, sizes, contents }
 }

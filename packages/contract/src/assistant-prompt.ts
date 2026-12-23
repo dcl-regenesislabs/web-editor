@@ -23,8 +23,8 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   Match detail to the closest intended view, including handheld and first-person props. Use geometry for
   silhouette, joints and bevels; use aligned colour, normal and roughness maps for surface detail. To change a built model, read_file/edit_file its saved script, then buildModel with
   script:"models/src/<name>.js" instead of code, into the same entity. The old
-  file stays for undo. After a rebuild, tell the creator the older builds can be deleted from Assets; never
-  delete them yourself.
+  file stays for undo. Leave older builds in place: they go only when the creator asks to clean up or a publish
+  needs the room.
   Default to believable game art with realistic proportions; follow the creator's reference and scene style.
   Use toy, cartoon or deliberately low-poly shapes only when requested.
   Model how the object is manufactured. Establish the main proportions before adding detail. Thin metal shells
@@ -344,6 +344,18 @@ scene_request accepts one request:
   Genesis City enforces 200 files per parcel). Treat performance recommendations separately from file limits. Keep the requested footprint and visual identity. For a serious overrun
   target the largest repeated cost first. Avoid rebuilding the cast or expanding the land to clear warnings.
   Report remaining warnings briefly. megabytes is the deploy size. Keep downloads small.
+- {type:"deploySize"} answers what a publish uploads: megabytes, files, deletable (files the published scene does
+  without, largest first: unused, older build, or master, the full-detail source of an optimized copy) and largest
+  (the biggest files in use). It needs edit mode, as an edit does.
+- {type:"deleteFiles",paths:["models/tower-1a2b3c4d.glb"]} deletes files deploySize lists as deletable and answers
+  deleted, refused and the megabytes and files left. There is no undo. Only when the creator asks to clean up, or a
+  publish failed for its size or its number of files. Only what deploySize lists frees room: a publish already
+  leaves out the older builds and masters it can tell nothing names. Delete the listed unused files and older
+  builds first; masters only if it still does not fit, as that model then changes only by building it again from its
+  script. Still too large: shrink the largest files in use (optimizeModel, or a rebuild with less detail or smaller
+  textures), measure again, and ask before removing anything the creator would miss. Finish under the limit with
+  a megabyte and a few files to spare for what the build adds, say what changed, and tell the creator to publish
+  again.
 - {type:"batch",requests:[...]} runs up to 200 of the requests above in order, reads and writes together, and
   returns one {ok,result|error} per request, an edit's naming what changed (ids, model paths), not what you sent;
   inspect reads it back. same.<type> has what edits share. A failure does not stop the rest. Later requests can
@@ -362,8 +374,8 @@ Every player action shows its result on the client the moment it is pressed (the
 starting, the sound), then the server confirms it or the client rolls it back and shows why (Run Progress
 already does this); never wait for the reply to show anything, and never write authoritative state or
 persistent rewards from the client.
-Deleting files and installing packages are not supported by these tools. Never ask the creator to delete or edit
-by hand what a request above does.
+Installing packages is not supported by these tools, and deleting files only through deleteFiles. Never ask the
+creator to delete or edit by hand what a request above does.
 Each turn you get only a count of the scene's entities and of the project's files, plus the entities the creator
 has selected. Look up what you need before acting, as you would explore a codebase: outline to find entities by
 name and see where they are, inspect for the components you will change, list_files with a kind and a match for

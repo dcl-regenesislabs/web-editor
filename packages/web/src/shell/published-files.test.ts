@@ -47,7 +47,12 @@ it('publishes a repeated finish once, retaining the original geometry, image slo
   expect(files.get(first)).toEqual(original)
   const bytes = [...result.values()].reduce((sum, blob) => sum + blob.length, 0)
   expect(bytes).toBeLessThan(paint.length * 2)
-  expect(await publishedSize(files)).toEqual({ bytes, files: 3 })
+  const report = await publishedSize(files)
+  expect(report).toMatchObject({ bytes, files: 3 })
+  for (const [path, data] of result) {
+    expect(report.sizes.get(path)).toBe(data.byteLength)
+    expect(report.contents.get(path)).toBe(await contentKey(data))
+  }
 
   const world = 'sample.dcl.eth'
   files.set('bin/index.js', text('main()'))
@@ -55,7 +60,7 @@ it('publishes a repeated finish once, retaining the original geometry, image slo
     main: 'bin/index.js', scene: { parcels: ['0,0'], base: '0,0' }, worldConfiguration: { name: world }
   })))
   const deployment = await buildDeployment({ files, outputs: new Map(), world, sdkVersion: '7', timestamp: 0 })
-  expect(await publishedSize(files)).toEqual({ bytes: deployment.bytes, files: deployment.fileCount })
+  expect(await publishedSize(files)).toMatchObject({ bytes: deployment.bytes, files: deployment.fileCount })
   for (const { file, hash } of deployment.entity.content) {
     expect(deployment.files.get(hash)).toEqual(result.get(file) ?? files.get(file))
   }

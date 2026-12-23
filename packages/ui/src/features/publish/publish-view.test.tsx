@@ -22,6 +22,7 @@ import type { PublishPhase, PublishReview } from './publish-flow'
 import {
   caseState,
   CONFLICT,
+  TSC_ERROR,
   FAMILY_CAP,
   FAMILY_MARKS,
   IDLE_JOB,
@@ -272,6 +273,46 @@ describe('the states themselves', () => {
     const v = view({ job: job({ phase: 'error', error: 'Sign in to publish' }), exit: () => undefined })
     expect(v.headline).toBe('Sign in to publish')
     expect(v.actions.primary?.label).toBe('Back to Decentraland')
+  })
+
+  // A scene too large, or one that does not build, fails the same way on every try: the only way on is to change
+  // the scene, and in Simple mode the assistant is the only one who can.
+  describe('a failure the scene has to change for', () => {
+    const TOO_LARGE = 'This scene is 76.6 MB and a scene in a shared world can be 50.0 MB at most. Remove or shrink its largest files.'
+    const tooLarge = job({ phase: 'error', dir: SCENE_DIR, shared: true, error: TOO_LARGE, retry: false, cause: 'too-large', logs: ['Building the scene for publishing…'] })
+
+    it('offers the assistant, closes the dialog and sends it what happened', () => {
+      const fix = vi.fn()
+      close.mockClear()
+      const v = view({ job: tooLarge, onFixWithAssistant: fix })
+      expect(v.family).toBe('outcome')
+      expect(slotsOf(v)).toEqual(['primary'])
+      expect(v.actions.primary?.label).toBe('Ask the assistant to fix it')
+      v.actions.primary?.onClick()
+      expect(close).toHaveBeenCalledTimes(1)
+      expect(fix).toHaveBeenCalledWith(`Publishing failed: ${TOO_LARGE} Make the scene fit, and keep how it looks and plays.`)
+    })
+
+    it('offers it for a build that failed, with the problems the dialog lists', () => {
+      const fix = vi.fn()
+      const v = view({ job: job({ phase: 'error', dir: SCENE_DIR, world: JOB_WORLD, error: 'The build failed.', retry: false, cause: 'build', logs: [TSC_ERROR] }), onFixWithAssistant: fix })
+      v.actions.primary?.onClick()
+      expect(fix).toHaveBeenCalledWith("Publishing failed because the scene does not build. Fix it.\n- src/index.ts:10 Cannot find module 'x'")
+    })
+
+    it('has nothing to offer where there is no assistant to ask', () => {
+      expect(slotsOf(view({ job: tooLarge }))).toEqual([])
+    })
+
+    // the assistant is this scene's: it would shrink the wrong one
+    it('does not offer this scene’s assistant another scene’s job', () => {
+      expect(slotsOf(view({ job: { ...tooLarge, dir: '/elsewhere' }, onFixWithAssistant: vi.fn() }))).toEqual([])
+    })
+
+    it('keeps Try again for a failure the scene did not cause', () => {
+      const v = view({ job: job({ phase: 'error', dir: SCENE_DIR, world: JOB_WORLD, error: 'The linker refused the upload' }), onFixWithAssistant: vi.fn() })
+      expect(v.actions.primary?.label).toBe('Try again')
+    })
   })
 
   // The job is a module singleton: it may belong to a different scene folder

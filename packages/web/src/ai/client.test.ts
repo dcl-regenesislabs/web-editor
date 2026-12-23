@@ -44,10 +44,11 @@ function setup(fetch = async () => new Response(JSON.stringify({ token: 'test-ti
   const assets = vi.fn(async () => ({ results: [{ ref: 'builtin:game-flow' }] }))
   const mobilePreview = vi.fn((): PhonePreviewState => ({ mode: 'closed', ready: false, url: null }))
   const guestLandSide = vi.fn(async (): Promise<number | null> => null)
+  const guestSceneBytes = vi.fn(async (): Promise<number | null> => null)
   const kept = new Map<string, AssistantMemoryRef>()
   const read = vi.fn(async (id: string, wallet: string) => kept.get(`${id}@${wallet}`) ?? null)
   const assistant = createBrowserAssistant({
-    service: 'http://service.test', fetch, wallet: () => 'wallet', mobilePreview, guestLandSide,
+    service: 'http://service.test', fetch, wallet: () => 'wallet', mobilePreview, guestLandSide, guestSceneBytes,
     memory: {
       read,
       write: async (id, wallet, ref) => { if (ref === null) kept.delete(`${id}@${wallet}`); else kept.set(`${id}@${wallet}`, ref) }
@@ -58,7 +59,7 @@ function setup(fetch = async () => new Response(JSON.stringify({ token: 'test-ti
   })
   const events: AiEvent[] = []
   assistant.shell.onAiEvent((event) => events.push(event))
-  return { assistant, events, scene, assets, kept, read, mobilePreview, guestLandSide, switchProject() { projectId = 'second' } }
+  return { assistant, events, scene, assets, kept, read, mobilePreview, guestLandSide, guestSceneBytes, switchProject() { projectId = 'second' } }
 }
 
 const send = vi.fn(async (_line: string) => '')
@@ -103,7 +104,18 @@ it('tells the assistant the land a guest can publish, with the turn that may des
     const prompt = Socket.instances[0].sent.find((message) => message.kind === 'prompt')
     expect(prompt?.params.text).toBe('Make a racing game')
     expect(prompt?.params.context).toContain('[Land] This creator is a guest')
-    expect(prompt?.params.context).toContain('10×10 parcels (160 × 160 m)')
+    expect(prompt?.params.context).toContain('10×10 parcels (160 × 160 m). Design within that.')
+  } finally { assistant.dispose() }
+})
+
+it('tells it how large that shared world lets the scene be, where the service says', async () => {
+  const { assistant, guestLandSide, guestSceneBytes } = setup()
+  guestLandSide.mockResolvedValue(10)
+  guestSceneBytes.mockResolvedValue(50 * 1024 * 1024)
+  try {
+    await assistant.shell.aiSend({ provider: 'claude' as const, text: 'Make a racing game' })
+    const prompt = Socket.instances[0].sent.find((message) => message.kind === 'prompt')
+    expect(prompt?.params.context).toContain("10×10 parcels (160 × 160 m) and 50 MB with the build's own code, which deploySize leaves out. Design within that.")
   } finally { assistant.dispose() }
 })
 

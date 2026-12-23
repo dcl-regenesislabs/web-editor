@@ -410,6 +410,46 @@ describe('what the listing still lacks', () => {
   })
 })
 
+describe('a publish that failed for the scene\'s size', () => {
+  const TOO_LARGE = 'This scene is 76.6 MB and a scene in a shared world can be 50.0 MB at most. Remove or shrink its largest files.'
+  const opened = async (onFixWithAssistant?: (request: string) => void): Promise<{ view: Mounted; onClose: Mock }> => {
+    const s = caseState(caseById('O2'))
+    const job: PublishState = { ...s.job, world: null, shared: true, error: TOO_LARGE, retry: false, cause: 'too-large' }
+    Object.assign(store, { job, wallet: s.wallet, worlds: s.worlds, status: s.worldsStatus, error: s.worldsError })
+    const onClose = vi.fn()
+    const view = mount(<PublishModal dir={SCENE_DIR} sceneTitle={SCENE_TITLE} currentWorld={s.picked} onClose={onClose} onFixWithAssistant={onFixWithAssistant} />)
+    await view.settle()
+    return { view, onClose }
+  }
+
+  it('offers the assistant as the one action, in the footer, and hands it the failure', async () => {
+    const fix = vi.fn()
+    const { view, onClose } = await opened(fix)
+    expect(view.text()).toContain(TOO_LARGE)
+    expect(view.all(PILL).map(label)).toEqual(['Ask the assistant to fix it'])
+    expect(view.all(PILL).every((pill) => pill.closest('.eui-modal-foot') !== null)).toBe(true)
+    view.click(view.byText('Ask the assistant to fix it', 'button'))
+    expect(onClose).toHaveBeenCalled()
+    expect(fix).toHaveBeenCalledWith(`Publishing failed: ${TOO_LARGE} Make the scene fit, and keep how it looks and plays.`)
+    view.unmount()
+  })
+
+  it('offers nothing where there is no assistant to ask', async () => {
+    const { view } = await opened()
+    expect(view.all(PILL)).toEqual([])
+    view.unmount()
+  })
+
+  it('is left as it was outside Simple mode', async () => {
+    onTestFinished(() => setHost(null))
+    // a v0 host is the whole editor (entry-mode.ts)
+    setHost({ version: 0, engineConsole: async () => '' } as Partial<DclEditorHost> as DclEditorHost)
+    const { view } = await opened(vi.fn())
+    expect(view.all(PILL)).toEqual([])
+    view.unmount()
+  })
+})
+
 describe('the guard is not vacuous', () => {
   it('mounts the real dialog, in every enumerated state', () => {
     expect(PUBLISH_CASES.length, 'the spec enumerates 18 states (B1–B3, C1, W1–W4, D1–D7, O1–O3)').toBe(18)
