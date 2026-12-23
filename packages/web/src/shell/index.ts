@@ -66,6 +66,7 @@ import {
   extensionOf,
   extractSettings,
   imageDataUrl,
+  laysOutLand,
   parseSceneJson,
   sceneJsonBytes,
   spawnWorldPosition,
@@ -193,7 +194,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
           const layout = (raw: ReturnType<typeof parseSceneJson>) => JSON.stringify([raw?.scene?.parcels, raw?.scene?.base])
           await flushPendingSave()
           const before = layout(parseSceneJson(await readFile(open.id, 'scene.json')))
-          const side = settings.fitArea === undefined && settings.parcels === undefined ? null : await publisher?.guestLandSide()
+          const side = laysOutLand(settings) ? await publisher?.guestLandSide() : null
           await editSceneJson(open.id, (raw) => applyAssistantSettings(raw, settings, open.files, side ?? undefined))
           const raw = parseSceneJson(await readFile(open.id, 'scene.json'))
           // state.scene is what the engine loaded: patch the new name so the top bar shows it now

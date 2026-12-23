@@ -268,6 +268,9 @@ function point(v: unknown): { x: number; y: number; z: number } | null {
   return [x, y, z].every((n) => typeof n === 'number' && Number.isFinite(n)) ? { x: x as number, y: y as number, z: z as number } : null
 }
 
+// whether a request lays out the scene's land, which a guest's shared world bounds
+export const laysOutLand = (s: AssistantSceneSettings): boolean => s.parcels !== undefined || s.base !== undefined || s.fitArea !== undefined
+
 // the parcels a layout spans each way
 function span(parcels: string[]): [number, number] {
   const points = parcels.map((p) => p.split(',').map(Number))
@@ -297,7 +300,7 @@ export function applyAssistantSettings(raw: RawSceneJson, s: AssistantSceneSetti
     const current = Array.isArray(raw.requiredPermissions) ? (raw.requiredPermissions as unknown[]).filter((p) => typeof p === 'string') : []
     next.requiredPermissions = [...new Set([...current, ...(s.permissions as string[])])]
   }
-  if (s.parcels !== undefined || s.base !== undefined || s.fitArea !== undefined) {
+  if (laysOutLand(s)) {
     if (s.fitArea !== undefined && (s.parcels !== undefined || s.base !== undefined)) throw new Error('Use fitArea separately from parcels or base')
     const current = raw.scene ?? {}
     const parcels = s.parcels ?? current.parcels

@@ -8,6 +8,7 @@ import type { PublishProgress, PublishedScene, ScenePublishResult } from '@dcl-e
 import type { BuildResult } from '@dcl-editor/scene-compiler'
 import { trackCreator } from '@ui/analytics'
 import type { DclEditorHostV1 } from '@ui/engine/hosted'
+import { log } from '@ui/log'
 import { buildDeployment, type Deployment } from './entity'
 import { PublishError } from './errors'
 import { type PoolClient, type SharedLease, createPoolClient, placeInZone, sharedZoneSide } from './shared'
@@ -188,15 +189,20 @@ export function createPublisher(source: PublishSource): Publisher {
     return result
   }
 
-  // asked once per guest: the pool's zone size does not change under a running page
-  let square: { guest: string; side: number } | null = null
+  // Asked until it is answered, once per guest: what the pool lends does not change under a running page. A failure
+  // is not an answer: kept, one would let the assistant outgrow the shared world for the rest of the visit.
+  let square: { guest: string; side: number | null } | null = null
   async function guestLandSide(): Promise<number | null> {
     const { address, isGuest } = host.identity()
     if (!isGuest || address === null || projects === null) return null
     if (square?.guest === address) return square.side
-    const side = await sharedZoneSide(projects, (url, init) => host.signedFetch(url, init))
-    if (side !== null) square = { guest: address, side }
-    return side
+    try {
+      square = { guest: address, side: await sharedZoneSide(projects, (url, init) => host.signedFetch(url, init)) }
+      return square.side
+    } catch (error) {
+      log.warn('could not ask the shared world for its zone size', error)
+      return null
+    }
   }
 
   return {
