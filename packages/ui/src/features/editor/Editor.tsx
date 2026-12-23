@@ -9,6 +9,7 @@ import { state } from '@scene/state'
 import { pinTimeOfDay } from '@scene/inspector'
 import { getHost, startEditorScene } from '../../engine/hosted'
 import { installHostedInput } from '../../engine/hosted-input'
+import { syncBackgroundRendering } from '../../engine/viewport-activity'
 import { installViewportQuality } from '../../engine/viewport-quality'
 import { cmd } from '../../engine/cmd'
 import { log } from '../../log'
@@ -190,6 +191,7 @@ export function Editor(props: { params: URLSearchParams; preview?: number }): JS
     host?.setMode(ready && !frozen ? 'play' : 'edit')
   }, [host, ready, frozen, settling])
   playingRef.current = playing
+  useEffect(syncBackgroundRendering, [])
   useEffect(() => installViewportQuality(), [])
   useEffect(() => {
     if (playing) return
