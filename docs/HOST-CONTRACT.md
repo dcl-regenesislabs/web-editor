@@ -51,11 +51,16 @@ signedFetch(url, init?: { method?; headers?; body?; metadata?: Record<string, un
 
 ## Viewport activity (still `version: 1`, additive)
 
-`setViewportActive?(active: boolean): void` reduces the engine to at most 5 FPS while another
-preview covers the editor viewport. Editing and console requests remain available. Restoring
-activity uses the current graphics setting; the temporary cap never writes that setting.
-The editor restores activity on preview close/unmount or pop-out to another tab; the host also restores it on exit.
-Older hosts can omit this method. Hidden browser tabs are throttled independently by the engine.
+`setViewportActive?(active: boolean): void` caps a visible viewport at 5 FPS when
+another preview covers it. The editor restores the configured frame rate while a tool
+needs the viewport and when the preview closes or pops out.
+
+On scene entry the editor sends `/session_graphics run_in_background false`. The first
+Assistant tool that needs Bevy sets it to `true`, allowing up to 10 FPS in a hidden tab.
+The page wakes the render worker to process this command even if frames have stopped.
+The last tool to finish or abort sets it back to `false`. On exit the host clears the
+override with `/session_graphics run_in_background` to restore the player's preference.
+Older engines can reject the setting and still handle tools in a visible tab.
 
 ## v1.4: analytics (still `version: 1`, additive)
 
