@@ -13,6 +13,8 @@ export interface DclModalSizes {
   /** Where a style's painted border is wider than `pad`: the padding at the sides and at the foot. */
   side?: number
   foot?: number
+  /** The top's padding, when a frame's painted border needs more than `pad`. */
+  top?: number
   /** Between the image, the text and the actions. */
   section: number
   /** Between the title and the description. */
@@ -326,7 +328,7 @@ export function dclModalLayout(input: DclModalContent, width: number, sizes: Dcl
     const sections = [image, text, content, actions].filter((part) => part > 0)
     const body = sections.reduce((sum, part) => sum + part, 0) + Math.max(0, sections.length - 1) * sizes.section
     // An empty modal still clears its close button.
-    return { description, text, height: sizes.pad + (sizes.foot ?? sizes.pad) + Math.max(body, input.closeButton ? sizes.close : 0) }
+    return { description, text, height: (sizes.top ?? sizes.pad) + (sizes.foot ?? sizes.pad) + Math.max(body, input.closeButton ? sizes.close : 0) }
   }
 
   const bodyRoom = inner - TITLE_SIDES

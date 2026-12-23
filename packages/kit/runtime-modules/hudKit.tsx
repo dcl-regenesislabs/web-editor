@@ -32,7 +32,7 @@ import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, fitText, labelHeight } from './pure/dclModalLayout'
 import { LABEL_SIDES, lineRoom } from './pure/textFit'
 import { inkColor, panelBox, pictureFace, sidePad, titleInk } from './styleFace'
-import { DclText } from './dclText'
+import { DclText, leastText } from './dclText'
 import { hudChipWidth } from './pure/hudChip'
 import { sceneUiTheme } from './uiTheme'
 import { ThemedEntity, UiText, uiSizes } from './uiComponents'
@@ -87,7 +87,11 @@ export function HudChip(props: { value: string; label?: string; icon?: string; t
   // a fixed width leaves the label its share: past that both shrink rather than run into each other
   const total = props.width ?? fit.width
   const free = total - 2 * pad - (props.icon === undefined ? 0 : iconSize + size.gap) - (props.label === undefined ? 0 : size.gap)
-  const labelRoom = props.label === undefined ? 0 : Math.round(Math.min(lineRoom(props.label, size.small, { font: theme.art?.fonts.body }), Math.max(free * 0.5, free - lineRoom(props.value, size.text, { font: theme.art?.fonts.button, mono: true }))))
+  const bodyFont = theme.art?.fonts.body
+  const valueFace = { font: theme.art?.fonts.button, mono: true }
+  const labelRoom = props.label === undefined ? 0 : Math.round(Math.min(lineRoom(props.label, size.small, { font: bodyFont }), Math.max(free * 0.5, free - lineRoom(props.value, size.text, valueFace),
+    // both short of room: the value gives way down to its least size before the label is cut
+    Math.min(lineRoom(props.label, leastText(size.small), { font: bodyFont }), free - lineRoom(props.value, leastText(size.text), valueFace)))))
   return <ThemedEntity uiTransform={{ width: total, height, flexDirection: 'row', alignItems: 'center', padding: { left: pad, right: pad },
     ...face.shape, flexShrink: 0, pointerFilter: 'none' }} uiBackground={face.background}>
     {props.icon !== undefined && <UiEntity uiTransform={{ width: iconSize, height: iconSize, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}

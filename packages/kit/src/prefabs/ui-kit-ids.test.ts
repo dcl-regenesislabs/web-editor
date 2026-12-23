@@ -1,15 +1,16 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { DclModal, dclModalSize } from '../../runtime-modules/dclKit'
+import { HudChip } from '../../runtime-modules/hudKit'
 import { UiText, uiSizes } from '../../runtime-modules/uiComponents'
 import { BODY_LINE, labelHeight } from '../../runtime-modules/pure/dclModalLayout'
 import { ActionHint } from '../../runtime-modules/actionIcons'
 import { mountStatusHud } from '../../runtime-modules/statusHud'
 import { mountInteractHint } from '../../runtime-modules/interactHint'
-import { createUiTheme } from '../../runtime-modules/pure/uiTheme'
+import { createUiTheme, normalRecipe, recipeArt, type StyleArt } from '../../runtime-modules/pure/uiTheme'
 import { lineRoom } from '../../runtime-modules/pure/textFit'
 import { UiChoiceGrid, UiWindow, UiWindowActions, UiWindowText, uiChoiceGridHeight } from '../../runtime-modules/uiWindow'
 
-const host = vi.hoisted(() => ({ items: [] as Array<() => unknown>, phone: true }))
+const host = vi.hoisted(() => ({ items: [] as Array<() => unknown>, phone: true, art: undefined as StyleArt | undefined }))
 vi.mock('@dcl/sdk/react-ecs', () => ({
   default: {
     createElement: (type: unknown, props: unknown, ...children: unknown[]) => ({ type, props, children }),
@@ -20,11 +21,12 @@ vi.mock('@dcl/sdk/react-ecs', () => ({
 }))
 vi.mock('@dcl/sdk/ecs', () => ({ engine: { RootEntity: 0 }, UiCanvasInformation: { getOrNull: () => null } }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.phone }))
-vi.mock('~runtime/uiTheme', () => ({ UI_CANVAS: { virtualWidth: 1920, virtualHeight: 1080 }, hasSceneUiTheme: () => false, sceneUiTheme: () => createUiTheme(), sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1 }), bindUiTheme: () => {} }))
+vi.mock('~runtime/uiTheme', () => ({ UI_CANVAS: { virtualWidth: 1920, virtualHeight: 1080 }, hasSceneUiTheme: () => false, sceneUiTheme: () => createUiTheme(), sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1, art: host.art }), bindUiTheme: () => {} }))
 vi.mock('~runtime/hudLayout', () => ({ HUD_NOTICE_WIDTH: 440, HUD_GAP: 12, HUD_COLUMN_WIDTH: 340, markFixedWidthWindow: () => {}, addHudItem: (_slot: string, render: () => unknown) => { host.items.push(render); return () => {} } }))
 
 afterEach(() => {
   host.phone = true
+  host.art = undefined
   host.items.length = 0
 })
 
@@ -129,4 +131,25 @@ it.each([true, false])('keeps the options inside a DclModal within their tiles (
   const shown = checked(UiChoiceGrid({ id: 'dance', choices, ...grid })).find((node) => node.id === 'dance-choice-0-detail')?.text ?? ''
   expect(shown.replace('\n', ' ')).toBe(detail)
   expect(lineRoom(shown, uiSizes('window', { dense }).small)).toBeLessThanOrEqual(tile)
+})
+
+it('starts a title under a thick top border, unless a ribbon carries it over', () => {
+  host.phone = false
+  const size = (heading: string, image = '') => {
+    host.art = recipeArt(normalRecipe({ shape: 'Fantasy', heading }))
+    return dclModalSize({ id: 'end', title: 'The Last Berth', image }).sizes
+  }
+  expect(size('Rule').top).toBeGreaterThan(host.art?.rims.top ?? Infinity)
+  expect(size('Ribbon').top).toBeUndefined()
+  expect(size('Ribbon', 'win.png').top).toBeGreaterThan(size('Rule').pad)
+})
+
+it('keeps the label of a narrow chip whole, its value set smaller', () => {
+  host.phone = false
+  const theme = { ...createUiTheme(), art: recipeArt(normalRecipe({ shape: 'Fantasy' })) }
+  for (const [label, value] of [['Flux port', 'Empty'], ['Regulator', '12:00']]) {
+    const texts = checked(HudChip({ id: 'chip', label, value, width: 260, theme })).map((node) => node.text?.replace(/<\/?b>/g, ''))
+    expect(texts).toContain(label)
+    expect(texts).toContain(value)
+  }
 })

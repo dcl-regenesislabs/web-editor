@@ -323,7 +323,10 @@ function modalSizeOf(props: DclModalProps, phone: boolean): DclModalSize {
 function modalLayout(props: DclModalProps, size: DclModalSize, phone: boolean) {
   const art = sceneUiShape().art
   const title = props.title ?? ''
-  const sizes = styledModalSizes(dclModalSizes(phone), art, phone)
+  const styled = styledModalSizes(dclModalSizes(phone), art, phone)
+  // a ribbon hangs over the frame's top border; any other title, or an image, starts under it
+  const hangs = art === undefined || (art.heading === 'ribbon' && title !== '' && (props.image ?? '') === '')
+  const sizes = hangs ? styled : { ...styled, top: Math.max(styled.pad, Math.round(art.rims.top / styleScale()) + 4) }
   const width = DCL_MODAL_WIDTHS[size][phone ? 'phone' : 'desktop']
   const needs = (props.actions ?? []).slice(0, MAX_ACTIONS).map((action) => dclButtonNeed(action.label, sizes, art))
   return { needs, layout: dclModalLayout({ title: art?.upper.title === true ? title.toUpperCase() : title, description: props.description ?? '', imageAspect: (props.image ?? '') === '' ? 0 : props.imageAspect ?? 9 / 16,
@@ -447,7 +450,7 @@ export function DclModal(props: DclModalProps) {
       down={open.down} opacity={open.brackets} color={palette.primary} />}
     <UiEntity uiTransform={{ elementId: `${props.id}-body`, positionType: 'absolute', position: { left: 0, top: 0 }, width: layout.width, height: layout.height,
       flexDirection: 'column', alignItems: 'center',
-      padding: { left: sizes.side ?? sizes.pad, right: sizes.side ?? sizes.pad, top: sizes.pad, bottom: sizes.foot ?? sizes.pad }, pointerFilter: 'none' }}>
+      padding: { left: sizes.side ?? sizes.pad, right: sizes.side ?? sizes.pad, top: sizes.top ?? sizes.pad, bottom: sizes.foot ?? sizes.pad }, pointerFilter: 'none' }}>
       {sections.map((section, i) => {
         const motion = leaving === null ? sectionIn(open.content, i) : { opacity: 1, offset: 0 }
         return <UiEntity key={i} uiTransform={{ elementId: `${props.id}-section-${i}`, width: inner, height: section.height, flexShrink: 0,
