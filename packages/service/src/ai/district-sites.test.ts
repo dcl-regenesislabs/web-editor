@@ -37,6 +37,15 @@ it('shares every lot between the buildings, each facing the path, within the sce
   expect(dressing!.brief).toContain('const variants')
 })
 
+it('shares the same canopy spots and triangle budget across different silhouettes', () => {
+  const one = siteModels([kit[2]], sites()).placements[0]!
+  const pair = siteModels([kit[2], { ...kit[2], into: 'Fan' }], sites()).placements
+  const positions = (piece: typeof one) => [piece.at, ...piece.also!.map(copy => copy.at)]
+  expect(pair.flatMap(piece => positions(piece!)).sort()).toEqual(positions(one).sort())
+  expect(pair.map(piece => positions(piece!).length)).toEqual([2, 1])
+  expect(pair.map(piece => piece!.triangles)).toEqual([one.triangles, one.triangles])
+})
+
 it('keeps a site for one set of pieces and explains what it cannot place', () => {
   const district = sites()!
   expect(() => siteModels(kit, undefined)).toThrow('custom district')

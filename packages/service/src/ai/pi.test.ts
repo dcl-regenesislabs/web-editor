@@ -1313,6 +1313,7 @@ it('offers a measurable footprint, open-ended play and background game scripts',
     expect(system).not.toContain('addons.grainUVs')
     expect(system.match(/Use the dawn tide as an alternate route/g)).toHaveLength(1)
     expect(system.match(/aim past the control/gi)).toHaveLength(1)
+    expect(system).toContain('one model entry per silhouette')
     expect(system).not.toMatch(/LOOP CHECK|mobile_check|check the action in Play/)
     expect(properties.footprint.description).toContain('metres')
   } finally { agent.dispose() }

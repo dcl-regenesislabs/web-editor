@@ -55,10 +55,12 @@ materials, light and motifs. Use `referenceImage` to point each relevant
 model at the matching attachment. In each brief describe the shape seen on
 approach and one identifying construction or growth detail. Give nearby
 pieces a shared scale cue. Spend detail where players get close.
-Include models for the surrounding world in the same order. Use `site:"trees"`
-for repeated tall silhouettes and `site:"cover"` for small ground clusters.
-Vary silhouette, age or condition among repeated pieces and group them where
-they would grow or collect. Place distinct scenic pieces with `at` and
+Include scenery in the same order. Each `site:"trees"` model repeats one
+shape at different sizes and angles. For a natural skyline include two distinct
+profiles in the plan, one model entry per silhouette. Pair a tall upright
+form with a broad spreading one. They share the available spots. Use one
+for deliberate repetition. Group small `site:"cover"` variants where they
+would grow or collect. Place distinct scenic pieces with `at` and
 `surroundings:true`. Compose near edges, activity on the sides and a skyline
 beyond the playable space. Check the camera fits inside rooms.
 
