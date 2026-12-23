@@ -935,6 +935,14 @@ async function checkSignedEditor() {
   const oneHome = homeOf(first)
   await oneHome.getByText('Synced with your account.').waitFor()
   await oneHome.getByRole('button', { name: '+ New scene' }).click()
+  const modes = one.locator('.eui-topbar-mode')
+  await modes.getByRole('button', { name: 'Play' }).click({ timeout: 120_000 })
+  await one.locator('.eui-play-bar.simple').waitFor()
+  for (const control of [modes, one.locator('.eui-topbar-assistant')]) {
+    assert.ok(await control.evaluate(el => el.getBoundingClientRect().top > innerHeight / 2), 'Play controls leave the score visible')
+  }
+  await modes.getByRole('button', { name: 'Edit' }).click()
+  await one.locator('.eui-play-bar').waitFor({ state: 'hidden' })
   await wholeEditor(first, one)
   await one.locator('.eui-topbar .eui-autosave', { hasText: 'Synced' }).waitFor()
   await checkTopbar(first)

@@ -91,7 +91,11 @@ again* if you'd rather it didn't). ⌘Z brings back a deleted entity, or a
 component you removed from the inspector. Press **?** in the editor for the full
 cheatsheet.
 
-While a scene runs, play mode matches the in-world experience: the game fills
+In Simple mode, Play moves the **Edit / Play** switch and the assistant button
+to the bottom right. Hide the chat to see the whole game. Choose **Edit** or
+press **F5** to return.
+
+In Advanced mode, the game fills
 the screen as a player sees it, with the editor's panels, toolbar and topbar out
 of the way until you stop, when they come back as you left them. A small bar at
 the bottom flags the game when it needs you (waking, asleep, any problems) and
@@ -259,9 +263,11 @@ four custom textures) produce warnings. The default browser build accepts up to 
 
 When a model exceeds the material limit, the editor can combine compatible solid
 paints into one palette texture. Different colors of the same textured finish
-share their surface maps. If a static model exceeds only the default triangle
-limit, the editor tries local mesh reduction before requesting another draft.
-The saved script stays editable and the result must pass the same limits.
+share their surface maps. When a default export exceeds the triangle limit,
+the editor tries to reduce static meshes and rigid animated parts locally.
+It preserves collision meshes and checks that moving clips still move.
+Both detail levels can resize compatible embedded textures and keep the
+originals. The saved script stays editable and the result must pass the same limits.
 Rebuilding a generated model updates copies that use the same file, including
 an optimized version. Copies with their own collision settings keep them.
 
