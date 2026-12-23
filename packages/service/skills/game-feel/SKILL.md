@@ -10,7 +10,7 @@ following as implementation references where they fit. Preserve existing scene e
 
 ## Camera
 
-- A game that travels through a world keeps the player's own camera. A single-screen game where the whole area matters gets a **fixed camera** that frames all of it, on a phone too (a phone
+- Ordinary walking keeps the player's own camera. For controlled travel use the shared follow camera from `./runtime/motion`. Set stance changes with its damped `offset` and check the view during takeoff, turns and recovery. A single-screen game where the whole area matters gets a **fixed camera** that frames all of it, on a phone too (a phone
   is wider and shorter than a monitor, so frame for 1600x720). The "camera-rig" prefab supports a fixed view.
   For custom cameras check the pinned SDK and restore the player's camera on exit.
 - Size the area around travel time, movement speed and the player's decision. Place a warning far enough

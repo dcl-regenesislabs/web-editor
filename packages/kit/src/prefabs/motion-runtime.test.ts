@@ -70,6 +70,28 @@ it('replays one takeoff and landing at different render rates and emits one matc
   expect(sdk.camera.virtualCameraEntity).toBe(8)
 })
 
+it('unwinds a bank gradually on takeoff while responding to a jump on the first step', () => {
+  const pilot = createMotionController({ camera: false, surface: x => ({ height: 0.4 * x, dx: 0.4 }) })
+  sdk.time = 1 / 60
+  const rest = pilot.update(sdk.time, {})!
+  sdk.position = rest.position
+  const air = pilot.update(sdk.time, { jump: true })!
+  expect(air.contacts.map(c => c.kind)).toEqual(['jump'])
+  expect(air.movement.velocity.y).toBeGreaterThan(4)
+  expect(Math.abs(rest.movement.tiltRoll)).toBeGreaterThan(20)
+  expect(Math.abs(rest.movement.tiltRoll - air.movement.tiltRoll)).toBeLessThan(3)
+  let later = air
+  for (let i = 0; i < 24; i++) {
+    sdk.position = later.position
+    later = pilot.update(sdk.time, {})!
+  }
+  expect(later.movement.tiltRoll).toBeCloseTo(0, 1)
+  pilot.reset()
+  sdk.position = { x: 0, y: 0, z: 0 }
+  expect(pilot.update(sdk.time, {})!.movement.tiltRoll).toBeCloseTo(rest.movement.tiltRoll)
+  pilot.stop()
+})
+
 it('accepts engine collisions and new impulses without pulling the player back through a wall', () => {
   const pilot = createMotionController({ camera: false })
   sdk.time = 1 / 60

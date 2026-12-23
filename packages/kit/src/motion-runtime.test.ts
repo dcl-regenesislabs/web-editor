@@ -146,6 +146,44 @@ it('eases into a lower side view from the same tuck and restores it after releas
   expect(tick(false).position.y).toBeCloseTo(start.position.y)
 })
 
+it('eases into the camera move without a one-frame kick or a frame-rate dependent delay', () => {
+  const frame = run({}, {})
+  const ground = () => ({ height: 0 })
+  for (const hz of [30, 60, 120]) {
+    const camera = createFollowCamera({ lag: 0.1, offset: f => ({ up: f.tuck ? -1 : 0 }) })
+    const rest = camera.update(frame, 1 / hz, ground)
+    const low = { ...frame, tuck: true }
+    const first = camera.update(low, 1 / hz, ground)
+    expect(rest.position.y - first.position.y).toBeLessThan(6 / hz)
+    let at = first
+    for (let i = 1; i < hz / 2; i++) {
+      at = camera.update(low, 1 / hz, ground)
+      if (i + 1 === hz / 10) expect(rest.position.y - at.position.y).toBeCloseTo(0.632, 2)
+    }
+    expect(rest.position.y - at.position.y).toBeCloseTo(1, 3)
+    camera.reset()
+    expect(camera.update(frame, 1 / hz, ground)).toEqual(rest)
+  }
+})
+
+it('tracks a ridge that moves across a camera probe without popping forward a full interval', () => {
+  const sim = createSurfaceMotion()
+  sim.reset(origin)
+  const frame = sim.sample()
+  const camera = createFollowCamera({ distance: 4 })
+  const arm = (edge: number) => {
+    const view = camera.update(frame, 1 / 60, (_x, z) => ({ height: z < frame.position.z - edge ? 4 : 0 }))
+    return frame.position.z - view.position.z
+  }
+  const far = arm(2.01)
+  const near = arm(1.99)
+  expect(far).toBeLessThanOrEqual(2.01)
+  expect(near).toBeLessThanOrEqual(1.99)
+  expect(far - near).toBeGreaterThan(0)
+  expect(far - near).toBeLessThan(0.04)
+  expect(near).toBeGreaterThan(1.97)
+})
+
 it('damps heading through north, clears an obstruction immediately, eases out and resets on cuts', () => {
   const frame = run({}, {})
   let clearance = 1

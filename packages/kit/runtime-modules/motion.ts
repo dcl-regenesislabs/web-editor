@@ -4,6 +4,7 @@ import { Quaternion, type Color4 } from '@dcl/sdk/math'
 import { burst, type BurstName } from './juice'
 import { createFollowCamera, type FollowOptions } from './pure/follow'
 import { createSurfaceMotion, type Contact, type MotionInput, type MotionOptions } from './pure/motion'
+import { createSpring } from './pure/spring'
 import { createMovementClock, rideFrame } from './ride'
 
 export { mountGear } from './ride'
@@ -37,6 +38,7 @@ function retireCameras(dt: number) {
 export function createMotionController(options: ControllerOptions = {}) {
   const sim = createSurfaceMotion(options)
   const clock = createMovementClock()
+  const pitch = createSpring(), roll = createSpring()
   const follow = options.camera === false ? undefined : createFollowCamera(options.camera)
   let camera: Entity | undefined
   let previous: number | undefined
@@ -89,7 +91,8 @@ export function createMotionController(options: ControllerOptions = {}) {
     const body = sim.body
     const distance = Math.hypot(at.x - body.position.x, at.y - body.position.y, at.z - body.position.z)
     if (active && distance > 2 + (info?.previousStepTime ?? dt) * Math.hypot(body.velocity.x, body.velocity.y, body.velocity.z)) reset(body.heading)
-    if (!active) {
+    const entering = !active
+    if (entering) {
       sim.reset(at, heading)
       active = true
     } else if (info?.actualVelocity && info.requestedVelocity) {
@@ -125,9 +128,12 @@ export function createMotionController(options: ControllerOptions = {}) {
     const frame = sim.sample(tick.remainder)
     const v = frame.velocity, p = frame.position
     const correct = (error: number) => Math.max(-1.5, Math.min(1.5, error * 6))
+    const cut = entering || tick.discontinuity
+    const downhill = pitch(frame.downhill, tick.elapsed, 0.075, cut)
+    const bank = roll(frame.bank, tick.elapsed, 0.075, cut)
     const movement = {
       velocity: { x: v.x + correct(p.x - at.x), y: v.y + correct(p.y - at.y), z: v.z + correct(p.z - at.z) },
-      ...rideFrame(frame.heading, frame.downhill, frame.bank + frame.lean * Math.min(14, frame.speed * 2)),
+      ...rideFrame(frame.heading, downhill, bank + frame.lean * Math.min(14, frame.speed * 2)),
       groundDirection: { x: 0, y: -1, z: 0 }
     }
     if (follow) {
