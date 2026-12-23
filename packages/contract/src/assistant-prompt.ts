@@ -73,7 +73,9 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   Use addons.keepUVs(geometry) for other authored mapping. RepeatWrapping is needed for tiled custom maps.
   Give markings enough UV area to stay legible at 1024 px. Tile broad surfaces, reuse trim sheets for edges
   and pad atlas islands with their edge colours to prevent bleeding.
-  new addons.RoundedBoxGeometry(w,h,d,1,radius) costs 108 triangles; two corner segments cost 300, three cost 588.
+  new addons.RoundedBoxGeometry(w,h,d,1,radius) costs 108 triangles, two corner segments cost 300, three cost 588.
+  Multiply geometry costs by every nested repeat before building scenery. Keep rounded profiles on near silhouettes.
+  For repeated masonry, distant foliage and carved patterns, use a few shaped bodies with painted surface detail.
   Animate living things/moving props: push THREE.AnimationClip objects into clips; do not redeclare it.
   addons.spin(node,{axis,seconds}), addons.swing(node,{axis,degrees,seconds}) and addons.bob(node,{height,seconds}) return
   looping tracks. Put a tail/wing/door in a THREE.Group at its pivot and animate that group. With buildModel, a missing Animator

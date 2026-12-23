@@ -111,8 +111,13 @@ function closerToLimits(previous: string, current: string) {
     return [...message.matchAll(/(triangles|materials|textures|largestTexture) (\d+) > (\d+)/g)]
       .map(([, name, actual, limit]) => [name, Number(actual) - Number(limit)] as const)
   }
-  const before = new Map(excess(previous))
   const after = excess(current)
+  // A repaired script can reach geometry checks that its first error prevented.
+  if (previous.startsWith('The model script failed:')) {
+    const vertexLimit = /the script made over [\d,]+ vertices/
+    return after.length > 0 || (!vertexLimit.test(previous) && vertexLimit.test(current))
+  }
+  const before = new Map(excess(previous))
   return after.length > 0 && after.every(([key, n]) => n <= (before.get(key) ?? 0)) &&
     (after.length < before.size || after.some(([key, n]) => n < (before.get(key) ?? 0)))
 }

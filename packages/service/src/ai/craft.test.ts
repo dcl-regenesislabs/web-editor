@@ -225,6 +225,26 @@ it.each(['retry', 'rewrite', 'new turn', 'delete', 'replace', 'another target'])
   }
 )
 
+const vertexCap = 'The model script failed: the script made over 1,000,000 vertices'
+it.each([
+  ['The model script failed: Give one radius per point.', vertexCap, true],
+  [vertexCap, 'The model exceeds the authoring limits (triangles 328655 > 100000)', true],
+  [vertexCap, vertexCap, false],
+  [vertexCap, 'The model script failed: Invalid path', false]
+] as const)('repairs a draft only when it progresses from %s to %s', async (first, second, progresses) => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'draw(8)', usage }))
+  const revise = vi.fn<ModelWriter>(async () => ({ text: JSON.stringify({ finding: 'Reduce radial segments', edits: [['4', '2']] }), usage }))
+    .mockResolvedValueOnce({ text: JSON.stringify({ finding: 'Use one radius', edits: [['8', '4']] }), usage })
+  const call = vi.fn(async () => JSON.stringify({ id: '512', model: 'models/island.glb', clips: [] }))
+    .mockRejectedValueOnce(Error(first)).mockRejectedValueOnce(Error(second))
+  const builds = createModelBuilds({ call, write, revise })
+  await builds.tool.execute('order', { style: 'rock', models: [{ into: 'Shore', brief: 'Island cliffs' }] }, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(call).toHaveBeenCalledTimes(3)
+  expect(write).toHaveBeenCalledTimes(progresses ? 1 : 2)
+  expect(revise).toHaveBeenCalledTimes(progresses ? 2 : 1)
+})
+
 it.each([102000, 160000])('uses a second small edit only after a measured improvement to %i triangles', async triangles => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'make(24)', usage })).mockResolvedValueOnce({ text: 'make(72)', usage })
   const revise = vi.fn<ModelWriter>(async () => ({ text: JSON.stringify({ finding: 'fewer segments', edits: [['48', '40']] }), usage }))
