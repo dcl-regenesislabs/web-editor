@@ -1,6 +1,6 @@
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
-import { districtSpec, DISTRICT_WEATHER, LAND_EDGES, LANDMARK_SHAPES } from '../../../contract/src/district.ts'
+import { DEFAULT_SEA_LEVEL, districtSpec, DISTRICT_WEATHER, LAND_EDGES, LANDMARK_SHAPES, SEA_CLEARANCE } from '../../../contract/src/district.ts'
 import type { RecordedDesign } from './game-plan.ts'
 import type { BrowserCall } from './types.ts'
 
@@ -35,7 +35,7 @@ export const GAME_WORLD = Type.Union([
     wear: Type.Optional(Type.Number({ minimum: 0, maximum: 1, description: 'Painted ground variation and worn trail edges. Default 0.8, use 0 for clean graphic surfaces.' })),
     rim: Type.Optional(Type.Number({ minimum: 0, maximum: 14 })),
     edge: Type.Optional(Type.Union(LAND_EDGES.map(v => Type.Literal(v)), {
-      description: 'Use open only for intentional exits onto surrounding land. For flat edges with a play boundary set rim to 0 and omit edge.'
+      description: `Sea puts water at y=${DEFAULT_SEA_LEVEL} m. Set every area height to at least ${DEFAULT_SEA_LEVEL + SEA_CLEARANCE} m and place models relative to their area. Use open only for intentional exits onto surrounding land. For flat edges with a play boundary set rim to 0 and omit edge.`
     })),
     seed: Type.Optional(Type.Integer({ minimum: 0, maximum: 2147483647 })),
     weather: Type.Optional(Type.Union(DISTRICT_WEATHER.map(v => Type.Literal(v)))),

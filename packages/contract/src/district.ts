@@ -138,11 +138,14 @@ function gameMap(input: unknown, width: number, depth: number) {
       ![a.x, a.z, a.radius, a.height].every(Number.isFinite)) throw Error('Each area needs a unique name, x, z, height and radius.')
     const area = { name: a.name, x: field(a.x, 0, 0, width, 'x'), z: field(a.z, 0, 0, depth, 'z'),
       height: field(a.height, 0, 0, 60, 'height'), radius: field(a.radius, 1, 1, 200, 'radius') }
-    if (map.edge === 'sea' && area.height < DEFAULT_SEA_LEVEL + SEA_CLEARANCE)
-      throw Error(`Raise ${area.name} to at least ${DEFAULT_SEA_LEVEL + SEA_CLEARANCE} m above the parcel base for a sea edge.`)
     names.set(area.name, area)
     return area
   })
+  if (map.edge === 'sea') {
+    const minimum = DEFAULT_SEA_LEVEL + SEA_CLEARANCE
+    const low = areas.filter(a => a.height < minimum).map(a => a.name)
+    if (low.length) throw Error(`Raise ${low.join(', ')} to at least ${minimum} m above the parcel base for a sea edge.`)
+  }
   const links = map.paths ?? areas.slice(1).map((a, i) => ({ from: areas[i].name, to: a.name }))
   if (!Array.isArray(links) || links.length > 100) throw Error('Use up to 100 paths.')
   const paths = links.map((p): { from: string; to: string; width?: number; bend?: number } => {
