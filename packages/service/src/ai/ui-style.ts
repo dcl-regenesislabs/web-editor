@@ -4,6 +4,7 @@ import { object } from '../../../contract/src/assistant.ts'
 import type { PictureData } from './images.ts'
 import type { WalletImages } from './thumbnail.ts'
 import type { BrowserCall } from './types.ts'
+import { drawUiHud } from './ui-hud-style.ts'
 
 /** Drawings a wallet gets a day: ten styles or more. */
 export const DEFAULT_UI_STYLES_PER_DAY = 30
@@ -51,6 +52,7 @@ export interface UiStyleBrief {
   button: string
   window: WindowShape
   props: string
+  hud: string
   text: string
   titleFont: string
   bodyFont: string
@@ -100,12 +102,13 @@ function briefOf(args: unknown): UiStyleBrief | null {
   const ink = text(args.text, 7)
   const window = args.window === undefined ? 'Frame' : WINDOWS.find((shape) => shape === args.window)
   const props = text(args.props, 300)
+  const hud = text(args.hud, 300)
   const titleFont = text(args.titleFont, 40)
   const bodyFont = text(args.bodyFont, 40)
   const revise = args.revise === undefined ? undefined : text(args.revise, 500)
-  if (theme === null || emblem === null || panel === null || banner === null || button === null || window === undefined || props === null || ink === null || !/^#[\da-f]{6}$/i.test(ink) ||
+  if (theme === null || emblem === null || panel === null || banner === null || button === null || window === undefined || props === null || hud === null || ink === null || !/^#[\da-f]{6}$/i.test(ink) ||
     titleFont === null || bodyFont === null || revise === null) return null
-  return { theme, emblem, panel, banner, button, window, props, text: ink, titleFont, bodyFont, ...(revise === undefined ? {} : { revise }) }
+  return { theme, emblem, panel, banner, button, window, props, hud, text: ink, titleFont, bodyFont, ...(revise === undefined ? {} : { revise }) }
 }
 
 type UiStyleResult = { content: Array<{ type: 'text'; text: string } | { type: 'image'; mimeType: string; data: string }>; details: Record<string, never> }
@@ -116,7 +119,7 @@ const FALLBACK = 'Give the UI Theme an Own style without a drawing instead: a sh
 
 export async function drawUiStyle(args: unknown, call: BrowserCall, images: Pick<WalletImages, 'refusal' | 'generate'>, signal?: AbortSignal): Promise<UiStyleResult> {
   const brief = briefOf(args)
-  if (brief === null) throw new Error('draw_ui_style needs theme, window (Frame, Scroll, Sign or Shield), props, emblem, panel, banner, button, text (#RRGGBB), titleFont and bodyFont.')
+  if (brief === null) throw new Error('draw_ui_style needs theme, window (Frame, Scroll, Sign or Shield), props, hud, emblem, panel, banner, button, text (#RRGGBB), titleFont and bodyFont.')
   const refused = await images.refusal()
   if (refused !== null) return said(`${refused} ${TELL} ${FALLBACK}`)
   const layout: unknown = JSON.parse(await call('scene_request', { request: { type: 'uiSheetTemplate', window: brief.window }, label: 'Drawing the UI style' }, signal))
@@ -139,11 +142,15 @@ export async function drawUiStyle(args: unknown, call: BrowserCall, images: Pick
     }, signal))
     if (!object(cut)) throw new Error('The browser did not cut the drawing.')
     if (object(cut.ownStyle)) {
-      const summary = { type: 'text' as const, text: `Drawn and saved (${attempt} ${attempt === 1 ? 'drawing' : 'drawings'}). Set the UI Theme's style to "Own" and its ownStyle to exactly: ` +
-        `${JSON.stringify(cut.ownStyle)}\nThe picture shows its window with stand-in text and fonts. Look at it: if it does not read as the theme or something is broken, ` +
+      const hud = await drawUiHud(brief, dark(brief.text), cut.ownStyle, sheet, call, images, signal)
+      const drawn = 'failed' in hud ? null : hud
+      const spent = attempt + (drawn?.drawings ?? 0)
+      const summary = { type: 'text' as const, text: `Drawn and saved (${spent} ${spent === 1 ? 'drawing' : 'drawings'}). Set the UI Theme's style to "Own" and its ownStyle to exactly: ` +
+        `${JSON.stringify(drawn?.ownStyle ?? cut.ownStyle)}\nThe first picture shows its window${drawn === null ? '' : ', the second its bars, clock, medals and win banner'}, with stand-in text and fonts. ` +
+        `${'failed' in hud ? `Its bars, clocks and medals stay the kit's plain ones in the style's colours: ${hud.failed} ` : ''}Look: if it does not read as the theme or something is broken, ` +
         'call draw_ui_style once more with the same arguments plus revise.' }
-      const preview = cut.preview
-      return { content: [...(typeof preview === 'string' ? [{ type: 'image' as const, mimeType: 'image/jpeg', data: preview }] : []), summary], details: {} }
+      const pictures = [cut.preview, drawn?.preview].filter((picture): picture is string => typeof picture === 'string')
+      return { content: [...pictures.map((data) => ({ type: 'image' as const, mimeType: 'image/jpeg', data })), summary], details: {} }
     }
     problems = Array.isArray(cut.problems) ? cut.problems.filter((p): p is string => typeof p === 'string') : []
   }
@@ -155,8 +162,8 @@ export function uiStyleTool(call: BrowserCall, images: Pick<WalletImages, 'refus
   return {
     name: 'draw_ui_style', label: 'Draw UI style',
     description: 'Draw a UI style of the game\'s own with an image model: the window, title banner, buttons, counter chip, close button, an emblem and two objects beside the window, ' +
-      'cut, checked and saved for the UI Theme prefab\'s Own style, which every kit window, button and HUD chip then draws with. Use it when the creator asks for ' +
-      'a UI in a theme that no built-in UI Theme style is (football, Halloween, pirates, candy), once per game; it takes one to three minutes. Not for ' +
+      'then the health bar, clock, coin, medals and win banner of its HUD, cut, checked and saved for the UI Theme prefab\'s Own style, which every kit window, button and HUD chip then draws with. Use it when the creator asks for ' +
+      'a UI in a theme that no built-in UI Theme style is (football, Halloween, pirates, candy), once per game; it takes two to five minutes. Not for ' +
       'changing text, layout or fonts, nor for a theme a built-in style fits. revise draws it again with what to change.',
     parameters: Type.Object({
       theme: line('Art direction: the world, its materials and motifs, the mood, and what to avoid. Concrete things (goalposts, chalk lines, laurels), not adjectives', 1200),
@@ -164,6 +171,7 @@ export function uiStyleTool(call: BrowserCall, images: Pick<WalletImages, 'refus
         'Sign: boards hanging on chains or ropes (western, farm, tavern, jungle, workshop). Shield: a crest shape for short messages, with plain windows for the rest (knights, sports, tournaments, heroes). ' +
         'Frame: a decorated rectangle, only when none of the others suits the theme' }),
       props: line('Two different small objects of the theme that stick out past the window\'s lower corners: "left: ...; right: ...". Compact ones that read at a small size (a lantern, a compass, a boot), whole things rather than scenes, and not the emblem\'s object', 300),
+      hud: line('What the HUD shows, one small object of the theme each: "time: ...; coin: ...; health: ...". Time is an hourglass, clock, sundial or candle that suits the theme', 300),
       emblem: line('One object or crest that says the theme at a glance', 300),
       panel: line('The window\'s calm background: colour with a hex, and at most one very faint pattern', 200),
       banner: line('The title banner\'s face: material and colour, unlike the panel', 200),

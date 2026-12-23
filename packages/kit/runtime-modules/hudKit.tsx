@@ -13,6 +13,7 @@
 // The pieces, to place yourself with addHudItem:
 //   <HudChip label="Coins" value="12" icon={actionIcon('pick-up')} tone="good" id="hud-coins" />
 //   <HudTimer seconds={42} />  <HudObjective text="Reach the tower" />  <HudStatus text="Holding: tomato" />
+//   (with a drawn style a timer is the style's own clock, taller than a chip: hudTimerHeight() measures it)
 //   <HudIconButton icon={actionIcon('use')} label="Menu" onClick={openMenu} id="hud-menu" />
 //   <HudPanel uiTransform={{ width: 340, height: 120 }}>…</HudPanel>  (a panel of your own, with the chips' look)
 //   <HudBoard title="Top scores" kind="High scores" rows={[{ rank: 1, name: 'Ana', score: '120', me: true }]} id="board" />
@@ -34,11 +35,13 @@ import { LABEL_SIDES, fitLabel, fitLine, lineRoom } from './pure/textFit'
 import { inkColor, panelBox, pictureFace, sidePad, titleInk } from './styleFace'
 import { DclText, leastText } from './dclText'
 import { hudChipWidth } from './pure/hudChip'
+import { ArtTimer, RankMedal, artTimerHeight, artTimerWidth } from './hudArt'
 import { sceneUiTheme } from './uiTheme'
 import { ThemedEntity, UiText, uiSizes } from './uiComponents'
 import { addHudItem, HUD_COLUMN_WIDTH } from './hudLayout'
 import { changedFor, countedValue } from './uiMotion'
 import { kickScale } from './pure/uiMotion'
+import { medalOf } from './pure/hudArt'
 import { fontWidth, type UiColor, type UiTheme } from './pure/uiTheme'
 
 // a style's rim (Fantasy's gold, Arcade's neon), thinner on a HUD piece than on a window
@@ -105,7 +108,14 @@ export function HudChip(props: { value: string; label?: string; icon?: string; t
 
 export function HudTimer(props: { seconds: number; warnBelow?: number; width?: number; id?: string; theme?: UiTheme }) {
   const warn = props.seconds <= (props.warnBelow ?? 10)
+  const theme = props.theme ?? sceneUiTheme()
+  if (theme.art?.hud === true) return <ArtTimer id={props.id ?? 'hud-timer'} theme={theme} art={theme.art} value={formatClock(props.seconds)} warn={warn} width={Math.max(props.width ?? 0, artTimerWidth())} />
   return <HudChip value={formatClock(props.seconds)} tone={warn ? 'danger' : 'normal'} width={props.width ?? 140} id={props.id ?? 'hud-timer'} theme={props.theme} still />
+}
+
+/** The height a HudTimer takes: a chip's, or the drawn clock's. */
+export function hudTimerHeight(theme: UiTheme = sceneUiTheme()): number {
+  return theme.art?.hud === true ? artTimerHeight() : hudChipHeight()
 }
 
 const LINE_COUNT = 2
@@ -199,13 +209,16 @@ function boardLayout(rows: number, kind: boolean, width: number, theme: UiTheme,
   const phone = isMobile()
   const size = uiSizes('hud', { dense: phone })
   const row = phone ? 30 : 36
-  const title = labelHeight(titleLines, size.title, BODY_LINE)
+  // a drawn style's title goes on a plaque over the board's top edge, and the board keeps what is under that edge
+  const plaque = theme.art?.hud === true ? Math.round(labelHeight(titleLines, size.title, BODY_LINE) + size.title * 0.9) : 0
+  const title = plaque > 0 ? Math.round(plaque * 0.3) : labelHeight(titleLines, size.title, BODY_LINE)
   const under = kind && !phone ? labelHeight(1, size.small, BODY_LINE) : 0
-  return { size, row, title, under, text: phone ? size.small : Math.round(18 * Math.max(0.85, theme.art?.fonts.body.scale ?? 1)), box: hudPanelBox(width, title + under + Math.max(1, rows) * row, theme, size.pad) }
+  return { size, row, title, plaque, over: Math.round(plaque * 0.5), under, text: phone ? size.small : Math.round(18 * Math.max(0.85, theme.art?.fonts.body.scale ?? 1)), box: hudPanelBox(width, title + under + Math.max(1, rows) * row, theme, size.pad) }
 }
 
 export function hudBoardHeight(rows: number, kind: boolean, width = HUD_COLUMN_WIDTH): number {
-  return boardLayout(rows, kind, width, sceneUiTheme()).box.height
+  const { box, over } = boardLayout(rows, kind, width, sceneUiTheme())
+  return box.height + over
 }
 
 export function HudBoard(props: { title: string; rows: HudBoardRow[]; kind?: string; empty?: string; most?: number; width?: number; id?: string; theme?: UiTheme }) {
@@ -224,26 +237,37 @@ export function HudBoard(props: { title: string; rows: HudBoardRow[]; kind?: str
   const twoLines = fitLine(props.title, size.title, line.box.inner, leastText(size.title), heading).text !== props.title
   const tall = rows.length === 0 && lineRoom(empty, leastText(line.text), { font: body }) > line.box.inner
   const lines = tall ? 2 : Math.max(1, rows.length)
-  const { row, title, under, text, box } = boardLayout(lines, kind, width, theme, twoLines ? 2 : 1)
+  const { row, title, plaque, over, under, text, box } = boardLayout(lines, kind, width, theme, twoLines ? 2 : 1)
   const { inner } = box
   const rank = Math.max(lineRoom('00', text, { mono: true, font: body }), 32)
   // the scores take what the widest one needs, up to half the row; the name has the rest
   const score = Math.min(Math.round((inner - rank) * 0.5), Math.max(56, ...rows.map((entry) => lineRoom(entry.score, text, { mono: true, font: body }))))
   const name = inner - rank - score
-  return <HudPanel theme={theme} width={width} content={title + under + lines * row} pad={size.pad} uiTransform={{ elementId: id }}>
-    <DclText id={`${id}-title`} value={twoLines ? fitLabel(props.title, size.title, inner, title, leastText(size.title), heading).text : props.title} size={size.title} width={inner} height={title} font={theme.art?.fonts.title} {...titleInk(theme.art, theme.panel, theme.text)} />
+  const medalled = (place: number) => theme.art?.hud === true && medalOf(place) !== null
+  const words = twoLines ? fitLabel(props.title, size.title, plaque > 0 ? inner - 40 : inner, plaque > 0 ? plaque : title, leastText(size.title), heading).text : props.title
+  const board = <HudPanel theme={theme} width={width} content={title + under + lines * row} pad={size.pad} uiTransform={{ elementId: id }}>
+    {plaque > 0 ? <UiEntity uiTransform={{ width: inner, height: title, flexShrink: 0, pointerFilter: 'none' }} /> : <DclText id={`${id}-title`} value={words} size={size.title} width={inner} height={title} font={theme.art?.fonts.title} {...titleInk(theme.art, theme.panel, theme.text)} />}
     {under > 0 && <UiText value={props.kind ?? ''} color={theme.muted} size={size.small} height={under} room={inner} align="middle-center" font={body} uiTransform={{ elementId: `${id}-kind` }} />}
     {rows.length === 0 && <UiText value={empty} color={theme.muted} size={text} height={lines * row} {...(tall ? {} : { room: inner })} align="middle-center" font={body} uiTransform={{ elementId: `${id}-empty` }} />}
     {rows.map((entry, i) => {
       const kick = kickScale(changedFor(`${id}-score-${entry.name}`, entry.score))
       return <ThemedEntity key={i} uiTransform={{ width: inner, height: row, flexDirection: 'row', flexShrink: 0, borderRadius: 6, pointerFilter: 'none' }}
         uiBackground={{ color: entry.me === true ? theme.tint : { ...theme.panel, a: 0 } }}>
-        <UiText value={String(entry.rank).padStart(2, '0')} color={theme.accentText} size={text} mono height={row} room={rank} font={body} uiTransform={{ elementId: `${id}-rank-${i}` }} />
+        {medalled(entry.rank) ? <RankMedal id={`${id}-rank-${i}`} art={theme.art} rank={entry.rank} width={rank} height={row} /> : <UiText value={String(entry.rank).padStart(2, '0')} color={theme.accentText} size={text} mono height={row} room={rank} font={body} uiTransform={{ elementId: `${id}-rank-${i}` }} />}
         <UiText value={entry.name} color={theme.text} size={text} height={row} room={name} font={body} uiTransform={{ elementId: `${id}-name-${i}` }} />
         <UiText value={entry.score} color={theme.text} size={text * kick} mono align="middle-right" height={row} room={score} font={body} uiTransform={{ elementId: `${id}-score-${i}` }} />
       </ThemedEntity>
     })}
   </HudPanel>
+  if (plaque === 0 || theme.art === undefined) return board
+  const wide = width - 24
+  return <UiEntity uiTransform={{ width, height: box.height + over, flexShrink: 0, flexDirection: 'column', justifyContent: 'flex-end', pointerFilter: 'none' }}>
+    {board}
+    <UiEntity uiTransform={{ elementId: `${id}-plaque`, positionType: 'absolute', position: { left: 12, top: 0 }, width: wide, height: plaque, alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}
+      uiBackground={pictureFace(theme.art, 'heading')}>
+      <DclText id={`${id}-title`} value={words} size={size.title} width={wide - 60} height={plaque} wrap={words.includes('\n')} font={theme.art.fonts.title} {...inkColor(theme.art.title, theme.text)} />
+    </UiEntity>
+  </UiEntity>
 }
 
 export interface CompactHudState {

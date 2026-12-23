@@ -48,6 +48,8 @@ import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
 import { leastText } from './dclText'
 import { fitLabel } from './pure/textFit'
 import { DclModal, DclTag, DclText, dclKitPalette, dclTextWidth, dclModalSize, dclTagSize, type DclAction, type DclModalProps, type DclModalSize } from './dclKit'
+import { RankMedal } from './hudArt'
+import { medalOf } from './pure/hudArt'
 import { titleInk } from './styleFace'
 import { sceneUiShape } from './uiTheme'
 import { mountWindow } from './uiWindow'
@@ -352,7 +354,8 @@ export function LeaderboardScreen(props: { id: string; title: string; rows: Boar
   const modal: DclModalProps = { id: props.id, title: props.title, description: props.note, onClose: props.onClose, actions: props.actions,
     size: props.size ?? 'medium', contentHeight: height }
   const inner = dclModalSize(modal).inner
-  const body = sceneUiShape().art?.fonts.body
+  const { art } = sceneUiShape()
+  const body = art?.fonts.body
   // the scores take what the widest one needs, up to half the row; the name has the rest
   const free = inner - sizes.rankWidth - 2 * sizes.statPad
   const score = Math.min(Math.round(free * 0.5), Math.max(sizes.scoreWidth, ...rows.map((row) => dclTextWidth(row.score, sizes.rowText, body))))
@@ -363,8 +366,9 @@ export function LeaderboardScreen(props: { id: string; title: string; rows: Boar
     {rows.map((row, i) => <UiEntity key={i} uiTransform={{ elementId: `${props.id}-row-${i}`, width: inner, height: sizes.row, flexShrink: 0,
       flexDirection: 'row', alignItems: 'center', padding: { left: sizes.statPad, right: sizes.statPad }, borderRadius: 10, pointerFilter: 'none' }}
       uiBackground={{ color: row.me === true ? palette.faint : { ...palette.faint, a: 0 } }}>
-      <DclText id={`${props.id}-rank-${i}`} value={String(row.rank)} size={sizes.rowText} color={row.rank <= 3 ? palette.primary : palette.muted}
-        width={sizes.rankWidth} height={sizes.row} align="middle-left" font={body} />
+      {art?.hud === true && medalOf(row.rank) !== null ? <RankMedal id={`${props.id}-rank-${i}`} art={art} rank={row.rank} width={sizes.rankWidth} height={sizes.row} />
+        : <DclText id={`${props.id}-rank-${i}`} value={String(row.rank)} size={sizes.rowText} color={row.rank <= 3 ? palette.primary : palette.muted}
+        width={sizes.rankWidth} height={sizes.row} align="middle-left" font={body} />}
       <DclText id={`${props.id}-name-${i}`} value={row.name} size={sizes.rowText} color={palette.title} width={name} height={sizes.row} align="middle-left" font={body} />
       <DclText id={`${props.id}-score-${i}`} value={row.score} size={sizes.rowText} color={palette.title} width={score} height={sizes.row}
         align="middle-right" font={body} />

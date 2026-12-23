@@ -8,8 +8,8 @@
     "digest": "4893fde041aa78e4a15bd44e70ba2690366bd18ffa163989f040318dc7c49f0f"
   },
   "announcer": {
-    "version": "1.3.0",
-    "digest": "298ce35f840cffc7c89aaab03bd402e0169a0f998afb2be2bec73a63f3e44786"
+    "version": "1.4.0",
+    "digest": "55a02923c6211c2f28f5556f3182d27d705b63798262a4406184fca8135f5ba3"
   },
   "black-chair": {
     "version": "1.2.0",
@@ -52,8 +52,8 @@
     "digest": "1db383fcc7bfb9a214db38f1fb6f22a892e0a43968418d383c5d8e99dcec07e2"
   },
   "game-flow": {
-    "version": "1.6.0",
-    "digest": "659cca262892796f021b9899086543efcc116a210f4764d67cc528b276dc0238"
+    "version": "1.7.0",
+    "digest": "fb0ea1b676ce2a4777207126720ab2a147ef46d9de2b9293d134d20d291641a9"
   },
   "health-respawn": {
     "version": "1.4.1",
@@ -232,8 +232,8 @@
     "digest": "1ee5d3205340d3b60b98597b86cb901df611cb3f6b2f22d0418c91902b3be502"
   },
   "ui-theme": {
-    "version": "1.9.0",
-    "digest": "d3a4c40f7126972b0223adc2d8ad64f9fc537aeff7c04c73d60b0965e9365079"
+    "version": "1.10.0",
+    "digest": "77df47e6e571c88a1314056fcc0ee7b6d5a2a5117735f9bcab4c3d5d81fadc77"
   },
   "video-screen": {
     "version": "1.0.0",

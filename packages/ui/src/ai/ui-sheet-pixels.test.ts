@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clearBackdrop, evenSides, findPiece, finishPiece, hiddenButton, placeProblem, rimColor, SHEET, SHEET_ZONES, windowShape, type Box, type Pixels } from './ui-sheet-pixels'
+import { clearBackdrop, dropNeighbours, evenSides, findPiece, finishPiece, HUD_ZONES, hiddenButton, hudProblems, placeProblem, rimColor, SHEET, SHEET_ZONES, windowShape, type Box, type Pixels } from './ui-sheet-pixels'
 
 type Rgb = [number, number, number]
 const MAGENTA: Rgb = [255, 0, 255]
@@ -90,7 +90,7 @@ describe('a drawn UI sheet', () => {
   })
 
   it('keeps every shape\'s pieces on the sheet and clear of each other, so one is never cut with part of another', () => {
-    for (const zones of Object.values(SHEET_ZONES)) {
+    for (const zones of [...Object.values(SHEET_ZONES), HUD_ZONES]) {
       const boxes = Object.entries(zones)
       const apart = (a: Box, b: Box) => Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w), b.y - (a.y + a.h), a.y - (b.y + b.h))
       for (const [name, box] of boxes) {
@@ -113,5 +113,28 @@ describe('a drawn UI sheet', () => {
     const left = SHEET_ZONES.Shield.left!
     expect(placeProblem('left', left, { ...left, w: 60, spills: false })).toBeNull()
     expect(placeProblem('left', left, null)).toContain('left object is missing')
+  })
+
+  it('keeps what reaches out of a plaque, and clears a neighbour that comes in over its edge', () => {
+    const picture = blank(200, 100, GREEN)
+    for (let i = 3; i < picture.data.length; i += 4) picture.data[i] = 0
+    fill(picture, 20, 20, 160, 60, GREEN)
+    fill(picture, 90, 0, 20, 20, GOLD)
+    fill(picture, 194, 40, 6, 20, GOLD)
+    dropNeighbours(picture, { x: 0, y: 0, w: 160, h: 60, grow: 20 })
+    expect(at(picture, 100, 2)).toEqual([...GOLD, 255])
+    expect(at(picture, 100, 50)).toEqual([...GREEN, 255])
+    expect(at(picture, 197, 50)[3]).toBe(0)
+  })
+
+  it('names a fill lost in its bar and a medal on a plate', () => {
+    const piece = (pixels: Pixels, color: string) => ({ pixels, color })
+    const square = blank(60, 80, GOLD)
+    const round = blank(60, 80, GOLD)
+    for (let y = 0; y < 80; y++) for (let x = 0; x < 60; x++) if (y > 50 && Math.hypot(x - 30, y - 50) > 30) round.data[(y * 60 + x) * 4 + 3] = 0
+    const bar = piece(blank(10, 10, GREEN), '#101010')
+    expect(hudProblems({ bar, fill: piece(blank(10, 10, GOLD), '#E6B432'), gold: piece(round, '#E6B432') })).toEqual([])
+    expect(hudProblems({ bar, fill: piece(blank(10, 10, GREEN), '#181818') })).toEqual([expect.stringContaining('hardly shows')])
+    expect(hudProblems({ silver: piece(square, '#CCCCCC') })).toEqual([expect.stringContaining('stands on a plate')])
   })
 })

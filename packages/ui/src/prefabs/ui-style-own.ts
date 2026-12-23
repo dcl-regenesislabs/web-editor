@@ -42,7 +42,8 @@ function loadImage(base64: string): Promise<HTMLImageElement> {
 // window's shape have nothing to be baked from, so they are left clear
 const CLEAR_PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII='
 
-const CLEAR_PIECES = ['emblem', 'roller', 'chain', 'left', 'right']
+const CLEAR_PIECES = ['emblem', 'roller', 'chain', 'left', 'right', 'coin', 'life', 'gold', 'silver', 'bronze']
+const STAND_INS: Record<string, string> = { shield: 'frame', award: 'frame', timer: 'chip', bar: 'chip', heading: 'chip', fill: 'button' }
 
 let sources: Promise<BakeSources> | null = null
 async function loadSources(): Promise<BakeSources> {
@@ -67,7 +68,7 @@ export async function ensureOwnUiStyle(snapshot: Snapshot, files: string[]): Pro
   const written: string[] = []
   for (const path of plan.missing) {
     const piece = path.slice(`${UI_STYLE_DIR}/${art.name}-`.length, -'.png'.length)
-    const url = CLEAR_PIECES.includes(piece) ? CLEAR_PIXEL : baked[piece === 'shield' ? 'frame' : piece]
+    const url = CLEAR_PIECES.includes(piece) ? CLEAR_PIXEL : baked[STAND_INS[piece] ?? piece]
     if (url === undefined) continue
     await dataLayerSaveFileBytes(path, bytesOf(url))
     written.push(path)
