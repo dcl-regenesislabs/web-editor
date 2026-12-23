@@ -38,7 +38,9 @@ call `addons.keepUVs(geometry)` before adding it; preserve only meaningful UVs.
 This keeps wood grain following the part instead of switching direction across faces.
 `tube` and `lathe` map V (texture y) along their length and U around the circumference.
 Draw custom grain vertically. Horizontal lines wrap around a leg like rings.
-For straight boards, `grainUVs(geometry,'x',1)` follows their local x direction;
+For procedural wood, `craft.box` runs the grain along the long edge at one tile per metre.
+Use the same wood material for separate boards. Their positions vary the grain.
+For other straight boards, `grainUVs(geometry,'x',1)` follows their local x direction;
 rotate the finished mesh into position. End faces keep a noncollapsed projection;
 use a separate end-grain map when the close-up needs growth rings on a cut end.
 

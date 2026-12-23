@@ -47,7 +47,7 @@ it('isolates geometry edits between parts', () => {
 })
 
 it('keeps texel density on narrow sharp trim without changing full-face artwork', () => {
-  const strip = bevelBox(0.004, 0.001, 0.6, 0, true)
+  const strip = bevelBox(0.004, 0.001, 0.6, 0, 'surface')
   const position = strip.getAttribute('position')
   const uv = strip.getAttribute('uv')
   for (let i = 0; i < position.count; i += 4) {

@@ -56,10 +56,13 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
         let shade = 1 + (rng() - 0.5) * 0.025,
           relief = 0
         if (kind === 'wood') {
-          const ridge = Math.sin(tau * (u * 13 + 0.26 * wave) + 0.5 * Math.sin(2 * tau * v))
-          shade += 0.09 * ridge - 0.1 * Math.pow(Math.max(0, ridge), 6)
-          relief = 0.13 * ridge
-          mix = 0.35 + 0.31 * ridge
+          const cut = u + 0.012 * Math.sin(tau * (2 * u - v)) + 0.004 * Math.cos(tau * (5 * u + 2 * v))
+          const ring = tau * 23 * cut + 2.6 * Math.sin(tau * 4 * cut) + 1.1 * Math.sin(tau * (7 * cut + v))
+          const latewood = (0.5 + 0.5 * Math.cos(ring)) ** 5
+          const fibre = Math.sin(tau * 81 * cut + Math.cos(ring + 2 * tau * v))
+          shade += 0.022 * fibre - 0.09 * latewood + 0.015 * Math.sin(ring)
+          relief = 0.009 * fibre - 0.038 * latewood
+          mix = 0.33 + 0.1 * Math.sin(tau * 3 * cut) - 0.11 * latewood + 0.045 * Math.sin(ring)
         } else if (kind === 'stone') {
           const pore = rng() ** 8
           relief = 0.13 * wave - 0.33 * pore
@@ -98,14 +101,15 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
   return { map, ...maps }
 })
 
-const tiled = new WeakSet<T.Material>()
+const tiled = new WeakMap<T.Material, { mapping: 'wood' | 'surface'; map: T.Texture }>()
 
 export function tiledFinish(material: T.Material) {
-  return tiled.has(material)
+  const entry = tiled.get(material)
+  return entry && material instanceof T.MeshStandardMaterial && material.map === entry.map ? entry.mapping : undefined
 }
 
 export function wrapFinish(geometry: T.BufferGeometry, material: T.Material, circumference: number) {
-  if (!(circumference > 0) || !tiled.has(material)) return
+  if (!(circumference > 0) || !tiledFinish(material)) return
   const uv = geometry.getAttribute('uv')
   const repeats = Math.max(1, Math.round(circumference / 0.5))
   const density = repeats / circumference
@@ -160,7 +164,7 @@ export function finishes() {
         textures.set(surfaceKey, maps)
       }
       Object.assign(material, maps)
-      tiled.add(material)
+      tiled.set(material, { mapping: kind === 'wood' ? 'wood' : 'surface', map: maps.map })
       if (accent !== undefined) material.color.set(0xffffff)
     }
     cache.set(key, material)

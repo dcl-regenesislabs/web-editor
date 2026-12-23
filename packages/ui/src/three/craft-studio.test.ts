@@ -5,6 +5,7 @@ import { craft, prepareCraft } from './craft'
 import { pile } from './craft-detail'
 import { geometryAudit } from './geometry-audit'
 import { reliefMaps } from './craft-paint'
+import { grainUVs } from './library-glb'
 
 function collapsed(g: T.BufferGeometry) {
   const uv = g.getAttribute('uv'),
@@ -110,6 +111,48 @@ it('keeps feet level while solving reachable steps and clamps impossible reaches
   expect(leg.foot.getWorldQuaternion(new T.Quaternion()).angleTo(new T.Quaternion())).toBeCloseTo(0)
   leg.solve([0, -10, 0])
   expect(foot().y).toBeCloseTo(1 - 2 * Math.hypot(0.5, 0.4))
+})
+
+it('runs grain along timber at one scale and cuts neighbouring slats from different parts of the same map', () => {
+  vi.stubGlobal('OffscreenCanvas', class {
+    get canvas() { return this }
+    getContext() { return this }
+    createImageData(w: number, h: number) { return { data: new Uint8ClampedArray(w * h * 4) } }
+    putImageData() {}
+  })
+  try {
+    const root = new T.Group()
+    const kit = craft(root, [])
+    const oak = kit.mat('#8e5028', 'wood')
+    for (const size of [1, 6]) for (const bevel of [0, 0.012, 0.07]) {
+      const beam = kit.box(root, oak, [0, 1, 0], [size, 0.2, 0.2], bevel)
+      const p = beam.geometry.getAttribute('position'), uv = beam.geometry.getAttribute('uv')
+      let longEdges = 0
+      for (let i = 1; i < p.count; i++) {
+        const dx = Math.abs(p.getX(i) - p.getX(i - 1))
+        if (dx < size / 2 || p.getY(i) !== p.getY(i - 1) || p.getZ(i) !== p.getZ(i - 1)) continue
+        expect(uv.getX(i)).toBeCloseTo(uv.getX(i - 1))
+        expect(Math.abs(uv.getY(i) - uv.getY(i - 1)) / dx).toBeCloseTo(1, 2)
+        longEdges++
+      }
+      expect(longEdges).toBeGreaterThan(2)
+    }
+    const make = (x: number) => kit.mesh(root, oak, grainUVs(new T.BoxGeometry(0.15, 0.6, 0.04), 'y'), [x, 0, 0])
+    const board = make(0), neighbour = make(0.18)
+    const uv = (part: T.Mesh) => part.geometry.getAttribute('uv').getX(0)
+    expect(uv(board)).not.toEqual(uv(neighbour))
+    expect(uv(neighbour)).toEqual(uv(make(0.18)))
+    expect(board.material).toBe(neighbour.material)
+    const cut = uv(neighbour)
+    kit.mesh(root, oak, neighbour.geometry, [2, 0, 0])
+    expect(uv(neighbour)).toBe(cut)
+
+    oak.map = new T.Texture()
+    const artwork = kit.box(root, oak, [0.5, 0, 0], [2, 0.4, 0.3], 0)
+    expect(artwork.geometry.getAttribute('uv').array).toEqual(new T.BoxGeometry().getAttribute('uv').array)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 it('packs local occlusion and roughness, and shares the painted veins across blades', () => {

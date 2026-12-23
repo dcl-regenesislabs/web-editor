@@ -272,7 +272,9 @@ Budget counts do not establish runtime performance. Custom models default to bel
 while following an explicitly requested art style. Reusable helpers build branched trees, shaped foliage,
 irregular rocks, curved parts and turned profiles with less modeling code. Tubes take one radius for a
 uniform pipe or one per path point for a taper. Curved parts keep their
-directional texture mapping, including when authored UVs are merged. Each build returns two opposing low
+directional texture mapping, including when authored UVs are merged. Procedural wood on box
+parts follows the long edge. Separate boards can show different grain while sharing a material.
+Each build returns two opposing low
 views and a 55° elevated view of the exported model for the assistant
 to inspect, plus its build time and file size; it is instructed to check placement and lighting in the scene. If studio
 preview is unavailable, the saved model remains usable and the assistant is told to inspect it in the scene.

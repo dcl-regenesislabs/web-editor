@@ -43,32 +43,36 @@ function topology() {
 }
 
 const { signs, normals, indices } = topology()
-export function bevelBox(w: number, h: number, d: number, r: number, tiled = false) {
-  if (!(r > 0)) {
-    const box = new BoxGeometry(w, h, d)
-    if (!tiled) return box
+export function bevelBox(w: number, h: number, d: number, r: number, tiled?: 'wood' | 'surface') {
+  const timber = tiled === 'wood'
+  const scale = timber ? 1 : 1 / (Math.max(w, h, d) || 1)
+  const shortest = Math.min(w, h, d)
+  if (!(r > 0) || r > shortest * 0.24) {
+    const box = r > 0 ? new RoundedBoxGeometry(w, h, d, 1, r) : new BoxGeometry(w, h, d)
+    if (!tiled || (r > 0 && !timber)) return box
     const uv = box.getAttribute('uv')
-    const longest = Math.max(w, h, d)
-    if (!(longest > 0)) return box
-    // BoxGeometry emits the two X faces, then Y, then Z, four UVs per face.
+    // RoundedBoxGeometry assigns each side its flat span and two eighth-circle arcs.
+    const inset = r > 0 ? Math.min(r, shortest / 2) * (2 - Math.PI / 2) : 0
     for (let i = 0; i < uv.count; i++) {
-      const u = i < 8 ? d : w
-      const v = i >= 8 && i < 16 ? d : h
-      uv.setXY(i, uv.getX(i) * u / longest, uv.getY(i) * v / longest)
+      const axis = Math.floor(3 * i / uv.count)
+      const width = (axis === 0 ? d : w) - inset
+      const height = (axis === 1 ? d : h) - inset
+      const u = uv.getX(i) * width * scale, v = uv.getY(i) * height * scale
+      if (timber && width > height) uv.setXY(i, -v, u)
+      else uv.setXY(i, u, v)
     }
     return box
   }
-  if (r > Math.min(w, h, d) * 0.24) return new RoundedBoxGeometry(w, h, d, 1, r)
   const inside = [w / 2 - r, h / 2 - r, d / 2 - r]
   const positions = signs.map((s, i) => s * inside[i % 3] + normals[i] * r)
   const uv: number[] = []
-  const scale = 1 / Math.max(w, h, d)
   const edge = Math.SQRT2 * r
   for (let axis = 0; axis < 3; axis++) {
     for (let i = 0; i < 6; i++) {
       const x = (i < 2 ? inside[(axis + 1) % 3] : inside[axis]) * 2 * scale
       const y = (i < 2 ? inside[(axis + 2) % 3] * 2 : edge) * scale
-      uv.push(0, 0, x, 0, x, y, 0, y)
+      if (timber && x > y) uv.push(0, 0, 0, x, -y, x, -y, 0)
+      else uv.push(0, 0, x, 0, x, y, 0, y)
     }
   }
   for (let i = 0; i < 8; i++) uv.push(0, 0, edge * scale, 0, (edge * scale) / 2, (Math.sqrt(3) * edge * scale) / 2)
