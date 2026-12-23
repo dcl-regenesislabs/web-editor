@@ -329,6 +329,7 @@ it('hands every model writer the recorded ONE LOOK word for word, before and aft
     fauxAssistantMessage(fauxToolCall('plan_game', {
       ...DESIGN, defer: { models: 'Order appliances separately', modules: 'Using kit behaviors' }
     }), { stopReason: 'toolUse' }), order('Stove'),
+    fauxAssistantMessage(fauxToolCall('scene_request', { request: { type: 'sceneLight', ambient: '#8070cd' } }), { stopReason: 'toolUse' }),
     ...Array.from({ length: 8 }, (_, index) => fauxAssistantMessage(fauxToolCall('read_file', { path: `src/part${index}.ts` }), { stopReason: 'toolUse' })),
     order('Basin'), fauxAssistantMessage('Done.')
   ]
@@ -345,7 +346,12 @@ it('hands every model writer the recorded ONE LOOK word for word, before and aft
     lastRequest = textOf(context.messages.slice(1))
     return script.shift() ?? fauxAssistantMessage('Out of script.')
   }))
-  const call = async (tool: string) => tool === 'read_file' ? 'r'.repeat(40_000) : '{}'
+  const call = async (tool: string, args: Record<string, unknown>) => {
+    if (tool === 'scene_request' && object(args.request) && args.request.type === 'sceneLight') {
+      return JSON.stringify({ hour: 22, ambient: '#8070cd', brightness: 1 })
+    }
+    return tool === 'read_file' ? 'r'.repeat(40_000) : '{}'
+  }
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, undefined, undefined, { compactAtTokens: 30_000 })
   const params = { provider: 'claude' as const, model: 'test', text: 'Build a co-op cooking game' }
   const agent = await factory.create(params, call, () => {})
@@ -358,6 +364,8 @@ it('hands every model writer the recorded ONE LOOK word for word, before and aft
     const basin = entries.findIndex(entry => entry.type === 'message' && entry.message.role === 'assistant' &&
       entry.message.content.some(part => part.type === 'toolCall' && part.name === 'build_models' && JSON.stringify(part.arguments).includes('Basin')))
     expect(basin).toBeGreaterThan(compactions[0])
+    expect(lastRequest).toContain('#8070cd')
+    expect(briefs[1]).toContain('#8070cd')
     expect(briefs).toHaveLength(2)
     for (const brief of briefs) {
       expect(brief).toContain(DESIGN.look)
@@ -1696,6 +1704,64 @@ it('stands the pieces designed for a custom world on its free spots once, also a
   }
   const again = await gameTurn([...asks([['build_models', { ...kit, models: [{ ...kit.models[0], into: 'Hut' }] }]]), fauxAssistantMessage('Done.')], browser, turn.snapshot as unknown[])
   expect(again.errors).toEqual([expect.stringContaining('The lots already have their pieces')])
+})
+
+it('shares only the applied sky and surfaces with later model writers, including after reopening', async () => {
+  const custom = { ground: '#94bb61', path: '#ecc185', sky: { zenith: '#7569af', horizon: '#ffad82', hour: 17.8 } }
+  const art = { seed: 7, custom }
+  const sky = { zenith: '#110c32', horizon: '#603985', mist: 0.49, mistColor: '#8046ac', stars: 0.94 }
+  const surfaces = { ground: '#674664', path: '#c18966', water: '#343568', textures: {} }
+  const night = { hour: 22, ambient: '#c5baff', brightness: 1.16, sky }
+  const kit = (into: string) => ({ style: 'Polished wood', models: [{ into, brief: 'Add a lantern' }] })
+  const browser = (tool: string, args: Record<string, unknown>) => {
+    if (tool !== 'scene_request' || !object(args.request)) return answered(tool, args)
+    if (args.request.district) return JSON.stringify({ art, spawnApplied: true })
+    if (args.request.type === 'batch') return JSON.stringify({ results: [
+      { ok: true, result: night },
+      { ok: true, result: { script: 'models/src/terrain.js', surfaces } },
+      { ok: false, error: 'Scene light update failed' }
+    ] })
+    if (args.request.type === 'sceneLight') return JSON.stringify({ hour: 23, ambient: night.ambient, brightness: night.brightness })
+    return answered(tool, args)
+  }
+  const turn = await gameTurn([...scenery([
+    ['scene_request', { request: { type: 'buildModel', into: 'Terrain', district: art } }],
+    ['scene_request', { request: { type: 'batch', requests: [
+      { type: 'sceneLight', ...night }, { type: 'buildModel', into: 'Terrain', script: 'models/src/terrain.js' },
+      { type: 'sceneLight', hour: 12 }
+    ] } }],
+    ['build_models', kit('Gate')]
+  ]), fauxAssistantMessage('Changed.')], browser)
+  const next = await gameTurn([...asks([
+    ['scene_request', { request: { type: 'sceneLight', hour: 23 } }],
+    ['build_models', kit('Cart')]
+  ]), fauxAssistantMessage('Updated.')], browser, turn.snapshot)
+  for (const [result, hour] of [[turn, 22], [next, 23]] as const) {
+    expect(result.errors).toEqual([])
+    expect(result.briefs).toHaveLength(1)
+    const [brief] = result.briefs
+    expect(brief).toContain('"hour":' + hour)
+    expect(brief).toContain(sky.mistColor)
+    expect(brief).toContain(surfaces.ground)
+    expect(brief).not.toContain(custom.ground)
+    expect(brief).not.toContain(custom.sky.horizon)
+    expect(brief).toContain('district landmark')
+  }
+})
+
+it('shares the edited lighting with game scripts without changing the design revision', async () => {
+  const plan = await gameTurn([...planning([['plan_game', DESIGN]]), fauxAssistantMessage('Planned.')])
+  const modules = { contract: 'Dim the sign after closing', files: [{ path: 'src/scripts/Sign.ts', job: 'Light the sign' }] }
+  const turn = await gameTurn([...asks([
+    ['scene_request', { request: { type: 'sceneLight', hour: 20, ambient: '#f5cc80' } }],
+    ['write_modules', modules]
+  ]), fauxAssistantMessage('Updated.')], (tool, args) => {
+    if (tool === 'scene_request') return JSON.stringify({ hour: 20, ambient: '#f5cc80', brightness: 1 })
+    return answered(tool, args)
+  }, plan.snapshot)
+  expect(turn.moduleBriefs).toHaveLength(1)
+  expect(turn.moduleBriefs[0]).toContain('#f5cc80')
+  expect(recordedDesign(turn.snapshot)?.revision).toBe(recordedDesign(plan.snapshot)?.revision)
 })
 
 it('counts coordinator time before the provider emits the first response event', async () => {

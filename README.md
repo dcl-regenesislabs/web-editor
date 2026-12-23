@@ -397,6 +397,8 @@ Choose city or village streets independently of the avenue, switchback
 or crescent route. Buildings have level foundations. Mix
 terrain, elevation, pond and weather settings. The district saves editable model scripts for the ground
 and paths. Designed worlds save their sky, fog and lighting on the scene root.
+After the assistant changes the scene lighting or rebuilds custom terrain, later model
+writers in that conversation use the updated lighting and surfaces, even after reopening it.
 Villages, cities and invented worlds are designed for each request: `custom` colors build the land, paths, sky,
 mist and weather, and the assistant then designs every building, tree, lamp and plant for that world and names a `site` for each in `build_models`. The editor
 places the copies and divides the scene's triangles between them ([how it works](docs/SCENE-GENERATION.md#worlds-with-their-own-look)).

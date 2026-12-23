@@ -1,5 +1,5 @@
 import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelDetail, modelFace, modelMotion, modelPosition, modelReference, newModelCopy, type TargetSpec } from './prefab-plan.ts'
-import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
+import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, updateEnvironment, type SceneStyle } from './scene-palette.ts'
 import { bindActionClip, stationArt } from './station-art.ts'
 import { placementTargets, resolvedCopies, type CopyTarget } from './model-copies.ts'
 import { placedSource, siteModels, SITES, type Cover, type DistrictSites, type Site } from './district-sites.ts'
@@ -19,7 +19,7 @@ import type { BrowserCall } from './types.ts'
 export { MAX_MODEL_BUILDS }
 const DEFAULT_AT_ONCE = 8
 const ATTEMPTS = 2
-const EXPORT_EDITS = new Set(['placePrefab', 'setParams', 'buildModel', 'optimizeModel', 'batch', 'placeModel', 'deleteEntity', 'removeComponent', 'setComponent'])
+const EXPORT_EDITS = new Set(['sceneLight', 'placePrefab', 'setParams', 'buildModel', 'optimizeModel', 'batch', 'placeModel', 'deleteEntity', 'removeComponent', 'setComponent'])
 const WRITER_ONLY = { writerOnly: true }
 
 export { MODEL_WRITER_PROMPT }
@@ -78,7 +78,7 @@ export interface ModelBuilds {
   tool: ToolDefinition
   charge(usage: WriterUsage): void
   resetImages(creatorImages?: ImageContent[]): void
-  observeExport(request: unknown, result: string): void
+  observeExport(request: unknown, result: string): Pick<SceneStyle, 'light' | 'surfaces'> | undefined
   /** Resolves when no build is running or waiting. */
   settled(): Promise<void>
   /** For the scene check a build runs: whether any model was ordered, and the stand-ins still waiting for theirs. */
@@ -187,6 +187,8 @@ export function createModelBuilds(options: {
 
   function recordScene(request: unknown, result: unknown): void {
     if (!object(request) || !object(result) || (request.type === 'buildModel' && request.avatar === true)) return
+    if (request.type === 'sceneLight') updateEnvironment(shared, { light: result })
+    if (request.type === 'buildModel' && result.surfaces) updateEnvironment(shared, { surfaces: result.surfaces })
     stations.observe(request, result)
     if (typeof result.id === 'string') rejectedSources.delete(result.id)
     if (request.type === 'buildModel') {
@@ -566,7 +568,7 @@ export function createModelBuilds(options: {
       const direction = explicit ?? shared.direction
       if (args.direction !== undefined && !explicit) throw Error('Use short descriptions for direction.')
       const inherited = direction ?? (args.style.trim() ? { materials: args.style.trim().slice(0, 180) } : undefined)
-      const style = artBrief(args.style, { palette, direction })
+      const style = artBrief(args.style, { ...shared, palette, direction })
       const focal = args.styleFrom === undefined ? undefined : focalExport(args.styleFrom)
       const signal = controller.signal
       const orders = models.map(spec => {
@@ -641,7 +643,7 @@ export function createModelBuilds(options: {
       if (placements.roots.size) lines.push('Placed prefab root IDs (reuse these even if a child failed) ' + JSON.stringify(Object.fromEntries(placements.roots)))
       if (ids.size) lines.push('New target IDs ' + JSON.stringify(Object.fromEntries(ids)))
       if (failures.size) lines.push('Failed placements. Repair only these targets. ' + JSON.stringify(Object.fromEntries(failures)))
-      return { content: [{ type: 'text', text: lines.join('\n') }], details: count ? { ...shared, ...(sites?.used.size ? { sites: [...sites.used] } : {}) } : {} }
+      return { content: [{ type: 'text', text: lines.join('\n') }], details: count ? { palette: shared.palette, direction: shared.direction, ...(sites?.used.size ? { sites: [...sites.used] } : {}) } : {} }
     }
   }
 
@@ -658,7 +660,12 @@ export function createModelBuilds(options: {
         // the editor also takes the request as JSON text
         const request: unknown = typeof sent === 'string' ? JSON.parse(sent) : sent
         if (!object(request) || typeof request.type !== 'string' || !EXPORT_EDITS.has(request.type)) return
+        const { surfaces, light } = shared
         recordScene(request, JSON.parse(result))
+        if (shared.surfaces !== surfaces || shared.light !== light) return {
+          ...(shared.surfaces !== surfaces ? { surfaces: shared.surfaces } : {}),
+          ...(shared.light !== light ? { light: shared.light } : {})
+        }
       } catch { /* Non-JSON requests and answers carry no exported preview. */ }
     },
     settled: () => placing === 0 && running === 0 && waiting.length === 0 ? Promise.resolve() : new Promise((resolve) => { idle.push(resolve) }),

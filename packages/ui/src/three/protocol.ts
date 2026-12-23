@@ -1,4 +1,4 @@
-import type { ModelPreview } from '@dcl-editor/contract'
+import type { ModelPreview, DistrictSurfaces } from '@dcl-editor/contract'
 import { HIGH_DETAIL_GLB_BYTES, HIGH_DETAIL_LIMITS, MODEL_GLB_BYTES, MODEL_LIMITS } from '../../../contract/src/model-budget'
 
 export { MODEL_BUDGET, MODEL_LIMITS, HIGH_DETAIL_GLB_BYTES } from '../../../contract/src/model-budget'
@@ -52,7 +52,7 @@ export type ThreeReply =
   | { kind: 'ready' }
   // library: the shared materials this model points at, whose files the page writes beside it
   // warnings: what the worker changed so the model meets Decentraland's rules; notes: what the script reported
-  | { kind: 'built'; glb: ArrayBuffer; clips: string[]; library: string[]; warnings: string[]; notes?: string[]; times?: ModelTimes; atmosphere?: boolean }
+  | { kind: 'built'; glb: ArrayBuffer; clips: string[]; library: string[]; warnings: string[]; notes?: string[]; times?: ModelTimes; atmosphere?: boolean; surfaces?: DistrictSurfaces }
   | { kind: 'posed'; samples: Float32Array<ArrayBuffer> }
   | { kind: 'optimized'; glb: ArrayBuffer }
   | { kind: 'shown' }

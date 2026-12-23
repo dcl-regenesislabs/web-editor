@@ -94,10 +94,13 @@ export function sceneLight(input: Record<string, unknown>, current: SceneLight =
   }
 }
 
-/** A world whose pieces are all designed for it: the layout keeps only its land and surface colours. */
-function customLand(value: unknown) {
+function landFields(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw Error('custom is an object with ground and path colors')
-  const o: Record<string, unknown> = { ...value }
+  return { ...value }
+}
+
+export function districtSurfaces(value: unknown) {
+  const o = landFields(value)
   if (o.ground === undefined || o.path === undefined) throw Error('custom needs ground and path colors')
   const given: Record<string, unknown> = typeof o.textures === 'object' && o.textures !== null ? { ...o.textures } : {}
   const textures: Partial<Record<'ground' | 'path' | 'rock', string>> = {}
@@ -116,9 +119,20 @@ function customLand(value: unknown) {
     path: color(o.path, ''),
     ...(o.rock === undefined ? {} : { rock: color(o.rock, '') }),
     water: color(o.water, '#5fb0c8'),
-    textures,
-    sky: { ...sceneSky(o.sky), ...sceneLight(skyFields(o.sky)) }
+    textures
   }
+}
+
+export type DistrictSurfaces = ReturnType<typeof districtSurfaces>
+
+function customLand(value: unknown) {
+  const surfaces = districtSurfaces(value)
+  const sky = skyFields(landFields(value).sky)
+  return { ...surfaces, sky: { ...sceneSky(sky), ...sceneLight(sky) } }
+}
+
+export function districtLight({ hour, ambient, brightness, ...sky }: SceneLight & SceneSky) {
+  return { hour, ambient, brightness, sky }
 }
 
 export const LANDMARK_SHAPES = ['volcano', 'mesa', 'spire', 'crater'] as const

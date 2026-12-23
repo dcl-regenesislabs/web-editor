@@ -23,8 +23,8 @@ import { uiStyleTool } from './ui-style.ts'
 import { backgroundModules, includesOperation, MODULE_PROMPT, MODULE_RULE, PROXIMITY_RULE, moduleTool } from './module-writer.ts'
 import { CRAFT_API, CRAFT_RULE, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts'
 import { createModelBuilds, MODEL_BUILDS_RULE, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
-import { readDirection, readPalette, type SceneStyle } from './scene-palette.ts'
-import { DISTRICT_RULE, districtDirection } from './district.ts'
+import { readDirection, readPalette, updateEnvironment, type SceneStyle } from './scene-palette.ts'
+import { DISTRICT_RULE, districtDirection, modelDesign, moduleDesign } from './district.ts'
 import { buildGameWorld, gameWorld } from './game-world.ts'
 import { SITES } from './district-sites.ts'
 import { checkAssignments, expandLayout, fitPlannedLand, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, PLACEMENT_RULE } from './prefab-plan.ts'
@@ -244,6 +244,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         const next = districtDirection(text, logger)
         if (next) {
           district = next
+          colors.surfaces = next.surfaces
+          colors.light = next.light
           colors.palette = next.palette
           colors.direction = undefined
         }
@@ -262,6 +264,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         if (message.role === 'toolResult' && message.toolName === 'scene_request' && !message.isError && Array.isArray(message.content)) {
           for (const block of message.content) if (object(block) && typeof block.text === 'string' && block.text.includes('"spawnApplied"'))
             applyDistrict(block.text)
+          if (object(message.details)) updateEnvironment(colors, message.details.environment)
         }
         if (message.role !== 'assistant' || !Array.isArray(message.content)) continue
         for (const part of message.content) {
@@ -297,16 +300,11 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         review: sessionWriter(runtime, model, () => current, REVIEW_PROMPT),
         revise: sessionWriter(runtime, model, () => current, CRAFT_API + '\n\n' + REVISION_PROMPT),
         call: observedCall, logger, canStart: () => acceptingBuilds, sites: () => district?.sites,
-        design: () => district ? {
-          ...design,
-          look: [design?.look, district.look].filter(Boolean).join(' '),
-          place: design?.place
-            ? district.place + '\nUse this gameplay camera and approach for individual pieces, including their readable faces:\n' + design.place
-            : district.place
-        } : design
+        design: () => modelDesign(design, district)
       })
       const modules = backgroundModules(moduleTool({
-        design: () => design, call: observedCall, slot: builds.slot, charge: builds.charge, logger,
+        design: () => moduleDesign(design, district, colors),
+        call: observedCall, slot: builds.slot, charge: builds.charge, logger,
         write: sessionWriter(runtime, model, () => current, MODULE_PROMPT)
       }))
       const tools: ToolDefinition[] = (Object.keys(schema) as (keyof typeof schema)[]).map((name) => ({
@@ -343,7 +341,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           }
           if (name === 'scene_request' && object(request.request) && request.request.district !== undefined)
             applyDistrict(text)
-          if (name === 'scene_request') builds.observeExport(request.request, text)
+          const environment = name === 'scene_request' ? builds.observeExport(request.request, text) : undefined
           const content = isEditorTool(name) ? editorToolContent(name, text) : [{ type: 'text' as const, text }]
           if (building.length > 0) {
             content.push({ type: 'text', text: standInsNote(building) })
@@ -354,7 +352,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (written) content.push({ type: 'text', text: written })
           const notes = codeReview.takeReport()
           const reported = report === null ? content : [...content, ...report.content]
-          return { content: notes === null ? reported : [...reported, { type: 'text' as const, text: notes }], details: {} }
+          return { content: notes === null ? reported : [...reported, { type: 'text' as const, text: notes }], details: environment ? { environment } : {} }
         }
       }))
       tools.push(builds.tool, modules.tool)

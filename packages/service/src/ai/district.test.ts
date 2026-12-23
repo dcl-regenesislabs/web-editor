@@ -1,5 +1,6 @@
 import { it, expect } from 'vitest'
 import { districtDirection } from './district.ts'
+import { updateEnvironment, type SceneStyle } from './scene-palette.ts'
 import { GAME_WORLD, gameWorld } from './game-world.ts'
 
 it('states the island waterline up front and identifies every submerged area in a single retry', () => {
@@ -23,6 +24,21 @@ it('hands only validated art and layout fields from a complete district to model
   expect(art?.look).not.toContain('untrusted')
   expect(districtDirection(JSON.stringify({ ...result, spawnApplied: false }))).toBeUndefined()
   expect(districtDirection(JSON.stringify({ ...result, art: { wall: 'invalid' } }))).toBeUndefined()
+})
+
+it('keeps the applied sun and materials across sky edits and rejects malformed saved colors', () => {
+  const style: SceneStyle = { direction: { lighting: 'Daylight', materials: 'Polished oak' } }
+  const light = { hour: 21, ambient: '#765995', brightness: 0.8 }
+  const sky = { zenith: '#130029', horizon: '#321056' }
+  updateEnvironment(style, { light: { ...light, sky: { ...sky, rim: '#cc5656', sun: { visible: false, intensity: 0.1 } } } })
+  updateEnvironment(style, { light: { ...light, sky: { ...sky, sun: { intensity: 0.3 } } } })
+  expect(style.light?.sky?.sun).toEqual({ visible: false, intensity: 0.3 })
+  expect(style.light?.sky?.rim).toBeUndefined()
+  expect(style.direction).toEqual({ materials: 'Polished oak' })
+  const saved = structuredClone(style)
+  updateEnvironment(style, { light: { ...light, sky: { zenith: 'bad', horizon: 'bad' } } })
+  updateEnvironment(style, { surfaces: { ground: 'bad', path: '#000000' } })
+  expect(style).toEqual(saved)
 })
 
 it('shares the entry from the saved plan and ignores unverified coordinates', () => {

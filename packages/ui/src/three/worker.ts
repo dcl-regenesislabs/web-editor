@@ -2,7 +2,7 @@ import { sampleAvatar } from './avatar-motion'
 import { atmosphere, isAtmosphereLayer } from './atmosphere'
 import { generateDistrict, strew, type Looks } from './district'
 import { architecture } from './district-architecture'
-import type { DistrictLayer } from '@dcl-editor/contract'
+import { districtSurfaces, type DistrictLayer, type DistrictSurfaces } from '@dcl-editor/contract'
 import { surfaceTime } from './surface-time'
 import { supplySurfaceTangents } from './surface-tangents'
 import { craft, prepareCraft } from './craft'
@@ -153,11 +153,13 @@ function note(...values: unknown[]): void {
   if (notes.length < MAX_NOTES) notes.push(values.map(text).join(' ').slice(0, 600))
 }
 
+let ground: DistrictSurfaces | undefined
+
 const addons = {
   note, craft,
   architecture: (input: unknown) => architecture(input, libraryMaterial),
   district: (root: THREE.Group, clips: unknown[], input: unknown, layer: DistrictLayer, looks?: Looks): ReturnType<typeof generateDistrict> =>
-    generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial, looks),
+    generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial, looks, custom => { ground = districtSurfaces(custom) }),
   strew, atmosphere,
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
   material: libraryMaterial, palette,
@@ -272,7 +274,7 @@ async function build({ code, name: model, surface, detail, avatar }: Extract<Thr
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
   const { glb, used } = externalizeLibraryImages(exported)
   const times = { geometry: Math.max(0, Math.round(ready - started - surfaces)), surfaces: Math.round(surfaces), glb: Math.round(now() - ready) }
-  reply({ kind: 'built', glb, times, atmosphere: surrounds, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])
+  reply({ kind: 'built', glb, times, atmosphere: surrounds, surfaces: ground, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])
 }
 
 function externalUris(glb: ArrayBuffer, given: Record<string, ArrayBuffer>): boolean {

@@ -1,4 +1,4 @@
-import { object, modelSlug, districtLamps, planDistrict, type DistrictLayer, type DistrictSpec, type SceneLight, type SceneSky } from '@dcl-editor/contract'
+import { object, modelSlug, districtLamps, districtLight, planDistrict, type DistrictLayer, type DistrictSpec, type SceneLight, type SceneSky } from '@dcl-editor/contract'
 import { cardTerrain, cardTerrainModel, TERRAIN_SCRIPT } from '../actions/terrain-ground'
 import { dataLayerListFiles, dataLayerReadFileBytes } from '../engine/datalayer'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
@@ -166,8 +166,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
   }
   signal.throwIfAborted()
   if (plan.art.custom) {
-    const { hour, ambient, brightness, ...sky } = plan.art.custom.sky
-    const light = { hour, ambient, brightness, sky }
+    const light = districtLight(plan.art.custom.sky)
     try {
       if (!(await host.editing())) throw Error(PLAYING)
       await host.light(light)

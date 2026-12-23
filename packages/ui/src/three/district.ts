@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { districtLamps, districtSample, laneDistance, planDistrict, type DistrictPlan, type DistrictLayer } from '@dcl-editor/contract'
+import { districtLamps, districtSample, laneDistance, planDistrict, type DistrictPlan, type DistrictLayer, type DistrictSpec } from '@dcl-editor/contract'
 import { STREW_TRIANGLES } from '../../../contract/src/model-budget'
 import { craft } from './craft'
 import { architecture, type Surface } from './district-architecture'
@@ -458,12 +458,15 @@ export function generateDistrict(
   layer: DistrictLayer,
   make: Ground,
   surface: Surface,
-  looks: Looks = {}
+  looks: Looks = {},
+  onGround?: (custom: NonNullable<DistrictSpec['custom']>) => void
 ) {
   const plan = planDistrict(input)
   if (plan.spec.custom) {
     if (layer !== 'ground') throw Error('A custom district has only its ground. Every other piece is its own model.')
-    return ownGround(root, plan, make, surface, looks)
+    const spots = ownGround(root, plan, make, surface, looks)
+    onGround?.(plan.spec.custom)
+    return spots
   }
   if (layer === 'ground') root.add(make(districtOptions(plan)).group)
   else if (layer === 'street') street(root, plan, surface)

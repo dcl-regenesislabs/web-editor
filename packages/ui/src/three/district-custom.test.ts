@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as T from 'three'
-import { districtSample, planDistrict } from '@dcl-editor/contract'
+import { districtSample, districtSurfaces, planDistrict } from '@dcl-editor/contract'
 import { districtOptions, generateDistrict, strew } from './district'
 import { groundCover } from './district-cover'
 import { surface } from './materials'
@@ -38,15 +38,24 @@ function ground(input: unknown, looks = {}) {
     asked.push(options)
     return Object.assign(paint(), { name })
   }
+  const onGround = vi.fn(districtSurfaces)
   const result = generateDistrict(root, [], input, 'ground', (options) => terrain(options, {
     ground: paint(), rock: paint(), path: paint(), shore: paint(), ...options.materials,
     water: paint(), lava: paint(), foam: new T.MeshBasicMaterial(), haze: new T.MeshBasicMaterial(),
     tree: () => { throw Error('A custom world brings its own trees') }
-  }), named, looks)
+  }), named, looks, onGround)
   const materials = new Set<T.Material>()
   root.traverse((node) => { if (node instanceof T.Mesh) materials.add(node.material) })
-  return { ...(result as { trees: number[][]; lamps: number[][] }), used, asked, materials, root }
+  return { ...(result as { trees: number[][]; lamps: number[][] }), used, asked, materials, root, onGround }
 }
+
+it('reports rebuilt terrain separately from the sky recorded in its script', () => {
+  const { onGround } = ground(trail)
+  expect(onGround).toHaveBeenCalledOnce()
+  const surfaces = onGround.mock.results[0].value
+  expect(surfaces).toMatchObject({ ground: trail.custom.ground, path: trail.custom.path, textures: {} })
+  expect(surfaces).not.toHaveProperty('sky')
+})
 
 it('keeps players on a raised game map on all four sides and at the corners, including during a jump', () => {
   const areas = [{ name: 'Picnic', x: 32, z: 14, height: 0, radius: 6 }]
