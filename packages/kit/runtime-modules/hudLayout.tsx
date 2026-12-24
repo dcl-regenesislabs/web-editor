@@ -46,7 +46,7 @@ import ReactEcs, { InteractableArea, ReactEcsRenderer, UiEntity } from '@dcl/sdk
 import { engine, InputAction, InputModifier, Schemas, TouchScreenControls, type LastWriteWinElementSetComponentDefinition } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { UI_CANVAS } from './uiTheme'
-import { WindowMotion, WindowMotionEnd, motionNow, shownFor } from './uiMotion'
+import { WindowMotion, WindowMotionEnd, drewFixedWindow, motionNow, shownFor } from './uiMotion'
 import { WINDOW_CLOSE, appear, windowOut } from './pure/uiMotion'
 import { PHONE_EXPLORER_BUTTONS, PHONE_LEFT_COLUMN, PHONE_SCREEN, PHONE_SCREEN_INSET, mainTouchAction, phoneShare, touchButtonHidden, visibleTouchButtons } from './pure/phoneControls'
 
@@ -343,14 +343,14 @@ function WindowLayer() {
     const element = item.render()
     if (element === null) return
     const close = leaving === null ? item.close : undefined
-    const moving = <WindowMotion leaving={measuring ? null : leaving} still={measuring}>{element}</WindowMotion>
+    const moving = <WindowMotion leaving={measuring ? null : leaving} still={measuring} window={item.id}>{element}</WindowMotion>
     const dim = measuring ? 1 : leaving !== null ? windowOut(leaving) : appear(shownFor(`hud:modal:${item.id}`), 0, 0.2)
     out.push(<UiEntity key={item.id} uiTransform={{ elementId: `hud:modal:${index}`, positionType: 'absolute', width: '100%', height: '100%',
       pointerFilter: close === undefined ? 'none' : 'block' }} uiBackground={item.close === undefined ? undefined : { color: { ...WINDOW_DIM, a: WINDOW_DIM.a * dim } }}
       onMouseDown={close === undefined ? undefined : () => close()}>
       {item.centred === true
         ? <UiEntity uiTransform={{ elementId: `hud:modal:${index}:centre`, width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>{moving}</UiEntity>
-        : isMobile() && fixedWidth(element) ? <PhoneWindowArea index={index}>{moving}</PhoneWindowArea>
+        : isMobile() && (fixedWidth(element) || drewFixedWindow(item.id)) ? <PhoneWindowArea index={index}>{moving}</PhoneWindowArea>
         : <InteractableArea uiTransform={{ alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>{moving}</InteractableArea>}
     </UiEntity>)
   })

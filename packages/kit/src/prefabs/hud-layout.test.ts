@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { addHudItem, declareTouchButtons, hudSpace, markFixedWidthWindow } from '../../runtime-modules/hudLayout'
+import { WindowMotion, WindowMotionEnd, noteFixedWindow } from '../../runtime-modules/uiMotion'
 
 interface Touch { touchInputs: Array<{ inputAction: number; hide: boolean; icon?: { tex: { $case: string; texture: { src: string } } } }>; mainAction?: number; hideJoystick: boolean }
 
@@ -218,6 +219,19 @@ it('centres a fixed-width window on a phone\'s screen, as a script that mounts a
   expect(render()).not.toContain('hud:modal:1:phone')
   host.mobile = false
   expect(render()).not.toContain('hud:modal:0:phone')
+})
+
+it('centres a DclModal that a component of the game draws', () => {
+  const Wrapped = () => ({ component: 'dialog', props: {}, children: [] })
+  removers.push(addHudItem('modal', () => ({ type: Wrapped, component: Wrapped, props: {}, children: [] }) as never, { open: () => true }))
+  expect(render()).not.toContain('hud:modal:0:phone')
+  // what React does next: the layout's WindowMotion runs, then the window under it
+  const id = (globalThis as unknown as Record<string, { items: Array<{ id: number }> }>).__dclHudLayout_v2.items.at(-1)!.id
+  WindowMotion({ leaving: null, still: false, window: id })
+  noteFixedWindow()
+  WindowMotionEnd()
+  noteFixedWindow()
+  expect(render()).toContain('hud:modal:0:phone')
 })
 
 it('opens the previewed modal alone, without one that is open at the start', () => {

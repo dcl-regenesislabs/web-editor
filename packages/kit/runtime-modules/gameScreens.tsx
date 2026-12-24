@@ -57,7 +57,7 @@ import { mountWindow } from './uiWindow'
 import { addHudItem } from './hudLayout'
 import { countedValue, changedFor, motionNow, shownFor } from './uiMotion'
 import { SLAM, countUp, kickScale, slam } from './pure/uiMotion'
-import { GAME_SCREEN_SIZES, MAX_STATS, boardRows, countdownStep, dialogLine, resultsContentHeight, rewardContentHeight, slammedHeight, statTileHeight,
+import { COMPACT_RESULTS, GAME_SCREEN_SIZES, MAX_STATS, boardRows, countdownStep, dialogLine, resultsContentHeight, rewardContentHeight, slammedHeight, statTileHeight,
   type GameScreenSizes } from './pure/gameScreens'
 
 export function gameScreenSizes(phone = isMobile()): GameScreenSizes {
@@ -82,7 +82,12 @@ export interface ResultsView {
 }
 
 function resultsLayout(view: ResultsView & { id: string }) {
-  const sizes = gameScreenSizes()
+  const whole = resultsIn(view, gameScreenSizes())
+  // a phone has no height for a big headline over a full window: it gets a smaller one rather than lose the title or the button
+  return isMobile() && whole.crowded ? resultsIn(view, COMPACT_RESULTS) : whole
+}
+
+function resultsIn(view: ResultsView & { id: string }, sizes: GameScreenSizes) {
   const stats = (view.stats ?? []).slice(0, MAX_STATS)
   const kicker = view.kicker !== undefined && view.kicker !== '' ? dclTagSize(view.kicker).height : 0
   const gap = sizes.statGap
@@ -94,7 +99,8 @@ function resultsLayout(view: ResultsView & { id: string }) {
   const wide = stats.some((stat) => dclTextWidth(stat.label.toUpperCase(), sizes.statLabel, body) > tile)
   const modal: DclModalProps = { id: view.id, title: view.title, description: view.note, actions: view.actions, onClose: view.onClose,
     size: view.size ?? (wide ? 'large' : undefined), contentHeight: content }
-  return { sizes, stats, kicker, gap, modal, inner: dclModalSize(modal).inner }
+  const layout = dclModalSize(modal)
+  return { sizes, stats, kicker, gap, modal, inner: layout.inner, crowded: layout.height > layout.sizes.maxHeight || layout.descriptionText.endsWith('…') }
 }
 
 function StatTile(props: { id: string; stat: GameStat; width: number; sizes: GameScreenSizes }) {
