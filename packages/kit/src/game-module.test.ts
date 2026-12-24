@@ -108,7 +108,9 @@ const host = vi.hoisted(() => {
   const visibility = define('core::VisibilityComponent')
   const meshCollider = define('core::MeshCollider')
   const pointerEvents = define('core::PointerEvents')
-  const persistent = [identity, transform, triggerArea, visibility, meshCollider, pointerEvents]
+  const avatarBase = define('core::AvatarBase')
+  const avatarShape = define('core::AvatarShape')
+  const persistent = [identity, transform, triggerArea, visibility, meshCollider, pointerEvents, avatarBase, avatarShape]
 
   // failWrites is the storage host refusing everything — scene keys and player
   // records alike, the fault BL7's retry cap exists for; the write counters are
@@ -143,6 +145,8 @@ const host = vi.hoisted(() => {
     visibility,
     meshCollider,
     pointerEvents,
+    avatarBase,
+    avatarShape,
     storage,
     realm: (): Record<string, unknown> => realm,
     setRealm: (next: Record<string, unknown>): void => void (realm = next),
@@ -197,6 +201,8 @@ vi.mock('@dcl/sdk/ecs', () => ({
   VisibilityComponent: host.visibility,
   MeshCollider: host.meshCollider,
   PointerEvents: host.pointerEvents,
+  AvatarBase: host.avatarBase,
+  AvatarShape: host.avatarShape,
   InputAction: { IA_POINTER: 1 },
   PointerEventType: { PET_DOWN: 1 },
   inputSystem: { isTriggered: () => false },
@@ -217,6 +223,7 @@ vi.mock('@dcl/sdk/ecs', () => ({
   }
 }))
 vi.mock('@dcl/sdk/math', () => ({
+  Quaternion: { lookRotation: () => ({ x: 0, y: 0, z: 0, w: 1 }) },
   Vector3: {
     create: (x = 0, y = 0, z = 0) => ({ x, y, z }),
     add: (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) => ({
@@ -292,6 +299,7 @@ interface GameModule {
     newRound(): RoundTuple
     onRoundStart(fn: (round: RoundTuple) => void | Promise<void>): void
     layout(prefab: string, positions: (rng: () => number, round: RoundTuple) => Vec3[]): void
+    simulatePlayer(routine: (bot: Bot) => void | Promise<void>): void
   }
   childrenOf(parent: number): number[]
 }
@@ -301,6 +309,15 @@ interface GameModule {
 interface ZoneBusModule {
   publishZone(zone: string, zoneEntity: number, occupants: () => number[]): void
   emitZone(zone: string, kind: 'enter' | 'exit', who: number, zoneEntity: number): void
+}
+
+interface Bot {
+  readonly player: string
+  readonly index: number
+  position(): Vec3
+  walkTo(target: Vec3 | string, within?: number): Promise<void>
+  request(name: string, data?: unknown): Promise<unknown>
+  wait(seconds: number): Promise<void>
 }
 
 interface Vec3 {
@@ -1570,6 +1587,195 @@ describe('the state probe the assistant playtest reads', () => {
     } finally {
       console.log = log
       console.error = error
+    }
+  })
+})
+
+describe('simulated players', () => {
+  const FIRST = '0x0000000000000000000000000000000000b07000'
+  const bots = (): string[] => [...host.identity.values.values()].map((value) => String(value.address)).filter((a) => a.startsWith('0x000000'))
+  const ask = (count: unknown, from = '0xAda'): void =>
+    host.deliver('game.rpc.req', { id: `s${host.sent.length}-${Math.random()}`, method: 'game.simulate', body: JSON.stringify(count) }, { from })
+
+  function place(entity: number, name: string, position: Vec3, size = 1): void {
+    const names = host.components.get('core-schema::Name') ?? host.engine.defineComponent('core-schema::Name')
+    names.create(entity, { value: name })
+    host.transform.create(entity, { position, scale: { x: size, y: size, z: size }, rotation: { x: 0, y: 0, z: 0, w: 1 } })
+  }
+
+  /** `seconds` of ticks, with the promises each one settles */
+  async function run(seconds: number, dt = 0.1): Promise<void> {
+    for (let t = 0; t < seconds; t += dt) {
+      host.tick(dt)
+      await settle()
+    }
+  }
+
+  async function server(before: (game: GameModule['game']) => void = () => {}): Promise<GameModule['game']> {
+    host.setServer(true)
+    const { game } = await loadGame()
+    before(game)
+    host.tick()
+    await settle()
+    await settle()
+    return game
+  }
+
+  it('join as players of the game, seen by everyone, and leave when nobody asks for them any more', async () => {
+    const joined: string[] = []
+    const left: string[] = []
+    await server((game) => {
+      game.onPlayerJoin((player) => void joined.push(player))
+      game.onPlayerLeave((player) => void left.push(player))
+    })
+    ask(2)
+    await run(0.5)
+    expect(bots()).toHaveLength(2)
+    expect(joined).toEqual([FIRST, FIRST.replace(/0$/, '1')])
+    const shown = host.synced.filter((row) => row.componentIds.includes(host.avatarShape.componentId))
+    expect(shown).toHaveLength(2)
+    expect(shown[0].componentIds).toEqual(expect.arrayContaining([host.identity.componentId, host.transform.componentId]))
+
+    await run(5)
+    ask(2) // the ask that keeps them
+    await run(5)
+    expect(bots()).toHaveLength(2)
+    await run(3)
+    expect(bots()).toEqual([])
+    expect(left).toEqual(joined)
+  })
+
+  it('walk up to things and make the same requests a player makes', async () => {
+    const asked: Array<{ data: unknown; player: string; from: Vec3 | null }> = []
+    const answers: unknown[] = []
+    await server((game) => {
+      game.onRequest('take', (data, player) => {
+        asked.push({ data, player, from: game.positionOf(player) })
+        return { took: 'tomato' }
+      })
+      game.simulatePlayer(async (bot) => {
+        await bot.walkTo('Crate')
+        answers.push(await bot.request('take', { at: 'Crate' }))
+        await bot.wait(60)
+      })
+    })
+    place(500, 'Crate', { x: 30, y: 0, z: 8 })
+    ask(1)
+    await run(1)
+    ask(1)
+    await run(6)
+    expect(asked).toEqual([{ data: { at: 'Crate' }, player: FIRST, from: expect.any(Object) }])
+    expect(Math.hypot(asked[0].from!.x - 30, asked[0].from!.z - 8)).toBeCloseTo(1.5, 1)
+    expect(answers).toEqual([{ took: 'tomato' }])
+  })
+
+  it('enter the Trigger Areas they walk into', async () => {
+    const entered: string[] = []
+    await server((game) => {
+      game.onEnterArea('Goal', (player) => void entered.push(player))
+      game.simulatePlayer(async (bot) => {
+        await bot.walkTo({ x: 20, y: 0, z: 8 })
+        await bot.wait(60)
+      })
+    })
+    place(501, 'Goal', { x: 20, y: 0, z: 8 }, 4)
+    host.triggerArea.create(501, { mesh: 0 })
+    ask(1)
+    await run(0.5)
+    expect(entered).toEqual([])
+    await run(4)
+    expect(entered).toEqual([FIRST])
+  })
+
+  it.each([
+    ['a public realm', { isPreview: false, baseUrl: 'https://realm-provider.decentraland.org/main', realmName: 'main' }],
+    // a published scene's server has no realm name, and reads its content from an address of its own machine
+    ['a server on a loopback content address', { isPreview: false, baseUrl: 'http://127.0.0.1:5000/content', realmName: '' }]
+  ])('never join a published scene, whoever asks: %s', async (_what, realm) => {
+    host.setRealm(realm)
+    await server()
+    ask(3)
+    await run(0.5)
+    expect(bots()).toEqual([])
+    const reply = host.sent.find((message) => message.name === 'game.rpc.res')
+    expect(reply?.value).toMatchObject({ ok: false, body: expect.stringContaining('their own scene') })
+  })
+
+  it('take a count from the wire only as a whole number up to seven', async () => {
+    await server()
+    ask(500)
+    await run(0.3)
+    expect(bots()).toHaveLength(7)
+    ask('nonsense')
+    await run(0.3)
+    expect(bots()).toEqual([])
+  })
+
+  it('leave nothing in storage', async () => {
+    const game = await server((g) => {
+      g.onPlayerJoin((player) => g.playerData(player).set({ coins: 5 }))
+    })
+    ask(1)
+    await run(6)
+    expect(game.playerData(FIRST).get()).toEqual({ coins: 5 })
+    expect(host.storage.playerWrites).toBe(0)
+  })
+
+  it('a routine that fails says so once, and one that never waits does not hang the server', async () => {
+    const errors: string[] = []
+    const original = console.error
+    console.error = (message: string) => void errors.push(message)
+    try {
+      await server((game) => {
+        game.onRequest('poke', () => null)
+        game.simulatePlayer(async (bot) => {
+          if (bot.index === 0) await bot.walkTo('Nowhere')
+          for (;;) await bot.request('poke')
+        })
+      })
+      ask(2)
+      await run(5)
+    } finally {
+      console.error = original
+    }
+    expect(errors.filter((line) => line.includes('no entity is named "Nowhere"'))).toHaveLength(1)
+  })
+
+  it('left behind by a server that stopped, are gone when it wakes', async () => {
+    host.identity.create(700, { address: FIRST })
+    host.identity.create(701, { address: '0xada' })
+    await server()
+    expect([...host.identity.values.keys()]).toEqual([701])
+  })
+
+  it('are asked for by the client while the editor wants them, and not otherwise', async () => {
+    host.setServer(false)
+    await loadGame()
+    const asks = (): unknown[] => host.sent.filter((m) => m.name === 'game.rpc.req' && (m.value as { method: string }).method === 'game.simulate').map((m) => (m.value as { body: string }).body)
+    const clock = vi.spyOn(Date, 'now')
+    try {
+      const t0 = 1_800_000_000_000
+      clock.mockReturnValue(t0)
+      host.tick()
+      const wanted = host.components.get('editor::SimulatedPlayers')!
+      wanted.create(0, { count: 3 })
+      host.tick()
+      expect(asks()).toEqual([]) // the server is still waking
+      host.components.get('runtime::Heartbeat')!.create(600, { beat: 111 })
+      host.tick()
+      host.tick()
+      host.tick()
+      expect(asks()).toEqual(['3'])
+      clock.mockReturnValue(t0 + 2100)
+      host.tick()
+      expect(asks()).toEqual(['3', '3'])
+      wanted.create(0, { count: 0 })
+      host.tick()
+      clock.mockReturnValue(t0 + 6000)
+      host.tick()
+      expect(asks()).toEqual(['3', '3', '0'])
+    } finally {
+      clock.mockRestore()
     }
   })
 })

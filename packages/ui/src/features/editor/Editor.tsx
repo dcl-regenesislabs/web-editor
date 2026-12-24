@@ -24,6 +24,7 @@ import { PublishOutcomeToast } from '../publish/PublishOutcomeToast'
 import { SyncConflictGate } from '../sync/SyncChip'
 import { PlayZones } from '../play/PlayZones'
 import { PlayGame } from '../play/PlayGame'
+import { SimulatedPlayers } from '../play/SimulatedPlayers'
 import { PlayStop } from '../play/PlayStop'
 import { LogsDrawer, type LogsTab } from './LogsDrawer'
 import { stripAnsi, useSceneHealth, errorLocation, type SceneHealth } from './scene-health'
@@ -242,6 +243,7 @@ export function Editor(props: { params: URLSearchParams; preview?: number }): JS
         <PlayStop onLogs={() => openLogs('scene')} overLogs={logsOpen && logsInPlay} stop={!entry || uiHidden}>
           <PlayZones />
           <PlayGame onLogs={() => openLogs('scene')} logsLink={false} />
+          <SimulatedPlayers />
         </PlayStop>
       )}
       {uiHidden && !playing && (

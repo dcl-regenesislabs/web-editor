@@ -13,15 +13,17 @@ import { AUTH_SERVER_PEER_ID } from '@dcl/sdk/network/message-bus-sync'
 import { Storage } from '@dcl/sdk/server'
 import { createRpc, type Rpc } from './rpc'
 import { markServerReady, serverLifeState, startServerLife, type ServerLifeState } from './serverLife'
-import { previewLog, protectSynced } from './protectedSync'
+import { inPreview, previewLog, protectSynced } from './protectedSync'
 import { serverState, type ServerState } from './serverState'
 import { FlushDebouncer } from './playerStore'
-import { playerPosition } from './playerPositions'
+import { playerPosition, sceneLocalPosition } from './playerPositions'
 import { interval } from './schedule'
 import { knowsSpawnable, pool, snapshotRootComponent, spawnableName, type Pool } from './spawner'
+import { SimulatedPlayers, removeLeftSimulated, type SimulatedRoutine } from './simulatedPlayers'
 import { getServerTime, initTimeSync } from './timeSync'
 import { isInZone, onZone, zoneNames as publishedZones } from './zoneBus'
 import { createRng, type Rng } from './pure/rng'
+import { RENEW_MS, isSimulatedAddress, simulatedCount } from './pure/simulated'
 import { mulQuat, rotateVec } from './pure/worldTransform'
 import { zoneKey } from './pure/zoneRegistry'
 import {
@@ -30,6 +32,7 @@ import {
   WAKING_FLOOD,
   WAKING_FLOOD_NAME,
   callerLabel,
+  insideZone,
   layoutSeed,
   wakingDropped,
   type CorePorts,
@@ -67,6 +70,9 @@ const TRANSFORM_NAME = 'core::Transform'
 const ZONE_REQUEST = 'game.zone'
 const ZONE_SWEEP_S = 0.25
 const SPHERE_MESH = 1
+// The editor says how many simulated players it wants in editor::SimulatedPlayers on the root entity. It can
+// only write to the client's copy of the scene, so the client passes it on.
+const SIMULATE_REQUEST = 'game.simulate'
 // The Play HUD's Game strip reads this line. serverLife owns the ladder, and
 // the editor has no view into the played scene's ECS, so the console is the
 // only channel that reaches it — a ladder re-implemented editor-side would be a
@@ -104,6 +110,7 @@ export function reportProblem(name: string, message: string): void {
 }
 
 export type { Player }
+export type { SimulatedPlayer } from './simulatedPlayers'
 
 // Each top-level game.state key rides its own synced entity, so a single write
 // stays far from the transport's 12 KB chunk edge and unrelated keys move
@@ -123,6 +130,12 @@ function defineGameProbe() {
 }
 const GameProbe =
   (engine.getComponentOrNull('editor::GameProbe') as ReturnType<typeof defineGameProbe> | null) ?? defineGameProbe()
+
+function defineSimulatedWanted() {
+  return engine.defineComponent('editor::SimulatedPlayers', { count: Schemas.Int })
+}
+const SimulatedWanted =
+  (engine.getComponentOrNull('editor::SimulatedPlayers') as ReturnType<typeof defineSimulatedWanted> | null) ?? defineSimulatedWanted()
 
 interface RecentRequest {
   name: string
@@ -198,6 +211,10 @@ interface GameDriver {
   /** client: the last probe seq answered, and this player's last few requests for it */
   probeSeen: number
   recent: RecentRequest[]
+  /** server: the players who play by themselves in a preview */
+  simulated: SimulatedPlayers
+  /** client: how many were last asked for, when to ask again, and whether a refusal was printed */
+  simulatedAsk: { count: number; againAtMs: number; said: boolean }
 }
 
 // Byte-identical copies of this file are still separate module instances, so
@@ -253,7 +270,24 @@ function createDriver(): GameDriver {
     storeFails: 0,
     storeSaid: false,
     probeSeen: 0,
-    recent: []
+    recent: [],
+    simulated: new SimulatedPlayers({
+      request: (name, json, player) => answerRequest(d, name, json, player),
+      positionOfNamed: (name) => {
+        for (const [entity, value] of engine.getEntitiesWith(nameComponent(), Transform)) {
+          if (value.value === name) return sceneLocalPosition(entity)
+        }
+        return null
+      },
+      areasAt,
+      crossArea: (area, kind, player) => {
+        d.core.zoneClaim(area, kind, player).catch((e: unknown) => {
+          reportProblem(area, e instanceof Error ? e.message : String(e))
+        })
+      },
+      report: (message) => reportProblem('simulatePlayer', message)
+    }),
+    simulatedAsk: { count: 0, againAtMs: 0, said: false }
   }
   return d
 }
@@ -349,11 +383,14 @@ function makePorts(self: () => GameDriver): CorePorts {
       savedStore(d).patch({ [key]: value })
       d.flush.mark(Date.now())
     },
+    // simulated players start new every time, and leave nothing in storage
     loadPlayerData: async (player) => {
+      if (isSimulatedAddress(player)) return {}
       const raw = await Storage.player.get<unknown>(player, PLAYER_STORE_KEY)
       return typeof raw === 'object' && raw !== null ? { ...(raw as Record<string, unknown>) } : {}
     },
     storePlayerData: (player, data) => {
+      if (isSimulatedAddress(player)) return
       const d = self()
       d.dirtyPlayers.set(player, data)
       d.flush.mark(Date.now())
@@ -484,10 +521,34 @@ async function flushDurable(d: GameDriver): Promise<void> {
 // handler can arm at any time. The player's durable record is restored before
 // their first handler runs, so playerData(p).get() never races the load.
 function armRequest(d: GameDriver, name: string): void {
-  d.rpc.handle(name, (body, from) => {
-    const player = from.toLowerCase()
-    const json = typeof body === 'string' ? body : JSON.stringify(body ?? null)
-    return d.core.restorePlayerData(player).then(() => d.core.handleRequest(name, json, player))
+  d.rpc.handle(name, (body, from) =>
+    answerRequest(d, name, typeof body === 'string' ? body : JSON.stringify(body ?? null), from.toLowerCase())
+  )
+}
+
+function answerRequest(d: GameDriver, name: string, json: string, player: Player): Promise<string> {
+  return d.core.restorePlayerData(player).then(() => d.core.handleRequest(name, json, player))
+}
+
+function armSimulated(d: GameDriver): void {
+  d.rpc.handle(SIMULATE_REQUEST, (count, from) => {
+    if (!inPreview()) throw new Error('Simulated players only join while a creator plays their own scene.')
+    d.simulated.hold(simulatedCount(count), playerPosition(from))
+    return null
+  })
+}
+
+/** Client: passes on what the editor asks for, again and again while it stands, so nobody has to say Play ended. */
+function askSimulated(d: GameDriver): void {
+  const ask = d.simulatedAsk
+  const count = simulatedCount(SimulatedWanted.getOrNull(engine.RootEntity)?.count)
+  if (count === ask.count && (count === 0 || Date.now() < ask.againAtMs)) return
+  ask.count = count
+  ask.againAtMs = Date.now() + RENEW_MS
+  d.rpc.call(SIMULATE_REQUEST, count).catch((e: unknown) => {
+    if (ask.said) return
+    ask.said = true
+    reportProblem('simulated players', e instanceof Error ? e.message : String(e))
   })
 }
 
@@ -549,6 +610,13 @@ function findZoneVolumes(key: string): ZoneVolume[] {
     found.push({ shape: TriggerArea.getOrNull(entity)?.mesh === SPHERE_MESH ? 'sphere' : 'box', ...volume })
   }
   return found
+}
+
+/** The names of the Trigger Areas a point is in. */
+function areasAt(position: Vec3): string[] {
+  const names = new Set<string>()
+  for (const [, name] of engine.getEntitiesWith(nameComponent(), TriggerArea)) names.add(name.value)
+  return [...names].filter((name) => findZoneVolumes(zoneKey(name)).some((volume) => insideZone(volume, position, 0)))
 }
 
 // Headless presence: SDK onEnterScene/getPlayer never fire on the Multiplayer
@@ -663,6 +731,8 @@ function fork(d: GameDriver): void {
     )
     for (const name of d.names) armRequest(d, name)
     armZoneClaims(d)
+    armSimulated(d)
+    removeLeftSimulated()
     // the CRDT snapshot outlives the isolate: adopt what survived, then boot
     // retires it (state resets when the server sleeps) and republishes fresh
     const adopted: Array<{ key: string; json: string; rev: number }> = []
@@ -690,6 +760,7 @@ function fork(d: GameDriver): void {
 function serverTick(d: GameDriver, dt: number): void {
   for (const entity of d.retirals.splice(0)) engine.removeEntity(entity)
   d.core.flushState()
+  d.simulated.tick(dt)
   d.core.presentPlayers(presentAddresses())
   d.sweepAccum += dt
   if (d.sweepAccum >= ZONE_SWEEP_S) {
@@ -723,6 +794,7 @@ function clientTick(d: GameDriver): void {
     d.lifeSaid = life
     previewLog(`${LIFE_LINE} ${life}`)
   }
+  if (life !== 'waking') askSimulated(d)
   if (d.held.length > 0 && life !== 'waking') {
     for (const held of d.held.splice(0)) {
       d.rpc.call<string>(held.name, held.json).then(held.resolve, held.reject)
@@ -995,6 +1067,15 @@ export const game = {
       if (d.role === 'server' && !d.core.booted()) return
       void d.core.runEvery(fn)
     })
+  },
+  /**
+   * What simulated players do while the creator tries the game with some: walk
+   * up to things, make the game's requests, wait. Runs on the server, for each
+   * of them, again and again; never in a published scene. simulatedPlayers.ts
+   * says what they cannot do.
+   */
+  simulatePlayer(routine: SimulatedRoutine): void {
+    driver().simulated.play(routine)
   },
   /** Survives restarts and re-publishes, unlike game.state. Only the server reads or writes it. */
   saved: {

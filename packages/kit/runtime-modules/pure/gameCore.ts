@@ -131,7 +131,7 @@ export interface ZoneVolume {
 // by the entity's world transform; `slack` widens every half-extent by metres.
 // The point moves into the volume's own frame (inverse rotation about the
 // centre); scale stays in the half-extents, which keeps non-uniform scale exact.
-function insideZone(volume: ZoneVolume, point: Vec3, slack: number): boolean {
+export function insideZone(volume: ZoneVolume, point: Vec3, slack: number): boolean {
   const { center, rotation, scale } = volume
   if (scale.x <= 0 || scale.y <= 0 || scale.z <= 0) return false
   const margin = slack > 0 ? slack : 0

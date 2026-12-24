@@ -36,10 +36,12 @@ const CUSTOM_DEFS = [
 
 // The editor's own signals to the running scene, written with /set_component_raw and never saved:
 // runtime-modules/hudLayout.tsx reads editor::HudPreview (the modal the mobile check opens, -1 for none);
-// runtime-modules/game.ts answers each new editor::GameProbe seq with one console line (the playtest).
+// runtime-modules/game.ts answers each new editor::GameProbe seq with one console line (the playtest),
+// and has editor::SimulatedPlayers players join who play by themselves.
 const RUNTIME_DEFS = [
   engine.defineComponent('editor::HudPreview', { modal: Schemas.Int }),
-  engine.defineComponent('editor::GameProbe', { seq: Schemas.Int })
+  engine.defineComponent('editor::GameProbe', { seq: Schemas.Int }),
+  engine.defineComponent('editor::SimulatedPlayers', { count: Schemas.Int })
 ] as unknown as CustomDef[]
 
 const BY_ID = new Map<number, CustomDef>()

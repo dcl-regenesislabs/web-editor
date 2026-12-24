@@ -59,6 +59,8 @@ Rules for modules in this folder:
 | `rpc` | request/response over the message bus; `createRpc` at module scope only |
 | `playerStore` | per-wallet `Storage.player` rows, schema-versioned, debounced flush |
 | `playerPositions` | the client-side roster and display names |
+| `simulatedPlayers` | players who play by themselves while a creator tries their game in a preview: entities on the server with the `PlayerIdentityData`, `Transform` and `AvatarShape` the game module and every client read, driven by `game.simulatePlayer(routine)`; joined by `editor::SimulatedPlayers`, gone when the client stops asking |
+| `pure/simulated` | their addresses, their limit of seven, and the steps they walk |
 | `serverLife` | the heartbeat and the `waking / running / degraded / asleep / unreachable` ladder |
 | `serverState` | server-private state with opt-in `Storage` persistence; throws on a client |
 | `protectedSync` | `create + syncEntity + validateBeforeChange` in one call, plus the observed-authority ledger |

@@ -299,6 +299,27 @@ describe('assistant playtesting', () => {
     expect(mock.restart).toHaveBeenCalledTimes(2)
   })
 
+  it('starts with simulated players once the game plays, and checks the number before anything runs', async () => {
+    vi.useFakeTimers()
+    const run = async (request: Record<string, unknown>) => {
+      const pending = playtest(request, new AbortController().signal)
+      await vi.runAllTimersAsync()
+      return pending
+    }
+    const asked = (): unknown[] => (mock.probe.mock.calls as unknown[][]).filter(([, name]) => name === 'editor::SimulatedPlayers')
+    await run({ action: 'start' })
+    expect(asked()).toEqual([])
+    await run({ action: 'start', players: 3 })
+    expect(asked()).toEqual([['0', 'editor::SimulatedPlayers', { count: 3 }]])
+    await run({ action: 'steps', steps: [{ action: 'start', players: 7 }] })
+    expect(asked()).toHaveLength(2)
+    vi.useRealTimers()
+    for (const players of [8, -1, 1.5, '2']) {
+      await expect(playtest({ action: 'start', players }, new AbortController().signal)).rejects.toThrow('whole number from 0 to 7')
+    }
+    expect(asked()).toHaveLength(2)
+  })
+
   it('plays as on a phone until stopped, and a turn never leaves the creator on one', async () => {
     vi.useFakeTimers()
     const run = async (request: Record<string, unknown>) => {

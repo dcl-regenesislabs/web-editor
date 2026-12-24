@@ -184,6 +184,7 @@ function isLedger(value: unknown): value is ProtectedLedger {
 }
 
 let devRealm: boolean | null = null
+let previewRealm = false
 const queued: string[] = []
 
 // The dev gate. Two ways to be playing rather than published, and the editor is
@@ -196,6 +197,7 @@ const queued: string[] = []
 void getRealm({})
   .then((realm) => {
     devRealm = isDevRealm(realm.realmInfo)
+    previewRealm = isPreviewRealm(realm.realmInfo)
     flushQueue()
   })
   .catch(() => {
@@ -221,7 +223,7 @@ const PREVIEW_REALM_NAME = 'LocalPreview'
  */
 export function isDevRealm(info: RealmInfoLike | null | undefined): boolean {
   if (info === null || info === undefined) return false
-  if (info.isPreview === true || info.realmName === PREVIEW_REALM_NAME) return true
+  if (isPreviewRealm(info)) return true
   return isLoopback(info.baseUrl) || isLoopback(info.realmName)
 }
 
@@ -251,6 +253,19 @@ function publish(line: string): void {
  */
 export function previewLog(line: string): void {
   publish(line)
+}
+
+function isPreviewRealm(info: RealmInfoLike | null | undefined): boolean {
+  return info?.isPreview === true || info?.realmName === PREVIEW_REALM_NAME
+}
+
+/**
+ * Whether this is a creator's preview, for what a published scene must never do; false until the realm has
+ * answered. Stricter than isDevRealm, which only opens log lines: a published scene's server reports the
+ * address it reads content from, and that may be a loopback one.
+ */
+export function inPreview(): boolean {
+  return previewRealm
 }
 
 function flushQueue(): void {
