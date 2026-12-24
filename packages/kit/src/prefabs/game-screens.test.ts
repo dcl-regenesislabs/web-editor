@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createUiTheme, styleArt } from '../../runtime-modules/pure/uiTheme'
 import { LeaderboardScreen, ResultsScreen, RewardScreen, DialogScreen, closeCountdown, closeDialog, mountResults, showCountdown, showDialog } from '../../runtime-modules/gameScreens'
-import { HudBoard } from '../../runtime-modules/hudKit'
+import { HudBoard, HudObjective, hudLineHeight } from '../../runtime-modules/hudKit'
 import { mountStatusHud } from '../../runtime-modules/statusHud'
 import { countdownStep, dialogLine, boardRows, resultsContentHeight, GAME_SCREEN_SIZES, COUNTDOWN_GO_SECONDS } from '../../runtime-modules/pure/gameScreens'
 
@@ -70,6 +70,28 @@ beforeEach(() => {
   host.fantasy = false
   host.items = []
   host.systems = []
+})
+
+it.each([false, true])('keeps the instruction under a timed objective on mobile=%s', mobile => {
+  host.mobile = mobile
+  const theme = createUiTheme(undefined, undefined, undefined, 'Cozy')
+  const width = 410
+  const action = mobile ? 'Wish now! · Leave' : 'E Wish now! · F Leave'
+  const hint = 'Wait for the lantern to enter the halo.'
+  const text = '0/3 wishes · ' + action + '\n' + hint
+  const [label] = measurable(nodes(HudObjective({ text, width, theme })))
+  expect(label.value?.replace(/\s+/g, ' ')).toContain(hint)
+  expect(label.value).toContain('Wish now!')
+  expect(label.uiTransform?.height).toBe(hudLineHeight(text, width, theme))
+})
+
+it('keeps long objectives bounded at two rows unless the author adds a line break', () => {
+  const long = 'Follow the glowing lantern through the valley. '.repeat(8)
+  for (const [text, rows] of [[long, 2], ['Next goal\n' + long, 4]] as const) {
+    const [label] = measurable(nodes(HudObjective({ text })))
+    expect(label.value?.split('\n')).toHaveLength(rows)
+    expect(label.value?.endsWith('…')).toBe(true)
+  }
 })
 
 it.each([false, true])('keeps the score in a themed results headline on mobile=%s', mobile => {

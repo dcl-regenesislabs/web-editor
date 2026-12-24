@@ -93,6 +93,8 @@ The assistant defaults to native pointer feedback and highlighting on interactiv
 For small, easy-to-obscure objectives, it also suggests a nearby action using E
 or the phone’s main button. Aiming challenges keep their intended controls.
 In narrow HUD counters, a short label can sit above the value to keep both legible.
+Objectives and status messages wrap to two rows. Adding a hint on a new line
+allows up to four rows at the same text size.
 
 **Shortcuts:** ⌘/Ctrl+**Q W E R** switch between the Select / Move / Rotate /
 Scale tools, ⌘/Ctrl+**F** focuses the selection, **Del** deletes it — it asks
