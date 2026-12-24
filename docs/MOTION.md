@@ -127,6 +127,24 @@ In a separate server build I changed the finish handler to keep writing movement
 E reset the timer and gate count. The previous attempt carried over into this run's time.
 Run `npm test -- prefabs/motion-runtime.test.ts` for the held-input regression.
 
+## Seventeen replays from earlier projects
+
+One guest imported earlier game ZIPs into separate projects and played them sequentially
+on desktop. Each check covered an interaction. These runs measure compatibility and
+include misses, retries and hand-tuned scenes. They do not measure fresh generation quality.
+
+| Games | What happened |
+| --- | --- |
+| Desert Run, Skyline | Missing a jump respawned the player. Holding forward through takeoff reached the next roof in both, earning a stamp and a checkpoint respectively. |
+| Longboard Trail, Frostline | Carving hit 35 km/h on the board. The snowboard cleared two gates and missed the third for a three-second penalty. |
+| Aurora Ice, Tidal Wall | A pirouette and a jump raised shared light to 45%. Surfing registered a gate and a wipeout. |
+| Skipping Stones, Crater Club | Throwing while moving scored a point. A kick broke a rock and started the timer. |
+| Gale Run, Cheese Wheel | A missed jump returned the player to the Hearth. A rolling pin reset the wheel to zero. |
+| Silent Orbit, Ward 17 | Two cores were collected against an oxygen clock. The Recovery chart revealed a time clue. |
+| Tide Garden, Salt Cay, Snowbell | Found a pearl, loaded a fuse and delivered the first gift. |
+| Rainy Noodles | The boiler reached Ready. A late input got a busy message. A full order remains unverified. |
+| Flood Rescue | An experimental export crashed when copying the dog into the player's hand. After the [item display fix](SCENE-GENERATION.md), the same ZIP registered one rescue. |
+
 ## Wheeled movement
 
 Use a positive `tune.turnRadius` to steer by distance travelled. The default of zero keeps the existing turn rate controls. Use the same track for the road mesh and the controller.
