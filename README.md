@@ -101,6 +101,10 @@ again* if you'd rather it didn't). ⌘Z brings back a deleted entity, or a
 component you removed from the inspector. Press **?** in the editor for the full
 cheatsheet.
 
+In either editor mode, you can ask the assistant for changes during Play.
+When an edit or build needs the saved scene, the editor ends the current run
+automatically. Press **Play** again to try the changes from the start.
+
 In Simple mode, Play moves the **Edit / Play** switch and the assistant button
 to the bottom right. Hide the chat to see the whole game. Choose **Edit** or
 press **F5** to return.

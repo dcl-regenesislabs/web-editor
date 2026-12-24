@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { creationRun, createInOnePass } from './batch-runs'
 import { browserSceneRequest } from './scene'
+import { stopPlay } from './playtest'
 import { playChange } from './play-change'
 import { stationSurface } from './model-placement'
 import { state } from '@scene/state'
@@ -708,6 +709,24 @@ describe('assistant scene requests', () => {
     expect(state.snapshot['511'].MeshCollider).toEqual({ mesh: { box: {} } })
   })
 
+  it('returns to the authored scene before dimming the lights when Play has no recorded owner', async () => {
+    editing({ '0': { GlobalLight: { ambientBrightness: 1 } } })
+    state.frozen = false
+    onTestFinished(() => { state.frozen = true })
+    const signal = new AbortController().signal
+    const stop = vi.mocked(stopPlay).mockReset().mockImplementationOnce(async () => {
+      state.snapshot = { '0': { GlobalLight: { ambientBrightness: 0.8 } } }
+      state.frozen = true
+    })
+    await browserSceneRequest({ type: 'inspect' }, signal)
+    expect(stop).not.toHaveBeenCalled()
+    const runtime = state.snapshot
+    await browserSceneRequest({ type: 'sceneLight', brightness: 0.3 }, signal)
+    expect(stop).toHaveBeenCalledOnce()
+    expect(runtime['0'].GlobalLight).toEqual({ ambientBrightness: 1 })
+    expect(state.snapshot['0'].GlobalLight).toMatchObject({ ambientBrightness: 0.3 })
+  })
+
   it('leaves a running clock and the sun direction alone when editing brightness', async () => {
     const direction = { x: 0, y: -1, z: 0 }
     const ambientColor = { r: 0.25, g: 0.5, b: 0.75 }
@@ -937,7 +956,7 @@ describe('assistant scene requests', () => {
     expect(vi.mocked(buildCodeModel).mock.calls.length).toBe(builds)
   })
 
-  it('places nothing when Play starts while the model builds', async () => {
+  it('places nothing if the editor cannot stop Play after a model builds', async () => {
     const budget = await sceneBudget()
     vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
     editing({ '512': { Transform: {} } })
@@ -948,7 +967,7 @@ describe('assistant scene requests', () => {
       return { bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] }
     })
     await expect(browserSceneRequest({ type: 'buildModel', name: 'Crate', into: '512', code: 'make()' }, new AbortController().signal))
-      .rejects.toThrow('Play started')
+      .rejects.toThrow('The scene is playing')
     expect(state.snapshot['512'].GltfContainer).toBeUndefined()
   })
 

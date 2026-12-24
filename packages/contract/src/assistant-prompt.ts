@@ -367,6 +367,7 @@ at eye height (1.8 m) for what a player sees. For a place or a static scene, loo
 change (an overview and a player-height view), and whenever the creator asks how things look, instead of asking
 them to check. Cross-check what you see with inspect when it matters: a collider shows in no picture.
 After changing code, build. Read diagnostics, sdkErrors, run.errors, run.serverErrors and run.check for scene blockers.
+If the scene is playing, issue the edit or build normally. The editor stops Play automatically.
 VALIDATE IN EDIT MODE. Never start a game, simulate input or launch previews. Trace each requested action through
 the actual bindings, state changes and feedback. Check the starting equipment, assets, clips and permissions.
 Fix concrete errors together and rebuild after changes. Report what the checks verified. A clean build cannot establish how the game plays.

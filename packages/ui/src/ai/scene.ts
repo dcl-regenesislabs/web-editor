@@ -695,7 +695,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     warnings.push('The model or its shared textures will appear after the next scene build.')
   }
   // before the scene is read: a running game's entities are not the ones the model goes on
-  await takeScene(signal)
+  await needEditMode(signal)
   const into = request.into === undefined ? undefined : entity(request.into)
   const collisions = request.collisions ?? (atmosphere ? 'none' : undefined)
   const earlier = earlierCopies(into, slug, rel, collisions)
@@ -714,8 +714,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     signal.throwIfAborted()
   }
   const displayScale = display?.scale?.x
-  // a build takes seconds to minutes: placed after Play started, the model would be runtime-only and gone on Stop
-  if (!state.frozen) throw new Error(`Play started while ${name} was building. Its files are saved; stop Play, then build it again from its script.`)
+  await needEditMode(signal)
   const placed = await placeGltf({ ...request, collisions, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds)
   const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, collisions, held, info.bounds)
   if (info.animations?.length && request.autoplay !== false) {
