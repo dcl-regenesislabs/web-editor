@@ -3,7 +3,7 @@ import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { object } from '../../../contract/src/assistant.ts'
 import { encodeMp3, finishSound, readWav } from './sound-file.ts'
 import { GENERATED_SOUND_KINDS, SOUND_SIGN_IN, type GeneratedSoundKind, type SoundProvider, type SoundRequest } from './sounds.ts'
-import type { BrowserCall } from './types.ts'
+import { ToolRefused, type BrowserCall } from './types.ts'
 import type { WalletUsage } from './usage.ts'
 
 /** Sounds a wallet gets a day: a game or two with sounds of their own, on top of the library's. */
@@ -95,8 +95,32 @@ const HOW: Record<GeneratedSoundKind, string> = {
 }
 
 const FALLBACK = 'Play the closest library sound (findSounds) in place of each sound that was not made, and tell the creator why.'
+/** Beside MODEL_BUILDS_RULE in the prompt of a turn that has the tool. GPT models look for a "Sound plugin" and, unless told
+ *  this tool is it, ask the creator to add one. */
+export const MAKE_SOUNDS_RULE = `Use make_sounds for effects, ambience loops and instrumental music of the scene's own. It is the Sound plugin, already added and signed in: call it, never ask the creator to add one.
+Make a sound when the creator asks for one of their own or when the library has none that fits. Order independent sounds together.
+In a new game put them in sounds of plan_game, beside models and modules: they start with the plan, and every module writer gets their paths.
+While they are made, continue wiring the scene with the paths in the answer.`
+/** In its place when the service has no sound model. */
+export const LIBRARY_SOUNDS_RULE = 'When no library sound fits, use the closest and say so.'
+
 /** What must find the files in place: the build bundles them, and the checks run them. */
 const NEEDS_FILES = new Set(['build', 'playtest', 'mobile_check'])
+
+const SOUND_SCHEMA = Type.Object({
+  name: Type.String({ pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', maxLength: 40, description: 'File name without extension, such as cannon-shot' }),
+  kind: Type.Union(GENERATED_SOUND_KINDS.map((kind) => Type.Literal(kind)), { description: 'effect plays once; ambience and music loop' }),
+  description: Type.String({ maxLength: 1000, description: 'What is heard, in concrete terms: the source and its material, what happens in order, how close, the room. For music: mood, tempo in BPM, ' +
+    'instruments. Say what it must not sound like when it could be mistaken (a cannon: an explosive boom, no whoosh, no impact)' }),
+  seconds: Type.Number({ description: `Length: effects 1 to 4 (at most ${MAX_SECONDS.effect}), ambience 15 to ${MAX_SECONDS.ambience}, music 30 to ${MAX_SECONDS.music}` })
+})
+
+/** The sounds of a game plan, started with its models and modules. */
+export const PLANNED_SOUNDS = Type.Array(SOUND_SCHEMA, {
+  minItems: 1,
+  description: 'Start make_sounds alongside models and modules for the music, ambience and effects that give this game its character and that the library lacks. ' +
+    'As many as the game needs, none as filler. Module writers get the exact paths.'
+})
 
 type Said = { content: Array<{ type: 'text'; text: string }>; details: Record<string, never> }
 const said = (text: string): Said => ({ content: [{ type: 'text', text }], details: {} })
@@ -172,7 +196,7 @@ export function backgroundSounds(call: BrowserCall, sounds: WalletSounds | undef
     pending = all
   }
 
-  async function start(model: WalletSounds, args: unknown, signal: AbortSignal | undefined): Promise<{ answer: Said; made?: Promise<unknown> }> {
+  async function start(model: WalletSounds, args: unknown, signal: AbortSignal | undefined): Promise<{ answer: Said; made?: Promise<unknown>; playable?: string }> {
     const briefs = briefsOf(args)
     const combined = signal === undefined ? cancel.signal : AbortSignal.any([signal, cancel.signal])
     combined.throwIfAborted()
@@ -186,15 +210,33 @@ export function backgroundSounds(call: BrowserCall, sounds: WalletSounds | undef
       ...briefs.map((brief, i) => `${paths[i]} (${brief.kind}${brief.kind === 'effect' ? '' : ', loops'})`),
       'One that cannot be made is reported later. You cannot hear them: wire them as game-sounds/SKILL.md says, and ask the creator to listen in Play.'
     ].join('\n'))
-    return { answer, made }
+    const playable = '\nSOUNDS made for this game. Play these exact paths with AudioSource, a music or ambience one with loop:true:\n' +
+      briefs.map((brief, i) => `- ${paths[i]} (${brief.kind}): ${brief.description}`).join('\n')
+    return { answer, made, playable }
+  }
+
+  function order(model: WalletSounds, args: unknown, signal: AbortSignal | undefined) {
+    const started = start(model, args, signal)
+    track(started.then(({ made }) => made, () => {}))
+    return started
   }
 
   return {
-    tool: sounds === undefined ? undefined : makeSoundsTool(async (args, signal) => {
-      const started = start(sounds, args, signal)
-      track(started.then(({ made }) => made, () => {}))
-      return (await started).answer
-    }),
+    tool: sounds === undefined ? undefined : makeSoundsTool(async (args, signal) => (await order(sounds, args, signal)).answer),
+    /** Throws on sounds that cannot be ordered, before a plan starts any of its work. */
+    check(planned: unknown): void { briefsOf({ sounds: planned }) },
+    /** A game plan's sounds: what the assistant is told, and the paths as its module writers read them (empty when there are none to play). */
+    async plan(planned: unknown, signal: AbortSignal | undefined): Promise<{ text: string; playable: string }> {
+      if (sounds === undefined) throw new Error('This service has no sound model.')
+      try {
+        const { answer, playable = '' } = await order(sounds, { sounds: planned }, signal)
+        return { text: answer.content[0].text, playable }
+      } catch (error) {
+        // the plan goes on without them, as it does without its models
+        if (signal?.aborted || error instanceof ToolRefused) throw error
+        return { text: `No sound was ordered. ${error instanceof Error ? error.message : ''} ${FALLBACK}`, playable: '' }
+      }
+    },
     before: (name: string) => NEEDS_FILES.has(name) ? pending : undefined,
     settled: () => pending,
     abort(): void {
@@ -219,19 +261,13 @@ export function backgroundSounds(call: BrowserCall, sounds: WalletSounds | undef
 function makeSoundsTool(start: (args: unknown, signal: AbortSignal | undefined) => Promise<Said>): ToolDefinition {
   return {
     name: 'make_sounds', label: 'Make sounds',
-    description: 'Make new sounds with a sound model: effects, ambience loops and instrumental background music, saved as mp3 in assets/audio/generated/. Answers with their paths at once, ' +
+    description: 'The Sound plugin, already added. Make new sounds with a sound model: effects, ambience loops and instrumental background music, saved as mp3 in assets/audio/generated/. Answers with their paths at once, ' +
       'while they are made in the background (10 to 60 seconds): ask early and in one call, for as many as the scene needs and none as filler, before you write the code that plays them. ' +
       'The library comes first: its sounds are instant and free, so call this only when findSounds has nothing that fits, or the creator ' +
       'asks for a sound or music of their own. Not for speech, singing, an existing song or an artist\'s style. A name that is taken gets a new number: ' +
       'use the path in the answer. To change a sound, make it again with a better description, and only when the creator asks.',
     parameters: Type.Object({
-      sounds: Type.Array(Type.Object({
-        name: Type.String({ pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', maxLength: 40, description: 'File name without extension, such as cannon-shot' }),
-        kind: Type.Union(GENERATED_SOUND_KINDS.map((kind) => Type.Literal(kind)), { description: 'effect plays once; ambience and music loop' }),
-        description: Type.String({ maxLength: 1000, description: 'What is heard, in concrete terms: the source and its material, what happens in order, how close, the room. For music: mood, tempo in BPM, ' +
-          'instruments. Say what it must not sound like when it could be mistaken (a cannon: an explosive boom, no whoosh, no impact)' }),
-        seconds: Type.Number({ description: `Length: effects 1 to 4 (at most ${MAX_SECONDS.effect}), ambience 15 to ${MAX_SECONDS.ambience}, music 30 to ${MAX_SECONDS.music}` })
-      }), { minItems: 1 }),
+      sounds: Type.Array(SOUND_SCHEMA, { minItems: 1 }),
       label: Type.Optional(Type.String({ description: 'What you are doing now, for the creator, at most six words' }))
     }),
     execute: (_id, args, signal) => start(args, signal)

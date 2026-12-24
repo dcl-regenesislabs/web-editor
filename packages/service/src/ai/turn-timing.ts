@@ -13,8 +13,8 @@ const WRITES = new Set(['write_file', 'edit_file', 'build_models', 'write_module
 function writes(call: ToolCallShape): boolean {
   const args = record(call.arguments) ? call.arguments : {}
   if (WRITES.has(call.name)) return true
-  // a plan alone writes nothing; one that starts modules or models does
-  if (call.name === 'plan_game') return args.modules !== undefined || args.models !== undefined
+  // a plan alone writes nothing; one that starts modules, models or sounds does
+  if (call.name === 'plan_game') return args.modules !== undefined || args.models !== undefined || args.sounds !== undefined
   if (call.name === 'asset_request') return args.action === 'import_prefab' || args.action === 'import_animation'
   return call.name === 'scene_request' && changesScene(args.request)
 }

@@ -4,6 +4,7 @@ import { validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { Type } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_DESCRIPTION, GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
+import { PLANNED_SOUNDS } from './make-sounds.ts'
 import { withWorkMotion } from './plan-motion.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
@@ -69,6 +70,9 @@ export const PART_PLAN_SCHEMA = Type.Object({
   }))
 })
 
+/** The plan of a turn that can make sounds. */
+export const SOUND_PLAN_SCHEMA = Type.Object({ ...PART_PLAN_SCHEMA.properties, sounds: Type.Optional(PLANNED_SOUNDS) })
+
 export function checkAssignments(plan: Record<string, unknown>): void {
   for (const key of ['modules', 'models']) {
     if (!plan[key] && !(object(plan.defer) && plan.defer[key])) {
@@ -113,8 +117,9 @@ function updateFields(base: Record<string, unknown>, edits: Record<string, unkno
   return result
 }
 
-export function planDraft(logger?: { info(message: string): void }, current?: () => RecordedDesign | undefined) {
-  const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: PART_PLAN_SCHEMA }
+export function planDraft(logger?: { info(message: string): void }, current?: () => RecordedDesign | undefined,
+  parameters: typeof PART_PLAN_SCHEMA | typeof SOUND_PLAN_SCHEMA = PART_PLAN_SCHEMA) {
+  const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters }
   let failed: Record<string, unknown> | undefined
   return {
     reset() { failed = undefined },
@@ -130,7 +135,7 @@ export function planDraft(logger?: { info(message: string): void }, current?: ()
       if (input.revise !== undefined && (!base?.source || input.revise !== base.revision)) {
         throw Error('Stale design. Check the latest revision before editing.')
       }
-      if (input.revise && (input.models || input.modules || input.retry)) throw Error('Send design edits without jobs or retry.')
+      if (input.revise && (input.models || input.modules || input.sounds || input.retry)) throw Error('Send design edits without jobs or retry.')
       const candidate: Record<string, unknown> = input.revise ? updateFields(base?.source ?? {}, input)
         : input.modelRows !== undefined ? patchModels(failed, input)
         : input.retry === true ? updateFields(failed ?? {}, input) : input
@@ -145,7 +150,7 @@ export function planDraft(logger?: { info(message: string): void }, current?: ()
         const reason = error.message.split('\n\nReceived arguments:')[0]
         const fields = new Set<string>()
         for (const [, field] of reason.matchAll(/^  - (\w+)[.:]/gm)) {
-          if (Object.hasOwn(PART_PLAN_SCHEMA.properties, field)) fields.add(field)
+          if (Object.hasOwn(parameters.properties, field)) fields.add(field)
         }
         const rows = Array.isArray(candidate.models) ? candidate.models.length : 0
         logger?.info('assistant rejected plan fields=' + [...fields].join(',') + ' models=' + rows)

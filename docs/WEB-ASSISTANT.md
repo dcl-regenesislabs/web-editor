@@ -286,6 +286,9 @@ components; see the [service README](../packages/service/README.md).
   It answers with their paths at once (`scene_request soundPaths`) and makes them in the background, six at a time, while
   the assistant writes the code. `build`, `playtest` and `mobile_check` wait for the files. What was saved or failed comes
   with a later tool's answer; an assistant that has stopped is sent back only for a sound that failed or changed its path.
+  A game's sounds go in `sounds` of `plan_game` and start with its models and modules, whose writers get the paths.
+  The tool and its rule in the prompt (`MAKE_SOUNDS_RULE`) say it *is* the Sound plugin: without that, GPT-6.3 Astra answers
+  that it lacks one and never calls it. Try a change to that wording on a GPT model as well as on Claude.
   The service calls the tool on ChatGPT's MCP server for apps (`src/ai/sounds.ts`; it is not in OpenAI's API), then
   cuts the silence, closes the loops, levels each to the library's loudness and encodes it as mp3
   (`src/ai/sound-file.ts`; effects and ambience mono, music stereo). The browser saves it as

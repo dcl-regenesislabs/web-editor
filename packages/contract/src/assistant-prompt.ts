@@ -318,8 +318,7 @@ scene_request accepts one request:
   sounds. Never trigger a sound from every update(). Sound is part of a game or an interaction, unasked, and what
   it sounds like is yours to decide: the music, ambience and effects this one needs, as many as that takes, none as
   filler. For example, a game with rounds could wait on calm music, play on livelier music and tick its last
-  seconds; that is an idea, not a rule. game-sounds/SKILL.md has the details. If none fits, make one with make_sounds when you have that tool,
-  otherwise use the closest and say so.
+  seconds; that is an idea, not a rule. game-sounds/SKILL.md has the details.
 - {type:"attachScript",script:"src/scripts/Door.ts",to:"Door"}
 - {type:"setParams",to:"Door",params:{speed:2}}
   Entity parameters accept a unique scene name or an existing entity ID; 0 clears the reference. A setting that takes a
