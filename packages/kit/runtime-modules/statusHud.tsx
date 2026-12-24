@@ -23,7 +23,7 @@ function ClockStatus(props: { content: StatusHudValue; theme: UiTheme; art: Styl
   const lines = isMobile() || both.length === 0 ? both : [both.join(' · ')]
   const heights = lines.map((line) => HUD_GAP / 2 + hudLineHeight(line, WIDTH, theme))
   const warn = /^0:(0\d|10)$/.test(content.value)
-  return <UiEntity uiTransform={{ width: WIDTH, height: artTimerHeight() + heights.reduce((sum, height) => sum + height, 0), flexDirection: 'column', alignItems: 'center', pointerFilter: 'none' }}>
+  return <UiEntity uiTransform={{ width: WIDTH, height: artTimerHeight(art) + heights.reduce((sum, height) => sum + height, 0), flexDirection: 'column', alignItems: 'center', pointerFilter: 'none' }}>
     <ArtTimer id="status-hud-value" theme={theme} art={art} value={content.value} warn={warn} />
     {lines.map((line, i) => <UiEntity key={i} uiTransform={{ width: WIDTH, height: heights[i], flexShrink: 0, justifyContent: 'center', alignItems: 'flex-end', pointerFilter: 'none' }}>
       <HudStatus text={line} width={WIDTH} id={i === 0 ? 'status-hud-label' : 'status-hud-detail'} theme={theme} />

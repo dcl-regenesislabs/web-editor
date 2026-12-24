@@ -30,6 +30,9 @@ export const GAME_SCREEN_SIZES: { desktop: GameScreenSizes; phone: GameScreenSiz
     row: 52, rowText: 22, rankWidth: 56, scoreWidth: 140 }
 }
 
+/** A phone's, for a results window with more in it than the screen is tall. */
+export const COMPACT_RESULTS: GameScreenSizes = { ...GAME_SCREEN_SIZES.phone, headline: 44, statPad: 2, statGap: 6 }
+
 export const MAX_STATS = 3
 
 export function statTileHeight(sizes: GameScreenSizes): number {

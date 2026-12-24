@@ -50,6 +50,28 @@ export const DCL_MODAL_SIZES: { desktop: DclModalSizes; phone: DclModalSizes } =
     buttonGap: 16, single: 280, close: 80, closeIcon: 32, closeRadius: 16, closeInset: 4, dividerGap: 20, maxHeight: 640, minImage: 120 }
 }
 
+/** The same window with its gaps closed up to a `share` of theirs and its title a little smaller, still clear of a
+ *  ribbon that hangs under its title; nothing a player reads
+ *  or presses gets smaller than a phone needs. */
+export function tightSizes(sizes: DclModalSizes, share: number): DclModalSizes {
+  const less = (gap: number) => Math.round(gap * share)
+  return { ...sizes, section: Math.max(8, less(sizes.section)), textGap: Math.max(14, less(sizes.textGap)), dividerGap: Math.max(8, less(sizes.dividerGap)),
+    title: Math.max(Math.min(sizes.title, 24), Math.round(sizes.title * (0.7 + 0.3 * share))) }
+}
+
+/** The first of these layouts that is no taller than `max` with its text whole; else the first that is no taller; else
+ *  the last. */
+export function roomiest<T extends { layout: DclModalLayout }>(tries: Array<() => T>, max: number): T {
+  let kept = tries[0]()
+  for (const next of tries.slice(1)) {
+    const fits = kept.layout.height <= max
+    if (fits && !kept.layout.descriptionText.endsWith('…')) break
+    const tried = next()
+    if (!fits || tried.layout.height <= max && !tried.layout.descriptionText.endsWith('…')) kept = tried
+  }
+  return kept
+}
+
 export type DclModalSize = 'small' | 'medium' | 'large'
 
 // dcl-one's Modal is 560 wide on a desktop. A phone's canvas is 1600 wide, and the explorer keeps its left edge: the

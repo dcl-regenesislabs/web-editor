@@ -31,6 +31,9 @@ interface MotionState {
   leaving: number | null
   /** set while the editor's mobile check measures a window: it is drawn as it looks once open */
   still: boolean
+  /** the layout's id of the window being drawn, and when each last drew a panel of a fixed width; absent in an older copy's */
+  window?: number | null
+  fixed?: Map<number, number>
 }
 
 const KEY = '__dclUiMotion_v1'
@@ -130,10 +133,11 @@ export function barShown(key: string, value: number): { share: number; trail: nu
 // runs; one set in the body of a component above it is still there, until the next WindowMotion or the
 // WindowMotionEnd after the last window.
 /** Draws its child as a window closing for `leaving` seconds, or settled while the mobile check measures it (`still`). */
-export function WindowMotion(props: { leaving: number | null; still: boolean; children?: ReactEcs.JSX.Element }): ReactEcs.JSX.Element | null {
+export function WindowMotion(props: { leaving: number | null; still: boolean; window?: number; children?: ReactEcs.JSX.Element }): ReactEcs.JSX.Element | null {
   const state = motion()
   state.leaving = props.leaving
   state.still = props.still
+  state.window = props.window ?? null
   return props.children ?? null
 }
 
@@ -142,7 +146,21 @@ export function WindowMotionEnd(): null {
   const state = motion()
   state.leaving = null
   state.still = false
+  state.window = null
   return null
+}
+
+/** Called by a window whose width is its own (DclModal): the layout centres it on a phone's screen from then on, also
+ *  when a component of the game's own draws it. */
+export function noteFixedWindow(): void {
+  const state = motion()
+  if (typeof state.window === 'number') (state.fixed ??= new Map()).set(state.window, motionNow())
+}
+
+/** Whether that window drew a fixed width a moment ago. */
+export function drewFixedWindow(window: number): boolean {
+  const at = motion().fixed?.get(window)
+  return at !== undefined && motionNow() - at <= GAP_SECONDS
 }
 
 /** Seconds since the window being drawn began to close, or null while it is open. */

@@ -4,7 +4,7 @@
 import { normalRecipe, recipeArt, uiStylePicture, type UiStyleRecipe, type UiWindowShape } from '../../../kit/runtime-modules/pure/uiTheme'
 import { ROLLER_ASPECT, ROLLER_CAP, SHIELD } from '../../../kit/runtime-modules/pure/windowShape'
 import { sha256Hex } from '../prefabs/hashes'
-import { clearBackdrop, dropNeighbours, findPiece, finishPiece, hiddenButton, placeProblem, rimColor, SHEET, SHEET_ZONES, windowShape, type Pixels, type SheetPiece, type Zone } from './ui-sheet-pixels'
+import { clearBackdrop, dropNeighbours, findPiece, fitFace, finishPiece, hiddenButton, placeProblem, rimColor, SHEET, SHEET_ZONES, windowShape, type Pixels, type SheetPiece, type Zone } from './ui-sheet-pixels'
 
 const MAX_INPUT_BYTES = 12 * 1024 * 1024
 const TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -111,7 +111,9 @@ export function cutPieces(sheet: ImageBitmap, text: string, pieces: Array<[Sheet
   const cut: CutPieces = {}
   for (const [piece, zone] of pieces) {
     const box = findPiece(whole, zone)
-    const misplaced = placeProblem(piece, zone, box)
+    // a plaque is cut round the face it was drawn with; one with none is cut where it should be, and its problems named
+    const fitted = zone.fitted === true && box !== null ? fitFace(whole, zone, box) : null
+    const misplaced = fitted === null ? placeProblem(piece, zone, box) : null
     if (misplaced !== null) problems.push(misplaced)
     if (box === null) continue
     const [width, height] = zone.out
@@ -120,7 +122,7 @@ export function cutPieces(sheet: ImageBitmap, text: string, pieces: Array<[Sheet
     const fit = zone.object === true ? Math.min(width / box.w, height / box.h) : 0
     const w = fit === 0 ? width : box.w * fit
     const h = fit === 0 ? height : box.h * fit
-    const from = zone.grow === undefined ? box : { x: zone.x - zone.grow, y: zone.y - zone.grow, w: zone.w + 2 * zone.grow, h: zone.h + 2 * zone.grow }
+    const from = fitted ?? (zone.grow === undefined ? box : { x: zone.x - zone.grow, y: zone.y - zone.grow, w: zone.w + 2 * zone.grow, h: zone.h + 2 * zone.grow })
     out.ctx.drawImage(canvas, from.x, from.y, from.w, from.h, (width - w) / 2, (height - h) / 2, w, h)
     const pixels = out.ctx.getImageData(0, 0, width, height)
     if (zone.grow !== undefined) dropNeighbours(pixels, { ...zone, grow: zone.grow })
