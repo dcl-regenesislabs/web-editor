@@ -16,10 +16,12 @@ it('defaults both the coordinator and script writer to native interaction feedba
   }
 })
 
-it('keeps key names out of phone feedback after the first action', () => {
+it('keeps control hints tied to the device and the current input window', () => {
   for (const prompt of [WEB_ASSISTANT_PROMPT, MODULE_PROMPT]) {
     expect(prompt).toContain('Name the action on phones (isMobile()), keys on desktop')
     expect(prompt).toContain('retry and exit messages')
+    expect(prompt).toContain('same timing check')
+    expect(prompt).toContain('waiting hint')
   }
 })
 
