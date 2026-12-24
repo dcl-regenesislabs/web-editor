@@ -3,7 +3,7 @@ import { encodeSceneDesign, readSceneDesign, SCENE_DESIGN_PATH } from '../../../
 import { prepareSceneDesign } from './scene-design.ts'
 
 const original = {
-  settings: { gateRadius: 1.6, goal: 5, start: [1, 2, 3], tint: 'ink', timed: false },
+  settings: { gateRadius: 1.6, goal: 5, start: [1, 2, 3], tint: 'ink', timed: false, gates: [{ name: 'Arch', at: [8, 1, 3] }] },
   course: { width: 5, points: [[5, 5, 5], [12, 2, 18]], widths: [[2, 4]], gaps: [[7, 8]] }
 }
 

@@ -6,7 +6,7 @@ import { object } from '../../../contract/src/assistant.ts'
 import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
 import { createHash } from 'node:crypto'
 import { BINDINGS, bindingIssue, balanceNote, type Bindings } from './design-bindings.ts'
-import { designBrief } from './scene-design.ts'
+import { checkSettingNames, designBrief } from './scene-design.ts'
 import { makeCourse, type CourseDesign } from '../../../kit/runtime-modules/pure/course.ts'
 
 export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
@@ -52,6 +52,7 @@ const SECTIONS = {
 
 const section = (description: string) => Type.String({ minLength: 1, pattern: '\\S', description })
 const positive = Type.Number({ exclusiveMinimum: 0 })
+const setting = Type.Union([Type.Number(), Type.Boolean(), Type.String(), Type.Array(Type.Number())])
 const intervals = (description: string) => Type.Optional(Type.Array(Type.Array(Type.Number(), { minItems: 2, maxItems: 2 }), { description }))
 const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }
 
@@ -83,9 +84,9 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   place: section('How the environment transforms play from the opening view to the payoff. Include camera and scale.'),
   screen: section(SECTIONS.screen),
   bindings: BINDINGS,
-  settings: Type.Optional(Type.Record(Type.String(), Type.Union([
-    Type.Number(), Type.Boolean(), Type.String(), Type.Array(Type.Number())
-  ]), { description: 'Named gameplay or geometry constants shared by scripts and models, e.g. ringRadius and scoreGoal. Use identifiers. Edit values with revise.' })),
+  settings: Type.Optional(Type.Record(Type.String(), Type.Union([setting, Type.Array(Type.Record(Type.String(), setting))]), {
+    description: 'Shared rules and dimensions. Use simple keys. Group repeated elements in one list of records, e.g. markers:[{name:"Arch",at:[8,1,3]}]. Replace a list in full with revise.'
+  })),
   course: Type.Optional(Type.Object({
     width: positive,
     widths: intervals('Increasing [distance, full width] pairs in metres. Linear taper, last width holds.'),
@@ -302,8 +303,7 @@ const buildLimit = ({ width, depth }: { width: number; depth: number }): number 
 // Called only after the tool schema has validated the entire candidate.
 export function checkDesign(plan: Record<string, unknown>, design: RecordedDesign, newGame = false): string {
   const bindings = plan.bindings as Bindings
-  if (object(plan.settings) && Object.keys(plan.settings).some(key => !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key) || ['constructor', 'prototype'].includes(key)))
-    throw Error('Use simple identifiers for settings.')
+  checkSettingNames(plan.settings)
   const conflict = bindingIssue(bindings) ?? outOfReach(plan)
   if (conflict) throw Error(conflict)
   const play = plan.playthrough

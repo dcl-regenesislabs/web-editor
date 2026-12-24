@@ -24,6 +24,25 @@ const island = {
   footprint: { width: 128, depth: 96 }, assumptions: ['Banked coins survive a knockout']
 }
 
+it('keeps names and placements together when the creator adds another objective', () => {
+  const markers = ['Dew', 'Thorn', 'Mist'].map((name, i) => ({ name, at: [8 + i, 2, 9], optional: false }))
+  const plan = planDraft().prepare({ ...island, settings: { reach: 3.4, markers } })
+  const first = designOf(plan)!
+  const draft = planDraft(undefined, () => first)
+  const more = [...markers, { name: 'Ember', at: [40, 2, 24], optional: false }]
+  const revised = draft.prepare({ revise: first.revision, settings: { markers: more } })
+  const next = designOf(revised)!
+  expect(next.source?.settings).toEqual({ reach: 3.4, markers: more })
+  expect(first.source?.settings).toEqual({ reach: 3.4, markers })
+  expect(next.text).toContain(JSON.stringify(more))
+  expect(next.text).toContain('Derive counts')
+  expect(modelAssignment({ into: 'Glow', brief: 'Lamp' }, next).brief).toContain(JSON.stringify(more))
+  for (const key of ['prototype', 'constructor', 'bad-key']) {
+    const invalid = { ...island, settings: { markers: [{ [key]: 'oops' }] } }
+    expect(() => checkDesign(invalid, designOf(invalid)!)).toThrow('identifiers')
+  }
+})
+
 it('hands the same banked course to the terrain, script and controller writers only for track games', () => {
   const points = [[8, 11, 3], [32, 8, 24, 6], [55, 1, 60]]
   const plan = { ...island, course: { points, width: 6 } }

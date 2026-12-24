@@ -207,6 +207,11 @@ from the same project file at build time. Reuse an existing script with
 `buildModel` and its `script` path when a dimension changes. Saved GLBs remain
 unchanged until rebuilt.
 
+Group repeated objectives in one list such as
+`settings.markers = [{ name: "Arch", at: [8, 1, 3] }]`. Iterate the same entries
+for placement and scoring. Read the total from `markers.length` in the HUD.
+To add a marker, send the updated list in full. Other settings stay in place.
+
 In a blank scene, ask for a reef diving game with three pearl hoops, an air
 timer and a return to the surface. In the same chat, ask for a headfirst dive,
 25% larger hoops with matching collection, then six more seconds of air with

@@ -2,6 +2,16 @@ import { object } from '../../../contract/src/assistant.ts'
 import { SCENE_DESIGN_PATH as path, encodeSceneDesign } from '../../../contract/src/scene-design.ts'
 import type { BrowserCall } from './types.ts'
 
+export function checkSettingNames(value: unknown): void {
+  if (Array.isArray(value)) value.forEach(checkSettingNames)
+  if (!object(value)) return
+  for (const [key, field] of Object.entries(value)) {
+    if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key) || ['constructor', 'prototype'].includes(key))
+      throw Error('Use simple identifiers for settings.')
+    checkSettingNames(field)
+  }
+}
+
 export async function prepareSceneDesign(plan: Record<string, unknown>, previous: Record<string, unknown> | undefined, call: BrowserCall, signal?: AbortSignal) {
   if (!plan.settings && !plan.course && !(plan.revise && previous && (previous.settings || previous.course))) return
   const content = encodeSceneDesign(plan)
@@ -25,6 +35,8 @@ export function designBrief(plan?: Record<string, unknown>, model = false) {
   const target = model ? 'addons.sceneDesign' : 'sceneDesign'
   let text = model ? '' : '\nImport { sceneDesign } from "./sceneDesign" for shared values. Never copy constants.'
   if (plan.settings) text += '\nRead relevant ' + target + '.settings fields directly. Current values: ' + JSON.stringify(plan.settings)
+  if (object(plan.settings) && Object.values(plan.settings).some(v => Array.isArray(v) && object(v[0])))
+    text += '\nIterate records directly. Derive counts, labels and positions from the same list.'
   if (object(plan.course)) {
     text += '\nFor course geometry only, const track=' + (model ? 'addons.' : '') + 'makeCourse(' + target + '.course). ' +
       'track.length in metres. track.widthAt(s) is the full width. Skip gaps (zero width). track.at(s,rightMetres=0) returns world {x,y,z,heading,downhill,bank,grade,bend}. ' +

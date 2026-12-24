@@ -467,6 +467,8 @@ the untouched starter meadow with a flat floor. Use `world: "existing"` to keep 
 Planning stays read-only. Editing a recorded game keeps the world and script assignments.
 Shared dimensions and rules live in `src/scripts/sceneDesign.ts`. Scripts import
 `sceneDesign` and model builders read the same data through `addons.sceneDesign`.
+For repeated objects, store names and positions together in one list. Derive
+the HUD count, placement and interaction targets from its entries.
 Rebuild affected models from their saved scripts after changing dimensions.
 If the file has hand edits the assistant must reconcile them before replacing it.
 Only new or changed poses need new avatar clips. Changing feedback or cancellation

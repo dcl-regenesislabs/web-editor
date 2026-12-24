@@ -13,7 +13,7 @@ it('rebuilds the same saved geometry script with the current gameplay dimensions
   await modelSource({ code: 'const r = 1' })
   expect(read).not.toHaveBeenCalled()
   for (const ringRadius of [2, 2.5]) {
-    const data = { settings: { ringRadius } }
+    const data = { settings: { ringRadius, markers: [{ name: 'Arch', at: [8, 1, 3] }] } }
     read.mockResolvedValueOnce(encode(code)).mockResolvedValueOnce(encode(encodeSceneDesign(data)))
     expect(await modelSource({ script })).toEqual({ code, script, sceneDesign: data })
     expect(read).toHaveBeenLastCalledWith(SCENE_DESIGN_PATH)
