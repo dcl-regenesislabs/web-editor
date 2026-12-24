@@ -1,30 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { state } from '@scene/state'
+import { useEffect, useRef, useState } from 'react'
 import { cmd } from '../../engine/cmd'
 import { log } from '../../log'
 import { Chip } from '../../ds'
 import { useStore } from '../../core/store'
-import { consumerStore, ensureConsumersLoaded } from '../../prefabs/consumers'
 import { entryMode } from '../editor/entry-mode'
-import { sceneScriptRows } from '../editor/scene-check-model'
-import { usesGame } from '../../script/uses-game'
 import { GAME_LOG_TAIL, GAME_POLL_MS, gameLife, gameStrip, parseGameLife, withProblems, type GameLife } from './game-life'
 import { beginRun, runProblems } from './run-window'
+import { useSceneGame } from './use-game'
 
 const TICK_MS = 1000
 
 // `logsLink: false` where the surrounding bar already offers the logs
 export function PlayGame(props: { onLogs: () => void; logsLink?: boolean }): JSX.Element | null {
-  const scripts = useStore(() => consumerStore.scripts)
-  const snapshot = useStore(() => state.snapshot)
   const [reported, setReported] = useState<{ life: GameLife; at: number } | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [problems, setProblems] = useState(0)
   const simple = useStore(entryMode)
   const startedAt = useRef(Date.now())
-  const attached = useMemo(() => sceneScriptRows(snapshot).map((row) => row.path), [snapshot])
-  const game = useMemo(() => usesGame(scripts, attached), [scripts, attached])
-  useEffect(() => ensureConsumersLoaded(), [])
+  const game = useSceneGame()
   useEffect(() => {
     if (!game) return
     startedAt.current = Date.now()

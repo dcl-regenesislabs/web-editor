@@ -1,7 +1,8 @@
-import { object, PLAYTEST_KEYS } from '@dcl-editor/contract'
+import { MAX_SIMULATED_PLAYERS, object, PLAYTEST_KEYS } from '@dcl-editor/contract'
 import { state } from '@scene/state'
 import { syncFrozenState, writeCustomComponent } from '@scene/inspector'
 import { playback, uiPlay, uiStop } from '../actions/playback'
+import { forgetSimulatedPlayers, setSimulatedPlayers } from '../actions/simulated-players'
 import { restartScene } from '../boot/boot'
 import { consoleCommand } from '../engine/console'
 import { cmd } from '../engine/cmd'
@@ -422,6 +423,13 @@ function forget(): void {
   lastGame = null
   gameSilent = false
   gameAnswered = false
+  forgetSimulatedPlayers()
+}
+
+function playersOf(value: unknown): number {
+  if (value === undefined) return 0
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > MAX_SIMULATED_PLAYERS) throw new Error(`players is a whole number from 0 to ${MAX_SIMULATED_PLAYERS}.`)
+  return value
 }
 
 function platformOf(value: unknown): 'desktop' | 'mobile' {
@@ -429,7 +437,7 @@ function platformOf(value: unknown): 'desktop' | 'mobile' {
   return value === 'mobile' ? 'mobile' : 'desktop'
 }
 
-function startPlay(on: 'desktop' | 'mobile', signal: AbortSignal): Promise<void> {
+function startPlay(on: 'desktop' | 'mobile', players: number, signal: AbortSignal): Promise<void> {
   return playChange(async () => {
     forget()
     await usePlatform(on)
@@ -438,6 +446,7 @@ function startPlay(on: 'desktop' | 'mobile', signal: AbortSignal): Promise<void>
     await uiPlay('assistant')
     await syncFrozenState()
     if (state.frozen) throw new Error(`Play did not start: ${state.saveStatus}`)
+    if (players > 0) await setSimulatedPlayers(players)
     // A standalone scene still gets a short probe for custom runtimes.
     const settle = wait(1200, signal)
     const paths: string[] = await Promise.race([dataLayerListFiles().catch((error: unknown) => { log.warn('playtest file probe failed', error); return [] }), settle.then(() => [])])
@@ -560,7 +569,8 @@ function step(raw: unknown, index: number, count: number, signal: AbortSignal): 
     case 'start': {
       if (index !== 0) throw new Error('start can only be the first step.')
       const on = platformOf(raw.platform)
-      return { action, observe: true, run: async () => { await startPlay(on, signal); return {} } }
+      const players = playersOf(raw.players)
+      return { action, observe: true, run: async () => { await startPlay(on, players, signal); return {} } }
     }
     case 'stop':
       if (index !== count - 1) throw new Error('stop can only be the last step.')
@@ -706,7 +716,7 @@ async function desktopPlaytest(request: Record<string, unknown>, signal: AbortSi
   let since = 'the previous playtest result'
   let detail: Record<string, unknown> = {}
   if (action === 'start') {
-    await startPlay(platformOf(request.platform), signal)
+    await startPlay(platformOf(request.platform), playersOf(request.players), signal)
   } else if (action === 'stop') {
     await stopPlay()
   } else if (action !== 'status') {
