@@ -70,18 +70,19 @@ For shoulder aiming, keep the same camera and update it each tick. Use the
 camera's ray to check the target under the reticle, including during turns.
 
 ```ts
-import { createGameCamera, shoulderView } from './runtime/gameCamera'
+import { createGameCamera } from './runtime/gameCamera'
 
 const camera = createGameCamera()
-function aim(feet: { x: number, y: number, z: number }, yaw: number, pitch: number) {
-  const pose = shoulderView(feet, yaw, pitch)
-  camera.set(pose)
-  return { origin: pose.position, direction: pose.forward }
+function aim(yaw: number, pitch: number) {
+  const view = camera.aimOverShoulder(yaw, pitch)
+  if (!view) return
+  return { origin: view.position, direction: view.forward, sight: view.pointAt(4) }
 }
 ```
 
-Angles are in SDK degrees. Negative pitch looks up. The fourth argument
-accepts offsets in meters, e.g. `{ side: -1.1 }` for the left shoulder.
+Angles are in SDK degrees. Negative pitch looks up. Pass `'left'` as the
+third argument for the left shoulder. The method waits for the avatar's
+transform before taking control. Call `camera.release()` on exit.
 Keep the camera clear of the floor and walls when choosing the pitch range.
 
 In Harbor Crane, take the controls, leave and repeat three times. With
@@ -305,12 +306,27 @@ The Fantasy theme clipped the score off a long headline. Run
 check the full streak is visible before pressing Try again.
 After exporting and importing the project, replay cleared the photos and
 kept the session best. A miss cleared the new streak. F returned control
-to the avatar. The aiming view still frames the telescope without the
-avatar's shoulder requested in the brief.
+to the avatar. The first build cut the avatar out when aiming. A separate
+64-second edit restored the shoulder after import.
 
 | Before | With headline fitting |
 | --- | --- |
 | ![Result cuts off before the number](motion/moon-results-before.jpg) | ![Result includes the score](motion/moon-results-after.jpg) |
+
+### Check the first camera view
+
+Start a blank scene and use this prompt once.
+
+> Build a short solo stargazing game on a moonlit observatory roof. Start me at a brass telescope. I press E to take the controls, the camera eases over my shoulder and I aim left and right with A and D. Photograph three glowing constellations by lining up a bright star inside a brass sight ring and pressing E. Let me leave the telescope and play again. Make it feel magical.
+
+Enter Play, press E and pan to both limits. Check that the avatar stays
+beside the brass sight and the center stays clear. Take a picture outside
+the ring, then capture each star and leave. Only the three hits should count.
+
+An earlier run scored all three while cropping the player out. The controller
+rotated around the instrument with zero shoulder offset. Run
+`npm test -- motion-runtime design-bindings module-writer` to check the
+avatar anchor, shared framing and aiming instructions.
 
 ## Editing geometry
 

@@ -5,6 +5,7 @@ import { createMotionController } from '../../runtime-modules/motion'
 import { createGameCamera, shoulderView } from '../../runtime-modules/gameCamera'
 
 const sdk = vi.hoisted(() => ({
+  located: true,
   position: { x: 0, y: 0, z: 0 },
   time: 0,
   info: {},
@@ -23,7 +24,7 @@ vi.mock('../../runtime-modules/juice', () => ({ burst: sdk.burst }))
 vi.mock('@dcl/sdk/ecs', () => ({
   engine: { PlayerEntity: 1, CameraEntity: 2, addEntity: () => sdk.next++, removeEntity: sdk.remove,
     addSystem: (f: (dt: number) => void) => sdk.systems.add(f), removeSystem: (f: (dt: number) => void) => sdk.systems.delete(f) },
-  Transform: { getOrNull: () => ({ position: sdk.position }), createOrReplace: sdk.transform, deleteFrom: sdk.hide },
+  Transform: { getOrNull: () => sdk.located ? { position: sdk.position } : null, createOrReplace: sdk.transform, deleteFrom: sdk.hide },
   MeshRenderer: { setBox: sdk.mark },
   Material: { setPbrMaterial: vi.fn() },
   AvatarMovementInfo: { getOrNull: () => ({ ...sdk.info, previousStepTime: sdk.time }) },
@@ -35,6 +36,7 @@ vi.mock('@dcl/sdk/ecs', () => ({
 beforeEach(() => {
   for (const delayed of sdk.systems) delayed(1.1)
   vi.clearAllMocks()
+  sdk.located = true
   sdk.position = { x: 0, y: 0, z: 0 }
   sdk.camera = { virtualCameraEntity: 8 }
   sdk.info = {}
@@ -219,6 +221,30 @@ it('keeps the avatar off the sight line across yaw and pitch and matches aiming 
     expect(f.z).toBeCloseTo(Math.cos(r) * Math.cos(pitch * Math.PI / 180))
   }
   expect(shoulderView(feet, 0, 0, { side: -1 }).position.x).toBeCloseTo(23)
+})
+
+it('anchors an aiming camera to the live avatar and places the reticle on its scoring ray', () => {
+  const camera = createGameCamera()
+  sdk.located = false
+  expect(camera.aimOverShoulder(0)).toBeUndefined()
+  expect(sdk.camera.virtualCameraEntity).toBe(8)
+  sdk.located = true
+  sdk.position = { x: 31.55, y: 6, z: 25.1 }
+  const view = camera.aimOverShoulder(0, -16)!
+  expect(view.position.x).toBeCloseTo(32.65)
+  expect(view.position.z).toBeLessThan(23)
+  expect(sdk.transform).toHaveBeenLastCalledWith(21, { position: view.position, rotation: view.rotation })
+  const sight = view.pointAt(4)
+  expect(sight.x).toBeCloseTo(view.position.x)
+  expect(sight.y).toBeCloseTo(view.position.y + 4 * view.forward.y)
+  expect(sight.z).toBeCloseTo(view.position.z + 4 * view.forward.z)
+  sdk.position = { x: 4, y: 1, z: 5 }
+  const turned = camera.aimOverShoulder(90, 0, 'left')!
+  expect(turned.position.x).toBeCloseTo(1.2)
+  expect(turned.position.z).toBeCloseTo(6.1)
+  expect(sdk.camera.virtualCameraEntity).toBe(21)
+  camera.release()
+  expect(sdk.camera.virtualCameraEntity).toBe(8)
 })
 
 it('updates the same camera while moving and skips a released view when leaving a nested shot', () => {

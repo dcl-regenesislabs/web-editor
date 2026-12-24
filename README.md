@@ -484,8 +484,8 @@ cancel, reset and exit. Other active holds stay in force.
 For a separate view, create one `createGameCamera()` from `./runtime/gameCamera`.
 Use `set({ position, rotation, fov })` on entry and `release()` on exit.
 The game plan shares requested `framing` with the environment and controller writers.
-For shoulder aiming, `shoulderView(feet, yaw, pitch)` gives the camera pose and
-the direction through the center of the screen. [See camera examples](docs/MOTION.md#camera-handoffs).
+For shoulder aiming, `camera.aimOverShoulder(yaw, pitch)` follows the avatar and
+returns the sight line. [See camera examples](docs/MOTION.md#camera-handoffs).
 The motion controller uses the same 0.4 s entry blend. Set
 `cameraTransitionSeconds: 0` or use `createGameCamera(0)` for a cut.
 Nearby prompts and the inventory toggle ignore repeated updates for the same
