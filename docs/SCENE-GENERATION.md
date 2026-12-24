@@ -328,6 +328,14 @@ local visual copy. Position is relative to the parent and scale multiplies
 the authored size. Animate its `root` or add a local accent for color
 changes. Call `remove()` when replacing the result or resetting the round.
 
+For an existing GLB without a registered item kind, pass the model entity as
+the first argument. This copies just the GLB with collisions disabled. Its scale
+is relative to the original GLB, independent of the placed entity's transform.
+
+Run `npm test -- carry-prompt` to check both inputs. In an imported rescue game,
+passing a dog entity used to throw in `zoneKey` as soon as the avatar picked it
+up. The same export now displays the dog and registers delivery at the pen.
+
 This display adds no input or inventory. It returns null for a missing GLB,
 an endless dispenser with no separate look, invalid scale or server calls.
 Standard carried items already show their model. Use this for custom displays.
