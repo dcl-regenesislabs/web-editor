@@ -230,7 +230,7 @@ function capGeometry(detail?: ModelDetail): void {
   }
 }
 
-async function build({ code, name: model, surface, detail, avatar }: Extract<ThreeRequest, { kind: 'build' }>): Promise<void> {
+async function build({ code, name: model, surface, detail, avatar, sceneDesign }: Extract<ThreeRequest, { kind: 'build' }>): Promise<void> {
   // a build worker runs one script and is thrown away, so it is locked for good
   const now = performance.now.bind(performance)
   const started = now()
@@ -247,7 +247,7 @@ async function build({ code, name: model, surface, detail, avatar }: Extract<Thr
   namer = partNamer(model)
   const root = new THREE.Group()
   const clips: unknown[] = []
-  runScript(code, { ...addons, canvas: modelCanvas(detail) }, root, clips)
+  runScript(code, { ...addons, sceneDesign, canvas: modelCanvas(detail) }, root, clips)
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
   expandVectorTracks(root, animations)

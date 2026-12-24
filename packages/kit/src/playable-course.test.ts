@@ -6,6 +6,25 @@ import { createSurfaceMotion } from '../runtime-modules/pure/motion'
 
 const point = (x: number, z: number, y = 0) => ({ x, y, z })
 
+it('uses one edited width profile for the mesh, deck and rails', () => {
+  const course = { points: [[0, 4, 0], [0, 4, 30]], width: 8, widths: [[6, 8], [15, 2], [18, 2], [27, 8]], gaps: [[16, 17]] }
+  for (const narrow of [2, 4, 3]) {
+    course.widths[1][1] = course.widths[2][1] = narrow
+    const track = makeCourse(course)
+    const road = courseSurface(track, track.widthAt)
+    expect(track.widthAt(10.5)).toBe((8 + narrow) / 2)
+    expect(track.widthAt(16.5)).toBe(0)
+    expect(road.surface(0, 16.5)).toBeUndefined()
+    for (const s of [0, 6, 10.5, 15, 18, 27, 30]) {
+      const edge = track.widthAt(s) / 2
+      expect(road.deck(edge - 0.02, s)).toBeDefined()
+      expect(road.deck(edge + 0.02, s)).toBeUndefined()
+    }
+  }
+  expect(() => makeCourse({ ...course, widths: [[5, 8], [5, 4]] })).toThrow(/width/i)
+  expect(() => makeCourse({ ...course, gaps: [[7, 5]] })).toThrow(/gap/i)
+})
+
 it('ends a banked deck at both ends and both edges, including at an angle', () => {
   const track = makeCourse([[0, 8, 0, 18], [8, 3, 8, -10], [14, 0, 14, -10]])
   const { deck } = courseSurface(track, 4)

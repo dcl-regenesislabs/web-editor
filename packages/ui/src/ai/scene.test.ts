@@ -29,7 +29,7 @@ import { flushPendingSave } from '../core/autosave'
 import { uiSetSpawnedOnly } from '../actions/spawned-only'
 import { uiAddEntities, uiAddEntity } from '../actions/entities'
 import { worldTransformOf } from '@scene/world-pos'
-import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS } from '@dcl-editor/contract'
+import { encodeSceneDesign, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS } from '@dcl-editor/contract'
 import { deleteSpareFiles, deploySize } from '../deploy-files'
 
 const { setValue, deleteValue, status } = vi.hoisted(() => {
@@ -803,7 +803,7 @@ describe('assistant scene requests', () => {
     buildOnce(await sceneBudget(), 0)
     const signal = new AbortController().signal
     await browserSceneRequest({ type: 'buildModel', into: '611', code: 'root' }, signal)
-    expect(buildCodeModel).toHaveBeenLastCalledWith('root', expect.any(String), signal, { itemHeight: 1.15, workClip: 'Press' }, undefined)
+    expect(buildCodeModel).toHaveBeenLastCalledWith('root', expect.any(String), signal, { itemHeight: 1.15, workClip: 'Press' }, undefined, undefined)
   })
 
   it('keeps the ground anchor under projecting trim without moving a small centered mesh', async () => {
@@ -972,7 +972,7 @@ describe('assistant scene requests', () => {
     const budget = await sceneBudget()
     buildOnce(budget)
     await expect(build('high')).resolves.toMatchObject({ limits: { materials: 32, largestTexture: 1024 } })
-    expect(buildCodeModel).toHaveBeenLastCalledWith('root', 'Boat', signal, undefined, 'high')
+    expect(buildCodeModel).toHaveBeenLastCalledWith('root', 'Boat', signal, undefined, 'high', undefined)
     expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
     expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], 'high')
     buildOnce(budget)
@@ -982,11 +982,13 @@ describe('assistant scene requests', () => {
   })
 
   it('rebuilds the saved model script without resending its code', async () => {
-    const code = 'root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));'
+    const code = 'root.add(new THREE.Mesh(new THREE.BoxGeometry(1, addons.sceneDesign.settings.height, 1)));'
+    const design = { settings: { height: 1.2 } }
     const signal = new AbortController().signal
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode(code))
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode(encodeSceneDesign(design)))
     await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', script: 'models/src/chair.js' }, signal)).rejects.toThrow('built')
-    expect(buildCodeModel).toHaveBeenLastCalledWith(code, 'Chair', signal, undefined, undefined)
+    expect(buildCodeModel).toHaveBeenLastCalledWith(code, 'Chair', signal, undefined, undefined, design)
     await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', code, script: 'models/src/chair.js' }, signal)).rejects.toThrow('not both')
     for (const script of ['src/index.ts', 'models/src/../chair.js', 'models/chair.js']) {
       await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', script }, signal)).rejects.toThrow('saved model script')

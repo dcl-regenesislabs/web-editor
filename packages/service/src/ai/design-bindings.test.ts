@@ -30,11 +30,12 @@ it('hands the same banked course to the terrain, script and controller writers o
   const design = designOf(plan)!
   expect(() => checkDesign(plan, design)).not.toThrow()
   const brief = modelAssignment({ into: 'Bridge', brief: 'Oak' }, design).brief
-  expect(brief).toContain('addons.makeCourse(' + JSON.stringify(points))
+  expect(brief).toContain('addons.makeCourse(addons.sceneDesign.course)')
   for (const text of [design.text, gamePlanReceipt(design)]) {
     expect(text).toContain('./runtime/pure/course')
-    expect(text).toContain('makeCourse(' + JSON.stringify(points))
-    expect(text).toContain('courseSurface(track,' + plan.course.width + ')')
+    expect(text).toContain('makeCourse(sceneDesign.course)')
+    expect(text).toContain('courseSurface(track, track.widthAt)')
+    expect(text).not.toContain(JSON.stringify(points))
     expect(text).toContain('surface:road.deck')
     expect(text).not.toContain('surface:road.surface')
   }

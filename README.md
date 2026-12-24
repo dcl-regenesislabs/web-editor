@@ -464,7 +464,12 @@ the palette and camera to the art writers. Set `world.sky.clouds.opacity` to 0
 for a clear sky, or give clouds a color, opacity and drift speed. Choose `world: "interior"` for
 enclosed play. Fitting a new interior hides the surrounding landscape and replaces
 the untouched starter meadow with a flat floor. Use `world: "existing"` to keep authored land.
-Planning without jobs and revising a recorded design leave the scene intact.
+Planning stays read-only. Editing a recorded game keeps the world and script assignments.
+Shared dimensions and rules live in `src/scripts/sceneDesign.ts`. Scripts import
+`sceneDesign` and model builders read the same data through `addons.sceneDesign`.
+Rebuild affected models from their saved scripts after changing dimensions.
+If the file has hand edits the assistant must reconcile them before replacing it.
+Only new or changed poses need new avatar clips.
 When a hand target is unreachable, the editor suggests a reachable point for
 each affected wrist key. For stationary interactions the client can use
 `lockTravel()` from `./runtime/playerControls`. Keep its release function for

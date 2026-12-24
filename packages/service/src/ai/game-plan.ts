@@ -6,26 +6,13 @@ import { object } from '../../../contract/src/assistant.ts'
 import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
 import { createHash } from 'node:crypto'
 import { BINDINGS, bindingIssue, balanceNote, type Bindings } from './design-bindings.ts'
-
-function courseBrief(course: unknown, model = false): string {
-  if (!object(course) || !Array.isArray(course.points)) return ''
-  const api = model ? 'addons.makeCourse' : 'makeCourse'
-  const usage = model
-    ? 'Build the surface, edges and scenery from these samples, subtracting this model’s placement from world positions. Keep vehicles and riders in their own local frame, facing +Z.'
-    : 'Import { makeCourse } from "./runtime/pure/course". Share track with physics, geometry, traffic and HUD. ' +
-      'For surface travel import { courseSurface } from "./runtime/pure/courseSurface". const road = courseSurface(track,' + course.width + '). ' +
-      'Spread ...road into createMotionController for banked heights, gravity and rails. road.locate(x,z) gives distance and signed right in metres. ' +
-      'For open edges use surface:road.deck without rails. Use the same width function as the mesh, including tapers, in courseSurface(track,distance=>widthInMetres). Zero removes the floor and rails. Choose overpasses by progress. Recover from falls at a safe checkpoint.'
-  return '\nShared course in world metres, full width ' + course.width + '. ' +
-    'Build once with const track=' + api + '(' + JSON.stringify(course.points) + '). ' +
-    'track.length in metres. track.at(distanceMetres, rightMetres=0) returns {x,y,z,heading,downhill,bank,grade,bend}. ' +
-    'Angles in degrees from +Z, positive right, nose down, right edge down. grade is downhill gravity fraction, bend is signed radians/m (+right). ' + usage
-}
+import { designBrief } from './scene-design.ts'
+import { makeCourse, type CourseDesign } from '../../../kit/runtime-modules/pure/course.ts'
 
 export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
   spec: T, design?: Pick<RecordedDesign, 'source' | 'revision'>
 ): T {
-  const course = courseBrief(design?.source?.course, true)
+  const course = designBrief(design?.source, true)
   if (course) spec = { ...spec, brief: spec.brief + course }
   const models = design?.source?.models
   if (Array.isArray(models) && models.some(m => object(m) && m.into === spec.into && m.surroundings === true)) {
@@ -65,6 +52,7 @@ const SECTIONS = {
 
 const section = (description: string) => Type.String({ minLength: 1, pattern: '\\S', description })
 const positive = Type.Number({ exclusiveMinimum: 0 })
+const intervals = (description: string) => Type.Optional(Type.Array(Type.Array(Type.Number(), { minItems: 2, maxItems: 2 }), { description }))
 const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }
 
 export const GAME_PLAN_SCHEMA = Type.Object({
@@ -95,13 +83,18 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   place: section('How the environment transforms play from the opening view to the payoff. Include camera and scale.'),
   screen: section(SECTIONS.screen),
   bindings: BINDINGS,
+  settings: Type.Optional(Type.Record(Type.String(), Type.Union([
+    Type.Number(), Type.Boolean(), Type.String(), Type.Array(Type.Number())
+  ]), { description: 'Named gameplay or geometry constants shared by scripts and models, e.g. ringRadius and scoreGoal. Use identifiers. Edit values with revise.' })),
   course: Type.Optional(Type.Object({
     width: positive,
+    widths: intervals('Increasing [distance, full width] pairs in metres. Linear taper, last width holds.'),
+    gaps: intervals('Ordered [start, end] distances in metres with no deck or rails.'),
     points: Type.Array(Type.Array(Type.Number(), { minItems: 3, maxItems: 4 }), { minItems: 2, maxItems: 48 })
   }, { description: 'For continuous race or ride tracks. Full width in metres and ordered world [x,y,z,bankDegrees?] points (+bank lowers right edge). Include runout, vary turn radius and grade, allow for width. Shared smooth distance sampler supplied to writers.' })),
   avatarMotions,
   assumptions: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
-  revise: Type.Optional(Type.String({ description: 'Revision from the receipt. Supply only changed fields. Lists replace in full. No jobs.' })),
+  revise: Type.Optional(Type.String({ description: 'Revision from the receipt. Supply only changed fields. Lists replace in full. Supply avatarMotions for new or changed poses. Omit models and modules.' })),
   retry: Type.Optional(Type.Boolean({ description: 'After rejection in this turn send retry:true and only corrected fields.' })),
   singleView: Type.Optional(Type.Boolean({ description: 'One camera frames the play space.' })),
   footprint: Type.Object({
@@ -126,7 +119,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
 })
 
 export const GAME_PLAN_DESCRIPTION = 'Record the game design before building. Preserve creator decisions. ' +
-  'To revise a recorded design, send revise with its revision ID and only changed fields. Replace lists in full.'
+  'To revise a recorded design, send revise with its revision ID and only changed fields. Replace lists in full. Keep stable action IDs. Send avatarMotions for new or changed poses only.'
 
 const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look and place. Use exact target names. ' +
   'Resolve avatarMotion.blockers after build. Check clip paths, permissions and action bindings in code. ' +
@@ -136,6 +129,7 @@ export const PLAYER_RULE = 'The player is always their own Decentraland avatar w
 
 export const GAME_PLAN_RULE = `Interpret the whole creator request in its language, with the conversation, images and project. Set intent once on the first tool call of each creator message, including a read. Keep it through retries and follow-ups.
 Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design.
+Use settings for dimensions, pacing and targets that must agree across files. Put a route including tapers and gaps in course. Revise the same design before changing these values, actions or poses. Keep other systems intact. Use custom code for mechanics the helpers don't cover.
 Physical actions default to the player's avatar. Read game-feel/avatar-motion.md for avatarMotions, including implied actions like picking up a prop. Share contact points with equipment and controller writers. ${PLAYER_RULE}
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
@@ -161,7 +155,7 @@ const AREAS_HEADING = 'AREAS, in route order:'
 const AREAS_RECORDED = '\nUse the same area names, positions and heights for art and gameplay.'
 
 export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = false): string {
-  const course = courseBrief(design?.source?.course)
+  const course = designBrief(design?.source)
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
   const clips = design?.source?.avatarClips
   const motion = course + (Array.isArray(clips) ? '\nPlayer avatar clips supplied to writers: ' + JSON.stringify(clips) : '')
@@ -195,6 +189,7 @@ const HEADINGS = Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>
 export function designOf(plan: unknown): RecordedDesign | undefined {
   if (!object(plan) || typeof plan.look !== 'string' || typeof plan.place !== 'string') return undefined
   const { intent: _intent, avatarMotions: _motions, modules: _jobs, defer: _defer, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
+  if (object(_jobs) && typeof _jobs.contract === 'string') source.implementation = { contract: _jobs.contract, files: _jobs.files }
   const revision = createHash('sha256').update(JSON.stringify(source)).digest('hex').slice(0, 12)
   const sections = ['Design revision ' + revision]
   for (const key of HEADINGS) {
@@ -233,7 +228,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   }
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   let place = plan.place
-  if (plan.course !== undefined) sections.push(courseBrief(plan.course))
+  if (plan.settings || plan.course) sections.push(designBrief(plan))
   if (plan.world !== undefined) sections.push('WORLD. ' + JSON.stringify(plan.world))
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
@@ -294,7 +289,8 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
       recorded = designOf(plan) ?? recorded
     }
   }
-  return recorded
+  const owners = recorded?.source?.implementation
+  return recorded && owners ? { ...recorded, text: recorded.text + '\nSCRIPT OWNERS. ' + JSON.stringify(owners) } : recorded
 }
 
 // Decentraland cuts what a published scene draws above this height.
@@ -304,6 +300,8 @@ const buildLimit = ({ width, depth }: { width: number; depth: number }): number 
 // Called only after the tool schema has validated the entire candidate.
 export function checkDesign(plan: Record<string, unknown>, design: RecordedDesign, newGame = false): string {
   const bindings = plan.bindings as Bindings
+  if (object(plan.settings) && Object.keys(plan.settings).some(key => !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key) || ['constructor', 'prototype'].includes(key)))
+    throw Error('Use simple identifiers for settings.')
   const conflict = bindingIssue(bindings) ?? outOfReach(plan)
   if (conflict) throw Error(conflict)
   const play = plan.playthrough
@@ -328,6 +326,7 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
       if (prev && Math.hypot(x - prev[0], z - prev[2]) < 0.001) throw Error('Course points need horizontal separation.')
     }
   }
+  if (object(plan.course)) makeCourse(plan.course as CourseDesign)
   const distances: string[] = []
   let farthest = 0
   let metres = 0

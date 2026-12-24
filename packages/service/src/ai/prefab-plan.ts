@@ -9,7 +9,7 @@ import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
 export const PART_PLAN_DESCRIPTION = GAME_PLAN_DESCRIPTION +
-  ' For a new build include world, modules and models together. Explain missing jobs in defer. Omit jobs for planning or edits.'
+  ' For a new build include world, modules and models together. Explain missing jobs in defer. Omit jobs for planning. On edits only new or changed poses need jobs.'
 
 export const MAX_MODEL_BUILDS = 16
 export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))

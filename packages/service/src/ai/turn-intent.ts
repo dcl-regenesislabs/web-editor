@@ -20,6 +20,7 @@ export function turnIntent() {
   const needsPlan = () => chosen === 'game' && !accepted
   return {
     needsPlan,
+    planningOnly: () => chosen === 'plan',
     accept() { accepted = true },
     // Capture the decision before draft validation so a rejected plan cannot change the request on retry.
     prepare(tool: string, input: unknown) {
@@ -39,7 +40,7 @@ export function turnIntent() {
     },
     admit(tool: string, args: unknown) {
       if (!object(args)) return
-      if (tool === 'plan_game' && chosen === 'plan' && !args.revise && (args.models || args.modules || args.avatarMotions)) {
+      if (tool === 'plan_game' && chosen === 'plan' && (args.avatarMotions || (!args.revise && (args.models || args.modules)))) {
         throw Error('Planning is read-only. Omit models, modules and avatarMotions.')
       }
       if (!changesProject(tool, args)) return

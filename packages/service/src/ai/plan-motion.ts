@@ -18,18 +18,23 @@ export const avatarMotions = Type.Optional(Type.Array(Type.Object({
 
 type Motion = Static<typeof avatarMotions>[number]
 
-export function checkMotions(plan: Record<string, unknown>, newGame = false, previous?: unknown): Record<string, unknown> {
+export function checkMotions(plan: Record<string, unknown>, newGame = false, previous?: unknown,
+  { prior, planningOnly }: { prior?: unknown; planningOnly?: boolean } = {}): Record<string, unknown> {
   const jobs = plan.avatarMotions as Motion[] | undefined
-  if (plan.revise && jobs) throw Error('Send design edits without avatar motion jobs.')
   const bindings = plan.bindings as Bindings
   let { actions } = bindings
-  const building = !plan.revise && (newGame || plan.models || plan.modules || plan.defer || jobs)
-  if (building && actions.some(a => !a.avatar)) {
-    actions = actions.map(a => a.avatar ? a : { ...a, avatar: 'clip' })
+  const before = object(prior) && Array.isArray(prior.actions) ? prior.actions.filter(object) : []
+  const samePose = (a: Bindings['actions'][number]) => before.some(old =>
+    old.id === a.id && old.avatar === a.avatar && old.motion === a.motion && old.contact === a.contact && old.tool === a.tool)
+  const building = newGame || jobs || (!plan.revise && (plan.models || plan.modules || plan.defer))
+  const needsClip = (a: Bindings['actions'][number]) => !a.avatar && (building || (before.length > 0 && !samePose(a)))
+  if (actions.some(needsClip)) {
+    actions = actions.map(a => needsClip(a) ? { ...a, avatar: 'clip' } : a)
     plan = { ...plan, bindings: { ...bindings, actions } }
   }
   const retained = !newGame && Array.isArray(previous) ? previous.filter(c => object(c) &&
-    actions.some(a => a.avatar === 'clip' && a.id === c.action) && !jobs?.some(job => job.action === c.action)) : []
+    actions.some(a => a.avatar === 'clip' && a.id === c.action && (!before.length || samePose(a))) &&
+    !jobs?.some(job => job.action === c.action)) : []
   const names = new Set<string>()
   for (const motion of jobs ?? []) {
     const slug = modelSlug(motion.name)
@@ -41,12 +46,13 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     if (motion.upperBody && motion.playback !== 'emote') throw Error('Only emotes support upperBody.')
   }
   for (const a of actions) {
+    if (planningOnly) continue
     const ordered = jobs?.some(m => m.action === a.id)
     if (a.avatar === 'clip' && !ordered && !retained.some(c => c.action === a.id)) {
-      if (plan.revise) throw Error(a.id + ' has no recorded motion. Send a full plan with avatarMotions and omit revise.')
+      if (plan.revise) throw Error(a.id + ' needs avatarMotions for its new pose. Resend the revision with the changed clips or a full plan.')
       throw Error(a.id + ' needs avatarMotions with an exact catalog ref or custom pose code.')
     }
-    if (!building) continue
+    if (!building && (!before.length || samePose(a))) continue
     if (a.avatar !== 'clip' && ordered) throw Error(a.id + ' has conflicting playback. Use avatar:clip for avatarMotions.')
     if (a.avatar === 'native' && newGame)
       throw Error(a.id + ' needs avatarMotions for player actions. Use walk only for ordinary travel, ui for menus or world for automatic events.')

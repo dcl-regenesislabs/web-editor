@@ -88,6 +88,23 @@ it('binds built-in work and contact without another animation order, including m
   expect(gamePlanReceipt(design)).toContain('ALLOW_TO_TRIGGER_AVATAR_EMOTE')
 })
 
+it('retains clips through art and rule edits but requires replacements for changed poses and new physical actions', () => {
+  const action = script.bindings.actions[0]
+  const previous = [{ action: action.id, path: 'animations/slice_emote.glb' }]
+  const edit = (changes: Record<string, unknown>, extra: Record<string, unknown> = {}) => checkMotions({
+    revise: 'base', bindings: { actions: [{ ...action, ...changes }] }, ...extra
+  }, false, previous, { prior: script.bindings })
+  expect(edit({ result: 'more points' }).avatarClips).toEqual(previous)
+  for (const changes of [{ motion: 'kneel' }, { contact: 'floor' }, { tool: 'Axe' }, { avatar: undefined, id: 'throw' }]) {
+    expect(() => edit(changes)).toThrow(/avatarMotions/)
+  }
+  const changed = edit({ motion: 'kneel' }, { avatarMotions: [{ ...clip, ref: 'editor:kneel' }] })
+  expect(changed.avatarClips).toBeUndefined()
+  expect(changed.avatarMotions).toBeDefined()
+  const proposal = { bindings: { actions: [{ ...action, motion: 'kneel' }] }, avatarClips: previous }
+  expect(checkMotions(proposal, false, previous, { prior: script.bindings, planningOnly: true })).not.toHaveProperty('avatarClips')
+})
+
 it('imports an exact catalog match before writing the controller and rejects untrusted paths', async () => {
   const plan = { ...script, avatarMotions: [{ ...clip, upperBody: true }] }
   checkMotions(plan)

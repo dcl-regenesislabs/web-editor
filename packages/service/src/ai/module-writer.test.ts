@@ -185,6 +185,21 @@ it('keeps a writer running when an optional runtime reference does not exist', a
   expect(project.get(files[0].path)).toContain('start')
 })
 
+it('routes the controller and its input types to the movement owner without burdening unrelated files', async () => {
+  const source = { bindings: { actions: [{ id: 'dive', via: 'Effects' }] }, avatarClips: [{ action: 'dive', playback: 'movement' }] }
+  const prompts = new Map<string, string[]>()
+  const { run, call } = setup(async turns => {
+    const input = JSON.parse(turns[0].text) as { writeOnly: string; runtime: { name: string }[] }
+    prompts.set(input.writeOnly, input.runtime.map(r => r.name))
+    return { text: 'export function go() {}', usage }
+  }, () => ({ ...design(), source }))
+  await run([files[0], { ...files[1], runtime: [] }, files[2]])
+  expect(prompts.get(files[0].path)).toEqual(['game.ts'])
+  expect(prompts.get(files[1].path)).toEqual(['motion.ts', 'pure/motion.ts', 'pure/follow.ts'])
+  expect(prompts.get(files[2].path)).toEqual(['game.ts'])
+  expect(call.mock.calls.filter(([tool]) => tool === 'read_file')).toHaveLength(4)
+})
+
 it('gives writers the shared mechanics once per file and reads each reference once per batch', async () => {
   const bindings = { race: {}, actions: [{ via: 'runtime:shove' }, { via: 'runtime:../bad' }, { via: 'Rules.ts' }] }
   const prompts: string[][] = []

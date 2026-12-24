@@ -20,7 +20,7 @@ export const MODULE_SCHEMA = Type.Object({
   files: Type.Array(Type.Object({
     path: Type.String({ description: 'New src/scripts/Name.ts or .tsx file.' }),
     job: Type.String({ minLength: 1 }),
-    runtime: Type.Optional(Type.Array(Type.String(), { maxItems: 5, description: 'Relevant runtime filenames like game.ts or hudKit.tsx. Sent to this writer by the editor.' }))
+    runtime: Type.Optional(Type.Array(Type.String(), { maxItems: 5, description: 'Relevant runtime filenames. Assign motion.ts to the movement owner and avatarAction.ts to the action owner. Put the controller first.' }))
   }), { minItems: 1, maxItems: 4 })
 })
 
@@ -46,6 +46,24 @@ function sharedRuntime(design: RecordedDesign): string[] {
     if (runtimeFile.test(name)) names.add(name)
   }
   return [...names]
+}
+
+function controllerOwners(design: RecordedDesign, files: Part[], name: string) {
+  const assigned = new Set(files.filter(f => f.runtime?.includes(name)))
+  if (assigned.size) return assigned
+  const bindings = design.source?.bindings
+  const clips = design.source?.avatarClips
+  const playback = name === 'motion.ts' ? 'movement' : 'emote'
+  if (object(bindings) && Array.isArray(bindings.actions) && Array.isArray(clips)) {
+    const ids = new Set(clips.filter(object).filter(c => c.playback === playback).map(c => c.action))
+    const owners = new Set(bindings.actions.filter(object).filter(a => ids.has(a.id)).map(a => a.via))
+    for (const file of files) {
+      const local = file.path.slice('src/scripts/'.length)
+      if (owners.has(file.path) || owners.has(local) || owners.has(local.split('.')[0])) assigned.add(file)
+    }
+  }
+  if (!assigned.size) assigned.add(files.find(f => f.path.endsWith('.ts')) ?? files[0])
+  return assigned
 }
 
 function valid(part: unknown): part is Part {
@@ -96,14 +114,21 @@ export function moduleTool(options: {
       }
       const shared = { design: design.text, contract, files }
       const helpers = sharedRuntime(design)
+      const owners = new Map<string, Set<Part>>(helpers.filter(name => name === 'motion.ts' || name === 'avatarAction.ts')
+        .map(name => [name, controllerOwners(design, files, name)]))
       const results = await Promise.all(files.map(async (file, index) => {
         const { path } = file
         try {
-          const needed = new Set([...file.runtime ?? [], ...helpers])
+          const needed = new Set([...file.runtime ?? [], ...helpers.filter(name => owners.get(name)?.has(file) ?? true)])
+          if (needed.has('motion.ts')) {
+            needed.add('pure/motion.ts')
+            needed.add('pure/follow.ts')
+          }
           const runtime = await Promise.all([...needed].map(async name => {
             const source = references.get(name) ?? read(name)
             references.set(name, source)
-            return { name, source: await source }
+            const typesOnly = (name === 'pure/motion.ts' || name === 'pure/follow.ts') && !file.runtime?.includes(name)
+            return { name, source: typesOnly ? (await source).split('\nexport function ', 1)[0] : await source }
           }))
           const lease = await options.slot(signal)
           const writing = Date.now()

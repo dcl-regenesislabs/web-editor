@@ -653,12 +653,12 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     : target === undefined ? '' : entityName(state.snapshot, target) ?? String(request.into)
   const slug = modelSlug(name)
   if (slug === '' || slug.length > 60) throw new Error('buildModel needs name (or into): 1–60 letters or digits.')
-  const { code, script } = await modelSource(request)
+  const { code, script, sceneDesign } = await modelSource(request)
   const scriptPath = script ?? `models/src/${slug}.js`
   const detail = request.detail
   if (detail !== undefined && detail !== 'high') throw new Error('buildModel detail must be "high" or omitted.')
   const buildStarted = performance.now()
-  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail)
+  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail, sceneDesign)
   const { bytes, info, sourceTextures } = await prepareModelExport(raw, detail, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
   if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')

@@ -179,6 +179,50 @@ include misses, retries and hand-tuned scenes. They do not measure fresh generat
 | Rainy Noodles | The boiler reached Ready. A late input got a busy message. A full order remains unverified. |
 | Flood Rescue | An experimental export crashed when copying the dog into the player's hand. After the [item display fix](SCENE-GENERATION.md), the same ZIP registered one rescue. |
 
+## Editing a game
+
+Use `plan_game.settings` for shared dimensions, positions and rules. Game scripts
+import `sceneDesign` from `./sceneDesign`. Model scripts read `addons.sceneDesign`
+from the same project file at build time. Reuse an existing script with
+`buildModel` and its `script` path when a dimension changes. Saved GLBs remain
+unchanged until rebuilt.
+
+In a blank scene, ask for a reef diving game with three pearl hoops, an air
+timer and a return to the surface. In the same chat, ask for a headfirst dive,
+25% larger hoops with matching collection, then six more seconds of air with
+the maximum shown. Check that all three edits coexist. The Astra 6.3 run below
+took 3:58 for the build and 31, 28 and 20 seconds for the edits. The first
+hoop still counted and the HUD opened at 36 seconds.
+
+| First build | After three prompts |
+| --- | --- |
+| ![Small hoops and 30 seconds of air](motion/reef-before.jpg) | ![Larger hoops and a 36 second maximum](motion/reef-after.jpg) |
+
+## Changing a course
+
+Put the route in `plan_game.course`. Each point is `[x, y, z, bankDegrees?]`.
+For example, a straight 30 m bridge with an opening can use this course.
+
+```json
+{
+  "points": [[12, 5, 2], [12, 5, 32]],
+  "width": 8,
+  "widths": [[6, 8], [15, 2], [18, 2], [27, 8]],
+  "gaps": [[16, 17]]
+}
+```
+
+The width starts at 8 m. Each pair gives the distance from the start and the
+full width there. The sampler interpolates linearly and holds the last value.
+Gaps begin at the first distance and end just before the second.
+
+Import `sceneDesign` from `./sceneDesign` in gameplay scripts. Pass
+`makeCourse(sceneDesign.course)` to the controller and use its `widthAt` for
+collision. In the model script use `addons.makeCourse(addons.sceneDesign.course)`.
+Sample the same width at both edges and split the mesh at gaps. After an edit
+rebuild the affected models from their saved scripts. Existing point-only
+courses with a separate width function still work.
+
 ## Wheeled movement
 
 Use a positive `tune.turnRadius` to steer by distance travelled. The default of zero keeps the existing turn rate controls. Use the same track for the road mesh and the controller.

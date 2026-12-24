@@ -121,11 +121,11 @@ wheel spacing, rear axle offset and tyre width in metres. Choose the slide pose
 from `frame.sliding` so it follows grip and recovery.
 For changes of stance use `camera.offset` on the same sample, e.g.
 `offset: f => ({ up: f.tuck ? -0.6 : 0, side: -0.2 * f.lean })`.
-Use `camera:false` for an independent view. For a track, share one
-`courseSurface(track, width)` from `./runtime/pure/courseSurface` with
-the scoring and placement code. For open edges pass `surface: road.deck` alone.
-Use the mesh’s full width at each distance, including tapers. Return zero over
-missing spans to remove the floor and rails.
+Use `camera:false` for an independent view. For a planned track, import
+`sceneDesign` from `./sceneDesign` and `makeCourse` from `./runtime/pure/course`.
+Share `const track = makeCourse(sceneDesign.course)` with scoring and placement.
+Use `courseSurface(track, track.widthAt)` from `./runtime/pure/courseSurface`.
+For open edges pass `surface: road.deck` alone. A zero width removes the floor and rails.
 Align the start and recovery points to solid ground.
 
 ```ts

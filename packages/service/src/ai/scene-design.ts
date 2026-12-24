@@ -1,0 +1,44 @@
+import { object } from '../../../contract/src/assistant.ts'
+import { SCENE_DESIGN_PATH as path, encodeSceneDesign } from '../../../contract/src/scene-design.ts'
+import type { BrowserCall } from './types.ts'
+
+export async function prepareSceneDesign(plan: Record<string, unknown>, previous: Record<string, unknown> | undefined, call: BrowserCall, signal?: AbortSignal) {
+  if (!plan.settings && !plan.course && !(plan.revise && previous && (previous.settings || previous.course))) return
+  const content = encodeSceneDesign(plan)
+  const prior = encodeSceneDesign(previous ?? {})
+  const current: unknown = JSON.parse(await call('read_file', { path }, signal))
+  if (!object(current)) throw Error('Could not read ' + path)
+  if (current.content === content) return
+  const { revision } = current
+  const missing = current.content === null && revision === null
+  if (!missing && plan.revise && content === prior) return
+  if (!missing && (current.content !== prior || !previous || typeof revision !== 'string'))
+    throw Error(path + ' has separate edits. Read it and preserve those values before revising.')
+  return async () => {
+    const result: unknown = JSON.parse(await call('write_file', { path, content, revision }, signal))
+    if (!object(result) || typeof result.revision !== 'string') throw Error('Unconfirmed update to ' + path)
+  }
+}
+
+export function designBrief(plan?: Record<string, unknown>, model = false) {
+  if (!plan?.settings && !plan?.course) return ''
+  const target = model ? 'addons.sceneDesign' : 'sceneDesign'
+  let text = model ? '' : '\nImport { sceneDesign } from "./sceneDesign" for shared values. Never copy constants.'
+  if (plan.settings) text += '\nRead relevant ' + target + '.settings fields directly. Current values: ' + JSON.stringify(plan.settings)
+  if (object(plan.course)) {
+    text += '\nFor course geometry only, const track=' + (model ? 'addons.' : '') + 'makeCourse(' + target + '.course). ' +
+      'track.length in metres. track.widthAt(s) is the full width. Skip gaps (zero width). track.at(s,rightMetres=0) returns world {x,y,z,heading,downhill,bank,grade,bend}. ' +
+      'Angles in degrees from +Z, positive right, nose down, right edge down. grade is downhill gravity fraction, bend is signed radians/m (+right). ' +
+      (model ? 'Subtract model placement. Keep riders and vehicles local facing +Z.' :
+        'Import { makeCourse } from "./runtime/pure/course" and { courseSurface } from "./runtime/pure/courseSurface". ' +
+        'const road = courseSurface(track, track.widthAt). Spread ...road into createMotionController for banked heights, gravity and rails. ' +
+        'For open edges use surface:road.deck without rails. road.locate(x,z) gives distance and signed right. Choose overpasses by progress. Recover at a safe checkpoint.')
+  }
+  return text
+}
+
+export function revisionReceipt(revision: string | undefined, plan: Record<string, unknown>, changedPoses: boolean) {
+  const clips = changedPoses && Array.isArray(plan.avatarClips) ? '\nWire avatar clips: ' + JSON.stringify(plan.avatarClips) : ''
+  return 'Design revision ' + revision + '. Update only affected bindings. Preserve manual changes.' + clips +
+    (plan.course || plan.settings ? ' Rebuild affected geometry via buildModel with its saved models/src script.' : '')
+}
