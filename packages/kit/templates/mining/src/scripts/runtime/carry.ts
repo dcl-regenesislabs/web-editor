@@ -52,8 +52,6 @@
 // Every round start (game.onRoundStart) empties all hands and stations and sends placed items home.
 // Wire names: game.state.carry, the game request 'carry.act' and the broadcast 'carry.event'.
 import {
-  AvatarAnchorPointType,
-  AvatarAttach,
   Billboard,
   BillboardMode,
   GltfContainer,
@@ -78,6 +76,7 @@ import { game, reportProblem, type Player } from './game'
 import { addInteractions, sayNotice, type PromptAction, type PromptCandidate } from './interactPrompt'
 import { localPlayerPosition } from './playerPositions'
 import { lockTravel } from './playerControls'
+import { handAnchor } from './hand'
 import { entityWorld } from './sceneNames'
 import { CarryPrediction } from './pure/carryPrediction'
 import {
@@ -833,16 +832,9 @@ export function createItemDisplay(kindOrEntity: string | Entity, parent: Entity,
   }
 }
 
-function rightHand(avatarId?: string): Entity {
-  const anchor = engine.addEntity()
-  Transform.create(anchor, {})
-  AvatarAttach.create(anchor, { avatarId, anchorPointId: AvatarAnchorPointType.AAPT_RIGHT_HAND })
-  return anchor
-}
-
 export function equipItemDisplay(kind: string, scale = 1, avatarId?: string) {
   if (isServer() || typeof kind !== 'string' || !kind.trim() || !Number.isFinite(scale) || scale <= 0) return null
-  const anchor = rightHand(avatarId)
+  const anchor = handAnchor({ avatarId })
   const display = createItemDisplay(kind, anchor, PALM_OFFSET, scale)
   if (!display) {
     engine.removeEntity(anchor)
@@ -871,7 +863,7 @@ function lifted(at: Vec3): Vec3 {
 
 function createVisual(h: CarryHub, row: ItemRow, now: number): Visual | null {
   if (row.at === 'hand' && row.who !== undefined) {
-    const anchor = rightHand(row.who === myAddress() ? undefined : row.who)
+    const anchor = handAnchor({ avatarId: row.who === myAddress() ? undefined : row.who })
     const spec = template(h, row.kind)
     const grip = spec === null && h.looks?.has(key(row.kind)) === true ? PALM_OFFSET : HAND_OFFSET
     const look = copyLook(h, row.kind, anchor, grip, spec?.heldScale ?? 1, spec)

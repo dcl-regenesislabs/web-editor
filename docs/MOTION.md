@@ -69,6 +69,26 @@ the lock. The next W input moved the avatar 3.44 m.
 | --- | --- |
 | ![Off the rink during delivery](motion/delivery-before.jpg) | ![Stone in play after the same input](motion/delivery-after.jpg) |
 
+## Holding a tool
+
+For a held visual, use `mountHand` from `./runtime/hand` on the client. Put the
+model origin at the grip and disable its colliders. Attach once at pickup.
+
+```ts
+const release = mountHand(visual, {
+  hand: 'right',
+  position: { x: 0.03, y: 0.07, z: 0 }
+})
+```
+
+The offset is in hand space. Adjust it and the optional quaternion `rotation`
+to fit the handle. Animate wrist rotation with the clip. For a two-handed grip,
+pose the free hand on the same handle. Check grip and impact from the side.
+
+Call `release()` on cancellation, reset or exit. It restores the previous placement
+if the visual still belongs to the hand. For a throw, release first, then place
+the projectile at its launch point and let its simulation take over.
+
 ## Arena controls
 
 Choose by how input affects velocity. A steering wheel uses `drive` and `turn`. A guided character requests `target` in m/s. A rolling or sliding character uses a scene-space `move` stick every frame, including `{x:0,z:0}` when released. The stick adds acceleration and leaves sideways momentum intact. Tune `airControl` as a multiplier and `jumpGrace` and `jumpBuffer` in seconds. All three default to zero.

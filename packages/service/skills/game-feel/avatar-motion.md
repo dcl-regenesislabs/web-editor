@@ -4,8 +4,11 @@ Choose playback by what the body does, independent of theme or input.
 - The game controls travel or balance. Use movement on the player for the base stance and each maneuver.
 - The player keeps walking while acting. Use emote with upperBody:true and keep hips and legs free.
 - The whole body acts in place. Use emote, including the bend, contact and recovery.
-Time grabbing, carrying and releasing props to the hands. A moving throw needs
-a windup and follow-through. Reach the object before lifting it from the ground.
+At pickup call `const release = mountHand(visual, { hand: 'right', position, rotation })`
+from `./runtime/hand` once. Use a collider-free visual with its origin at the grip.
+Offsets are hand-local. Animate wrist `turn` as well as position through a swing.
+For two hands, anchor to one and pose the other on the same handle. Call `release()`
+on cancel, reset or before placing a projectile at the release point.
 Use an exact animation match or write the choreography yourself.
 For a new game, use `plan_game.avatarMotions` with one
 `{action, name, playback:"movement"|"emote", loop, code}` per clip. The editor

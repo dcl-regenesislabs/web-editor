@@ -223,7 +223,9 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
         'playAction("action ID","exact path",loop,upperBody) with literal strings and booleans on entry. ' +
         'Call stopAction("action ID") on release, cancellation, completion and reset. If the explorer interrupted a held loop, ' +
         'pass true as the fifth playAction argument once on re-entry. The helper owns triggerSceneEmote ' +
-        'and sets AvatarMask.AM_UPPER_BODY for upperBody:true. Coordinate contact, tool, sound and result from gameplay state.')
+        'and sets AvatarMask.AM_UPPER_BODY for upperBody:true. Coordinate contact, tool, sound and result from gameplay state. ' +
+        'Attach held visuals once with const release=mountHand(visual,{hand:"right",position,rotation}) from ./runtime/hand. ' +
+        'Use hand-local offsets. Call release() on drop, cancel and reset.')
     }
   }
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')

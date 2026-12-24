@@ -474,6 +474,8 @@ When a hand target is unreachable, the editor suggests a reachable point for
 each affected wrist key. For stationary interactions the client can use
 `lockTravel()` from `./runtime/playerControls`. Keep its release function for
 cancel, reset and exit. Other active holds stay in force.
+For a held object, use `mountHand(visual, grip)` from `./runtime/hand` to follow
+the avatar's animated wrist. Release it before returning or throwing the object.
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.
 After a plan fails schema validation, the assistant can retry just the

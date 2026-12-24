@@ -50,6 +50,7 @@ Rules for modules in this folder:
 | Module | What it owns |
 |---|---|
 | `avatarAction` | Start, resume and stop the local player’s action emotes in order |
+| `hand` | Mount a visual on either animated hand and restore its placement on release |
 | `playerControls` | Hold the local avatar in place during an interaction. Overlapping holds release independently. |
 | `emoteResult` | Handle missing mobile emote replies for custom actions and Work Stations |
 | `ride` | Convert scene heading and lean for Bevy AvatarMovement and mount rigid gear at the player’s feet |

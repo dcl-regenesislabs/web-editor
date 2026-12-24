@@ -835,6 +835,7 @@ it('resolves a catalog action before script writing', async () => {
   expect(events).toEqual(['editor:chop', 'write'])
   expect(turn.moduleBriefs[0]).toContain(path)
   expect(turn.moduleBriefs[0]).toContain('avatarAction.ts')
+  expect(turn.moduleBriefs[0]).toContain('mountHand(visual')
   expect(recordedDesign(turn.snapshot)?.text).toContain(path)
   const edit = { ...DESIGN, bindings: plan.bindings, look: 'Enamel' }
   const revised = await gameTurn([...asks([['plan_game', edit], ['build', {}]]), fauxAssistantMessage('Updated.')], (tool, args) => {
