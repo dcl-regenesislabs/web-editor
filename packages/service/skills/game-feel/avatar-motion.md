@@ -96,3 +96,33 @@ and turn state. Keep equipment aligned to the player. On exit and reset stop wri
 and call AvatarMovement.deleteFrom(engine.PlayerEntity). Keep ordinary movement available
 for clients without this support. Check bindings in code. Generating a clip alone cannot
 establish hand contact, game playback or cross-client support.
+
+## On an NPC
+
+The same clip plays on an `AvatarShape`. Bake it with `buildModel` and `avatar:true`
+(`plan_game.avatarMotions` is for the player's actions), set its path as
+`expressionTriggerId` and raise `expressionTriggerTimestamp` to play it again. See npcs/SKILL.md for looks.
+
+A generated clip plays once on an NPC, even with loop:true. Built-in dances such as `dance`
+loop by themselves. To sustain your own, write whole cycles plus about 0.6 s of the next one,
+with loop:false, and play it again when the whole cycles end. The pose matches there, so no
+cut shows. Waiting for the last frame can leave the NPC standing still on phones.
+
+```ts
+const CYCLE = 4.8 // the clip lasts 5.4 s
+let since = 0
+function dance(npc: Entity, src: string) {
+  const shape = AvatarShape.getMutable(npc)
+  shape.expressionTriggerId = src
+  shape.expressionTriggerTimestamp = (shape.expressionTriggerTimestamp ?? 0) + 1
+}
+// after the first dance(npc, src), in update(dt)
+since += dt
+if (since >= CYCLE) { since -= CYCLE; dance(npc, src) }
+```
+
+Keep one timer per NPC and start them apart so a group is not in step. To change dance call
+it with the other path and set since to 0. For clicks put the collider on a child entity at
+body height, e.g. position y 0.95 and scale [0.9,1.9,0.9], with ColliderLayer.CL_POINTER.
+An accessory worn as a wearable shows on web and phones. One held by AvatarAttach with the
+NPC's avatarId shows on web, not yet on phones.

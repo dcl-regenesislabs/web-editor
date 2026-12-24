@@ -73,6 +73,15 @@ required target that the avatar can cover, plan a nearby action button
 alongside tapping. Route both through one action. Preserve hidden clues
 and challenges that depend on aiming.
 
+## People
+
+For human characters (dancers, vendors, guards, a crowd, an audience) it
+probably makes sense to use AvatarShape dressed in wearables, with emotes
+for what they do. Models probably make sense for what an avatar cannot be:
+creatures, robots, statues, or a body or style the creator describes that
+wearables do not give. Read npcs/SKILL.md for AvatarShape and
+game-feel/avatar-motion.md, "On an NPC", for dances and gestures of their own.
+
 ## Avatar
 
 Keep the player's avatar and wearables unless asked otherwise. Bind every
