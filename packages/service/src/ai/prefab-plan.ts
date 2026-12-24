@@ -61,7 +61,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
     collisions: Type.Optional(COLLISIONS), detail: modelDetail, referenceImage: modelReference, ...modelMotion
   }, { additionalProperties: false }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS,
-    description: 'Start build_models alongside modules for ready NEW visuals, including the setting visible behind the action. Use exact target names, positions and briefs with dimensions, silhouette, surface finish and moving parts. Writers share look, place and firstTenSeconds. Use placePrefab for new behaviors with known params. Give distinct playable structures their own geometry. Reserve also for identical copies. Use further batches as needed. At most 200 new targets in all, copies included. Omit for edits.'
+    description: 'Start build_models alongside modules for ready NEW visuals, including the setting visible behind the action. Use exact target names, positions and briefs with dimensions, silhouette, surface finish and moving parts. Writers share look, place and firstTenSeconds. Use placePrefab for new behaviors with known params. For people it probably makes sense to use AvatarShape from a module, with their looks in modules.contract, instead of a model here. Give distinct playable structures their own geometry. Reserve also for identical copies. Use further batches as needed. At most 200 new targets in all, copies included. Omit for edits.'
   })),
   parts: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
     minItems: 1, maxItems: 24,

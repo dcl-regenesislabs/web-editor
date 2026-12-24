@@ -109,20 +109,22 @@ with loop:false, and play it again when the whole cycles end. The pose matches t
 cut shows. Waiting for the last frame can leave the NPC standing still on phones.
 
 ```ts
-const CYCLE = 4.8 // the clip lasts 5.4 s
-let since = 0
-function dance(npc: Entity, src: string) {
+// cycle: the seconds of whole cycles in that clip, e.g. 4.8 of a clip that lasts 5.4
+const dancers = new Map<Entity, { src: string; cycle: number; since: number }>()
+function dance(npc: Entity, src: string, cycle: number, since = 0) {
+  dancers.set(npc, { src, cycle, since })
   const shape = AvatarShape.getMutable(npc)
   shape.expressionTriggerId = src
   shape.expressionTriggerTimestamp = (shape.expressionTriggerTimestamp ?? 0) + 1
 }
-// after the first dance(npc, src), in update(dt)
-since += dt
-if (since >= CYCLE) { since -= CYCLE; dance(npc, src) }
+// in update(dt)
+for (const [npc, d] of dancers) {
+  d.since += dt
+  if (d.since >= d.cycle) dance(npc, d.src, d.cycle, d.since - d.cycle)
+}
 ```
 
-Keep one timer per NPC and start them apart so a group is not in step. To change dance call
-it with the other path and set since to 0. For clicks put the collider on a child entity at
-body height, e.g. position y 0.95 and scale [0.9,1.9,0.9], with ColliderLayer.CL_POINTER.
+Start each NPC's first dance at a different moment so a group is not in step. To change dance
+call it with the other path and that clip's own cycle. For clicks see npcs/SKILL.md, Option A.
 An accessory worn as a wearable shows on web and phones. One held by AvatarAttach with the
 NPC's avatarId shows on web, not yet on phones.

@@ -68,7 +68,8 @@ narrows or retires a rule.
 
 ## Local edits to the bundle
 
-The bundled SDK guidance adapts seven upstream testing instructions for edit-mode generation.
+The bundled SDK guidance adapts seven upstream testing instructions for edit-mode generation, and
+corrects one recipe (the last row).
 Regenerating the bundle restores the upstream wording: re-apply these as exact replacements in the JSON
 text, without re-serialising the file. The desktop app downloads the upstream skills and never sees them.
 
@@ -81,6 +82,7 @@ text, without re-serialising the file. The desktop app downloads the upstream sk
 | `npcs/SKILL.md` | "… walk up to the NPC in the Explorer and check it patrols, notices and gives up as designed." | "… whether the NPC patrols, notices and gives up as designed shows only when a player walks up to it in the Explorer." |
 | `npcs/references/avatar-shape-npcs.md` | "Verify the seam in-world; the retrigger has not been checked for visible snapping." | "The seam is unverified: the retrigger has not been checked for visible snapping." |
 | `npcs/references/avatar-shape-npcs.md` | "Owner reports, not source-verified. Confirm in-world before designing around them." | "Owner reports, not source-verified: treat them as unconfirmed when designing around them." |
+| `npcs/SKILL.md`, Option A | "Attach an invisible collider to the same entity …", with `MeshCollider.setCylinder(npc)` and `onPointerDown({ entity: npc … })` | The collider and the handler go on a child entity at body height: on the NPC it is centred on the feet, and a click on the body misses it. |
 
 ## Visual workflow
 
