@@ -11,6 +11,8 @@ import { createOperations } from '../ai/operations.ts'
 import type { Operations, OperationsSnapshot, UserActivity } from '../ai/operations.ts'
 import { DISABLED_QUOTA } from '../ai/quota.ts'
 import type { QuotaView } from '../ai/quota.ts'
+import { NO_MEDIA_PLAN } from '../ai/media-plan.ts'
+import type { MediaPlanView } from '../ai/media-plan.ts'
 import { createRateLimiter } from '../config.ts'
 import { createAccessVerifier } from './access.ts'
 import type { PoolStatus } from '../pool/pool.ts'
@@ -33,6 +35,8 @@ export interface AdminStatus extends Omit<OperationsSnapshot, 'users'> {
   now: string
   version: string | null
   quota: QuotaView
+  /** The ChatGPT plan images and sounds run on. */
+  mediaPlan: MediaPlanView
   /** The Claude and Codex accounts turns go to, each provider's in the order they are tried. */
   accounts: AccountView[]
   /** The model every turn runs on; null while the assistant is off. */
@@ -128,6 +132,7 @@ export function createAdminComponent({ logs }: { logs: ILoggerComponent }, optio
   historyUrl?: string
   operations?: Operations
   quota?: () => QuotaView
+  mediaPlan?: () => MediaPlanView
   telemetry?: () => DeliveryHealth
   allowance?: (wallet: string) => Promise<Allowance>
   pool?: () => Promise<PoolStatus>
@@ -173,6 +178,7 @@ export function createAdminComponent({ logs }: { logs: ILoggerComponent }, optio
       now: new Date().toISOString(),
       version: options.version ?? null,
       quota: options.quota?.() ?? DISABLED_QUOTA,
+      mediaPlan: options.mediaPlan?.() ?? NO_MEDIA_PLAN,
       accounts: await options.accounts?.list() ?? [],
       model: options.models === undefined ? null : {
         current: options.models.current(), configured: options.models.configured, pinned: options.models.pinned(),

@@ -281,6 +281,16 @@ components; see the [service README](../packages/service/README.md).
   and those pieces stay the kit's own. Each drawing
   counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 30 per wallet, 0 turns the tool off), apart from
   thumbnails.
+- `make_sounds` (runs on the service, where the image sign-in may use ChatGPT's Sound tool): up to 6 effects, ambience
+  loops or instrumental tracks a call, made three at a time, for what the library lacks or when the creator asks for sounds of their own.
+  The service calls the tool on ChatGPT's MCP server for apps (`src/ai/sounds.ts`; it is not in OpenAI's API), then
+  cuts the silence, closes the loops, levels each to the library's loudness and encodes it as mp3
+  (`src/ai/sound-file.ts`; effects and ambience mono, music stereo). The browser saves it as
+  `assets/audio/generated/<name>.mp3`, or `<name>-2.mp3` when that is taken, so code playing the old one still works.
+  At most 10 s for an effect, 30 s for ambience and 60 s for music. The assistant never hears the result and asks
+  the creator to listen. Each sound counts against `ASSISTANT_SOUNDS_PER_DAY` (default 30 per wallet, 0 turns the
+  tool off) and sends a `sound_generated` event; `/admin/` shows how many were made, the minutes of audio, and what
+  the ChatGPT plan's week went to by model (ChatGPT brings that up to date about once a day).
   There is no shell, package installation, deletion or publishing tool.
 - `plan_game` records an editable design. The [game design skill](../packages/service/skills/game-design/SKILL.md)
   guides the coordinator. Supply exact targets, actions, producers and outcomes in `bindings`.

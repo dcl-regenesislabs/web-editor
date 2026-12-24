@@ -39,7 +39,8 @@ entry point runs the agent loop and sends tool requests back to the browser; pro
 files stay in the browser's working copy. No shell or server workspace is exposed
 to the model. Setup and validation: [Web assistant](../../docs/WEB-ASSISTANT.md).
 
-Scene thumbnails come from an image model on a separate ChatGPT sign-in. Create its session file
+Scene thumbnails, drawn UI styles and made sounds come from ChatGPT's image and sound models, on a separate ChatGPT sign-in
+with a paid plan. Create its session file
 once on a machine with a browser, copy it to the server outside `STORAGE_DIR` with mode 0600,
 and set `AI_IMAGE_AUTH_PATH` to it; the service refreshes it in place:
 
@@ -47,6 +48,9 @@ and set `AI_IMAGE_AUTH_PATH` to it; the service refreshes it in place:
 npm run -w @dcl-editor/service image-login -- --out ~/image-auth.json
 scp ~/image-auth.json server:/secrets/image-auth.json && ssh server chmod 600 /secrets/image-auth.json
 ```
+
+A session file from before `make_sounds` existed lacks the scopes ChatGPT's Sound tool asks for: the service logs a
+warning at start and leaves that tool out until `image-login` runs again. Images keep working meanwhile.
 
 The assistant includes the pinned [Decentraland SDK skills library](skills/README.md)
 as a read-only component. It advertises the topic catalog and loads guidance on demand
@@ -329,6 +333,7 @@ block and directory overhead when sizing the volume; logical byte limits are not
 | `AI_IMAGE_AUTH_PATH` | none | ChatGPT (Codex) OAuth session file for the image model behind `make_thumbnail` (`--ai-image-auth`); must be outside `STORAGE_DIR` in production. Unset, the assistant says thumbnails are unavailable |
 | `ASSISTANT_IMAGES_PER_DAY` | 10 | thumbnail images per wallet per UTC day, counted in `image-usage/` beside that file |
 | `ASSISTANT_UI_STYLES_PER_DAY` | 30 | UI style drawings (`draw_ui_style`, up to 3 for one style) per wallet per UTC day, counted in `ui-style-usage/` beside that file. 0 leaves the assistant without the tool; it also needs `AI_IMAGE_AUTH_PATH` |
+| `ASSISTANT_SOUNDS_PER_DAY` | 30 | sounds (`make_sounds`, up to 6 a call) per wallet per UTC day, counted in `sound-usage/` beside that file, failed ones included. 0 leaves the assistant without the tool; it also needs `AI_IMAGE_AUTH_PATH` |
 | `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD` | none: `/admin/` answers 404 | set both to serve the [operations dashboard](#operations-dashboard-and-telemetry): the Access team slug and the dashboard application's audience tag |
 | `ADMIN_LOCAL` | none | `1` serves `/admin/` without sign-in; only on a loopback `HTTP_SERVER_HOST` outside production |
 | `ASSISTANT_SESSION_LOG` | `0` | `1` keeps every assistant session **in plaintext** in `sessions/` beside the credential, readable on [`/admin/`](#recorded-sessions); for development deployments whose users know their sessions are studied |
@@ -504,7 +509,8 @@ Every event is `Assistant Operation` with an `action` and flat properties, typed
 | `turn_finished` | `turn_id`, `session_id`, `model` (as the provider answered), `outcome` (`completed`, `failed`, `cancelled`, `disconnected`, `timed_out`), `duration_ms`, `tool_calls`, `failed_tool_calls`, `builds`, `failed_builds`, `model_calls`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `usage_complete`, `estimated_api_cost_usd` |
 | `turn_rejected` | `reason` (`invalid`, `busy`, `limited`, `allowance`, `unavailable`) |
 | `image_generated` | `ok` (thumbnails; separate from turn tokens) |
-| `capacity_snapshot` | every 5 minutes: `sessions`, `running_turns`, `quota_state` (`disabled`, `unavailable`, `ok`), `quota_five_hour_percent`, `quota_seven_day_percent` |
+| `sound_generated` | `ok`, `kind` (`effect`, `ambience`, `music`), `seconds` (of audio asked for), `duration_ms` (what the sound model took) |
+| `capacity_snapshot` | every 5 minutes: `sessions`, `running_turns`, `quota_state` (`disabled`, `unavailable`, `ok`), `quota_five_hour_percent`, `quota_seven_day_percent`, `media_quota_week_percent` (the ChatGPT plan images and sounds run on) |
 
 - `outcome: completed` means the assistant finished; whether its tools and builds worked is in the
   tool counts.

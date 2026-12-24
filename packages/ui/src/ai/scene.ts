@@ -46,9 +46,8 @@ import { ignoreModelScripts, modelSource } from './model-source'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
-import { soundBytes } from './library-bytes'
 import { prepareModelExport, saveModelFiles } from './model-delivery'
-import { SOUND_KINDS, findSounds, isSoundKind, isSoundName, soundInfo, soundProjectPath } from '../sounds'
+import { SOUND_KINDS, findSounds, isSoundKind } from '../sounds'
 import { sceneBudget, sceneTextures, storedModelHeight } from '../scene-budget'
 import { isFlatModel, searchModels } from './model-search'
 import { ICON_DIR, iconCredit, iconCredits, iconPath, iconSvg, loadIconIndex, searchIcons, type IconIndex } from './icon-library'
@@ -63,6 +62,7 @@ import { sceneOutline } from './roster'
 import { refreshSceneChecks } from '../features/editor/scene-check-context'
 import { materialsGrowthWarning } from '../features/editor/scene-check-budget'
 import { isPictureRequest, pictureRequest } from './picture-requests'
+import { addSound, saveSound } from './sound-requests'
 import { deleteSpareFiles, deploySize } from '../deploy-files'
 
 function entity(ref: unknown): string {
@@ -352,14 +352,8 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       ...(mapped ? {} : { mapped, note: 'The file is saved; the running scene shows it after the next build.' })
     }
   }
-  if (request.type === 'addSound') {
-    if (!isSoundName(request.name)) throw new Error('addSound needs the name of a library sound. findSounds lists them.')
-    const path = soundProjectPath(request.name)
-    if (!(await dataLayerListFiles()).includes(path)) await dataLayerSaveFileBytes(path, await soundBytes(request.name))
-    const mapped = await ensureContentMapped(path)
-    const { durationSeconds, loop } = soundInfo(request.name)
-    return { path, durationSeconds, loop, ...(mapped ? {} : { mapped, note: 'The file is saved; the running scene plays it after the next build.' }) }
-  }
+  if (request.type === 'addSound') return addSound(request.name)
+  if (request.type === 'saveSound') return saveSound(request, signal)
   if (request.type === 'placeModel') {
     checkModelTarget(request)
     if (typeof request.id !== 'string') throw new Error('placeModel needs the id of a findModels result.')

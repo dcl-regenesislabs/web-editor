@@ -7,7 +7,8 @@ if (!values.out) {
   process.exit(2)
 }
 
-// the ChatGPT (Codex) sign-in the image model runs on, kept apart from the chat model's session
-if (await oauthLogin('openai-codex', values.out)) {
+// the ChatGPT (Codex) sign-in the image and sound models run on, kept apart from the chat model's session;
+// Codex asks for the connector scopes too, and the Sound tool refuses a session without them
+if (await oauthLogin('openai-codex', values.out, ['api.connectors.read', 'api.connectors.invoke'])) {
   console.log(`ChatGPT session saved to ${values.out}. Copy it to the server outside STORAGE_DIR and set AI_IMAGE_AUTH_PATH to it.`)
 } else process.exitCode = 1

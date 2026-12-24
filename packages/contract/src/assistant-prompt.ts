@@ -316,7 +316,8 @@ scene_request accepts one request:
   AudioSource.playSound(entity, path) at each event, which restarts it (playing:true again does not). A loop goes
   on the entity it belongs to with loop:true, playing:true, volume 0.3–0.5; global:true for HUD and game-flow
   sounds. Never trigger a sound from every update(). Every player action and game event gets its sound, unasked:
-  read game-sounds/SKILL.md when building a game or an interaction. If none fits, use the closest and say so.
+  read game-sounds/SKILL.md when building a game or an interaction. If none fits, make one with make_sounds when you have that tool,
+  otherwise use the closest and say so.
 - {type:"attachScript",script:"src/scripts/Door.ts",to:"Door"}
 - {type:"setParams",to:"Door",params:{speed:2}}
   Entity parameters accept a unique scene name or an existing entity ID; 0 clears the reference. A setting that takes a
