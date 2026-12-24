@@ -79,8 +79,9 @@ Decide how the game sounds along with how it looks. What does the place sound
 like when nobody acts? Which music fits each part of the session, such as
 waiting, playing and the end, and where does silence say more? Give each action
 in bindings.actions a sound of its own at the moment of contact, and a loss a
-different one from a win. Take common sounds from the library and make the ones
-that give this game its character. As many as the game needs, none as filler.
+different one from a win. Take common sounds from the library, and where a sound
+model is available make the ones that give this game its character. As many as
+the game needs, none as filler.
 
 ## People
 

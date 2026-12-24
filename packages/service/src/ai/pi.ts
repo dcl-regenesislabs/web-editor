@@ -206,6 +206,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const descriptions: Record<BrowserToolName, string> = EDITOR_TOOL_DESCRIPTIONS
       const review = gameReview()
       let design = recordedDesign(restore ?? [])
+      // the paths of the game's planned sounds, for its writers: every plan and revision writes the design's text anew
+      let playable = ''
       // the creator's message of the turn, for the log of what creatorScope quotes
       let request = ''
       let intent = turnIntent()
@@ -425,7 +427,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const resolved = resolvedPlan === args ? planned : designOf(resolvedPlan)!
           review.plan()
           intent.accept()
-          design = matches ? { ...resolved, text: resolved.text + matches } : resolved
+          if (newGame) playable = ''
+          design = { ...resolved, text: resolved.text + matches + playable }
           const palette = readPalette(args.palette)
           const direction = readDirection(args.direction)
           if (palette) colors.palette = palette
@@ -435,6 +438,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (audio !== undefined) {
             const started = await sounds.plan(audio, signal)
             next += '\n' + started.text
+            playable += started.playable
             design = { ...design, text: design.text + started.playable }
           }
           if (jobs !== undefined) {

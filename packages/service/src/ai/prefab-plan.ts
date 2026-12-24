@@ -9,11 +9,12 @@ import { withWorkMotion } from './plan-motion.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
-const planDescription = (jobs: string) => GAME_PLAN_DESCRIPTION +
-  ` For a new build include ${jobs} together. Explain missing jobs in defer. Omit jobs for planning or edits.`
-export const PART_PLAN_DESCRIPTION = planDescription('world, modules and models')
+const planDescription = (jobs: string, missing: string) => GAME_PLAN_DESCRIPTION +
+  ` For a new build include ${jobs} together. Explain missing ${missing} in defer. Omit jobs for planning or edits.`
+export const PART_PLAN_DESCRIPTION = planDescription('world, modules and models', 'jobs')
 /** Of a turn that can make sounds. */
-export const SOUND_PLAN_DESCRIPTION = planDescription('world, modules, models and sounds')
+export const SOUND_PLAN_DESCRIPTION = planDescription('world, modules, models and sounds', 'modules or models') +
+  ' Leave sounds out only when the library has every sound the game needs.'
 
 export const MAX_MODEL_BUILDS = 16
 export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))

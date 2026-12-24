@@ -897,6 +897,24 @@ it('starts the sounds of a game plan with its modules, whose writers read their 
   expect(without.sounds).toEqual(['build'])
 })
 
+it('hands the paths of planned sounds to modules written after the design was revised', async () => {
+  const sounds = [{ name: 'bell', kind: 'effect', description: 'A brass bell struck once', seconds: 1 }]
+  const modules = { contract: 'Use Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
+  const turn = await gameTurn([...newGame([
+    ['plan_game', { ...DESIGN, sounds, defer: { models: 'Use existing art', modules: 'Waits for the look' } }],
+    ['plan_game', { revise: designOf(DESIGN)!.revision!, look: 'Enamel and copper' }], ['write_modules', modules], ['build', {}]
+  ]), fauxAssistantMessage('Done.')], (tool, args) => {
+    const request = object(args.request) ? args.request : {}
+    if (request.type === 'soundPaths') return JSON.stringify({ paths: ['assets/audio/generated/bell-2.mp3'] })
+    if (request.type === 'saveSound') return JSON.stringify({ path: request.path })
+    return tool === 'write_file' ? JSON.stringify({ created: true }) : answered(tool, args)
+  }, [], undefined, 'Make a cooking game.', undefined, { ...createWalletImages(undefined, undefined, 0),
+    sounds: { refusal: async () => null, generate: async () => wav(1, tone) } })
+  expect(turn.errors).toEqual([])
+  expect(turn.moduleBriefs).toEqual([expect.stringContaining('Enamel and copper')])
+  expect(turn.moduleBriefs[0]).toContain('assets/audio/generated/bell-2.mp3 (effect): A brass bell struck once')
+})
+
 it('resolves a catalog action before script writing', async () => {
   const path = 'animations/Chop_emote.glb'
   const job = { action: 'chop', name: 'Slice', playback: 'emote', loop: true, ref: 'editor:chop' }
