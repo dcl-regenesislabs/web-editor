@@ -6,6 +6,10 @@ the photograph; a dark tint multiplies it and can hide detail. Their normal map
 adds relief; it does not change the silhouette. Put geometry into the visible
 outline, openings, rims and joints, and surface detail into textures.
 
+For stylized masonry, use the same `mat('#976f58', 'stone', '#d8ba96')` on
+neighbouring `box` blocks. Each block samples a different patch at one tile per
+metre. Choose a nearby accent for subtle mineral veins.
+
 A colored enamel band and a painted motif can use one material when their surface finish matches.
 Create `const paint = addons.palette(['#b34834', '#28695f'], { roughness: 0.55, metalness: 0 })`.
 Build each part with `new THREE.Mesh(paint.swatch(geometry, index), paint.material)`.

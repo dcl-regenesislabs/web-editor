@@ -15,6 +15,21 @@ it('keeps flat panels and large radii unchanged', () => {
   expect(bevelBox(2, 1, 1, 0.4)).toBeInstanceOf(RoundedBoxGeometry)
 })
 
+it('keeps stone at one tile per metre on different sized blocks', () => {
+  for (const width of [0.5, 2]) for (const r of [0, 0.02, 0.09]) {
+    const box = bevelBox(width, 0.4, 0.3, r, 'stone')
+    const p = box.getAttribute('position'), uv = box.getAttribute('uv')
+    let edges = 0
+    for (let i = 1; i < p.count; i++) {
+      const dx = Math.abs(p.getX(i) - p.getX(i - 1))
+      if (dx < width / 2 || p.getY(i) !== p.getY(i - 1) || p.getZ(i) !== p.getZ(i - 1)) continue
+      expect(Math.hypot(uv.getX(i) - uv.getX(i - 1), uv.getY(i) - uv.getY(i - 1))).toBeCloseTo(dx, 4)
+      edges++
+    }
+    expect(edges).toBeGreaterThan(2)
+  }
+})
+
 it('seals the chamfers with outward triangles and uniform texture density', () => {
   const box = bevelBox(4, 1, 2, 0.016)
   box.computeBoundingBox()
