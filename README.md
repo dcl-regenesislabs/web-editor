@@ -230,7 +230,9 @@ and specify matching finishes and texture scale across the scene.
 For physical actions the assistant plans movement or gestures for your own
 Decentraland avatar, so your wearables can stay visible. Equipment is modeled
 separately. Games with a continuous track can share distances, slopes and
-turns between the road, the players and the camera. [Arena controls](docs/MOTION.md#arena-controls)
+turns between the road, the players and the camera. [Timed travel](docs/MOTION.md#timed-travel)
+lets scripted objects carry speed through a turn or brake to a stop on cue.
+[Arena controls](docs/MOTION.md#arena-controls)
 support free movement, translating and rotating barriers, group framing and custom physics.
 Courses can have open edges, tapered rails and gaps. A width of zero removes
 both the floor and rails. For stationary countdowns
@@ -238,8 +240,8 @@ and results, `pilot.update(dt, { hold: true })` keeps control of the avatar and 
 The shared results screen fits longer score headlines across two lines when needed.
 The assistant is asked to run
 unranked solo controls and opponents locally and verify shared results on the server.
-Run `npm test -- motion-games playable-course` for 20 scripted physics trials
-and checks for moving flippers, bridge edges and jump landings.
+Run `npm test -- motion-games playable-course timed-travel` for 20 scripted physics trials
+and checks for moving flippers, bridge edges, jump landings and timed arrivals.
 If the assistant asks you to reload an older tab, reopen the editor before building custom terrain.
 It checks the build and scene in edit mode. Play and phone previews stay under your control.
 Parcel changes load the new preview during the same turn, so it can keep building.

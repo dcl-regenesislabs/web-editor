@@ -400,6 +400,34 @@ collision. In the model script use `addons.makeCourse(addons.sceneDesign.course)
 Sample the same width at both edges and split the mesh at gaps. Existing point-only
 courses with a separate width function still work.
 
+## Timed travel
+
+Use `makeTravel` when the game sets a travel time. For a vehicle steered
+by the player, use the movement controller above. Build the route once.
+
+```ts
+import { makeCourse } from './runtime/pure/course'
+import { makeTravel } from './runtime/pure/travel'
+
+const track = makeCourse([[0, 0, 9], [0, 0, 7], [4, 0, 6], [7, 0, 6]])
+const leg = makeTravel(track.length, 1.4, { startSpeed: 2.5 })
+
+function sample(elapsedSeconds: number) {
+  const frame = leg(elapsedSeconds)
+  return { ...frame, pose: track.at(frame.distance) }
+}
+```
+
+Pass time since the turn began. Use the same pose for the object and its
+collider. For a lift or straight path, apply the distance along its axis.
+Speeds are in metres per second. Both ends default to rest. To keep moving,
+match `endSpeed` to the next leg's `startSpeed` and align their tangents.
+When `done` becomes true, start the next leg at `overflow` seconds to keep
+the part of the frame beyond the boundary. Reset elapsed time for replay.
+
+Run `npm test -- timed-travel` to check a cart taking both forks at seven
+approach speeds and 30, 60 and 120 fps, plus a four-second lantern crossing.
+
 ## Wheeled movement
 
 Use a positive `tune.turnRadius` to steer by distance travelled. The default of zero keeps the existing turn rate controls. Use the same track for the road mesh and the controller.
