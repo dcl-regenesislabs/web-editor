@@ -66,6 +66,29 @@ it('plays only on a client and deduplicates held work until release', async () =
   expect(sdk.stop).toHaveBeenCalledTimes(1)
 })
 
+it('switches from grip to pull and back without showing the resting arms between clips', async () => {
+  await playAction('grip', 'hold', true)
+  await playAction('pull', 'right', false)
+  await playAction('grip', 'hold', true)
+  expect(sdk.start.mock.calls.map(([clip]) => clip.src)).toEqual(['hold','right','hold'])
+  expect(sdk.stop).not.toHaveBeenCalled()
+  await stopAction('pull')
+  expect(sdk.stop).not.toHaveBeenCalled()
+  await stopAction('grip')
+  expect(sdk.stop).toHaveBeenCalledOnce()
+})
+
+it('clears the previous loop when a replacement fails or changes masks', async () => {
+  await playAction('grip', 'hold', true)
+  sdk.start.mockResolvedValueOnce({ success: false })
+  await playAction('pull', 'missing', false)
+  expect(sdk.stop).toHaveBeenCalledOnce()
+  await playAction('grip', 'hold', true, true)
+  await playAction('pull', 'right', false)
+  expect(sdk.stop).toHaveBeenCalledTimes(2)
+  await stopAction('pull')
+})
+
 it('serializes a late stop before a new upper-body gesture and skips cancelled starts', async () => {
   await playAction('fish', 'reel', true)
   let complete!: (value: { success: boolean }) => void

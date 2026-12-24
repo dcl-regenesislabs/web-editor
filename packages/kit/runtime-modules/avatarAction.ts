@@ -9,23 +9,29 @@ let desired: Clip | undefined
 let playing: Clip | undefined
 let pending = Promise.resolve()
 
+async function stopPlaying() {
+  if (!playing) return
+  const result = await stopEmote({})
+  if (!emoteAccepted(result)) throw Error('Could not stop ' + playing.action)
+  playing = undefined
+}
+
 // Serialize SDK requests so a late stop cannot cancel a resumed action.
 function request(clip?: Clip) {
   desired = clip
   pending = pending.then(async () => {
     if (desired !== clip) return
-    if (playing) {
-      const result = await stopEmote({})
-      if (!emoteAccepted(result)) throw Error('Could not stop ' + playing.action)
-      playing = undefined
-    }
+    // Stopping between clips in the same slot briefly drops the hands to idle.
+    if (playing && (!clip || clip.upperBody !== playing.upperBody || clip.src === playing.src)) await stopPlaying()
     if (!clip || desired !== clip) return
     const { src, loop, upperBody } = clip
-    const result = await triggerSceneEmote({ src, loop, ...(upperBody ? { mask: AvatarMask.AM_UPPER_BODY } : {}) })
-    if (emoteAccepted(result)) playing = clip
-    else {
-      if (desired === clip) desired = undefined
-      console.log('[avatarAction] Could not play ' + src)
+    try {
+      const result = await triggerSceneEmote({ src, loop, ...(upperBody ? { mask: AvatarMask.AM_UPPER_BODY } : {}) })
+      if (!emoteAccepted(result)) throw Error('Could not play ' + src)
+      playing = clip
+    } catch (error) {
+      if (desired === clip) await stopPlaying()
+      throw error
     }
   }).catch((error: unknown) => {
     if (desired === clip) desired = undefined
