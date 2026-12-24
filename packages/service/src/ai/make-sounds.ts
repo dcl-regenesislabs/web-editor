@@ -8,7 +8,6 @@ import type { WalletUsage } from './usage.ts'
 
 /** Sounds a wallet gets a day: a game or two with sounds of their own, on top of the library's. */
 export const DEFAULT_SOUNDS_PER_DAY = 30
-const MAX_SOUNDS = 12
 const AT_ONCE = 6
 /** Longest clip of each kind: what a scene needs, and what its deploy size can take. */
 const MAX_SECONDS: Record<GeneratedSoundKind, number> = { effect: 10, ambience: 30, music: 60 }
@@ -71,7 +70,7 @@ interface SoundBrief { name: string; kind: GeneratedSoundKind; description: stri
 
 function briefsOf(args: unknown): SoundBrief[] {
   const list = object(args) && Array.isArray(args.sounds) ? args.sounds : []
-  if (list.length === 0 || list.length > MAX_SOUNDS) throw new Error(`make_sounds takes 1 to ${MAX_SOUNDS} sounds.`)
+  if (list.length === 0) throw new Error('make_sounds needs at least one sound.')
   const briefs = list.map(briefOf)
   if (new Set(briefs.map((brief) => brief.name)).size !== briefs.length) throw new Error('Each sound needs a name of its own.')
   return briefs
@@ -210,8 +209,8 @@ export function backgroundSounds(call: BrowserCall, sounds: WalletSounds | undef
 function makeSoundsTool(start: (args: unknown, signal: AbortSignal | undefined) => Promise<Said>): ToolDefinition {
   return {
     name: 'make_sounds', label: 'Make sounds',
-    description: `Make new sounds with a sound model: effects, ambience loops and instrumental background music, saved as mp3 in assets/audio/generated/. Takes up to ${MAX_SOUNDS} a call and answers with their paths at once, ` +
-      'while they are made in the background (10 to 60 seconds): ask for all you need in one call, early, before you write the code that plays them. ' +
+    description: 'Make new sounds with a sound model: effects, ambience loops and instrumental background music, saved as mp3 in assets/audio/generated/. Answers with their paths at once, ' +
+      'while they are made in the background (10 to 60 seconds): ask early and in one call, for as many as the scene needs and none as filler, before you write the code that plays them. ' +
       'The library comes first: its sounds are instant and free, so call this only when findSounds has nothing that fits, or the creator ' +
       'asks for a sound or music of their own. Not for speech, singing, an existing song or an artist\'s style. A name that is taken gets a new number: ' +
       'use the path in the answer. To change a sound, make it again with a better description, and only when the creator asks.',
@@ -222,7 +221,7 @@ function makeSoundsTool(start: (args: unknown, signal: AbortSignal | undefined) 
         description: Type.String({ maxLength: 1000, description: 'What is heard, in concrete terms: the source and its material, what happens in order, how close, the room. For music: mood, tempo in BPM, ' +
           'instruments. Say what it must not sound like when it could be mistaken (a cannon: an explosive boom, no whoosh, no impact)' }),
         seconds: Type.Number({ description: `Length: effects 1 to 4 (at most ${MAX_SECONDS.effect}), ambience 15 to ${MAX_SECONDS.ambience}, music 30 to ${MAX_SECONDS.music}` })
-      }), { minItems: 1, maxItems: MAX_SOUNDS }),
+      }), { minItems: 1 }),
       label: Type.Optional(Type.String({ description: 'What you are doing now, for the creator, at most six words' }))
     }),
     execute: (_id, args, signal) => start(args, signal)

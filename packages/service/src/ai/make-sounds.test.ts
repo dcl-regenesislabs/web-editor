@@ -102,7 +102,7 @@ describe('make_sounds', () => {
     expect(jobs.takeReport()).toBeUndefined()
   })
 
-  it('makes six at a time across calls, and keeps each kind to its longest length', async () => {
+  it('takes as many as are asked for, makes six at a time across calls, and keeps each kind to its longest length', async () => {
     const { generate, jobs, start } = setup()
     let running = 0
     let most = 0
@@ -112,12 +112,12 @@ describe('make_sounds', () => {
       running--
       return wav(1, tone)
     })
-    await start(names(9).map((sound) => ({ ...sound, kind: 'music', seconds: 900 })))
+    await start(names(19).map((sound) => ({ ...sound, kind: 'music', seconds: 900 })))
     await start([brief('late')])
     await jobs.settled()
-    expect(generate).toHaveBeenCalledTimes(10)
+    expect(generate).toHaveBeenCalledTimes(20)
     expect(most).toBe(6)
-    expect(generate.mock.calls.slice(0, 9).every(([request]) => request.seconds === 60)).toBe(true)
+    expect(generate.mock.calls.slice(0, 19).every(([request]) => request.seconds === 60)).toBe(true)
   })
 
   it('never promises one path twice, and says when a file took it meanwhile', async () => {
@@ -174,7 +174,7 @@ describe('make_sounds', () => {
 
   it('refuses malformed requests before spending anything, and is no tool without a model', async () => {
     const { generate, jobs, start } = setup()
-    for (const bad of [undefined, [], [brief('../up')], [brief('a', 'speech')], [brief('a'), brief('a')], names(13)]) await expect(start(bad)).rejects.toThrow()
+    for (const bad of [undefined, [], [brief('../up')], [brief('a', 'speech')], [brief('a'), brief('a')]]) await expect(start(bad)).rejects.toThrow()
     expect(generate).not.toHaveBeenCalled()
     expect(jobs.settled()).toBeUndefined()
     const none = backgroundSounds(vi.fn(), undefined)

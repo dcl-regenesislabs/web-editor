@@ -315,8 +315,10 @@ scene_request accepts one request:
   AudioSource.create(entity, {audioClipUrl:path,playing:false,volume:0.8}) once in start(), then
   AudioSource.playSound(entity, path) at each event, which restarts it (playing:true again does not). A loop goes
   on the entity it belongs to with loop:true, playing:true, volume 0.3–0.5; global:true for HUD and game-flow
-  sounds. Never trigger a sound from every update(). Every player action and game event gets its sound, unasked:
-  read game-sounds/SKILL.md when building a game or an interaction. If none fits, make one with make_sounds when you have that tool,
+  sounds. Never trigger a sound from every update(). Sound is part of a game or an interaction, unasked, and what
+  it sounds like is yours to decide: the music, ambience and effects this one needs, as many as that takes, none as
+  filler. For example, a game with rounds could wait on calm music, play on livelier music and tick its last
+  seconds; that is an idea, not a rule. game-sounds/SKILL.md has the details. If none fits, make one with make_sounds when you have that tool,
   otherwise use the closest and say so.
 - {type:"attachScript",script:"src/scripts/Door.ts",to:"Door"}
 - {type:"setParams",to:"Door",params:{speed:2}}
