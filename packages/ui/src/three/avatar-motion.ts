@@ -1,5 +1,6 @@
 import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three'
 import { AVATAR_FPS, MAX_AVATAR_FRAMES, type RigNode } from './protocol'
+import { makeStroke, type Stroke } from '../../../kit/runtime-modules/pure/stroke'
 
 const degrees = Math.PI / 180
 const rotation = (x: number, y: number, z: number) =>
@@ -136,7 +137,20 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
     }
     keys.push({ time, offset, turns, reaches })
   }
-  new Function('pose', 'plant', code)(pose, plant)
+  function poseStroke(definition: Stroke) {
+    const stroke = makeStroke(definition)
+    const frames = Math.round(stroke.seconds * AVATAR_FPS)
+    if (frames < 1 || frames >= MAX_AVATAR_FRAMES) throw Error('Use 1–299 frame intervals for an avatar stroke.')
+    function poses(draw: (t: number, frame: ReturnType<typeof stroke.at>) => void) {
+      // Sample the arc at export cadence. Interpolating only the ends cuts through the handle.
+      for (let i = 0; i <= frames; i++) {
+        const t = stroke.seconds * i / frames
+        draw(t, stroke.at(t))
+      }
+    }
+    return { ...stroke, poses }
+  }
+  new Function('pose', 'plant', 'makeStroke', code)(pose, plant, poseStroke)
   if (keys.length < 2) throw Error('Give at least two timed poses, including the final pose.')
   const seconds = keys[keys.length - 1].time
   const count = Math.round(seconds * AVATAR_FPS) + 1

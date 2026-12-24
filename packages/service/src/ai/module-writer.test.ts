@@ -39,6 +39,8 @@ it('shares the player and camera timing rule between planning and implementation
     expect(prompt).toContain('pure/groupCamera.ts')
     expect(prompt).toContain('./runtime/pure/travel')
     expect(prompt).toContain('makeTravel')
+    expect(prompt).toContain('carry:{x,z}')
+    expect(prompt).toContain('createDiskArena')
     expect(prompt).toContain('overflow')
     expect(prompt).toContain('custom integrate step')
     expect(prompt).toContain('reset smoothing on teleport')

@@ -175,6 +175,57 @@ for (const t of [0, 1.6, 3.2]) pose(t, {
 Run `npm test -- avatar-animations/bake` to check finger clearance through
 a roll, a vertical handle, release and unreachable targets.
 
+### Moving controls
+
+For a lever, wheel or press, split the moving part from its stand. Author it in
+the SDK frame, with the origin at the player's feet, +X right and +Z forward.
+Keep a parent at the player's position and yaw. Set the moving child's local
+position and rotation from the stroke. Keep collisions off decorative handles.
+
+Set `stroke` on a non-looping emote in `plan_game.avatarMotions`. This one
+pulls a lever through 30 degrees, holds it and returns it to rest.
+
+```json
+{
+  "axis": [1, 0, 0], "pivot": [0.26, 1.07, 0.4],
+  "keys": [[0, 0], [0.3, -30], [0.5, -30], [0.9, 0]], "contact": 0.3
+}
+```
+
+Each key pairs elapsed seconds with degrees around the pivot. Omit `pivot`
+to slide along the axis in metres. In the pose script, spread the grip into
+the pose. It chooses a hand from the handle's initial X and converts to the
+rig's axes. Use two grips for a wheel or specify `hand` for a crossed reach.
+
+```js
+plant()
+stroke.poses((t, f) => pose(t, {
+  offset: [0, -.04, 0], Spine: [6, 0, 0],
+  ...f.grip({ at: [.26, 1.27, .4], axis: [0, 1, 0], back: [1, 0, 0], radius: .027 })
+}))
+```
+
+The controller imports `makeStroke` from `./runtime/pure/stroke` and creates
+`const lever = makeStroke(sceneDesign.strokes.pull)` once for action `pull`.
+Call `lever.start()` and play the clip on the press. Each tick use
+`const f = lever.advance(dt)`, apply `f.position` and `f.rotation`, and process
+`f.hit` once for contact. On exit stop the action and apply `lever.reset()`.
+Clip loading and playback are asynchronous. Check the first press in Play.
+
+In Prism Junction, switching from holding to pulling used to drop both arms
+for a frame. These close-ups show the first right pull in Play with the same
+inspection camera. Compatible clips now replace each other directly.
+
+| Before | After |
+| --- | --- |
+| ![Both hands fall below the handles](motion/lever-drop.jpg) | ![Both hands stay on the handles](motion/lever-steady.jpg) |
+
+For throws, put contact inside the swing. The ends of each eased segment
+have zero speed. On `f.hit`, release the hand attachment. Sample
+`const hand = lever.at(lever.contact)`, transform `hand.point(local)` and
+`hand.velocityAt(local)` into scene space, and simulate the projectile for
+`f.afterContact` seconds to account for the part of this tick after release.
+
 ## Arena controls
 
 Choose by how input affects velocity. A steering wheel uses `drive` and `turn`. A guided character requests `target` in m/s. A rolling or sliding character uses a scene-space `move` stick every frame, including `{x:0,z:0}` when released. The stick adds acceleration and leaves sideways momentum intact. Tune `airControl` as a multiplier and `jumpGrace` and `jumpBuffer` in seconds. All three default to zero.
@@ -218,6 +269,36 @@ Red marks samples outside the deck. Run `npm test -- playable-course`.
 | Before | After |
 | --- | --- |
 | ![Both paths leave the road](motion/taper-before.jpg) | ![Both rails redirect the riders](motion/taper-after.jpg) |
+
+### Moving floors
+
+Return `{height, carry: {x, z}, rise}` from the surface sampler for a moving
+deck. Use the velocity at the rider's feet in m/s, computed from the motion
+that draws the deck. A guided target of zero holds the rider relative to the
+deck. Impulses, airborne movement and wall collisions use world velocity.
+Return `undefined` over a gap. Reset without a velocity to board at rest.
+
+### Fast pucks and paddles
+
+Use `createDiskArena` from `./runtime/pure/arena` for bodies moving on one
+horizontal plane. Create the arena once for a fixed roster. All disks move
+in the same step. A driven paddle follows its velocity through contact.
+
+```ts
+const puck = { radius: .08, mass: 1, body: { position: { x: 0, z: 1 }, velocity: { x: 0, z: -12 } } }
+const paddle = { radius: .25, kinematic: true, body: { position: { x: 0, z: 0 }, velocity: { x: 0, z: 0 } } }
+const arena = createDiskArena([puck, paddle], [{ a: { x: -2, z: 3 }, b: { x: 2, z: 3 } }], .9)
+const clock = createFixedClock()
+clock.advance(dt, seconds => {
+  paddle.body.velocity.x = steer * 4
+  for (const hit of arena.step(seconds)) flash(hit.point, hit.speed)
+})
+```
+
+Contacts report disk indices `a` and `b`, or just `a` and a barrier material.
+Constrain paddles to leave room for the puck. Keep game rules on the server
+for shared matches. Restore positions and velocities, then reset the clock
+and arena for replay. Run `npm test -- disk-arena arena-motion stroke`.
 
 ## Replaying the mechanics
 

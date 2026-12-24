@@ -236,13 +236,15 @@ turns between the road, the players and the camera. [Timed travel](docs/MOTION.m
 lets scripted objects carry speed through a turn or brake to a stop on cue.
 [Arena controls](docs/MOTION.md#arena-controls)
 support free movement, translating and rotating barriers, group framing and custom physics.
+Moving platforms can carry riders through turns and takeoff. A [disk arena](docs/MOTION.md#fast-pucks-and-paddles)
+handles fast rebounds, passes and impacts against driven paddles.
 Courses can have open edges, tapered rails and gaps. A width of zero removes
 both the floor and rails. For stationary countdowns
 and results, `pilot.update(dt, { hold: true })` keeps control of the avatar and camera.
 The shared results screen fits longer score headlines across two lines when needed.
 The assistant is asked to run
 unranked solo controls and opponents locally and verify shared results on the server.
-Run `npm test -- motion-games playable-course timed-travel` for 20 scripted physics trials
+Run `npm test -- motion-games playable-course timed-travel stroke arena-motion disk-arena` for 20 scripted physics trials
 and checks for moving flippers, bridge edges, jump landings and timed arrivals.
 If the assistant asks you to reload an older tab, reopen the editor before building custom terrain.
 It checks the build and scene in edit mode. Play and phone previews stay under your control.
@@ -485,6 +487,10 @@ For round handles, `LeftGrip` and `RightGrip` in a custom avatar pose place the
 wrist and curl the fingers around the handle. Specify its center in `at`,
 radius in metres and `axis` toward the thumb. [Pose examples](packages/service/skills/game-feel/avatar-motion.md#pose-script)
 also cover open-hand reaches and planted feet.
+For [moving controls](docs/MOTION.md#moving-controls), a stroke in `avatarMotions`
+shares the same path and contact time between the pose and the game script.
+Its grip helper converts from SDK coordinates to the avatar rig. Ordinary
+pose scripts keep their existing axes.
 When a hand target is unreachable, the editor suggests a reachable point for
 each affected wrist key. For stationary interactions the client can use
 `lockTravel()` from `./runtime/playerControls`. Keep its release function for

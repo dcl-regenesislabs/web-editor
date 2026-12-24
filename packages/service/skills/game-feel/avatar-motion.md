@@ -60,8 +60,17 @@ bow(1.6,.03,0)
   a crossbar and outward for a vertical handle. Keep it perpendicular to the shaft.
   Use the same `from` frames as Reach. Keep the grip on each key until release. Let Grip control
   the whole arm and fingers. Share the handle center, radius and direction with the model writer.
-  For stationary controls separate fixed handles from rotating parts. For a moving grip follow
-  its path in the pose or attach a carried visual to the hand.
+  For a moving control, give its moving part a separate model with the origin at the player's
+  feet, facing +Z. Stroke coordinates follow the SDK (+X right). Keep the mount fixed.
+  Use a non-looping emote with a `stroke` field such as
+  `{axis:[1,0,0],pivot:[.26,1.07,.4],keys:[[0,0],[.3,-30],[.5,-30],[.9,0]],contact:.3}`.
+  Each key gives seconds and degrees about the pivot. Omit pivot for metres along the axis.
+  In the pose script use the supplied stroke to move both the hand and its orientation:
+  `plant(); stroke.poses((t,f)=>pose(t,{offset:[0,-.04,0],Spine:[6,0,0],...f.grip({at:[.26,1.27,.4],axis:[0,1,0],back:[1,0,0],radius:.027})}))`.
+  Spread `...f.grip(...)` directly. It selects the hand from the resting X and converts to rig
+  space. Set `hand:"right"` or `"left"` to override. For a wheel spread both grips.
+  For a throw, use the contact time
+  for release. Share the resting geometry with the model writer and leave room for the arc.
 - For open-hand contact, use the built-in arm solver. Inside a pose use
   `RightReach:{from:"Ground",at:[-.2,1.18,.36],turn:[0,90,0]}` or LeftReach. Target the wrist,
   allowing another 9 cm to the knuckles. From Head or Hips, the offset in metres and turn

@@ -1,5 +1,5 @@
 import { object } from '../../../contract/src/assistant.ts'
-import { SCENE_DESIGN_PATH as path, encodeSceneDesign } from '../../../contract/src/scene-design.ts'
+import { SCENE_DESIGN_PATH as path, actionStrokes, encodeSceneDesign } from '../../../contract/src/scene-design.ts'
 import type { BrowserCall } from './types.ts'
 
 export function checkSettingNames(value: unknown): void {
@@ -13,7 +13,8 @@ export function checkSettingNames(value: unknown): void {
 }
 
 export async function prepareSceneDesign(plan: Record<string, unknown>, previous: Record<string, unknown> | undefined, call: BrowserCall, signal?: AbortSignal) {
-  if (!plan.settings && !plan.course && !(plan.revise && previous && (previous.settings || previous.course))) return
+  if (!plan.settings && !plan.course && !actionStrokes(plan) && !actionStrokes(previous) &&
+      !(plan.revise && previous && (previous.settings || previous.course))) return
   const content = encodeSceneDesign(plan)
   const prior = encodeSceneDesign(previous ?? {})
   const current: unknown = JSON.parse(await call('read_file', { path }, signal))
@@ -31,10 +32,14 @@ export async function prepareSceneDesign(plan: Record<string, unknown>, previous
 }
 
 export function designBrief(plan?: Record<string, unknown>, model = false) {
-  if (!plan?.settings && !plan?.course) return ''
+  const strokes = actionStrokes(plan)
+  if (!plan || (!plan.settings && !plan.course && !strokes)) return ''
   const target = model ? 'addons.sceneDesign' : 'sceneDesign'
   let text = model ? '' : '\nImport { sceneDesign } from "./sceneDesign" for shared values. Never copy constants.'
   if (plan.settings) text += '\nRead relevant ' + target + '.settings fields directly. Current values: ' + JSON.stringify(plan.settings)
+  if (strokes && !model) text += '\nFor each moving control create const lever=makeStroke(sceneDesign.strokes[actionId]) once from ./runtime/pure/stroke. ' +
+    'Call lever.start() with playAction. Each update const f=lever.advance(dt). Apply f.position and f.rotation to the moving child in avatar space, with geometry authored from the feet. ' +
+    'Use f.hit once for contact or release, f.done for recovery. For throws release the hand attachment on f.hit. Launch from lever.at(lever.contact) using point(local) and velocityAt(local) in the same space, advancing f.afterContact seconds. Reset with lever.reset() on cancel, exit and replay.'
   if (object(plan.settings) && Object.values(plan.settings).some(v => Array.isArray(v) && object(v[0])))
     text += '\nIterate records directly. Derive counts, labels and positions from the same list.'
   if (object(plan.course)) {

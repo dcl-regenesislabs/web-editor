@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { inspectModel } from '../model-info'
 import { sampleAvatar } from '../three/avatar-motion'
 import { avatarTemplate } from './bake'
+import { makeStroke } from '../../../kit/runtime-modules/pure/stroke'
 
 const template = readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url))
 
@@ -14,6 +15,31 @@ function bake(code: string, loop = false) {
 }
 
 describe('avatar motion', () => {
+  it('follows a rotating handle throughout the exported clip', async () => {
+    const def = { axis: [1,0,0], pivot: [.26,1.07,.4], keys: [[0,0],[.3,-36],[.5,-36],[.9,0]], contact: .3 }
+    const clip = bake(`
+      plant()
+      const stroke = makeStroke(${JSON.stringify(def)})
+      stroke.poses((t,f) => pose(t,{ offset:[0,-.04,0], Spine:[6,0,0],
+        ...f.grip({at:[.26,1.27,.4],axis:[0,1,0],back:[1,0,0],radius:.027})
+      }))`)
+    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const mixer = new AnimationMixer(scene)
+    mixer.clipAction(animations[0]).setLoop(LoopOnce, 1).play()
+    const joint = scene.getObjectByName('Avatar_RightHandMiddle2')!
+    const stroke = makeStroke(def)
+    for (let i = 0; i < clip.frames - 1; i++) {
+      mixer.setTime(i / 30)
+      const f = stroke.at(i / 30)
+      const point = new Vector3().fromArray(f.point([.26,1.27,.4]))
+      const axis = new Vector3().fromArray(f.direction([0,1,0]))
+      point.x *= -1
+      axis.x *= -1
+      const radial = joint.getWorldPosition(new Vector3()).sub(point).cross(axis)
+      expect(radial.length()).toBeCloseTo(.04, 2)
+    }
+  })
+
   it.each([.015, .031, .042])('wraps both hands around a %s m radius bar through a crouch and roll', async radius => {
     const clip = bake(`
       plant()

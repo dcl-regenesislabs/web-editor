@@ -1,8 +1,20 @@
 export const SCENE_DESIGN_PATH = 'src/scripts/sceneDesign.ts'
 const prefix = 'export const sceneDesign = '
 
-export function encodeSceneDesign({ course, settings }: Record<string, unknown>) {
-  return prefix + JSON.stringify({ course, settings }, null, 2) + '\n'
+export function actionStrokes(plan?: Record<string, unknown>) {
+  const entries: [string, unknown][] = []
+  for (const rows of [plan?.avatarClips, plan?.avatarMotions]) {
+    if (!Array.isArray(rows)) continue
+    for (const row of rows) {
+      if (typeof row?.action === 'string' && row.stroke) entries.push([row.action, row.stroke])
+    }
+  }
+  return entries.length ? Object.fromEntries(entries) : undefined
+}
+
+export function encodeSceneDesign(plan: Record<string, unknown>) {
+  const { course, settings } = plan
+  return prefix + JSON.stringify({ course, settings, strokes: actionStrokes(plan) }, null, 2) + '\n'
 }
 
 export function readSceneDesign(content: string): Record<string, unknown> {
