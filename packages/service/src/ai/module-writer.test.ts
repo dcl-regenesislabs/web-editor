@@ -26,6 +26,8 @@ it('keeps key names out of phone feedback after the first action', () => {
 it('shares the player and camera timing rule between planning and implementation', () => {
   for (const prompt of [GAME_PLAN_RULE, MODULE_PROMPT]) {
     expect(prompt).toContain('own Decentraland avatar with wearables')
+    expect(prompt).toContain('unranked solo play and CPU rivals locally')
+    expect(prompt).toContain('shared results, records and rewards server-authoritative')
     expect(prompt).toContain('createMotionController')
     expect(prompt).toContain('same motion sample')
     expect(prompt).toContain('pure/arena.ts')

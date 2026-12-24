@@ -106,7 +106,10 @@ For controlled travel create one local `createMotionController` from
 For guided travel pass `target:{x,z}` in m/s. For independent momentum
 pass `move:{x,z}` every frame, including zero on release. Add launches with
 `pilot.impulse({x,y,z})` once. For obstacles request `pure/arena.ts` and
-share the same paths between the visuals and the sweep. Use `surface` for the playable profile, `force` for
+sample the same poses for visible geometry and collisions. A rotating rail
+starts each sweep at `{a,b}` with `spin` in rad/s around `a` (+X toward +Z).
+Check that players can distinguish moving parts from the ground in the play camera.
+Use `surface` for the playable profile, `force` for
 extra acceleration and `sweep` for obstacles. The same controller handles
 steering, grip, braking, jump edges, recovery and a damped follow camera.
 For rolling gear use a full-lean radius in metres, e.g. `tune: {turnRadius:12, slideAngle:42}`.
@@ -117,7 +120,9 @@ For changes of stance use `camera.offset` on the same sample, e.g.
 `offset: f => ({ up: f.tuck ? -0.6 : 0, side: -0.2 * f.lean })`.
 Use `camera:false` for an independent view. For a track, share one
 `courseSurface(track, width)` from `./runtime/pure/courseSurface` with
-the scoring and placement code. Align the start to the surface first.
+the scoring and placement code. For open edges pass `surface: road.deck` alone.
+Width can be a function of distance in metres. Return zero over missing spans.
+Align the start and recovery points to solid ground.
 
 ```ts
 const frame = pilot.update(dt, { drive, turn, brake, jump, slide })

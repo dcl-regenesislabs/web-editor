@@ -35,6 +35,8 @@ it('hands the same banked course to the terrain, script and controller writers o
     expect(text).toContain('./runtime/pure/course')
     expect(text).toContain('makeCourse(' + JSON.stringify(points))
     expect(text).toContain('courseSurface(track,' + plan.course.width + ')')
+    expect(text).toContain('surface:road.deck')
+    expect(text).not.toContain('surface:road.surface')
   }
   expect(designOf(island)!.text).not.toContain('makeCourse')
   const invalid = { ...island, course: { points: [points[0], points[0]], width: 6 } }
