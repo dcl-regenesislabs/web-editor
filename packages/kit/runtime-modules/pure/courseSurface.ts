@@ -5,9 +5,13 @@ import type { Vec3 } from './worldTransform'
 const rad = Math.PI / 180
 
 /** For a single-level track. Stacked crossings need a game-specific surface selector. */
-export function courseSurface(track: ReturnType<typeof makeCourse>, width: number, material = 'road') {
-  if (!Number.isFinite(width) || width <= 0) throw Error('Expected a positive course width.')
-  const half = width / 2
+export function courseSurface(track: ReturnType<typeof makeCourse>, width: number | ((distance: number) => number), material = 'road') {
+  if (typeof width === 'number' && !(width > 0 && Number.isFinite(width))) throw Error('Expected a positive course width.')
+  function halfWidth(distance: number) {
+    const w = typeof width === 'number' ? width : width(distance)
+    if (!(Number.isFinite(w) && w >= 0)) throw Error('Expected a non-negative width or zero for gaps.')
+    return w / 2
+  }
   const count = Math.min(4096, Math.max(2, Math.ceil(track.length / 2)))
   const spacing = track.length / count
   const samples = Array.from({ length: count + 1 }, (_, i) => track.at(i * spacing))
@@ -33,11 +37,12 @@ export function courseSurface(track: ReturnType<typeof makeCourse>, width: numbe
     }
     const sin = Math.sin(p.heading * rad), cos = Math.cos(p.heading * rad)
     const right = ((x - p.x) * cos - (z - p.z) * sin) / Math.cos(p.bank * rad)
-    return { distance, right, sin, cos, p }
+    const along = (x - p.x) * sin + (z - p.z) * cos + right * Math.sin(p.bank * rad) * p.grade
+    const inside = (distance > 0 || along >= -1e-5) && (distance < track.length || along <= 1e-5)
+    return { distance, right, sin, cos, p, inside }
   }
 
-  function surface(x: number, z: number) {
-    const { distance, right, p } = locate(x, z)
+  function profile({ distance, right, p }: ReturnType<typeof locate>) {
     // A change of bank raises one edge and lowers the other. Sample the rider's line.
     const a = track.at(distance - 0.1, right), b = track.at(distance + 0.1, right)
     const lane = track.at(distance, 1)
@@ -49,13 +54,25 @@ export function courseSurface(track: ReturnType<typeof makeCourse>, width: numbe
     return { height, dx: (ry * fz - rz * fy) / det, dz: (rx * fy - ry * fx) / det, material }
   }
 
+  function surface(x: number, z: number) {
+    return profile(locate(x, z))
+  }
+
+  function deck(x: number, z: number) {
+    const at = locate(x, z)
+    const half = halfWidth(at.distance)
+    if (!at.inside || !half || Math.abs(at.right) > half + 1e-5) return
+    return profile(at)
+  }
+
   function sweep(_from: Vec3, to: Vec3) {
-    const { distance, right, sin, cos } = locate(to.x, to.z)
-    if (Math.abs(right) < half) return
+    const { distance, right, sin, cos, inside } = locate(to.x, to.z)
+    const half = halfWidth(distance)
+    if (!half || !inside || Math.abs(right) < half) return
     const side = Math.sign(right)
     const { x, z } = track.at(distance, side * half)
     return { point: { x, y: to.y, z }, normal: { x: -side * cos, y: 0, z: side * sin }, material: 'rail', bounce: 0.15 }
   }
 
-  return { locate, surface, sweep }
+  return { locate, surface, deck, sweep }
 }

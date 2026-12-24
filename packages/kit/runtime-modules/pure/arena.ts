@@ -8,6 +8,8 @@ export interface Barrier {
   b?: Point
   radius?: number
   velocity?: Point
+  /** Radians per second about a, positive from +X toward +Z. */
+  spin?: number
   bounce?: number
   /** Minimum outward speed relative to the barrier, in m/s. */
   kick?: number
@@ -17,6 +19,38 @@ export interface Barrier {
 }
 
 type Layout = readonly Barrier[] | ((seconds: number) => readonly Barrier[])
+
+function pivotContact(px: number, pz: number, x: number, z: number, barrier: Barrier, radius: number, dt: number) {
+  const { a, b, spin, velocity } = barrier
+  if (!b || !spin || !Number.isFinite(spin)) return
+  const bx = b.x - a.x, bz = b.z - a.z
+  const length = Math.hypot(bx, bz)
+  const linear = Math.hypot(x, z)
+  const start = Math.hypot(px, pz)
+  if (!length || start > length + radius + linear) return
+  // The closest point cannot be farther from the pivot than the disk centre.
+  const reach = Math.min(length, Math.max(start, Math.hypot(px + x, pz + z)))
+  const bound = linear + Math.abs(spin * dt) * reach
+  if (!bound) return
+  let t = 0
+  for (let i = 0; i < 48 && t <= 1; i++) {
+    const angle = spin * dt * t, cos = Math.cos(angle), sin = Math.sin(angle)
+    const ux = (bx * cos - bz * sin) / length, uz = (bx * sin + bz * cos) / length
+    const rx = px + x * t, rz = pz + z * t
+    const along = Math.max(0, Math.min(length, rx * ux + rz * uz))
+    const dx = rx - along * ux, dz = rz - along * uz
+    const separation = Math.hypot(dx, dz)
+    const gap = separation - radius
+    if (gap <= 1e-6) {
+      if (!separation) return
+      const vx = -spin * along * uz, vz = spin * along * ux
+      if ((x - vx * dt) * dx + (z - vz * dt) * dz >= -1e-10) return
+      return { fraction: t, nx: dx / separation, nz: dz / separation, overlap: Math.max(0, -gap),
+        velocity: { x: (velocity?.x ?? 0) + vx, z: (velocity?.z ?? 0) + vz } }
+    }
+    t += gap / bound
+  }
+}
 
 /** Sweep a disk through posts and rails. A moving layout supplies positions at the start of the interval. */
 export function createArenaSweep(radius: number, layout: Layout): NonNullable<MotionOptions['sweep']> {
@@ -30,21 +64,26 @@ export function createArenaSweep(radius: number, layout: Layout): NonNullable<Mo
       const { a, b, velocity } = barrier
       const x = dx - (velocity?.x ?? 0) * dt, z = dz - (velocity?.z ?? 0) * dt
       const r = radius + Math.max(0, barrier.radius ?? 0)
+      const ax = from.x - a.x, az = from.z - a.z
+      if (b && barrier.spin && dt > 0 && (b.x !== a.x || b.z !== a.z)) {
+        const c = pivotContact(ax, az, x, z, barrier, r, dt)
+        if (c) hit(c.fraction, c.nx, c.nz, c.overlap, c.velocity)
+        continue
+      }
       const speed2 = x * x + z * z
       if (speed2 < 1e-18) continue
-      const ax = from.x - a.x, az = from.z - a.z
       const bx = b ? b.x - a.x : 0, bz = b ? b.z - a.z : 0
       if (Math.min(ax, ax + x) > Math.max(0, bx) + r || Math.max(ax, ax + x) < Math.min(0, bx) - r ||
           Math.min(az, az + z) > Math.max(0, bz) + r || Math.max(az, az + z) < Math.min(0, bz) - r) continue
 
-      function hit(fraction: number, nx: number, nz: number, overlap = 0) {
-        if (fraction < 0 || fraction > 1 || fraction >= best || nx * x + nz * z >= -1e-10) return
+      function hit(fraction: number, nx: number, nz: number, overlap = 0, moving?: Point) {
+        if (fraction < 0 || fraction > 1 || fraction >= best || (!moving && nx * x + nz * z >= -1e-10)) return
         const y = from.y + dy * fraction
         if (y < (barrier.bottom ?? -Infinity) || y > (barrier.top ?? Infinity)) return
         best = fraction
         result = {
           fraction, point: { x: from.x + dx * fraction + nx * overlap, y, z: from.z + dz * fraction + nz * overlap },
-          normal: { x: nx, y: 0, z: nz }, velocity, material: barrier.material, bounce: barrier.bounce, kick: barrier.kick
+          normal: { x: nx, y: 0, z: nz }, velocity: moving ?? velocity, material: barrier.material, bounce: barrier.bounce, kick: barrier.kick
         }
       }
 
