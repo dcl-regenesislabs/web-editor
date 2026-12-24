@@ -883,6 +883,7 @@ it('starts the sounds of a game plan with its modules, whose writers read their 
   expect(made.moduleBriefs).toEqual([expect.stringContaining('assets/audio/generated/bell-2.mp3 (effect): A brass bell struck once')])
   expect(made.told).toContain('Start make_sounds alongside models and modules')
   expect(made.told).toContain('It is the Sound plugin, already added')
+  expect(made.told).toContain('include world, modules, models and sounds together')
 
   const failed = await play(async () => { throw new Error('blocked') })
   expect(failed.moduleBriefs).toHaveLength(1)
@@ -892,6 +893,7 @@ it('starts the sounds of a game plan with its modules, whose writers read their 
   const without = await play()
   expect(without.told).not.toContain('make_sounds')
   expect(without.told).toContain('use the closest and say so')
+  expect(without.told).toContain('include world, modules and models together')
   expect(without.sounds).toEqual(['build'])
 })
 

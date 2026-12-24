@@ -99,7 +99,7 @@ const FALLBACK = 'Play the closest library sound (findSounds) in place of each s
  *  this tool is it, ask the creator to add one. */
 export const MAKE_SOUNDS_RULE = `Use make_sounds for effects, ambience loops and instrumental music of the scene's own. It is the Sound plugin, already added and signed in: call it, never ask the creator to add one.
 Make a sound when the creator asks for one of their own or when the library has none that fits. Order independent sounds together.
-In a new game put them in sounds of plan_game, beside models and modules: they start with the plan, and every module writer gets their paths.
+In a new game decide them with the design and send them in sounds of the same plan_game call as models and modules: they start with the plan, and every module writer gets their paths. After it, make_sounds is for a sound the plan missed.
 While they are made, continue wiring the scene with the paths in the answer.`
 /** In its place when the service has no sound model. */
 export const LIBRARY_SOUNDS_RULE = 'When no library sound fits, use the closest and say so.'

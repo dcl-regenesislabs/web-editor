@@ -28,7 +28,7 @@ import { readDirection, readPalette, updateEnvironment, type SceneStyle } from '
 import { districtDirection, modelDesign, moduleDesign } from './district.ts'
 import { buildGameWorld, gameWorld } from './game-world.ts'
 import { SITES } from './district-sites.ts'
-import { checkAssignments, expandLayout, fitPlannedLand, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, SOUND_PLAN_SCHEMA } from './prefab-plan.ts'
+import { checkAssignments, expandLayout, fitPlannedLand, PART_PLAN_DESCRIPTION, PART_PLAN_SCHEMA, partMatches, planDraft, SOUND_PLAN_DESCRIPTION, SOUND_PLAN_SCHEMA } from './prefab-plan.ts'
 import { bakeMotions, checkMotions } from './plan-motion.ts'
 import { gameReview, loadedClean, validationPrompt } from './game-review.ts'
 import { turnIntent, withIntent } from './turn-intent.ts'
@@ -334,7 +334,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       tools.push({
         executionMode: 'sequential',
         prepareArguments: input => draft.prepare(input),
-        name: 'plan_game', label: 'Record game design', description: PART_PLAN_DESCRIPTION, parameters: planSchema,
+        name: 'plan_game', label: 'Record game design',
+        description: sounds.tool === undefined ? PART_PLAN_DESCRIPTION : SOUND_PLAN_DESCRIPTION, parameters: planSchema,
         execute: async (id, args, signal, update, context) => {
           // a design copies the creator's own words: the log keeps its metadata, never those words
           const quote = scopeQuote(args, request)
