@@ -14,7 +14,7 @@ const TRIES = 3
 const WINDOWS = ['Frame', 'Scroll', 'Sign', 'Shield'] as const
 type WindowShape = typeof WINDOWS[number]
 /** Ways to draw a sheet, from the theme and the creator's words: references, not rules. The theme's own art direction wins. */
-const FINISHES = {
+export const FINISHES = {
   Cartoon: 'a bold cartoon sticker: flat vector art, thick near-black outlines round every piece, a hard offset shadow inside the piece\'s own outline, few flat saturated colours. No bevels, gloss, filigree or realistic texture',
   Painted: 'a big-budget fantasy game: rich materials with depth, bevels and small highlights, painted detail in the corners',
   Clean: 'a modern sports or quiz game: flat crisp shapes, confident angles and cuts, two or three colours, thin even edges. No texture, ornament or outline heavier than it needs',
@@ -22,8 +22,8 @@ const FINISHES = {
   Neon: 'an arcade at night: dark glassy pieces edged with lit tubes, the light kept inside each piece, two or three electric colours',
   Paper: 'a storybook: cut paper, ink and watercolour, uneven hand-made edges, visible paper grain kept very faint, a layered cut-out look'
 } as const
-type Finish = keyof typeof FINISHES
-const FINISH_NAMES = Object.keys(FINISHES) as Finish[]
+export type Finish = keyof typeof FINISHES
+export const FINISH_NAMES = Object.keys(FINISHES) as Finish[]
 
 const FRAME = 'one calm, solid panel for text (the light area)'
 const BANNER = '- wide bottom left: the title banner, a proud plaque of its own that sits over the window\'s top edge: a different shape and face from the window, ' +
@@ -94,12 +94,12 @@ export function uiStylePrompt(brief: UiStyleBrief, problems: string[]): string {
   ].join('\n')
 }
 
-function dark(hex: string): boolean {
+export function dark(hex: string): boolean {
   const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
   return 0.299 * r + 0.587 * g + 0.114 * b < 128
 }
 
-function text(value: unknown, max: number): string | null {
+export function text(value: unknown, max: number): string | null {
   return typeof value === 'string' && value.trim() !== '' && value.length <= max ? value.trim() : null
 }
 
@@ -123,10 +123,10 @@ function briefOf(args: unknown): UiStyleBrief | null {
   return { theme, emblem, panel, banner, button, window, finish, props, hud, text: ink, titleFont, bodyFont, ...(revise === undefined ? {} : { revise }) }
 }
 
-type UiStyleResult = { content: Array<{ type: 'text'; text: string } | { type: 'image'; mimeType: string; data: string }>; details: Record<string, never> }
-const said = (message: string): UiStyleResult => ({ content: [{ type: 'text', text: message }], details: {} })
+export type UiStyleResult = { content: Array<{ type: 'text'; text: string } | { type: 'image'; mimeType: string; data: string }>; details: Record<string, never> }
+export const said = (message: string): UiStyleResult => ({ content: [{ type: 'text', text: message }], details: {} })
 // without this the assistant falls back quietly, and the creator sees a plainer style with no reason why
-const TELL = 'In your reply tell the creator, in plain words, why their style was not drawn and when it can be.'
+export const TELL = 'In your reply tell the creator, in plain words, why their style was not drawn and when it can be.'
 const FALLBACK = 'Give the UI Theme an Own style without a drawing instead: a shape, colours and fonts in ownStyle (custom/ui_theme/ai.md).'
 
 export async function drawUiStyle(args: unknown, call: BrowserCall, images: Pick<WalletImages, 'refusal' | 'generate'>, signal?: AbortSignal): Promise<UiStyleResult> {

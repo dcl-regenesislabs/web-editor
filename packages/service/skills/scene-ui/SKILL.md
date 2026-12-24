@@ -130,6 +130,7 @@ Outside a Decentraland Studio project, a scene sets up its own renderer. A Studi
 "Decentraland Studio projects" below.
 
 ```tsx
+// UiEntity, Label and Button are imports of their own: <ReactEcs.UiEntity> is undefined, and drawing it stops the whole scene
 import ReactEcs, { ReactEcsRenderer, UiEntity, InteractableArea, ScreenInsetArea } from '@dcl/sdk/react-ecs'
 import { isMobile } from '@dcl/sdk/platform'
 
@@ -243,7 +244,8 @@ from the editor's icon catalog: `references/icons.md`. A modal's render draws th
 called, and its panel carries a `uiTransform` `elementId`. Style panels with
 `sceneUiTheme` from `./runtime/uiTheme` and components from `./runtime/uiComponents`.
 The HUD kit, windows and `DclModal` share Decentraland's purple by default. Place a UI Theme
-to restyle them together. Size lists for their longest state.
+to restyle them together. When the creator wants a HUD that is special, alive or surprising, not one with bars and
+boxes, use the Living HUD prefab, drawn for the game with `draw_living_hud` if you have it; its ai.md has the calls. Size lists for their longest state.
 `UiButton` is `uiSizes('window').button` tall (80 on a phone). Give a window's main action
 `uiTransform={{ height: uiSizes('window').primary }}`.
 
