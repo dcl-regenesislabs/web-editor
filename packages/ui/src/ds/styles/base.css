@@ -226,6 +226,15 @@
 .eui-autosave.dim .dot { background: var(--warning); }
 .eui-autosave.err { color: var(--error); }
 .eui-autosave.err .dot { background: var(--error); }
+/* pill-icon-text, size sm: 32px, the dot in the icon's place. The kit's ground is white at
+   10%, which does not read over the sky, so it takes the top bar's solid one. */
+.eui-autosave.pill {
+  gap: var(--space-2); height: var(--space-6); border-radius: var(--r-pill);
+  font-size: var(--label-md); font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase;
+  background: var(--paper); box-shadow: inset 0 0 0 1px var(--divider);
+}
+.eui-autosave.pill:not(.err) { color: var(--text); }
+.eui-autosave.pill .dot { width: 8px; height: 8px; }
 
 /* ---------- menus (toolbar overflow + context) ---------- */
 .eui-menu {

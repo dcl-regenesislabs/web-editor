@@ -40,6 +40,16 @@ function shell(more: Partial<EditorShell> = {}): void {
 }
 
 describe('the entry-mode top bar', () => {
+  it('draws the sync status as a pill, and leaves the whole editor its chip', async () => {
+    shell({ syncStatus: async () => ({ account: 'on', state: 'synced', revision: 1, projects: { plaza: { state: 'synced' } } }) })
+    for (const entry of [true, false]) {
+      const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} project="plaza" entry={entry} />)
+      await vi.waitFor(() => expect(view.all('.eui-autosave').map((c) => c.textContent)).toEqual(['Synced']))
+      expect(view.all('.eui-autosave.pill')).toHaveLength(entry ? 1 : 0)
+      view.unmount()
+    }
+  })
+
   it('always has Play, off until the scene can take it', () => {
     const view = mount(<SceneTopbar logsOpen={false} onToggleLogs={() => {}} entry />)
     const play = view.byText('Play', 'button')
