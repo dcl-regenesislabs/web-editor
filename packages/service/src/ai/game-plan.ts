@@ -57,7 +57,8 @@ const intervals = (description: string) => Type.Optional(Type.Array(Type.Array(T
 const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }
 
 export const GAME_PLAN_SCHEMA = Type.Object({
-  game: section('Player fantasy, camera and signature playable interaction unique to this setting.'),
+  game: section('Player fantasy and signature playable interaction unique to this setting.'),
+  framing: Type.Optional(section('Quote the requested viewpoint. Describe what must stay in frame during play and through turns.')),
   firstTenSeconds: section(SECTIONS.firstTenSeconds),
   areas: Type.Optional(Type.Array(Type.Object({
     name: Type.String({ minLength: 1, maxLength: 40 }),
@@ -81,7 +82,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   palette: Type.Optional(paletteSchema),
   direction: Type.Optional(directionSchema),
   world: Type.Optional(GAME_WORLD),
-  place: section('How the environment transforms play from the opening view to the payoff. Include camera and scale.'),
+  place: section('How the environment transforms play from the opening view to the payoff. Include scale.'),
   screen: section(SECTIONS.screen),
   bindings: BINDINGS,
   settings: Type.Optional(Type.Record(Type.String(), Type.Union([setting, Type.Array(Type.Record(Type.String(), setting))]), {
@@ -126,10 +127,10 @@ const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look an
   'Resolve avatarMotion.blockers after build. Check clip paths, permissions and action bindings in code. ' +
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
-export const PLAYER_RULE = 'The player is always their own Decentraland avatar with wearables. Never park, hide or replace them with a model. Run unranked solo play and CPU rivals locally from the avatar transform, without waiting for a server position. Keep shared results, records and rewards server-authoritative. Keep ordinary locomotion for walking. Use ./runtime/playerControls. Keep one const pressed=createPressReader() per controller. Call pressed(button) for discrete actions and inputSystem.isPressed(button) for holds. For stationary actions call const release=lockTravel() on entry, then release() on cancel, reset and exit. For a separate view use createGameCamera() from ./runtime/gameCamera. Call set({position,rotation,fov}) on entry and release() on exit. For controlled travel give one client writer createMotionController from ./runtime/motion, avatar clips, camera and contact cues. Drive these from the same motion sample and reset smoothing on teleport. Choose drive for steering, target for guided velocity or move for free momentum. Request pure/arena.ts for swept obstacles or disk contacts and pure/groupCamera.ts for shared framing when useful. Invent missing mechanics with force, surface, sweep or a custom integrate step. Restore camera and input on exit, reset or failure.'
+export const PLAYER_RULE = 'The player is always their own Decentraland avatar with wearables. Never park, hide or replace them with a model. Run unranked solo play and CPU rivals locally from the avatar transform, without waiting for a server position. Keep shared results, records and rewards server-authoritative. Keep ordinary locomotion for walking. Use ./runtime/playerControls. Keep one const pressed=createPressReader() per controller. Call pressed(button) for discrete actions and inputSystem.isPressed(button) for holds. For stationary actions call const release=lockTravel() on entry, then release() on cancel, reset and exit. Honor the requested framing throughout play. For a separate view use createGameCamera() from ./runtime/gameCamera. Call set({position,rotation,fov}) on entry and release() on exit. For over-the-shoulder aiming import shoulderView there. Each tick use const view=shoulderView(feet,yaw,pitch) in degrees (up negative), camera.set(view) and aim from view.position along view.forward. For controlled travel give one client writer createMotionController from ./runtime/motion, avatar clips, camera and contact cues. Drive these from the same motion sample and reset smoothing on teleport. Choose drive for steering, target for guided velocity or move for free momentum. Request pure/arena.ts for swept obstacles or disk contacts and pure/groupCamera.ts for shared framing when useful. Invent missing mechanics with force, surface, sweep or a custom integrate step. Restore camera and input on exit, reset or failure.'
 
 export const GAME_PLAN_RULE = `Interpret the whole creator request in its language, with the conversation, images and project. Set intent once on the first tool call of each creator message, including a read. Keep it through retries and follow-ups.
-Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design.
+Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design. Put requested camera angles in framing.
 Use settings for dimensions, pacing and targets that must agree across files. Put a route including tapers and gaps in course. Revise the same design before changing these values, actions or poses. Keep other systems intact. Use custom code for mechanics the helpers don't cover.
 Physical actions default to the player's avatar. Read game-feel/avatar-motion.md for avatarMotions, including implied actions like picking up a prop. Share contact points with equipment and controller writers. ${PLAYER_RULE}
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
@@ -231,6 +232,11 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   }
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   let place = plan.place
+  if (typeof plan.framing === 'string' && plan.framing.trim()) {
+    const framing = 'GAMEPLAY CAMERA. ' + plan.framing
+    sections.push(framing)
+    place += '\n' + framing
+  }
   if (plan.settings || plan.course) sections.push(designBrief(plan))
   if (plan.world !== undefined) sections.push('WORLD. ' + JSON.stringify(plan.world))
   const origins: AreaOrigin[] = []

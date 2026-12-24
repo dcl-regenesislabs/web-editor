@@ -52,7 +52,7 @@ Rules for modules in this folder:
 | `avatarAction` | Start, resume and stop the local player’s action emotes in order |
 | `hand` | Mount a visual on either animated hand and restore its placement on release |
 | `playerControls` | Read each button press once per controller. Hold the local avatar in place and release overlapping holds independently. |
-| `gameCamera` | Blend into a local view, update its pose or field of view and return to the previous active camera on release. |
+| `gameCamera` | Blend into a local view and return to the previous camera on release. `shoulderView` gives the pose and aiming ray for an over-the-shoulder view. |
 | `emoteResult` | Handle missing mobile emote replies for custom actions and Work Stations |
 | `ride` | Convert scene heading and lean for Bevy AvatarMovement and mount rigid gear at the player’s feet |
 | `propMotion` | One-shot and looping motion on an interaction's direct model child |

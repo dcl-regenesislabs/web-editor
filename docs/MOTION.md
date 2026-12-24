@@ -66,6 +66,24 @@ an intentional cut. The motion controller already manages its own camera.
 Set `cameraTransitionSeconds` there to change its entry time. A temporary
 view can take over and release back to the active controller.
 
+For shoulder aiming, keep the same camera and update it each tick. Use the
+camera's ray to check the target under the reticle, including during turns.
+
+```ts
+import { createGameCamera, shoulderView } from './runtime/gameCamera'
+
+const camera = createGameCamera()
+function aim(feet: { x: number, y: number, z: number }, yaw: number, pitch: number) {
+  const pose = shoulderView(feet, yaw, pitch)
+  camera.set(pose)
+  return { origin: pose.position, direction: pose.forward }
+}
+```
+
+Angles are in SDK degrees. Negative pitch looks up. The fourth argument
+accepts offsets in meters, e.g. `{ side: -1.1 }` for the left shoulder.
+Keep the camera clear of the floor and walls when choosing the pitch range.
+
 In Harbor Crane, take the controls, leave and repeat three times. With
 the same target pose and camera samples about 50 ms apart, the largest
 step fell from 5.67 m to 1.05 m and from 13.7° to 2.5°. The camera reached

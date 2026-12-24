@@ -28,6 +28,9 @@ When a game rule calls for different movement, the SDK offers these controls.
   Call `camera.set({position, rotation, fov})` on entry and as the view moves. Call `camera.release()`
   on exit, cancel and reset. Pass 0 to `createGameCamera` for an intentional cut.
   A motion controller already owns its follow camera.
+- For over-the-shoulder aiming use `const view = shoulderView(feet, yaw, pitch)` from `./runtime/gameCamera`
+  each tick. Pass degrees, negative pitch for up. Call `camera.set(view)` and test the sight line
+  from `view.position` along `view.forward`. Use a negative `side` in the fourth argument for the left shoulder.
 - `InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableDoubleJump: true, disableGliding: true }) })`
   removes the double jump and the glide; `disableJump`, `disableRun`, `disableJog`, `disableWalk`,
   `disableEmote` and `disableAll` exist too. Remove the component to give them back.

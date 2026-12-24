@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { createArenaSweep } from '../../runtime-modules/pure/arena'
 import { createGroupCamera } from '../../runtime-modules/pure/groupCamera'
 import { createMotionController } from '../../runtime-modules/motion'
-import { createGameCamera } from '../../runtime-modules/gameCamera'
+import { createGameCamera, shoulderView } from '../../runtime-modules/gameCamera'
 
 const sdk = vi.hoisted(() => ({
   position: { x: 0, y: 0, z: 0 },
@@ -203,6 +203,22 @@ it('keeps a short tap between ticks, resynchronizes over a pause and respects la
   for (const delayed of sdk.systems) delayed(1.1)
   expect(sdk.remove).toHaveBeenCalledWith(22)
   expect(sdk.systems.size).toBe(0)
+})
+
+it('keeps the avatar off the sight line across yaw and pitch and matches aiming to the lens', () => {
+  const feet = { x: 24, y: 5, z: 10 }
+  for (const yaw of [-180, -59, 0, 40, 90]) for (const pitch of [-20, 0, 25]) {
+    const view = shoulderView(feet, yaw, pitch)
+    const { position: p, forward: f, rotation: q } = view
+    const r = yaw * Math.PI / 180
+    expect((p.x - feet.x) * Math.cos(r) - (p.z - feet.z) * Math.sin(r)).toBeCloseTo(1.1)
+    const depth = (feet.x - p.x) * f.x + (feet.y + 1.45 - p.y) * f.y + (feet.z - p.z) * f.z
+    expect(depth).toBeCloseTo(2.8)
+    expect(f.x).toBeCloseTo(2 * (q.x * q.z + q.y * q.w))
+    expect(f.y).toBeCloseTo(-Math.sin(pitch * Math.PI / 180))
+    expect(f.z).toBeCloseTo(Math.cos(r) * Math.cos(pitch * Math.PI / 180))
+  }
+  expect(shoulderView(feet, 0, 0, { side: -1 }).position.x).toBeCloseTo(23)
 })
 
 it('updates the same camera while moving and skips a released view when leaving a nested shot', () => {

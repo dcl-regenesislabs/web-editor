@@ -24,6 +24,21 @@ const island = {
   footprint: { width: 128, depth: 96 }, assumptions: ['Banked coins survive a knockout']
 }
 
+it('shares the requested framing across controllers, art and edits without forcing a camera on other games', () => {
+  const framing = 'Track the archer over the left shoulder through the entire turn.'
+  const first = designOf({ ...island, framing })!
+  const draft = planDraft(undefined, () => first)
+  const second = designOf(draft.prepare({ revise: first.revision, screen: 'Bonus' }))!
+  for (const plan of [first, second]) {
+    expect(plan.place).toContain(framing)
+    expect(plan.text).toContain(framing)
+  }
+  const overhead = designOf(planDraft(undefined, () => second).prepare({ revise: second.revision, framing: 'Show the whole field from above.' }))!
+  expect(overhead.text).not.toContain(framing)
+  expect(overhead.place).toContain('Show the whole field from above.')
+  expect(designOf(island)?.place).toBe(island.place)
+})
+
 it('keeps names and placements together when the creator adds another objective', () => {
   const markers = ['Dew', 'Thorn', 'Mist'].map((name, i) => ({ name, at: [8 + i, 2, 9], optional: false }))
   const plan = planDraft().prepare({ ...island, settings: { reach: 3.4, markers } })
