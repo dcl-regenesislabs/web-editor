@@ -93,6 +93,36 @@ it.each([false, true])('draws a results screen with its headline, stats and acti
   expect(again).toHaveBeenCalledOnce()
 })
 
+it.each([false, true])('shows the new round totals as soon as the results reopen on mobile=%s', mobile => {
+  host.mobile = mobile
+  let open = true
+  let deliveries = 5
+  mountResults(() => open ? {
+    title: 'Junction',
+    stats: [{ label: 'Delivered', value: String(deliveries) }, { label: 'Mistakes', value: deliveries ? '0' : '3' }]
+  } : null, { id: 'switch-' + mobile })
+  const item = host.items[host.items.length - 1]
+  const totals = () => nodes(item.render()).filter(node => node.uiTransform?.elementId?.endsWith('-value')).map(node => node.value)
+  expect(totals()).toEqual(['5', '0'])
+  open = false
+  host.systems.forEach(system => system(0))
+  expect(totals()).toEqual(['5', '0'])
+  deliveries = 0
+  open = true
+  host.systems.forEach(system => system(0))
+  expect(totals()).toEqual(['0', '3'])
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
+  try {
+    deliveries = 2
+    host.systems.forEach(system => system(0))
+    expect(totals()).toEqual(['0', '3'])
+    clock.mockReturnValue(1500)
+    expect(totals()).toEqual(['2', '0'])
+  } finally {
+    clock.mockRestore()
+  }
+})
+
 it('makes room for the results content it draws', () => {
   const sizes = GAME_SCREEN_SIZES.desktop
   expect(resultsContentHeight(sizes, { headline: false, stats: 0 }, 12)).toBe(0)

@@ -310,6 +310,11 @@ hoop still counted and the HUD opened at 36 seconds.
 
 ## Results and replay
 
+Win a round, replay and lose. Check the first frame of the results.
+In the minecart game, the failed shift used to show five deliveries and no
+mistakes for half a second. It should open with zero deliveries and three
+mistakes. Changes while the panel stays open still animate.
+
 In a blank scene ask for a rooftop telescope game. Use E to take control,
 A and D to pan, E to photograph three constellations and F to leave.
 Individually ask for a double-size sight with matching scoring, a fourth
