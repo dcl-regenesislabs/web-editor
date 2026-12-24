@@ -173,6 +173,7 @@ describe('the built-in prefabs', () => {
       'health-respawn',
       'inventory',
       'leaderboard',
+      'living-hud',
       'pickup-item',
       'prop-hunt',
       'resource-node',

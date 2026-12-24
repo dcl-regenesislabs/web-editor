@@ -284,6 +284,13 @@ components; see the [service README](../packages/service/README.md).
   and those pieces stay the kit's own. Each drawing
   counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 30 per wallet, 0 turns the tool off), apart from
   thumbnails.
+- `draw_living_hud` (same model and same daily count as `draw_ui_style`): the pictures of a Living HUD, whose pieces are things
+  of the game's world. It draws three sheets at once: the full and empty vessel, what eats the strip in two poses and the collected
+  thing with its empty mark; the strip, the curtain and the button; the closed and the opened parcel. Each gets two tries. The
+  browser (`packages/ui/src/ai/living-sheet.ts`) tells the things on a sheet apart by the magenta between them, checks them
+  (every thing there, pairs of one size, a calm face for the words) and measures where the vessel's contents are, so any shape
+  can empty. It keeps the pieces that passed until all three did, then saves them as `assets/images/living-hud/<id>-*.png` and
+  answers with the prefab's `art`. If a sheet fails, nothing is saved and the game keeps the kit's HUD.
 - `make_sounds` (runs on the service, where the image sign-in may use ChatGPT's Sound tool): effects, ambience
   loops or instrumental tracks, as many as the scene needs, for what the library lacks or when the creator asks for sounds of their own.
   It answers with their paths at once (`scene_request soundPaths`) and makes them in the background, six at a time, while
