@@ -4,6 +4,7 @@ import { Quaternion, type Color4 } from '@dcl/sdk/math'
 import { burst, type BurstName } from './juice'
 import { createFollowCamera, type FollowOptions } from './pure/follow'
 import { createSurfaceMotion, type Contact, type MotionInput, type MotionOptions } from './pure/motion'
+import type { Vec3 } from './pure/worldTransform'
 import { createSpring } from './pure/spring'
 import { createMovementClock, rideFrame } from './ride'
 import { createSkidMarks, type SkidMarks } from './skidMarks'
@@ -20,7 +21,7 @@ export interface ControllerOptions extends MotionOptions {
   /** Distance from the ride surface to the player's soles, in metres. */
   footHeight?: number
   skidMarks?: SkidMarks
-  camera?: FollowOptions | false
+  camera?: FollowOptions | ReturnType<typeof createFollowCamera> | false
   onContact?: (event: Contact) => Cue | void
 }
 
@@ -44,11 +45,14 @@ export function createMotionController(options: ControllerOptions = {}) {
   const clock = createMovementClock()
   const marks = options.skidMarks && createSkidMarks(options.skidMarks, sim.surface)
   const pitch = createSpring(), roll = createSpring()
-  const follow = options.camera === false ? undefined : createFollowCamera(options.camera)
+  const rig = options.camera
+  const follow = rig === false ? undefined : rig && 'update' in rig ? rig : createFollowCamera(rig)
   let camera: Entity | undefined
   let previous: number | undefined
   let active = false
   let heading = options.heading ?? 0
+  let last: Vec3 | undefined
+  let launch: Vec3 | undefined
   let queuedJump = false
   let heldJump = false
   const sounds: Entity[] = []
@@ -69,6 +73,7 @@ export function createMotionController(options: ControllerOptions = {}) {
 
   function reset(facing = options.heading ?? 0) {
     heading = facing
+    last = launch = undefined
     clock.reset()
     marks?.clear()
     follow?.reset()
@@ -90,6 +95,16 @@ export function createMotionController(options: ControllerOptions = {}) {
     sound = 0
   }
 
+  function impulse(change: Vec3) {
+    if (active) sim.impulse(change)
+    else {
+      launch ??= { x: 0, y: 0, z: 0 }
+      launch.x += change.x
+      launch.y += change.y
+      launch.z += change.z
+    }
+  }
+
   function update(dt: number, input: MotionInput) {
     const player = Transform.getOrNull(engine.PlayerEntity)?.position
     if (!player) return
@@ -101,32 +116,33 @@ export function createMotionController(options: ControllerOptions = {}) {
     const entering = !active
     if (entering) {
       sim.reset(at, heading)
+      if (launch) sim.impulse(launch)
+      launch = undefined
       active = true
     } else if (info?.actualVelocity && info.requestedVelocity) {
       const v = info.actualVelocity, requested = info.requestedVelocity
       if (Math.hypot(v.x - requested.x, v.z - requested.z) > 0.5) {
+        if (last) { last.x = at.x; last.z = at.z }
         body.position.x = at.x
         body.position.z = at.z
         body.velocity.x = v.x
         body.velocity.z = v.z
       }
       if (!body.grounded && Math.abs(requested.y - v.y) > 0.5) {
+        if (last) last.y = at.y
         body.position.y = at.y
         body.velocity.y = v.y
       }
     }
     const push = info?.externalVelocity
-    if (push) {
-      body.velocity.x += push.x
-      body.velocity.y += push.y
-      body.velocity.z += push.z
-    }
+    if (push) sim.impulse(push)
     if (input.jump && !heldJump) queuedJump = true
     heldJump = !!input.jump
+    const step = info && info.stepTime > 0 ? info.stepTime : undefined
     const tick = clock.advance(dt, seconds => {
       sim.step(seconds, queuedJump ? { ...input, jump: true } : input)
       queuedJump = false
-    })
+    }, step)
     if (tick.discontinuity) {
       sim.reset(at, body.heading, undefined, body.time)
       marks?.clear()
@@ -135,21 +151,35 @@ export function createMotionController(options: ControllerOptions = {}) {
     }
     const frame = sim.sample(tick.remainder)
     const v = frame.velocity, p = frame.position
-    const correct = (error: number) => Math.max(-1.5, Math.min(1.5, error * 6))
+    const start = last ?? at
+    function command(axis: keyof Vec3) {
+      if (tick.discontinuity) return 0
+      if (!step || !tick.elapsed) return v[axis] + Math.max(-1.5, Math.min(1.5, (p[axis] - at[axis]) * 6))
+      // A rebound can change direction partway through a single engine frame.
+      const mean = (p[axis] - start[axis]) / tick.elapsed
+      const error = p[axis] - mean * step - at[axis]
+      const settle = Math.max(step, info?.previousStepTime ?? 0, 1 / 40)
+      const correction = Math.sign(error) * Math.max(0, Math.abs(error) - 0.01) / settle
+      return mean + Math.max(-12, Math.min(12, correction * 0.65))
+    }
     const cut = entering || tick.discontinuity
     const downhill = pitch(frame.downhill, tick.elapsed, 0.075, cut)
     const bank = roll(frame.bank, tick.elapsed, 0.075, cut)
     const movement = {
-      velocity: { x: v.x + correct(p.x - at.x), y: v.y + correct(p.y - at.y), z: v.z + correct(p.z - at.z) },
+      velocity: { x: command('x'), y: command('y'), z: command('z') },
       ...rideFrame(frame.heading, downhill, bank + frame.lean * Math.min(14, frame.speed * 2)),
       groundDirection: { x: 0, y: -1, z: 0 }
     }
+    last = { ...p }
     if (follow) {
       const view = follow.update({ ...frame, position: player }, tick.elapsed, sim.surface)
+      const owner = MainCamera.getOrNull(engine.CameraEntity)?.virtualCameraEntity
       if (camera === undefined) {
-        previous = MainCamera.getOrNull(engine.CameraEntity)?.virtualCameraEntity
+        previous = owner
         camera = engine.addEntity()
         VirtualCamera.create(camera, { fov: view.fov })
+        MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: camera })
+      } else if (owner === undefined) {
         MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: camera })
       }
       Transform.createOrReplace(camera, { position: view.position, rotation: Quaternion.fromEulerDegrees(view.pitch, view.yaw, view.roll) })
@@ -161,5 +191,5 @@ export function createMotionController(options: ControllerOptions = {}) {
     return { ...frame, movement }
   }
 
-  return { update, reset, stop }
+  return { update, reset, stop, impulse }
 }

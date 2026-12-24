@@ -1,4 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { createArenaSweep } from '../../runtime-modules/pure/arena'
+import { createGroupCamera } from '../../runtime-modules/pure/groupCamera'
 import { createMotionController } from '../../runtime-modules/motion'
 
 const sdk = vi.hoisted(() => ({
@@ -169,4 +171,67 @@ it('keeps a short tap between ticks, resynchronizes over a pause and respects la
   for (const delayed of sdk.systems) delayed(1.1)
   expect(sdk.remove).toHaveBeenCalledWith(22)
   expect(sdk.systems.size).toBe(0)
+})
+
+it('restores an unbound camera after Play initializes without stealing from a cutscene', () => {
+  sdk.time = 1 / 60
+  const pilot = createMotionController({ camera: createGroupCamera({ targets: () => [] }) })
+  pilot.update(0, {})
+  sdk.camera = { virtualCameraEntity: undefined }
+  pilot.update(sdk.time, {})
+  expect(sdk.camera.virtualCameraEntity).toBe(21)
+  sdk.camera = { virtualCameraEntity: 52 }
+  pilot.update(sdk.time, {})
+  pilot.stop()
+  expect(sdk.camera.virtualCameraEntity).toBe(52)
+})
+
+it('delivers the whole swept path over the actual engine step including each reversal', () => {
+  const pilot = createMotionController({
+    camera: createGroupCamera({ targets: () => [] }),
+    sweep: createArenaSweep(0.4, [-1.4, 1.4].map(z => ({
+      a: { x: -3, z }, b: { x: 3, z }, bounce: 1
+    }))),
+    tune: { friction: 0, drag: 0 }
+  })
+  pilot.impulse({ x: 0, y: 0, z: 14 })
+  const steps = [0.04, 0.042, 0.03, 0.018, 0.037, 0.014, 0.03, 0.034, 0.032, 0.016, 0.032, 0.041]
+  sdk.time = 0.025
+  let hits = 0, elapsed = 0, error = 0
+  for (let i = 0; i < 180; i++) {
+    const stepTime = steps[i % steps.length]
+    sdk.info = { stepTime }
+    const f = pilot.update(1 / 60, { move: { x: 0, z: 0 } })!
+    sdk.position.z += f.movement.velocity.z * stepTime
+    hits += f.contacts.length
+    elapsed += stepTime
+    error = Math.max(error, Math.abs(f.position.z - sdk.position.z))
+    sdk.time = stepTime
+  }
+  expect(error).toBeLessThan(0.01)
+  expect(hits).toBe(Math.floor((14 * elapsed + 1) / 2))
+  pilot.stop()
+})
+
+it('keeps a custom solver in sync with the avatar across missed frames and reset', () => {
+  const pilot = createMotionController({
+    camera: false,
+    integrate(body, _input, dt) {
+      body.velocity.x = 5
+      body.position.x += body.velocity.x * dt
+    }
+  })
+  sdk.info = { stepTime: 1 / 60 }
+  sdk.time = 1 / 60
+  const first = pilot.update(sdk.time, {})!
+  sdk.time = 0.1
+  sdk.position.x = first.movement.velocity.x * sdk.time
+  const late = pilot.update(sdk.time, {})!
+  expect(late.position.x).toBeCloseTo(5 * (0.1 + 1 / 60))
+  expect(late.movement.velocity.x).toBeCloseTo(5)
+  pilot.reset()
+  sdk.position.x = 24
+  const restart = pilot.update(0.1, {})!
+  expect(restart.position.x).toBeCloseTo(24 + 5 / 60)
+  pilot.stop()
 })

@@ -15,6 +15,8 @@ export type SurfaceAt = (x: number, z: number, seconds: number) => Surface | und
 export interface MotionInput {
   /** Desired horizontal velocity in scene m/s for guided travel. Replaces drive while grounded. */
   target?: { x: number; z: number }
+  /** Scene-space acceleration stick. A neutral stick preserves lateral momentum. */
+  move?: { x: number; z: number }
   drive?: number
   turn?: number
   brake?: number
@@ -38,17 +40,31 @@ export interface MotionState {
   grounded: boolean
   time: number
 }
+export interface SweepHit {
+  point: Vec3
+  normal: Vec3
+  material?: string
+  bounce?: number
+  /** Fraction of travel before impact. Omit for an endpoint correction. */
+  fraction?: number
+  velocity?: { x: number; z: number }
+  kick?: number
+}
+
 export interface MotionOptions {
   surface?: SurfaceAt
   /** Return the first blocking point and its outward horizontal normal. */
-  sweep?: (from: Vec3, to: Vec3, time: number) => { point: Vec3; normal: Vec3; material?: string; bounce?: number } | undefined
+  sweep?: (from: Vec3, to: Vec3, time: number, dt: number) => SweepHit | undefined
+  /** Replace integration for a custom constraint or solver. The clock advances body.time after the step. */
+  integrate?: (body: MotionState, input: MotionInput, dt: number, emit: (contact: Contact) => void) => void
   force?: (body: Readonly<MotionState>, input: MotionInput) => Vec3
   tune?: Partial<typeof defaults>
 }
 
 const defaults = {
   gravity: 9.81, acceleration: 7, response: 9, braking: 12, turnRate: 100, turnRadius: 0, slideAngle: 42,
-  grip: 14, drag: 0.018, friction: 0.45, jumpSpeed: 5, maxSpeed: 32
+  grip: 14, drag: 0.018, friction: 0.45, jumpSpeed: 5, maxSpeed: 32,
+  airControl: 0, jumpGrace: 0, jumpBuffer: 0
 }
 const rad = Math.PI / 180
 const clamp = (v: number, limit = 1) => Math.max(-limit, Math.min(limit, v))
@@ -70,6 +86,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
   let base = 0
   const surface: SurfaceAt = options.surface ?? (() => ({ height: base }))
   let jumping = false
+  let jumpUntil = -Infinity, supportedUntil = -Infinity
   let sliding = false
   let drift = 0
   let tuck = false
@@ -87,13 +104,13 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     body.grounded = grounded
     body.lean = 0
     drift = 0
-    lastWall = -Infinity
+    lastWall = jumpUntil = supportedUntil = -Infinity
     jumping = sliding = tuck = false
     contacts.length = 0
   }
 
-  function emit(kind: Contact['kind'], point: Vec3, direction: Vec3, material: string, speed: number) {
-    contacts.push({ kind, point: { ...point }, normal: direction, material, strength: clamp(speed / 9), time: body.time })
+  function emit(kind: Contact['kind'], point: Vec3, direction: Vec3, material: string, speed: number, time = body.time) {
+    contacts.push({ kind, point: { ...point }, normal: direction, material, strength: clamp(speed / 9), time })
   }
 
   function steerWheels(dt: number, grip: number, slide: boolean) {
@@ -108,15 +125,34 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     return steering + Math.sign(along) * lean * yaw * dt / rad
   }
 
+  function impulse(change: Vec3) {
+    const v = body.velocity
+    v.x += change.x
+    v.y += change.y
+    v.z += change.z
+    if (change.y > 0) {
+      body.grounded = false
+      supportedUntil = -Infinity
+    }
+  }
+
   function step(dt: number, input: MotionInput) {
+    if (options.integrate) {
+      options.integrate(body, input, dt, event => contacts.push(event))
+      body.time += dt
+      return
+    }
     const p = body.position, v = body.velocity
     const floor = body.grounded && surface(p.x, p.z, body.time)
     const turn = clamp(input.turn ?? 0)
     const target = floor && input.target
-    const rolling = tune.turnRadius > 0 && !input.target
+    const move = !input.target && input.move
+    const rolling = tune.turnRadius > 0 && !input.target && !move
     const slip = !!floor && !!input.slide
     const thrust = options.force?.(body, input)
-    const jump = !!floor && input.jump && !jumping && tune.jumpSpeed > 0
+    if (floor) supportedUntil = body.time + tune.jumpGrace
+    if (input.jump && !jumping) jumpUntil = body.time + tune.jumpBuffer
+    const jump = tune.jumpSpeed > 0 && body.time <= supportedUntil && body.time <= jumpUntil
     jumping = !!input.jump
     body.time += dt
     body.lean += (turn - body.lean) * (1 - Math.exp(-dt * 9))
@@ -128,11 +164,21 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
       ? steerWheels(dt, grip, slip && !jump)
       : body.heading + body.lean * tune.turnRate * dt * (floor ? 1 : 0.25)
     body.heading = steering + drift
+    if (move) {
+      const length = Math.hypot(move.x, move.z)
+      const power = tune.acceleration * (floor ? traction : tune.airControl) / Math.max(1, length)
+      v.x += move.x * power * dt
+      v.z += move.z * power * dt
+      if (length > 0.01) {
+        const error = Math.atan2(move.x, move.z) - body.heading * rad
+        body.heading += clamp(Math.atan2(Math.sin(error), Math.cos(error)) / rad, tune.turnRate * dt)
+      }
+    }
     const sin = Math.sin(steering * rad), cos = Math.cos(steering * rad)
     let skidding = !rolling && slip
     if (floor) {
       const n = normal(floor)
-      const push = target ? 0 : clamp(input.drive ?? 0) * tune.acceleration
+      const push = target || move ? 0 : clamp(input.drive ?? 0) * tune.acceleration
       v.x += (push * sin + tune.gravity * n.y * n.x) * dt
       v.z += (push * cos + tune.gravity * n.y * n.z) * dt
       const speed = Math.hypot(v.x, v.z)
@@ -144,7 +190,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
       } else if (speed > 0) {
         const reverse = v.x * sin + v.z * cos < 0
         const error = steering * rad + (reverse ? Math.PI : 0) - Math.atan2(v.x, v.z)
-        const delta = clamp(Math.atan2(Math.sin(error), Math.cos(error)), grip * dt / speed)
+        const delta = move ? 0 : clamp(Math.atan2(Math.sin(error), Math.cos(error)), grip * dt / speed)
         const angle = Math.atan2(v.x, v.z) + delta
         const scrub = rolling ? 5 * Math.abs(Math.sin(drift * rad)) : (slip ? 2 : 0)
         const loss = tune.friction + tune.braking * brake + scrub
@@ -157,10 +203,11 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
         skidding = !jump && speed > 1 && sideways > (sliding ? 0.2 : 0.6)
       }
       if (skidding && !sliding && speed > 0.5) emit('slide', p, n, floor.material ?? 'ground', speed)
-      if (jump) {
-        v.y += tune.jumpSpeed
-        emit('jump', p, n, floor.material ?? 'ground', tune.jumpSpeed)
-      }
+    }
+    if (jump) {
+      jumpUntil = supportedUntil = -Infinity
+      v.y = (floor ? v.y : Math.max(0, v.y)) + tune.jumpSpeed
+      emit('jump', p, floor ? normal(floor) : { x: 0, y: 1, z: 0 }, (floor && floor.material) || 'ground', tune.jumpSpeed)
     }
     sliding = skidding
     v.x += (thrust?.x ?? 0) * dt
@@ -173,36 +220,46 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     v.x *= scale
     v.z *= scale
     const next = { x: p.x + v.x * dt, y: p.y + v.y * dt, z: p.z + v.z * dt }
-    const wall = options.sweep?.(p, next, body.time)
-    if (wall) {
-      const len = Math.hypot(wall.normal.x, wall.normal.z)
-      if (!(len > 0)) throw Error('A wall needs a horizontal normal.')
-      const n = { x: wall.normal.x / len, y: 0, z: wall.normal.z / len }
-      const approach = -(n.x * v.x + n.z * v.z)
-      if (approach > 0) {
-        const impulse = approach * (1 + Math.max(0, clamp(wall.bounce ?? 0)))
-        v.x += impulse * n.x
-        v.z += impulse * n.z
-        if (floor && !jump) {
-          // A horizontal rail impulse also changes vertical speed on a bank.
-          const dx = floor.dx ?? 0, dz = floor.dz ?? 0
-          v.y += impulse * (n.x * dx + n.z * dz)
-          next.y += (wall.point.x - next.x) * dx + (wall.point.z - next.z) * dz
-          if (rolling) {
-            const forward = v.x * sin + v.z * cos
-            if (Math.abs(forward) > 0.5) {
-              // Steer along the deflection now and let the deck catch up as the skid settles.
-              const deflection = Math.atan((v.x * cos - v.z * sin) / forward) / rad
-              drift = clamp(drift - deflection, 50)
-              body.heading = steering + deflection + drift
-            }
-          }
-        }
+    if (options.sweep) {
+      let from = p, remaining = dt
+      const initial = { ...next }, initialVelocity = { ...v }
+      let hit = false
+      // A corner can have two simultaneous contacts. Bound work even for a trapped disk.
+      for (let i = 0; i < 6; i++) {
+        const wall = options.sweep(from, next, body.time, remaining)
+        if (!wall) break
+        const len = Math.hypot(wall.normal.x, wall.normal.z)
+        if (!(len > 0)) throw Error('A wall needs a horizontal normal.')
+        const n = { x: wall.normal.x / len, y: 0, z: wall.normal.z / len }
+        const approach = n.x * ((wall.velocity?.x ?? 0) - v.x) + n.z * ((wall.velocity?.z ?? 0) - v.z)
+        if (approach <= 0) break
+        const change = approach + Math.max(wall.kick ?? 0, approach * Math.max(0, clamp(wall.bounce ?? 0)))
+        hit = true
+        v.x += change * n.x
+        v.z += change * n.z
+        remaining *= 1 - Math.max(0, clamp(wall.fraction ?? 1))
         next.x = wall.point.x
         next.z = wall.point.z
-        if (approach > 0.5 && body.time - lastWall > 0.12) {
-          emit('impact', wall.point, n, wall.material ?? 'wall', approach)
+        if (approach > 0.5 && (wall.fraction !== undefined || body.time - lastWall > 0.12)) {
+          emit('impact', wall.point, n, wall.material ?? 'wall', approach, body.time - remaining)
           lastWall = body.time
+        }
+        if (remaining <= 1e-9 || i === 5) break
+        from = wall.point
+        next.x += remaining * v.x
+        next.z += remaining * v.z
+      }
+      if (hit && floor && !jump) {
+        const dx = floor.dx ?? 0, dz = floor.dz ?? 0
+        next.y += (next.x - initial.x) * dx + (next.z - initial.z) * dz
+        v.y += (v.x - initialVelocity.x) * dx + (v.z - initialVelocity.z) * dz
+        if (rolling) {
+          const forward = v.x * sin + v.z * cos
+          if (Math.abs(forward) > 0.5) {
+            const deflection = Math.atan((v.x * cos - v.z * sin) / forward) / rad
+            drift = clamp(drift - deflection, 50)
+            body.heading = steering + deflection + drift
+          }
         }
       }
     }
@@ -212,7 +269,8 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     body.grounded = false
     if (support) {
       const surfaceSpeed = (support.rise ?? 0) + v.x * (support.dx ?? 0) + v.z * (support.dz ?? 0)
-      const landing = next.y <= support.height
+      const above = p.y + surfaceSpeed * dt >= support.height - 0.003
+      const landing = next.y <= support.height && (wasGrounded || (above && v.y <= surfaceSpeed))
       if (landing || (wasGrounded && next.y - support.height < 0.003 && v.y - surfaceSpeed < 0.12)) {
         next.y = support.height
         if (!wasGrounded && v.y < surfaceSpeed) {
@@ -230,7 +288,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     const { position: p, velocity: v, heading, lean, grounded, time } = body
     const position = { x: p.x + v.x * remainder, y: p.y + v.y * remainder, z: p.z + v.z * remainder }
     const support = grounded ? surface(position.x, position.z, time + remainder) : undefined
-    if (support) position.y = support.height
+    if (support && !options.integrate) position.y = support.height
     const sin = Math.sin(heading * rad), cos = Math.cos(heading * rad)
     const dx = support?.dx ?? 0, dz = support?.dz ?? 0
     const speed = Math.hypot(v.x, v.z)
@@ -241,7 +299,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
       downhill, bank, slip, sliding: grounded && sliding, tuck, travelHeading: tune.turnRadius ? heading - drift : undefined,
       material: support?.material, contacts: contacts.splice(0) }
   }
-  return { reset, step, sample, body, surface }
+  return { reset, step, sample, impulse, body, surface }
 }
 
 export type MotionFrame = ReturnType<ReturnType<typeof createSurfaceMotion>['sample']>
