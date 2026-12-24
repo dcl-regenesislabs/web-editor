@@ -1,17 +1,33 @@
 import { expect, it, vi } from 'vitest'
 import type { PBInputModifier } from '@dcl/sdk/ecs'
-import { lockTravel } from '../../runtime-modules/playerControls'
+import { createPressReader, lockTravel } from '../../runtime-modules/playerControls'
 
-const host = vi.hoisted(() => ({ current: null as PBInputModifier | null }))
+const host = vi.hoisted(() => ({ current: null as PBInputModifier | null, command: null as { timestamp: number } | null }))
 vi.mock('@dcl/sdk/network', () => ({ isServer: () => false }))
 vi.mock('@dcl/sdk/ecs', () => ({
   engine: { PlayerEntity: 1 },
+  inputSystem: { getInputCommand: () => host.command },
+  PointerEventType: { PET_DOWN: 1 },
   InputModifier: {
     getOrNull: () => host.current,
     createOrReplace: (_player: number, value: PBInputModifier) => { host.current = value },
     deleteFrom: () => { host.current = null }
   }
 }))
+
+it('reads a press once per button and controller without suppressing the next press', () => {
+  const pilot = createPressReader()
+  const hud = createPressReader()
+  expect(pilot(1)).toBe(false)
+  host.command = { timestamp: 20 }
+  expect(pilot(1)).toBe(true)
+  expect(hud(1)).toBe(true)
+  expect(pilot(2)).toBe(true)
+  host.command = { timestamp: 20 }
+  expect(pilot(1)).toBe(false)
+  host.command = { timestamp: 21 }
+  expect(pilot(1)).toBe(true)
+})
 
 it.each([true, false])('keeps overlapping stuns and pickups independent, pickup first %s', first => {
   const before: PBInputModifier = { mode: { $case: 'standard', standard: { disableGliding: true } } }

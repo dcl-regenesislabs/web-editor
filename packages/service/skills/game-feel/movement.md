@@ -19,6 +19,8 @@ Use the game design for pacing and the location of checkpoints. Verify any route
 depend on against the strongest moves available to that player. Change the layout first.
 When a game rule calls for different movement, the SDK offers these controls.
 
+- For discrete inputs create `const pressed = createPressReader()` from `./runtime/playerControls` once per controller.
+  Call `pressed(InputAction.IA_PRIMARY)` on update. For sustained input use `inputSystem.isPressed`.
 - For stationary actions call `const release = lockTravel()` from `./runtime/playerControls` once on entry.
   Call `release()` on exit, cancel and reset. Use `{disableJump:true}` only when jumping must stop too.
   Walking, jogging and running have independent controls.

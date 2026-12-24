@@ -69,6 +69,25 @@ the lock. The next W input moved the avatar 3.44 m.
 | --- | --- |
 | ![Off the rink during delivery](motion/delivery-before.jpg) | ![Stone in play after the same input](motion/delivery-after.jpg) |
 
+## Single presses
+
+For a controller that reuses a button across states, keep one
+`private pressed = createPressReader()` from `./runtime/playerControls`.
+Read `this.pressed(InputAction.IA_PRIMARY)` on update. Use
+`inputSystem.isPressed` for held input. Nearby prompts and the inventory
+toggle already handle repeated commands.
+
+In Harbor Crane two updates 16 ms apart saw the same E command. A single
+130 ms press took control and dropped the crate. After switching the test
+controller to the reader, E left the load suspended. Holding D turned the
+boom from −17° to 12.66°. The next E dropped the crate 6 cm from the centre.
+Run `npm test -- interaction-hold player-controls` to replay duplicate and
+successive presses.
+
+| One press before | One press after | Steer and press again |
+| --- | --- | --- |
+| ![Crate landed without aiming](motion/crane-before.jpg) | ![Crate still swinging](motion/crane-aim.jpg) | ![First attempt scored 97%](motion/crane-drop.jpg) |
+
 ## Holding a tool
 
 For a held visual, use `mountHand` from `./runtime/hand` on the client. Put the

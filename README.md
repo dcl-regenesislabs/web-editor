@@ -477,6 +477,10 @@ When a hand target is unreachable, the editor suggests a reachable point for
 each affected wrist key. For stationary interactions the client can use
 `lockTravel()` from `./runtime/playerControls`. Keep its release function for
 cancel, reset and exit. Other active holds stay in force.
+Nearby prompts and the inventory toggle ignore repeated updates for the same
+button press. In a custom controller, create `const pressed = createPressReader()`
+once from `./runtime/playerControls`. Call `pressed(InputAction.IA_PRIMARY)`
+on update for a single action. Use `inputSystem.isPressed` for held controls.
 For a held object, use `mountHand(visual, grip)` from `./runtime/hand` to follow
 the avatar's animated wrist. Release it before returning or throwing the object.
 For a new interactive prop it can place a catalog prefab and build the visual under that

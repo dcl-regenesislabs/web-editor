@@ -37,6 +37,7 @@ const host = vi.hoisted(() => {
     visibility: component(),
     systems: [] as Array<() => void>,
     pressed: false,
+    timestamp: 0,
     requests: [] as unknown[],
     turn: vi.fn(async (_opts: unknown) => ({ success: true })),
     startMotion: vi.fn<(opts: unknown) => Promise<EmoteReply>>(),
@@ -80,6 +81,8 @@ vi.mock('@dcl/sdk/ecs', () => ({
   PointerEventType: { PET_UP: 0, PET_DOWN: 1 },
   Schemas: { String: 'string' },
   inputSystem: {
+    getInputCommand: (action: number, type: number) =>
+      host.pressed && action === 1 && type === 1 ? { timestamp: host.timestamp } : null,
     isTriggered: (action: number, type: number) => host.pressed && action === 1 && type === 1,
     isPressed: () => false
   }
@@ -146,6 +149,7 @@ function standAt(x: number, z: number): void {
 }
 
 function pressE(): void {
+  host.timestamp++
   host.pressed = true
   tick()
 }
