@@ -42,6 +42,6 @@ export async function buildAvatar(request: Record<string, unknown>, signal: Abor
   return {
     path, script: scriptPath, clips: [clip], seconds, frames, loop, bytes: bytes.length,
     stationaryPermission: PLAY_EMOTE_PERMISSION,
-    usage: 'File ready. For stationary playback declare the permission and use triggerSceneEmote. For custom Bevy locomotion read game-feel/avatar-motion.md.'
+    usage: 'File ready. For stationary playback declare the permission and use triggerSceneEmote. To play it on an NPC set this path as expressionTriggerId on its AvatarShape. For custom Bevy locomotion read game-feel/avatar-motion.md.'
   }
 }
