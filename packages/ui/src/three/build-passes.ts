@@ -267,17 +267,32 @@ function animatedNodes(root: THREE.Object3D, clips: readonly THREE.AnimationClip
   return held
 }
 
-// Only rescue models over the material limit. A constant UV samples one swatch on every face.
+const mergeMinimum = 5
+
+function mergeLayout(geometry: THREE.BufferGeometry) {
+  const attributes = Object.entries(geometry.attributes)
+    .map(([name, a]) => `${name}:${a.itemSize}:${String(a.normalized)}:${a.array.constructor.name}`).sort().join(',')
+  return `${String(geometry.index !== null)}|${attributes}`
+}
+
+// A constant UV samples one swatch on every face.
 export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationClip[], detail?: ModelDetail): void {
-  const materials = new Set<THREE.Material>()
+  const materials = new Map<THREE.Material, number>()
   const uses = new Map<THREE.BufferGeometry, number>()
   root.traverse(node => {
     if (!(node instanceof THREE.Mesh)) return
     uses.set(node.geometry, (uses.get(node.geometry) ?? 0) + 1)
-    if (Array.isArray(node.material)) for (const m of node.material) materials.add(m)
-    else materials.add(node.material)
+    const paints: THREE.Material[] = Array.isArray(node.material) ? node.material : [node.material]
+    for (const m of paints) materials.set(m, (materials.get(m) ?? 0) + 1)
   })
-  if (materials.size <= modelLimits(detail).materials) return
+  if (materials.size < 2) return
+  const limits = modelLimits(detail)
+  const rescue = materials.size > limits.materials
+  if (!rescue) {
+    const textures = new Set<THREE.Texture>()
+    for (const m of materials.keys()) for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v)
+    if (textures.size >= limits.textures) return
+  }
   const held = animatedNodes(root, clips)
   const groups = new Map<string, Map<THREE.MeshStandardMaterial, THREE.Mesh[]>>()
   root.traverse(node => {
@@ -288,14 +303,31 @@ export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationC
         m.transparent || m.opacity !== 1 || m.emissive.getHex() || m.vertexColors || m.wireframe ||
         m.color.toArray().some(c => c < 0 || c > 1) || !node.geometry.hasAttribute('position') ||
         !m.visible || Object.values(m).some(v => v instanceof THREE.Texture)) return
-    const key = [m.metalness, m.roughness, m.side, m.flatShading, m.alphaTest].join(':')
+    if (!rescue && (uses.get(node.geometry) !== 1 || !node.geometry.hasAttribute('uv'))) return
+    const layout = rescue ? '' : mergeLayout(node.geometry)
+    const key = [layout, m.metalness, m.roughness, m.side, m.flatShading, m.alphaTest].join(':')
     const group = groups.get(key) ?? new Map<THREE.MeshStandardMaterial, THREE.Mesh[]>()
     const meshes = group.get(m) ?? []
     meshes.push(node)
     group.set(m, meshes)
     groups.set(key, group)
   })
-  const batches = [...groups.values()].filter(g => g.size > 1)
+  const batches = [...groups.values()].filter(group => {
+    if (rescue) return group.size > 1
+    // Keep a material intact if another layout, named part or animation also uses it.
+    let parts = 0, draws = 0, indexedVertices = 0
+    for (const [paint, meshes] of group) {
+      if (meshes.length !== materials.get(paint)) {
+        group.delete(paint)
+        continue
+      }
+      parts += meshes.length
+      draws += meshes.length >= mergeMinimum ? 1 : meshes.length
+      for (const { geometry } of meshes) if (geometry.index) indexedVertices += geometry.getAttribute('position').count
+    }
+    // Avoid turning 16-bit indices into 32-bit ones for a smaller draw count.
+    return group.size > 1 && parts >= mergeMinimum && draws >= 3 && indexedVertices <= 65535
+  })
   const count = batches.reduce((n, g) => n + g.size, 0)
   if (count === 0) return
   const columns = THREE.MathUtils.ceilPowerOfTwo(Math.ceil(Math.sqrt(count)))
@@ -330,7 +362,7 @@ export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationC
 
 // Each part is a draw call per material, so many static unnamed parts sharing one become one mesh.
 // Merging copies shared geometry, so small groups stay apart: the file would only grow.
-export function mergeStatic(root: THREE.Object3D, clips: readonly THREE.AnimationClip[], least = 5): void {
+export function mergeStatic(root: THREE.Object3D, clips: readonly THREE.AnimationClip[], least = mergeMinimum): void {
   root.updateMatrixWorld(true)
   const held = animatedNodes(root, clips)
   const groups = new Map<string, THREE.Mesh[]>()
@@ -341,9 +373,7 @@ export function mergeStatic(root: THREE.Object3D, clips: readonly THREE.Animatio
     const geometry: THREE.BufferGeometry = node.geometry
     if (Array.isArray(node.material) || Object.keys(geometry.morphAttributes).length > 0) return
     const material: THREE.Material = node.material
-    const attributes = Object.entries(geometry.attributes)
-      .map(([name, a]) => `${name}:${a.itemSize}:${String(a.normalized)}:${a.array.constructor.name}`).sort().join(',')
-    const key = `${material.uuid}|${String(geometry.index !== null)}|${attributes}`
+    const key = `${material.uuid}|${mergeLayout(geometry)}`
     const matches = groups.get(key)
     if (matches) matches.push(node)
     else groups.set(key, [node])

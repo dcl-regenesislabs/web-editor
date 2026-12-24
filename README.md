@@ -297,9 +297,11 @@ material scale and both realistic and stylized art. Usual model budgets (8,000 t
 four custom textures) produce warnings. The default browser build accepts up to 100,000 triangles,
 16 materials, 16 custom textures, 1024 px per texture side and 20 MiB per GLB.
 
-When a model exceeds the material limit, the editor can combine compatible solid
-paints into one palette texture. Different colors of the same textured finish
-share their surface maps. When a default export exceeds the triangle limit,
+The editor can combine compatible solid paints into one small palette texture
+to meet the material limit or merge static parts into fewer draw calls.
+Different tints of the same textured finish share surface maps. Stone and wood
+boxes sample different patches at one tile per metre, even across different sizes.
+When a default export exceeds the triangle limit,
 the editor tries to reduce static meshes and rigid animated parts locally.
 It preserves collision meshes and checks that moving clips still move.
 Both detail levels can resize compatible embedded textures and keep the
