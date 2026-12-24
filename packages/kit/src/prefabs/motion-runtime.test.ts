@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { createArenaSweep } from '../../runtime-modules/pure/arena'
 import { createGroupCamera } from '../../runtime-modules/pure/groupCamera'
 import { createMotionController } from '../../runtime-modules/motion'
+import { createGameCamera } from '../../runtime-modules/gameCamera'
 
 const sdk = vi.hoisted(() => ({
   position: { x: 0, y: 0, z: 0 },
@@ -182,6 +183,7 @@ it('keeps a short tap between ticks, resynchronizes over a pause and respects la
   expect(pilot.update(0, { jump: true })!.contacts).toEqual([])
   expect(pilot.update(0, {})!.contacts.map(e => e.kind)).toEqual(['jump'])
   expect(sdk.camera.virtualCameraEntity).toBe(21)
+  expect(sdk.lens).toMatchObject({ defaultTransition: { transitionMode: { $case: 'time', time: 0.4 } } })
   sdk.position = { x: 80, y: 8, z: 15 }
   sdk.time = 1
   const cut = pilot.update(1, {})!
@@ -201,6 +203,42 @@ it('keeps a short tap between ticks, resynchronizes over a pause and respects la
   for (const delayed of sdk.systems) delayed(1.1)
   expect(sdk.remove).toHaveBeenCalledWith(22)
   expect(sdk.systems.size).toBe(0)
+})
+
+it('updates the same camera while moving and skips a released view when leaving a nested shot', () => {
+  const pose = { position: sdk.position, rotation: { x: 0, y: 0, z: 0, w: 1 } }
+  const aim = createGameCamera(0.6)
+  aim.set(pose)
+  expect(sdk.lens).toMatchObject({ fov: 60, defaultTransition: { transitionMode: { time: 0.6 } } })
+  aim.set({ ...pose, fov: 42 })
+  expect(sdk.lens.fov).toBe(42)
+  const result = createGameCamera(0)
+  result.set(pose)
+  expect(sdk.camera.virtualCameraEntity).toBe(22)
+  expect(sdk.lens).toMatchObject({ defaultTransition: { transitionMode: { time: 0 } } })
+  aim.release()
+  expect(sdk.camera.virtualCameraEntity).toBe(22)
+  result.release()
+  result.release()
+  expect(sdk.camera.virtualCameraEntity).toBe(8)
+  for (const delayed of sdk.systems) delayed(1.1)
+  expect(sdk.remove).toHaveBeenCalledTimes(2)
+  expect(sdk.systems.size).toBe(0)
+})
+
+it('allows an instant start and restores the active motion view on leaving a temporary shot', () => {
+  const pilot = createMotionController({ cameraTransitionSeconds: 0 })
+  sdk.time = 1 / 60
+  pilot.update(sdk.time, {})
+  expect(sdk.lens).toMatchObject({ defaultTransition: { transitionMode: { time: 0 } } })
+  const shot = createGameCamera()
+  shot.set({ position: sdk.position, rotation: { x: 0, y: 0, z: 0, w: 1 } })
+  pilot.update(sdk.time, {})
+  expect(sdk.camera.virtualCameraEntity).toBe(22)
+  shot.release()
+  expect(sdk.camera.virtualCameraEntity).toBe(21)
+  pilot.stop()
+  expect(sdk.camera.virtualCameraEntity).toBe(8)
 })
 
 it('restores an unbound camera after Play initializes without stealing from a cutscene', () => {

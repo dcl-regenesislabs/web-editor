@@ -47,6 +47,31 @@ the transition. This clears momentum and buffered jumps while keeping the camera
 Reserve `stop()` for returning to ordinary movement. To test, cross the finish while
 holding forward, check the avatar stays on the platform, then retry and accelerate.
 
+## Camera handoffs
+
+Use one client camera for a new view. Keep it for the whole interaction.
+For a moving view, update its pose on the same tick as the simulation.
+
+```ts
+import { createGameCamera } from './runtime/gameCamera'
+
+const view = createGameCamera()
+view.set({ position, rotation, fov: 60 })
+// On exit, reset or cancellation
+view.release()
+```
+
+The engine blends into the view over 0.4 s. Use `createGameCamera(0)` for
+an intentional cut. The motion controller already manages its own camera.
+Set `cameraTransitionSeconds` there to change its entry time. A temporary
+view can take over and release back to the active controller.
+
+In Harbor Crane, take the controls, leave and repeat three times. With
+the same target pose and camera samples about 50 ms apart, the largest
+step fell from 5.67 m to 1.05 m and from 13.7° to 2.5°. The camera reached
+the same position in each trial. These are sampled steps, not frame times.
+Run `npm test -- motion-runtime` to check nested views and instant cuts.
+
 ## Stationary actions
 
 Use `lockTravel` from `./runtime/playerControls` in a client script when the

@@ -480,6 +480,10 @@ When a hand target is unreachable, the editor suggests a reachable point for
 each affected wrist key. For stationary interactions the client can use
 `lockTravel()` from `./runtime/playerControls`. Keep its release function for
 cancel, reset and exit. Other active holds stay in force.
+For a separate view, create one `createGameCamera()` from `./runtime/gameCamera`.
+Use `set({ position, rotation, fov })` on entry and `release()` on exit.
+The motion controller uses the same 0.4 s entry blend. Set
+`cameraTransitionSeconds: 0` or use `createGameCamera(0)` for a cut.
 Nearby prompts and the inventory toggle ignore repeated updates for the same
 button press. In a custom controller, create `const pressed = createPressReader()`
 once from `./runtime/playerControls`. Call `pressed(InputAction.IA_PRIMARY)`

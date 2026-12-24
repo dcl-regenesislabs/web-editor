@@ -24,6 +24,10 @@ When a game rule calls for different movement, the SDK offers these controls.
 - For stationary actions call `const release = lockTravel()` from `./runtime/playerControls` once on entry.
   Call `release()` on exit, cancel and reset. Use `{disableJump:true}` only when jumping must stop too.
   Walking, jogging and running have independent controls.
+- For a new view, keep one `const camera = createGameCamera()` from `./runtime/gameCamera`.
+  Call `camera.set({position, rotation, fov})` on entry and as the view moves. Call `camera.release()`
+  on exit, cancel and reset. Pass 0 to `createGameCamera` for an intentional cut.
+  A motion controller already owns its follow camera.
 - `InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableDoubleJump: true, disableGliding: true }) })`
   removes the double jump and the glide; `disableJump`, `disableRun`, `disableJog`, `disableWalk`,
   `disableEmote` and `disableAll` exist too. Remove the component to give them back.
