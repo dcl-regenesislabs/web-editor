@@ -79,6 +79,18 @@ For pucks and bots, advance `createSurfaceMotion` instances together with `creat
 
 To replace the movement law, supply `integrate(body,input,dt,emit)`. Update position, velocity, heading, lean and grounded directly. The controller advances time and presents the result. Emit contacts at the physical interaction. A custom camera can provide `update(frame,dt,surface)` returning `{position,yaw,pitch,roll,fov}` in metres and degrees, plus `reset()`. See the [swing and zero-gravity trials](../packages/kit/fixtures/motion-lab/games.ts).
 
+For a narrowing course, share the mesh’s width function with the controller.
+The rails follow the slope of the edge. A width of zero removes the floor and both
+rails, even when spreading `...road`. Use `road.deck` alone for open sides.
+
+In the editor, two simulated riders started 2.5 m either side of centre at 6 m/s.
+Dots mark their paths every ten steps as the road narrows from 8 m to 2 m.
+Red marks samples outside the deck. Run `npm test -- playable-course`.
+
+| Before | After |
+| --- | --- |
+| ![Both paths leave the road](motion/taper-before.jpg) | ![Both rails redirect the riders](motion/taper-after.jpg) |
+
 ## Replaying the mechanics
 
 Run `npm test -- motion-games playable-course arena motion-runtime shove-runtime`. Each of the [20 trials](../packages/kit/fixtures/motion-lab/games.ts) has a scripted input, a rule for winning and a no-input control. The suite compares outcome, contacts, position and finish tick at 30, 60, 120 and 144 Hz and with 92 ms stalls. It exercises gameplay logic. It does not measure model generation time, visual quality or network latency.

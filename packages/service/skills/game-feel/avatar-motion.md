@@ -121,7 +121,8 @@ For changes of stance use `camera.offset` on the same sample, e.g.
 Use `camera:false` for an independent view. For a track, share one
 `courseSurface(track, width)` from `./runtime/pure/courseSurface` with
 the scoring and placement code. For open edges pass `surface: road.deck` alone.
-Width can be a function of distance in metres. Return zero over missing spans.
+Use the mesh’s full width at each distance, including tapers. Return zero over
+missing spans to remove the floor and rails.
 Align the start and recovery points to solid ground.
 
 ```ts

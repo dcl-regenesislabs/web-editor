@@ -55,7 +55,9 @@ export function courseSurface(track: ReturnType<typeof makeCourse>, width: numbe
   }
 
   function surface(x: number, z: number) {
-    return profile(locate(x, z))
+    const at = locate(x, z)
+    if (!halfWidth(at.distance)) return
+    return profile(at)
   }
 
   function deck(x: number, z: number) {
@@ -70,8 +72,21 @@ export function courseSurface(track: ReturnType<typeof makeCourse>, width: numbe
     const half = halfWidth(distance)
     if (!half || !inside || Math.abs(right) < half) return
     const side = Math.sign(right)
-    const { x, z } = track.at(distance, side * half)
-    return { point: { x, y: to.y, z }, normal: { x: -side * cos, y: 0, z: side * sin }, material: 'rail', bounce: 0.15 }
+    const edge = track.at(distance, side * half)
+    const point = { x: edge.x, y: to.y, z: edge.z }
+    let normal = { x: -side * cos, y: 0, z: side * sin }
+    if (typeof width === 'function') {
+      // The rail tangent follows the edge, which can turn even on a straight centreline.
+      const sample = (s: number) => {
+        const w = halfWidth(Math.max(0, Math.min(track.length, s)))
+        return w ? track.at(s, side * w) : edge
+      }
+      const a = sample(distance - 0.05), b = sample(distance + 0.05)
+      const dx = b.x - a.x, dz = b.z - a.z
+      const length = Math.hypot(dx, dz)
+      if (length > 1e-8) normal = { x: -side * dz / length, y: 0, z: side * dx / length }
+    }
+    return { point, normal, material: 'rail', bounce: 0.15 }
   }
 
   return { locate, surface, deck, sweep }

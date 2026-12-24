@@ -22,7 +22,7 @@ it('keeps a banked downhill run on the same profile as the model and makes braki
       const { right, distance: s } = road.locate(p.x, p.z)
       expect(right).toBeCloseTo(lane, 2)
       expect(s).toBeCloseTo(distance, 2)
-      expect(road.surface(p.x, p.z).height).toBeCloseTo(p.y, 2)
+      expect(road.surface(p.x, p.z)?.height).toBeCloseTo(p.y, 2)
     }
   }
   const hill = courseSurface(makeCourse([[0, 0, 0], [0, -15, 45]]), 10)
@@ -40,7 +40,7 @@ it('matches the slope under each wheel while a bend changes its banking', () => 
   for (const right of [-5, 5]) {
     const at = track.at(42, right)
     const a = track.at(41.9, right), b = track.at(42.1, right)
-    const floor = surface(at.x, at.z)
+    const floor = surface(at.x, at.z)!
     expect(floor.dx * (b.x - a.x) + floor.dz * (b.z - a.z)).toBeCloseTo(b.y - a.y, 4)
   }
 })

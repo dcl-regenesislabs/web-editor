@@ -232,7 +232,8 @@ Decentraland avatar, so your wearables can stay visible. Equipment is modeled
 separately. Games with a continuous track can share distances, slopes and
 turns between the road, the players and the camera. [Arena controls](docs/MOTION.md#arena-controls)
 support free movement, translating and rotating barriers, group framing and custom physics.
-Courses can have open edges, variable widths and gaps. For stationary countdowns
+Courses can have open edges, tapered rails and gaps. A width of zero removes
+both the floor and rails. For stationary countdowns
 and results, `pilot.update(dt, { hold: true })` keeps control of the avatar and camera.
 The assistant is asked to run
 unranked solo controls and opponents locally and verify shared results on the server.

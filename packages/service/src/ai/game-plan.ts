@@ -15,7 +15,7 @@ function courseBrief(course: unknown, model = false): string {
     : 'Import { makeCourse } from "./runtime/pure/course". Share track with physics, geometry, traffic and HUD. ' +
       'For surface travel import { courseSurface } from "./runtime/pure/courseSurface". const road = courseSurface(track,' + course.width + '). ' +
       'Spread ...road into createMotionController for banked heights, gravity and rails. road.locate(x,z) gives distance and signed right in metres. ' +
-      'For open edges use surface:road.deck without rails. Match the visible width with courseSurface(track,distance=>widthInMetres), zero for gaps. Choose overpasses by progress. Recover from falls at a safe checkpoint.'
+      'For open edges use surface:road.deck without rails. Use the same width function as the mesh, including tapers, in courseSurface(track,distance=>widthInMetres). Zero removes the floor and rails. Choose overpasses by progress. Recover from falls at a safe checkpoint.'
   return '\nShared course in world metres, full width ' + course.width + '. ' +
     'Build once with const track=' + api + '(' + JSON.stringify(course.points) + '). ' +
     'track.length in metres. track.at(distanceMetres, rightMetres=0) returns {x,y,z,heading,downhill,bank,grade,bend}. ' +

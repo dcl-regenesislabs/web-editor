@@ -34,6 +34,31 @@ it('requires a real takeoff before a gap and drops a rider who misses the bridge
   expect(ride(true).contacts.map(c => c.kind)).toEqual(['jump', 'land'])
 })
 
+it('deflects straight travel off either taper and leaves the opening between railed sections empty', () => {
+  const track = makeCourse([[0, 5, 0], [0, 5, 20]])
+  const width = (s: number) => s >= 10 && s < 14 ? 0 : Math.max(2, 8 - s)
+  const road = courseSurface(track, width)
+  for (const side of [-1, 1]) {
+    const sim = createSurfaceMotion({ ...road, tune: { friction: 0, drag: 0 } })
+    sim.reset(point(2.5 * side, 0, 5), 0, point(0, 6))
+    for (let i = 0; i < 180; i++) {
+      sim.step(1 / 120, { move: point(0, 0) })
+      const { x, z } = sim.body.position
+      expect(road.deck(x, z)).toBeDefined()
+    }
+    const frame = sim.sample()
+    expect(frame.position.z).toBeGreaterThan(6)
+    expect(frame.contacts[0]).toMatchObject({ kind: 'impact', material: 'rail' })
+    expect(frame.contacts[0].normal.z).toBeLessThan(0)
+    expect(frame.contacts[0].normal.x * side).toBeLessThan(0)
+  }
+  const sim = createSurfaceMotion(road)
+  sim.reset(point(0, 9, 5), 0, point(0, 6))
+  for (let i = 0; i < 60; i++) sim.step(1 / 120, {})
+  expect(sim.body.grounded).toBe(false)
+  expect(sim.body.position.y).toBeLessThan(5)
+})
+
 it('a pivot sweeps a resting player even if neither endpoint pose overlaps', () => {
   const sweep = createArenaSweep(0.22, [{ a: point(0, 0), b: point(3, 0), spin: Math.PI / 2, radius: 0.08 }])
   const p = point(1, 1)
