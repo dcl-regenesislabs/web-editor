@@ -52,7 +52,17 @@ bow(1.6,.03,0)
   Keep those feet on their sides for the whole clip. Lower the hips for a wide stance. If a foot
   is out of reach, reduce stance width or lower the hips at the reported time. Omit
   plant for steps, free feet in the air or manual leg rotations. Keep plant through jumps if strapped in. Animate travel in gameplay.
-- For contact, use the built-in arm solver instead of calculating angles. Inside a pose use
+- To close a hand around a round handle, use `LeftGrip` or `RightGrip`. For a horizontal bar use
+  `pose(t,{LeftGrip:{at:[.23,1.31,.38],radius:.03},RightGrip:{at:[-.23,1.31,.38],radius:.03}})`.
+  `at` is the center of the handle under the palm. Radius is in metres (default .025).
+  `axis` points along the shaft toward the thumb (default across the body). Set `axis:[0,1,0]`
+  for a vertical lever. Optional `back` points out of the back of the hand, normally up for
+  a crossbar and outward for a vertical handle. Keep it perpendicular to the shaft.
+  Use the same `from` frames as Reach. Keep the grip on each key until release. Let Grip control
+  the whole arm and fingers. Share the handle center, radius and direction with the model writer.
+  For stationary controls separate fixed handles from rotating parts. For a moving grip follow
+  its path in the pose or attach a carried visual to the hand.
+- For open-hand contact, use the built-in arm solver. Inside a pose use
   `RightReach:{from:"Ground",at:[-.2,1.18,.36],turn:[0,90,0]}` or LeftReach. Target the wrist,
   allowing another 9 cm to the knuckles. From Head or Hips, the offset in metres and turn
   follow that joint. From Ground (default), use absolute avatar coordinates from between

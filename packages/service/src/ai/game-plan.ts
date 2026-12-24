@@ -132,7 +132,7 @@ export const PLAYER_RULE = 'The player is always their own Decentraland avatar w
 export const GAME_PLAN_RULE = `Interpret the whole creator request in its language, with the conversation, images and project. Set intent once on the first tool call of each creator message, including a read. Keep it through retries and follow-ups.
 Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design. Put requested camera angles in framing.
 Use settings for dimensions, pacing and targets that must agree across files. Put a route including tapers and gaps in course. Revise the same design before changing these values, actions or poses. Keep other systems intact. Use custom code for mechanics the helpers don't cover.
-Physical actions default to the player's avatar. Read game-feel/avatar-motion.md for avatarMotions, including implied actions like picking up a prop. Share contact points with equipment and controller writers. ${PLAYER_RULE}
+Physical actions default to the player's avatar. Read game-feel/avatar-motion.md for avatarMotions, including implied actions like picking up a prop. For round handles use LeftGrip or RightGrip. Share contact points, handle axes, radii and which parts move with equipment and controller writers. ${PLAYER_RULE}
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
 Use "plan" for advice or design only. Keep the project read-only.

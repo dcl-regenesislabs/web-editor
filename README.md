@@ -477,6 +477,10 @@ review optimized or independently edited files before replacing them.
 If the file has hand edits the assistant must reconcile them before replacing it.
 Only new or changed poses need new avatar clips. Changing feedback or cancellation
 keeps the clip and checks that the action still defines both.
+For round handles, `LeftGrip` and `RightGrip` in a custom avatar pose place the
+wrist and curl the fingers around the handle. Specify its center in `at`,
+radius in metres and `axis` toward the thumb. [Pose examples](packages/service/skills/game-feel/avatar-motion.md#pose-script)
+also cover open-hand reaches and planted feet.
 When a hand target is unreachable, the editor suggests a reachable point for
 each affected wrist key. For stationary interactions the client can use
 `lockTravel()` from `./runtime/playerControls`. Keep its release function for

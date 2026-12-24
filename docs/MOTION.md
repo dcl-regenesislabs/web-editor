@@ -152,6 +152,29 @@ Call `release()` on cancellation, reset or exit. It restores the previous placem
 if the visual still belongs to the hand. For a throw, release first, then place
 the projectile at its launch point and let its simulation take over.
 
+### Fixed controls
+
+For a fixed handle, leave the model on its mount. Use a grip in the avatar
+pose and give the model writer the same handle center, radius and shaft
+direction. The telescope below has two brass handles along +Z. The tube
+turns above them. Only the pose changed between these captures.
+
+| Wrist target | Handle target |
+| --- | --- |
+| ![Flat fingers intersect the handle](motion/grip-before.jpg) | ![Fingers close around the handle](motion/grip-after.jpg) |
+
+```js
+plant()
+const handle = s => ({ at: [s * .23, 1.31, .505], radius: .031, axis: [0, 0, 1], back: [s * .03, 1, 0] })
+for (const t of [0, 1.6, 3.2]) pose(t, {
+  offset: [0, -.04, 0], Spine: [14, 0, 0], Head: [t === 1.6 ? -26 : -24, 0, 0],
+  RightGrip: handle(-1), LeftGrip: handle(1)
+})
+```
+
+Run `npm test -- avatar-animations/bake` to check finger clearance through
+a roll, a vertical handle, release and unreachable targets.
+
 ## Arena controls
 
 Choose by how input affects velocity. A steering wheel uses `drive` and `turn`. A guided character requests `target` in m/s. A rolling or sliding character uses a scene-space `move` stick every frame, including `{x:0,z:0}` when released. The stick adds acceleration and leaves sideways momentum intact. Tune `airControl` as a multiplier and `jumpGrace` and `jumpBuffer` in seconds. All three default to zero.

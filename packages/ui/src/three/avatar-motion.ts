@@ -22,6 +22,47 @@ interface Target {
   anchor?: number
   at: Vector3
   turn: Quaternion
+  wrist?: Vector3
+}
+
+function grip(side: string, value: object, origin: Vector3[], index: (name: string) => number, turns: Map<number, Quaternion>) {
+  const sign = side === 'Left' ? 1 : -1
+  const radius = 'radius' in value ? value.radius : .025
+  if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0) throw Error('Grip radius must be positive in metres.')
+  const axis = triple('axis' in value ? value.axis : [-sign, 0, 0], 'Grip axis').normalize()
+  if (!axis.lengthSq()) throw Error('Grip axis must point along the handle toward the thumb.')
+  const back = 'back' in value ? triple(value.back, 'Grip back') :
+    Math.abs(axis.y) > .95 ? new Vector3(sign, 0, 0) : new Vector3(0, 1, 0)
+  const across = back.normalize().cross(axis)
+  if (across.lengthSq() < 1e-8) throw Error('Grip back cannot be zero or parallel to its axis.')
+  across.normalize()
+  const turn = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(across, axis.clone().cross(across), axis))
+  const fingerClearance = radius + .01
+  const palmDepth = Math.max(.064, radius + .041)
+  const wrist = new Vector3(-sign * palmDepth, radius + .016, 0)
+  const hand = side + 'Hand'
+  const base = origin[index(hand)]
+  // Wrap each phalanx tangent to the handle in the palm plane, with the thumb opposing the fingers.
+  for (const digit of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) {
+    const path = [1, 2, 3, 4].map(i => index(hand + digit + i))
+    const point = origin[path[0]].clone().sub(base).add(wrist)
+    let x = sign * point.x, y = point.y, previous = 0
+    for (let i = 0; i < 3; i++) {
+      const bone = origin[path[i + 1]].clone().sub(origin[path[i]])
+      const length = Math.hypot(bone.x, bone.y)
+      const tangent = Math.PI / 2 + Math.acos(Math.min(1, fingerClearance / Math.hypot(x, y)))
+      const target = Math.atan2(y, x) + (digit === 'Thumb' ? tangent : -tangent)
+      const start = previous + Math.atan2(bone.y, sign * bone.x)
+      const delta = Math.atan2(Math.sin(target - start), Math.cos(target - start))
+      const bend = Math.max((i === 2 ? -70 : -95) * degrees, Math.min(75 * degrees, delta))
+      turns.set(path[i], rotation(0, 0, sign * bend / degrees))
+      previous += bend
+      const angle = start + bend
+      x += length * Math.cos(angle)
+      y += length * Math.sin(angle)
+    }
+  }
+  return { turn, wrist }
 }
 
 interface Pose {
@@ -42,9 +83,10 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
   rig.forEach((n, i) => n.children?.forEach(child => nodes[i].add(nodes[child])))
   const origin = nodes.map(n => n.getWorldPosition(new Vector3()))
   const rest = nodes.map(n => n.getWorldQuaternion(new Quaternion()))
+  const bones = new Map(rig.map((n, i) => [n.name, i]))
   const index = (name: string) => {
-    const i = rig.findIndex(n => n.name === 'Avatar_' + name)
-    if (i < 0) throw Error('Unknown avatar bone ' + name + '. See game-feel/avatar-motion.md.')
+    const i = bones.get('Avatar_' + name)
+    if (i === undefined) throw Error('Unknown avatar bone ' + name + '. See game-feel/avatar-motion.md.')
     return i
   }
   const hips = index('Hips')
@@ -68,14 +110,24 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
     const offset = triple(angles.offset ?? [0, 0, 0], 'offset')
     for (const [key, value] of Object.entries({ LeftArm: [0, 0, -78], RightArm: [0, 0, 78], ...angles })) {
       if (key === 'offset') continue
-      if (key === 'LeftReach' || key === 'RightReach') {
-        const side = key.slice(0, -5)
-        if (!value || typeof value !== 'object' || !('at' in value)) throw Error(key + ' needs {at:[x,y,z], from:"Head" or "Hips" or "Ground", turn:[x,y,z]}.')
+      if (key === 'LeftReach' || key === 'RightReach' || key === 'LeftGrip' || key === 'RightGrip') {
+        const holding = key.endsWith('Grip')
+        const side = key.slice(0, holding ? -4 : -5)
+        if (reaches.has(side)) throw Error('Cannot use both ' + side + 'Reach and ' + side + 'Grip in one pose.')
+        if (holding && Object.keys(angles).some(name => name.startsWith(side + 'Hand') && name !== side + 'Hand'))
+          throw Error(key + ' controls the fingers.')
+        if (!value || typeof value !== 'object' || !('at' in value)) throw Error(key + ' needs {at:[x,y,z]} in metres.')
         if (['Arm', 'ForeArm', 'Hand'].some(joint => side + joint in angles)) throw Error(key + ' controls the arm, forearm and hand.')
         const from = 'from' in value ? value.from : 'Ground'
-        if (from !== 'Ground' && from !== 'Head' && from !== 'Hips') throw Error('Reach from Ground, Head or Hips.')
-        const { x, y, z } = triple('turn' in value ? value.turn : [0, side === 'Right' ? 90 : -90, 0], key + '.turn')
-        reaches.set(side, { anchor: from === 'Ground' ? undefined : index(from), at: triple(value.at, key + '.at'), turn: rotation(x, y, z) })
+        if (from !== 'Ground' && from !== 'Head' && from !== 'Hips') throw Error(key + ' needs from set to Ground, Head or Hips.')
+        const target = { anchor: from === 'Ground' ? undefined : index(from), at: triple(value.at, key + '.at') }
+        if (holding) {
+          if ('turn' in value) throw Error(key + ' uses axis and back to orient the hand.')
+          reaches.set(side, { ...target, ...grip(side, value, origin, index, turns) })
+        } else {
+          const { x, y, z } = triple('turn' in value ? value.turn : [0, side === 'Right' ? 90 : -90, 0], key + '.turn')
+          reaches.set(side, { ...target, turn: rotation(x, y, z) })
+        }
         continue
       }
       if (targets.size && /^(Left|Right)(UpLeg|Leg|Foot|ToeBase)$/.test(key)) throw Error('plant controls ' + key + '. Move the hips or omit plant.')
@@ -110,13 +162,17 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
         ? new Vector3(side === 'Left' ? .8 : -.8, -1, -.45).applyQuaternion(deltas[parents[top]])
         : restPole.clone().applyQuaternion(target.turn)
       const start = points[top]
-      const dir = target.at.clone().sub(start), dist = dir.length()
+      const offset = target.wrist?.clone().applyQuaternion(target.turn)
+      const dir = target.at.clone().sub(start)
+      if (offset) dir.add(offset)
+      const dist = dir.length()
       if (dist < 1e-6 || (weight === 1 && (dist > upper + lower + 1e-5 || dist < Math.abs(upper - lower)))) {
         const failure = label + ' out of reach at ' + time.toFixed(2) + ' s.'
         if (!authored) throw Error(failure + ' Adjust the target or hips.')
         const distance = Math.max(Math.abs(upper - lower) + .01, Math.min(dist, upper + lower - .01))
         if (dist < 1e-6) dir.set(0, 0, 1)
         const near = start.clone().addScaledVector(dir.normalize(), distance)
+        if (offset) near.sub(offset)
         const anchor = authored.anchor
         if (anchor !== undefined) near.sub(points[anchor]).applyQuaternion(deltas[anchor].clone().invert())
         corrections.push(failure + ' Try at:[' + near.toArray().map(x => x.toFixed(3)).join(',') + '].')
@@ -141,9 +197,9 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
     return { ...leg, target: { at, turn: rotation(0, target.z, 0) } }
   })
   const arms = ['Left', 'Right'].filter(side => keys.some(k => k.reaches.has(side))).map(side => limb(side, true))
-  function resolve({ anchor, at, turn }: Target) {
-    if (anchor === undefined) return { at: at.clone(), turn: turn.clone() }
-    return { at: at.clone().applyQuaternion(deltas[anchor]).add(points[anchor]), turn: deltas[anchor].clone().multiply(turn) }
+  function resolve({ anchor, at, turn, wrist }: Target) {
+    if (anchor === undefined) return { at: at.clone(), turn: turn.clone(), wrist }
+    return { at: at.clone().applyQuaternion(deltas[anchor]).add(points[anchor]), turn: deltas[anchor].clone().multiply(turn), wrist }
   }
 
   function applyPose(start: Pose, end: Pose, mix: number) {
@@ -205,6 +261,7 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
         const next = resolve(b)
         target.at.lerp(next.at, mix)
         target.turn.slerp(next.turn, mix)
+        if (target.wrist || next.wrist) target.wrist = (target.wrist?.clone() ?? new Vector3()).lerp(next.wrist ?? new Vector3(), mix)
       }
       arm.solve(target, weight, time)
       rig[arm.tip].children?.forEach(apply)

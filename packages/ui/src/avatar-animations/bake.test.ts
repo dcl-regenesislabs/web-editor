@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { AnimationMixer, LoopOnce, Quaternion, Vector3 } from 'three'
+import { AnimationMixer, Line3, LoopOnce, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
 import { inspectModel } from '../model-info'
@@ -14,6 +14,38 @@ function bake(code: string, loop = false) {
 }
 
 describe('avatar motion', () => {
+  it.each([.015, .031, .042])('wraps both hands around a %s m radius bar through a crouch and roll', async radius => {
+    const clip = bake(`
+      plant()
+      for (const t of [0,.5,1]) {
+        const back = t === .5 ? [0,.8,-.6] : [0,1,0]
+        pose(t, { offset:[0,t===.5?-.11:-.04,0],
+          LeftGrip:{at:[.23,1.31,.38], radius:${radius}, back},
+          RightGrip:{at:[-.23,1.31,.38], radius:${radius}, back} })
+      }`, true)
+    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const mixer = new AnimationMixer(scene)
+    mixer.clipAction(animations[0]).play()
+    const at = (name: string) => scene.getObjectByName('Avatar_' + name)!.getWorldPosition(new Vector3())
+    for (let frame = 0; frame < clip.frames; frame++) {
+      mixer.setTime(frame / 30)
+      for (const side of ['Left', 'Right']) {
+        const wrist = at(side + 'Hand')
+        expect(wrist.x).toBeCloseTo(side === 'Left' ? .23 : -.23, 4)
+        const center = new Vector3(wrist.x, 1.31, .38)
+        for (const digit of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) {
+          const points = [1,2,3,4].map(i => at(side + 'Hand' + digit + i).setX(wrist.x))
+          for (let i = 1; i < points.length; i++) {
+            const near = new Line3(points[i-1], points[i]).closestPointToPoint(center, true, new Vector3())
+            expect(near.distanceTo(center)).toBeGreaterThanOrEqual(radius)
+          }
+          expect(points[3].distanceTo(center)).toBeLessThan(radius + .04)
+          expect(points[3].y).toBeLessThan(points[0].y)
+        }
+      }
+    }
+  })
+
   it('reports all unreachable wrist keys in their own coordinate frames with usable corrections', () => {
     const program = (a: string, b: string) =>
       `pose(0,{});pose(.8,{RightReach:{at:${a}}});pose(.97,{Head:[0,30,0],LeftReach:{from:"Head",at:${b}}});pose(1.3,{})`
@@ -24,6 +56,48 @@ describe('avatar motion', () => {
     const suggestions = [...message.matchAll(/at:(\[[^\]]+\])/g)]
     expect(suggestions).toHaveLength(2)
     expect(() => bake(program(suggestions[0][1], suggestions[1][1]))).not.toThrow()
+  })
+
+  it('keeps a vertical grip relative to a turning body and releases the fingers', async () => {
+    const clip = bake(`
+      pose(0,{})
+      for (const sign of [-1,1]) pose(sign === -1 ? .3 : .7, {
+        Hips:[0,sign*24,0],
+        RightGrip:{from:"Hips",at:[-.23,.22,.35],axis:[0,1,0]}
+      })
+      pose(1,{})
+    `, true)
+    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const hips = scene.getObjectByName('Avatar_Hips')!
+    const rest = hips.getWorldQuaternion(new Quaternion()).invert()
+    const mixer = new AnimationMixer(scene)
+    mixer.clipAction(animations[0]).play()
+    const at = (name: string) => scene.getObjectByName('Avatar_RightHand' + name)!.getWorldPosition(new Vector3())
+    const span = () => at('Middle1').distanceTo(at('Middle4'))
+    const open = span()
+    for (let frame = 9; frame <= 21; frame++) {
+      mixer.setTime(frame / 30)
+      const center = new Vector3(-.23,.22,.35).applyQuaternion(hips.getWorldQuaternion(new Quaternion()).multiply(rest))
+        .add(hips.getWorldPosition(new Vector3()))
+      expect(at('Index1').y).toBeGreaterThan(center.y)
+      expect(at('Pinky1').y).toBeLessThan(center.y)
+      expect(at('Middle2').setY(center.y).distanceTo(center)).toBeCloseTo(.04, 2)
+      expect(span()).toBeLessThan(open - .01)
+    }
+    mixer.setTime(.999)
+    expect(span()).toBeCloseTo(open, 5)
+  })
+
+  it('suggests a reachable handle center in the original frame', () => {
+    const grip = (at: string) => `for(const t of [0,1]) pose(t,{
+      Spine:[12,15,0], LeftGrip:{at:${at},from:"Head",axis:[0,0,1],radius:.031}
+    })`
+    let message = ''
+    try { bake(grip('[.23,-.4,2]')) } catch (error) { message = String(error) }
+    expect(message).toContain('Left wrist out of reach')
+    const suggestion = message.match(/at:(\[[^\]]+\])/)
+    expect(suggestion).toBeTruthy()
+    expect(() => bake(grip(suggestion![1]))).not.toThrow()
   })
 
   it.each([
@@ -117,6 +191,11 @@ describe('avatar motion', () => {
 
   it.each([
     ['pose(0,{})', /two timed/],
+    ['pose(0,{RightGrip:{at:[0,1,0],radius:-1}})', /radius/],
+    ['pose(0,{LeftGrip:{at:[0,1,0],axis:[0,0,0]}})', /axis/],
+    ['pose(0,{LeftGrip:{at:[0,1,0],axis:[0,1,0],back:[0,1,0]}})', /parallel/],
+    ['pose(0,{RightGrip:{at:[0,1,0]},RightReach:{at:[0,1,0]}})', /both/],
+    ['pose(0,{LeftGrip:{at:[0,1,0]},LeftHandIndex2:[0,0,0]})', /finger/],
     ['pose(0,{});pose(0,{})', /increase/],
     ['pose(0,{});pose(10,{})', /300 keys/],
     ['pose(0,{});pose(1,{RightReach:{at:[2,2,2]}})', /wrist out of reach/],
