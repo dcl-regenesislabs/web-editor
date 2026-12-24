@@ -152,3 +152,16 @@ describe('assistant live operations', () => {
     expect(operations.snapshot()).toMatchObject({ sessions: 0, turns: [], sinceStart: { turns: { disconnected: 1 } } })
   })
 })
+
+describe('images and sounds', () => {
+  it('counts what was made and the minutes of audio apart from failures, and sends each as an event', () => {
+    const tracked: AssistantOperation[] = []
+    const operations = createOperations({ track: (operation) => tracked.push(operation) })
+    operations.imageGenerated(WALLET_A, true)
+    operations.soundGenerated(WALLET_A, { ok: true, kind: 'music', seconds: 45, durationMs: 9000 })
+    operations.soundGenerated(WALLET_B, { ok: true, kind: 'effect', seconds: 1.5, durationMs: 7000 })
+    operations.soundGenerated(WALLET_B, { ok: false, kind: 'effect', seconds: 2, durationMs: 300 })
+    expect(operations.snapshot().sinceStart.media).toEqual({ images: 1, failedImages: 0, sounds: 2, failedSounds: 1, soundSeconds: 46.5 })
+    expect(tracked.at(-1)).toEqual({ action: 'sound_generated', ok: false, kind: 'effect', seconds: 2, duration_ms: 300 })
+  })
+})

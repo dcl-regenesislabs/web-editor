@@ -1,4 +1,5 @@
 import type { AssistantOperation, AssistantRejection, AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
+import type { SoundReport } from './make-sounds.ts'
 import type { TurnUsage } from './types.ts'
 
 /** Where finished work is reported; the operations tracker never waits on it. */
@@ -38,6 +39,16 @@ export interface UsageTotals {
   incompleteTurns: number
 }
 
+/** What the image and sound models made, on the ChatGPT plan image-login signed in; failures spent a try too. */
+export interface MediaTotals {
+  images: number
+  failedImages: number
+  sounds: number
+  failedSounds: number
+  /** Of audio made. */
+  soundSeconds: number
+}
+
 export interface UserActivity extends UsageTotals {
   /** Shown to admins only; never exported. */
   wallet: string
@@ -50,7 +61,7 @@ export interface OperationsSnapshot {
   startedAt: string
   sessions: number
   turns: Array<{ id: string; model: string | null; startedAt: string }>
-  sinceStart: { turns: Record<AssistantTurnOutcome, number>; rejected: Record<AssistantRejection, number>; usage: UsageTotals }
+  sinceStart: { turns: Record<AssistantTurnOutcome, number>; rejected: Record<AssistantRejection, number>; usage: UsageTotals; media: MediaTotals }
   /** The most active wallets since the service started, by tokens. */
   users: UserActivity[]
 }
@@ -59,6 +70,7 @@ export interface Operations {
   openSession(wallet: string): SessionOperations
   /** Thumbnails come from a separate image model and stay out of the turn's usage. */
   imageGenerated(wallet: string, ok: boolean): void
+  soundGenerated(wallet: string, made: SoundReport): void
   snapshot(): OperationsSnapshot
 }
 
@@ -94,6 +106,7 @@ export function createOperations(sink?: OperationsSink, now = Date.now): Operati
   const startedAt = now()
   const sessions = new Map<string, { wallet: string; turns: Map<string, LiveTurn> }>()
   const totals = emptyTotals()
+  const media: MediaTotals = { images: 0, failedImages: 0, sounds: 0, failedSounds: 0, soundSeconds: 0 }
   const users = new Map<string, UsageTotals & { lastActiveAt: number }>()
   const user = (wallet: string) => {
     let entry = users.get(wallet)
@@ -171,7 +184,13 @@ export function createOperations(sink?: OperationsSink, now = Date.now): Operati
   return {
     openSession,
     imageGenerated(wallet, ok) {
+      media[ok ? 'images' : 'failedImages']++
       sink?.track({ action: 'image_generated', ok }, wallet)
+    },
+    soundGenerated(wallet, { ok, kind, seconds, durationMs }) {
+      media[ok ? 'sounds' : 'failedSounds']++
+      if (ok) media.soundSeconds += seconds
+      sink?.track({ action: 'sound_generated', ok, kind, seconds, duration_ms: durationMs }, wallet)
     },
     snapshot() {
       const open = [...sessions.values()]
@@ -190,7 +209,7 @@ export function createOperations(sink?: OperationsSink, now = Date.now): Operati
         sessions: sessions.size,
         turns: live.sort((a, b) => a.startedAt - b.startedAt)
           .map((turn) => ({ id: turn.id, model: turn.model, startedAt: new Date(turn.startedAt).toISOString() })),
-        sinceStart: { turns: { ...outcomes }, rejected: { ...rejections }, usage: { ...totals } },
+        sinceStart: { turns: { ...outcomes }, rejected: { ...rejections }, usage: { ...totals }, media: { ...media } },
         users: activity
           .sort((a, b) => (b.inputTokens + b.outputTokens) - (a.inputTokens + a.outputTokens) || b.prompts - a.prompts)
           .slice(0, MAX_USERS_SHOWN)

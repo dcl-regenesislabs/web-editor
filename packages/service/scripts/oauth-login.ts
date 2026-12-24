@@ -2,8 +2,16 @@ import { execFile } from 'node:child_process'
 import { createInterface } from 'node:readline/promises'
 import { ModelRuntime } from '@earendil-works/pi-coding-agent'
 
+/** The sign-in page's URL asking for more scopes than pi does. */
+export function withScopes(url: string, scopes: readonly string[]): string {
+  const page = new URL(url)
+  const asked = (page.searchParams.get('scope') ?? '').split(' ').filter((scope) => scope !== '')
+  page.searchParams.set('scope', [...new Set([...asked, ...scopes])].join(' '))
+  return page.href
+}
+
 /** Runs pi's OAuth sign-in for a provider and saves the session (mode 0600) at authPath. */
-export async function oauthLogin(providerId: 'anthropic' | 'openai-codex', authPath: string): Promise<boolean> {
+export async function oauthLogin(providerId: 'anthropic' | 'openai-codex', authPath: string, scopes: readonly string[] = []): Promise<boolean> {
   const input = createInterface({ input: process.stdin, output: process.stdout })
   const controller = new AbortController()
   input.on('SIGINT', () => controller.abort())
@@ -22,8 +30,9 @@ export async function oauthLogin(providerId: 'anthropic' | 'openai-codex', authP
       },
       notify: (event) => {
         if (event.type === 'auth_url') {
-          console.log(`Open this URL to sign in if no browser window opens:\n${event.url}`)
-          if (process.platform === 'darwin') execFile('open', [event.url], () => {})
+          const url = scopes.length === 0 ? event.url : withScopes(event.url, scopes)
+          console.log(`Open this URL to sign in if no browser window opens:\n${url}`)
+          if (process.platform === 'darwin') execFile('open', [url], () => {})
         }
         else if (event.type === 'device_code') console.log(`Open ${event.verificationUri} and enter ${event.userCode}`)
         else console.log(event.message)

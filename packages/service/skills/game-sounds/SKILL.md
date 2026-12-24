@@ -15,8 +15,9 @@ from the library below, wire them, and say which sound each event got.
 1. **List the events.** Every player action and every game event: pick up, score, buy, open,
    close, press, hit, jump, power up, round start, last seconds, time up, win, lose. The scene-ui
    inventory (C1) is a good start; add the events no button triggers.
-2. **Give each event a sound** from the library (table below). One event, one sound; two events
-   that feel different never share one.
+2. **Decide what it should sound like**: which events need a sound, whether the place needs an ambience, and what
+   music goes with each part of the experience. Use as many as that takes and none as filler. Take them from the
+   library (table below); two events that feel different never share one.
 3. **Wire it** (code below), next to the code that makes the event happen.
 4. **Pair it with something to see**: a scale pop (`Tween`), a flash, a number. Sound and sight
    land on the same frame.
@@ -70,8 +71,16 @@ For anything else, look it up:
 - **Decentraland Studio (desktop)**: `{baseDir}/sounds/properties.json` is the index: every name with its
   description, kind, length and loop flag.
 
-Use only names the index has. When nothing fits, use the closest and say so in the report; the creator can
-import their own file into `assets/audio/` later.
+Use only names the index has. When nothing fits:
+
+- **With the `make_sounds` tool** (Decentraland editor on the web, where the service has a sound model): make it.
+  One call for every sound the library lacks, or when the creator asks for sounds or music of their own.
+  Describe what is heard, not what it is for: the source and its material, what happens in order, how close,
+  and what it must not sound like. Call it early: it answers with each path under `assets/audio/generated/` at once
+  and makes the files in the background, so write the code that plays them meanwhile. Play the path as it is, since
+  `play(name)` below builds library paths. Do not wait or check for the files: `build` does. You cannot hear the result, so the report asks the creator to.
+- **Without it**: use the closest and say so in the report; the creator can import their own file into
+  `assets/audio/` later.
 
 ## Getting a sound into the project
 
@@ -118,10 +127,11 @@ play('coin', 0.95 + Math.random() * 0.1) // repeated sounds vary their pitch a l
 - **Ambience**: on the entity they belong to, `loop: true, playing: true`, volume 0.3–0.5, so they sit
   under the effects: a campfire on the fire, a river on the river, `global: false`. Stop them when the thing
   goes away or the round ends.
-- **Music**: one track for the whole scene, on one entity made for it, `global: true, loop: true,
-  playing: true`, volume 0.25–0.4, started once when the scene starts. One track plays at a time: to change it (calm
-  lobby, then battle), stop the first before starting the next. Pick it from the game's mood, and say which in
-  the report; the creator may want another.
+- **Music**: on an entity made for it, `global: true, loop: true, playing: true`, volume 0.25–0.4. Whether one track
+  carries the whole scene or the music follows what happens is your call. For example, a game with rounds could wait
+  on something calm, turn livelier when the round starts and tense in its last seconds; a gallery may want one quiet
+  track, or none. One track plays at a time: stop the first before starting the next. Say which you chose in the
+  report; the creator may want another.
 - **Voice**: the announcer says what the screen shows (ready, go, you win) and goes with its effect, not
   instead: `voice-go` and `start` together, `voice-you-win` after `win`.
 - **Volumes**: effects 0.7–1, clicks 0.5, loops 0.3–0.5. The win sound may be the loudest thing in

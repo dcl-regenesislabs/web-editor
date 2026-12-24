@@ -22,6 +22,9 @@ import type { Intent } from './turn-intent.ts'
 import type { TurnRecord } from './session-log.ts'
 import { ModelChoiceError, ProviderLimited, ToolRefused } from './types.ts'
 import type { AssistantAgent, CompactionStep } from './types.ts'
+import type { WalletSounds } from './make-sounds.ts'
+import { createWalletImages } from './thumbnail.ts'
+import { tone, wav } from '../testing/wav.ts'
 
 const directories: string[] = []
 afterEach(async () => {
@@ -805,6 +808,52 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
     return { answer, followUps, writers, briefs, references, moduleBriefs, errors, snapshot, unasked: responses.length, timing: agent.takeTiming?.() }
   } finally { agent.dispose() }
 }
+
+it('goes on writing while its sounds are made, builds once they are saved, and is sent back only for one that failed', async () => {
+  const turn = async (generate: WalletSounds['generate'], messages: Array<Array<'make' | 'write' | 'build'>>) => {
+    const faux = registerTestModel()
+    const bell = { name: 'bell', kind: 'effect', description: 'A brass bell struck once', seconds: 1 }
+    const calls = {
+      make: fauxToolCall('make_sounds', { intent: 'edit', sounds: [bell] }), build: fauxToolCall('build', {}),
+      write: fauxToolCall('write_file', { path: 'src/bell.ts', content: 'export {}', revision: null })
+    }
+    faux.setResponses([
+      ...messages.map((names) => fauxAssistantMessage(names.map((name) => calls[name]), { stopReason: 'toolUse' })),
+      ...Array.from({ length: 6 }, () => fauxAssistantMessage('Done.'))
+    ])
+    const events: string[] = []
+    const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
+    const params = { provider: 'claude' as const, model: 'test', text: 'Add a bell.' }
+    const images = { ...createWalletImages(undefined, undefined, 0), sounds: { refusal: async () => null, generate } }
+    const agent = await factory.create(params, async (tool, args) => {
+      const request = object(args.request) ? args.request : {}
+      events.push(tool === 'scene_request' ? String(request.type) : tool)
+      if (request.type === 'soundPaths') return JSON.stringify({ paths: ['assets/audio/generated/bell.mp3'] })
+      if (request.type === 'saveSound') return JSON.stringify({ path: request.path })
+      return answered(tool, args)
+    }, () => {}, undefined, images)
+    try {
+      await agent.prompt(params)
+      return { events, sent: userMessages(agent.snapshot()).slice(1).map((content) => JSON.stringify(content)), waits: agent.takeTiming?.()?.waits ?? {} }
+    } finally { agent.dispose() }
+  }
+  const later = () => new Promise((resolve) => setTimeout(resolve, 150))
+  const bell = async () => { await later(); return wav(1, tone) }
+  const order = (events: string[]) => events.filter((event) => ['soundPaths', 'write_file', 'saveSound', 'build'].includes(event))
+  const made = await turn(bell, [['make'], ['write'], ['build']])
+  expect(order(made.events)).toEqual(['soundPaths', 'write_file', 'saveSound', 'build'])
+  expect(made.waits['build:sounds']).toBeGreaterThan(0)
+  expect(made.sent.some((text) => text.includes('ound'))).toBe(false)
+
+  // the calls of one message run side by side: the build waits there too, whichever is written first
+  for (const message of [['make', 'build'], ['build', 'make']] as const)
+    expect(order((await turn(bell, [[...message]])).events)).toEqual(['soundPaths', 'saveSound', 'build'])
+
+  const failed = await turn(async () => { await later(); throw new Error('The sound model did not make it: blocked') }, [['make'], ['write']])
+  expect(failed.events).not.toContain('saveSound')
+  expect(failed.sent[0]).toContain('Sounds NOT made')
+  expect(failed.sent[0]).toContain('assets/audio/generated/bell.mp3: The sound model did not make it: blocked')
+})
 
 it('resolves a catalog action before script writing', async () => {
   const path = 'animations/Chop_emote.glb'

@@ -35,7 +35,7 @@ it('splits a turn at its first clean build and adds up waits and checks by tool'
     beforeCleanBuild: { calls: 2, input: 0, output: 0, cacheRead: 600, cacheWrite: 0 }
   })
   expect(timing.take()).toBeUndefined()
-  expect(timingLine(taken!)).toBe('first_clean_build_ms=3000 wait_art_ms=5000 wait_modules_ms=0 wait_reply_ms=0 checks_ms=950 ' +
+  expect(timingLine(taken!)).toBe('first_clean_build_ms=3000 wait_art_ms=5000 wait_modules_ms=0 wait_sounds_ms=0 wait_reply_ms=0 checks_ms=950 ' +
     'coordinator_calls=5 coordinator_cache_read=1200 follow_ups=2 sent_back=1 phases=none')
 })
 
