@@ -16,7 +16,7 @@ following as implementation references where they fit. Preserve existing scene e
   Check takeoff, turns, recovery and camera restoration on exit.
 - Size the area around travel time, movement speed and the player's decision. Place a warning far enough
   before a fast turn for the driver to react; at walking pace, use sightlines and sound to invite a detour.
-- Frame playable bounds and avatar height with the HUD present on desktop and phone. Allow space for edge stations. The scene's pinned SDK determines the available camera settings.
+- For a fixed overhead view, import `fitView` from `./runtime/pure/cameraRig`. On entry and resize use `camera.set(fitView(points, width/height, {pitch:52, margin:1.16}))` with world-space corners, stations, avatar feet and head. Tilt to show the hands when the player controls equipment. Check both ends of the field with the HUD visible.
 
 ## Controls and verbs
 

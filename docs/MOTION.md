@@ -270,6 +270,27 @@ Red marks samples outside the deck. Run `npm test -- playable-course`.
 | --- | --- |
 | ![Both paths leave the road](motion/taper-before.jpg) | ![Both rails redirect the riders](motion/taper-after.jpg) |
 
+### Fixed overviews
+
+For an arena, board or puzzle, include the extremes of play and the player
+in world coordinates. Refit on resize. Use fixed bounds for moving pieces
+to avoid a camera that zooms in and out during a rally.
+
+```ts
+import { fitView } from './runtime/pure/cameraRig'
+
+const points = [...corners, feet, { ...feet, y: feet.y + 2.15 }]
+camera.set(fitView(points, width / height, { pitch: 49, fov: 55, margin: 1.16 }))
+```
+
+Pitch, yaw and vertical field of view use degrees. A margin larger than one
+leaves room for the HUD. In the same rooftop game a vertical view hid the
+player's stance. The tilted view keeps the avatar and both goals in frame.
+
+| Original | Fitted to the player and the court |
+| --- | --- |
+| ![Overhead rally](motion/court-before.jpg) | ![Tilted view of the same court](motion/court-after.jpg) |
+
 ### Moving floors
 
 Return `{height, carry: {x, z}, rise}` from the surface sampler for a moving

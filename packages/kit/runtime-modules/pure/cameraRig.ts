@@ -114,6 +114,40 @@ export function fitDistance(box: Box, pitchDeg: number, aspect: number, fovDeg =
   return distance
 }
 
+/** Fixed perspective view of world-space points. Pitch, yaw and vertical FOV are in degrees. */
+export function fitView(points: readonly Vec3[], aspect: number, { pitch = 52, yaw = 0, fov = 54, margin = 1.12 } = {}) {
+  if (!points.length) throw Error('Expected at least one camera target.')
+  const angle = pitchFor('isometric', pitch)
+  const heading = (Number.isFinite(yaw) ? yaw : 0) * DEG
+  const sin = Math.sin(heading), cos = Math.cos(heading)
+  const up = Math.sin(angle * DEG), front = Math.cos(angle * DEG)
+  const lens = Math.min(120, Math.max(10, finitePositive(fov, 54)))
+  const tanY = Math.tan(lens * DEG / 2) / Math.max(1, finitePositive(margin, 1.12))
+  const tanX = tanY * finitePositive(aspect, DESKTOP_ASPECT)
+  const pivot = points[0]
+  let right = -Infinity, left = -Infinity, top = -Infinity, bottom = -Infinity, near = -Infinity
+  for (const p of points) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) throw Error('Expected finite camera targets.')
+    const dx = p.x - pivot.x, dy = p.y - pivot.y, dz = p.z - pivot.z
+    const x = dx * cos - dz * sin, forward = dx * sin + dz * cos
+    const y = dy * front + forward * up, z = forward * front - dy * up
+    right = Math.max(right, x / tanX - z)
+    left = Math.max(left, -x / tanX - z)
+    top = Math.max(top, y / tanY - z)
+    bottom = Math.max(bottom, -y / tanY - z)
+    near = Math.max(near, MIN_DISTANCE_M - z)
+  }
+  // Balance each pair of frustum planes, then back up only as far as the tighter axis needs.
+  const side = (right - left) * tanX / 2, lift = (top - bottom) * tanY / 2
+  const aim = {
+    x: pivot.x + side * cos + lift * up * sin,
+    y: pivot.y + lift * front,
+    z: pivot.z - side * sin + lift * up * cos
+  }
+  const distance = Math.max(near, (right + left) / 2, (top + bottom) / 2)
+  return { ...cameraPose(aim, heading, angle, distance), fov: lens }
+}
+
 export interface FramingInput {
   mode: CameraMode
   /** The creator's distance param; 0 or less means fit. */

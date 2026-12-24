@@ -238,6 +238,8 @@ lets scripted objects carry speed through a turn or brake to a stop on cue.
 support free movement, translating and rotating barriers, group framing and custom physics.
 Moving platforms can carry riders through turns and takeoff. A [disk arena](docs/MOTION.md#fast-pucks-and-paddles)
 handles fast rebounds, passes and impacts against driven paddles.
+A [fixed overview](docs/MOTION.md#fixed-overviews) can fit the playfield and
+an avatar standing outside it to the current screen.
 Courses can have open edges, tapered rails and gaps. A width of zero removes
 both the floor and rails. For stationary countdowns
 and results, `pilot.update(dt, { hold: true })` keeps control of the avatar and camera.
