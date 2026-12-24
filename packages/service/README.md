@@ -610,7 +610,7 @@ outstanding browser tool call.
 ## Container deployment
 
 Build the image from the **repository root**. The service needs the shared contract,
-the kit's course sampler for game plan validation, the mobile preview and the root lockfile.
+the kit's course and stroke samplers for game plan validation, the mobile preview and the root lockfile.
 
 ```bash
 docker build -f packages/service/Dockerfile -t dcl-editor-service:local .

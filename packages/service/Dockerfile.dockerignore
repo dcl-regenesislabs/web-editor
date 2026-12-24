@@ -19,6 +19,7 @@
 !packages/kit/runtime-modules/
 !packages/kit/runtime-modules/pure/
 !packages/kit/runtime-modules/pure/course.ts
+!packages/kit/runtime-modules/pure/stroke.ts
 !packages/mobile-preview/
 !packages/mobile-preview/package.json
 !packages/mobile-preview/src/

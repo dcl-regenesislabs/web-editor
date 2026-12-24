@@ -33,7 +33,7 @@ COPY packages/service/skills ./packages/service/skills
 COPY packages/service/scripts/healthcheck.mjs ./packages/service/scripts/healthcheck.mjs
 COPY packages/contract/package.json ./packages/contract/
 COPY packages/contract/src ./packages/contract/src
-COPY packages/kit/runtime-modules/pure/course.ts ./packages/kit/runtime-modules/pure/
+COPY packages/kit/runtime-modules/pure/course.ts packages/kit/runtime-modules/pure/stroke.ts ./packages/kit/runtime-modules/pure/
 COPY packages/mobile-preview ./packages/mobile-preview
 RUN node packages/mobile-preview/scripts/build.mjs \
     && node packages/mobile-preview/scripts/check-dist.mjs
