@@ -52,5 +52,5 @@ export function designBrief(plan?: Record<string, unknown>, model = false) {
 export function revisionReceipt(revision: string | undefined, plan: Record<string, unknown>, changedPoses: boolean) {
   const clips = changedPoses && Array.isArray(plan.avatarClips) ? '\nWire avatar clips: ' + JSON.stringify(plan.avatarClips) : ''
   return 'Design revision ' + revision + '. Update only affected bindings. Preserve manual changes.' + clips +
-    (plan.course || plan.settings ? ' Rebuild affected geometry via buildModel with its saved models/src script.' : '')
+    (plan.course || plan.settings ? ' Run build to refresh placed models that read changed values. Use buildModel only for new or changed artwork.' : '')
 }

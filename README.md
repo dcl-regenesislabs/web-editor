@@ -469,7 +469,10 @@ Shared dimensions and rules live in `src/scripts/sceneDesign.ts`. Scripts import
 `sceneDesign` and model builders read the same data through `addons.sceneDesign`.
 For repeated objects, store names and positions together in one list. Derive
 the HUD count, placement and interaction targets from its entries.
-Rebuild affected models from their saved scripts after changing dimensions.
+The web assistant's `build` refreshes placed generated models when the course
+or a setting they read changes. It records those dependencies in `models/src`,
+which stays out of published scenes. Use `buildModel` for script changes and
+review optimized or independently edited files before replacing them.
 If the file has hand edits the assistant must reconcile them before replacing it.
 Only new or changed poses need new avatar clips. Changing feedback or cancellation
 keeps the clip and checks that the action still defines both.

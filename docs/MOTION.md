@@ -222,9 +222,8 @@ include misses, retries and hand-tuned scenes. They do not measure fresh generat
 
 Use `plan_game.settings` for shared dimensions, positions and rules. Game scripts
 import `sceneDesign` from `./sceneDesign`. Model scripts read `addons.sceneDesign`
-from the same project file at build time. Reuse an existing script with
-`buildModel` and its `script` path when a dimension changes. Saved GLBs remain
-unchanged until rebuilt.
+from the same project file at build time. Run the web assistant's `build` after
+an edit to refresh linked models and compile the game.
 
 Group repeated objectives in one list such as
 `settings.markers = [{ name: "Arch", at: [8, 1, 3] }]`. Iterate the same entries
@@ -241,6 +240,26 @@ hoop still counted and the HUD opened at 36 seconds.
 | First build | After three prompts |
 | --- | --- |
 | ![Small hoops and 30 seconds of air](motion/reef-before.jpg) | ![Larger hoops and a 36 second maximum](motion/reef-after.jpg) |
+
+## Editing geometry
+
+Each generated model records the settings it read and whether it used the
+course. The web assistant rebuilds each affected file once, including its
+placed copies. Older models with a matching saved script learn their inputs
+on the first design edit. The build reports the scripts in `rebuiltModels`.
+If the editor detects a changed source or an optimized model, inspect it
+before using `buildModel`. For manual edits outside the assistant, explicitly
+rebuild the affected models from their scripts.
+
+In Frost Span, widen the course from 1.8 to 6 m without editing the model
+script. Run `build`, reload and skate 1.7 m off the centerline. The skater
+should stay on the visible ice. Change an unrelated timer setting and check
+that no models rebuild. On one local run the width edit took 4.48 s and the
+timer edit took 3.87 s, excluding prompt time.
+
+| 6 m of playable ice with the old mesh | Same edit with automatic refresh |
+| --- | --- |
+| ![A narrow strip remains after widening the course](motion/bridge-stale.jpg) | ![Ice covers the wider skating lane](motion/bridge-refreshed.jpg) |
 
 ## Changing a course
 
@@ -263,8 +282,7 @@ Gaps begin at the first distance and end just before the second.
 Import `sceneDesign` from `./sceneDesign` in gameplay scripts. Pass
 `makeCourse(sceneDesign.course)` to the controller and use its `widthAt` for
 collision. In the model script use `addons.makeCourse(addons.sceneDesign.course)`.
-Sample the same width at both edges and split the mesh at gaps. After an edit
-rebuild the affected models from their saved scripts. Existing point-only
+Sample the same width at both edges and split the mesh at gaps. Existing point-only
 courses with a separate width function still work.
 
 ## Wheeled movement

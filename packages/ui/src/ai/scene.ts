@@ -5,7 +5,7 @@ import { groundFor, interiorGround, terrainScript, TERRAIN_NAME, TERRAIN_SCRIPT 
 import { parcelRects } from '../features/editor/scene-check-space'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import { attachScript } from '../script/attach'
-import { isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
+import { isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, SCENE_DESIGN_PATH, type ModelCopy } from '@dcl-editor/contract'
 import { MODEL_LIMIT_ERROR } from '../../../contract/src/model-budget'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
@@ -43,6 +43,7 @@ import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
 import { fitModelHeight, fitNewDisplay, hasPlacementScale, modelCollisions, replacementPose, staleAnimator, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
 import { ignoreModelScripts, modelSource } from './model-source'
+import { changedModels, modelBinding } from './model-design'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
@@ -626,6 +627,31 @@ async function placeOn(id: string, rel: string, collision: Record<string, number
   return replacingPrimitive
 }
 
+export async function refreshDesignModels(files: ReadonlyMap<string, Uint8Array>, signal: AbortSignal, designEdited: boolean) {
+  if (!files.has(SCENE_DESIGN_PATH)) return []
+  await needEditMode(signal)
+  const targets = new Map<string, string>()
+  const baseline = provenanceBaseline()
+  for (const [id, { GltfContainer: gltf }] of Object.entries(state.snapshot)) {
+    if (!object(gltf) || typeof gltf.src !== 'string' || targets.has(gltf.src) || isReservedEntity(id) ||
+        isUiEntity(state.snapshot, id) || isRuntimeEntity(id, baseline)) continue
+    targets.set(gltf.src, id)
+  }
+  const changes = await changedModels(files, targets, designEdited)
+  const rebuilt: string[] = []
+  for (const { model, bytes, sourceHash, ...request } of changes) {
+    signal.throwIfAborted()
+    const info = inspectModel(bytes, 'generated')
+    const moving = info.clipDetails?.filter(clip => clip.changing).map(clip => clip.name)
+    const reviewOf = { model, sourceHash, clips: info.animations, moving }
+    const result = await asAssistant(() => buildModel({ ...request, reviewOf, autoplay: false }, signal, undefined, false))
+    if (Array.isArray(result.also) && result.also.some(copy => object(copy) && copy.refused))
+      throw Error('Some copies of ' + model + ' changed while rebuilding. Inspect them and build again.')
+    rebuilt.push(request.script)
+  }
+  return rebuilt
+}
+
 export async function buildModel(request: Record<string, unknown>, signal: AbortSignal, settings?: SceneSettingsEditor, withPreview = true): Promise<Record<string, unknown>> {
   if (typeof request.into === 'string' && !request.position && !request.scale && !request.rotation && !request.reviewOf) {
     const surface = stationSurface(state.snapshot, entity(request.into))
@@ -658,7 +684,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const detail = request.detail
   if (detail !== undefined && detail !== 'high') throw new Error('buildModel detail must be "high" or omitted.')
   const buildStarted = performance.now()
-  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail, sceneDesign)
+  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces, designInputs } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail, sceneDesign)
   const { bytes, info, sourceTextures } = await prepareModelExport(raw, detail, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
   if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')
@@ -690,6 +716,10 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const { saveMs, mapMs, placeStarted, mapped } = await saveModelFiles({
     rel, bytes, sourceTextures, scriptPath, source: request.script === undefined ? source : undefined, images: info.sharedImages, allowed
   })
+  if (sceneDesign) {
+    const binding = await modelBinding(rel, name, scriptPath, sourceHash, detail, sceneDesign, designInputs)
+    await dataLayerSaveFileBytes(binding.path, binding.bytes)
+  }
   if (!mapped) {
     warnings.push('The model or its shared textures will appear after the next scene build.')
   }
@@ -714,6 +744,10 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   }
   const displayScale = display?.scale?.x
   await needEditMode(signal)
+  if (object(request.reviewOf)) {
+    const current = state.snapshot[entity(request.into)]?.GltfContainer
+    if (!object(current) || current.src !== request.reviewOf.model) throw Error('Model changed during review. Inspect it again.')
+  }
   const placed = await placeGltf({ ...request, collisions, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds)
   const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, collisions, held, info.bounds)
   if (info.animations?.length && request.autoplay !== false) {
