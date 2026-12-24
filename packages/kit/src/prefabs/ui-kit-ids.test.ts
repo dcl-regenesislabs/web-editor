@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { DclButton, DclModal, DclProgressBar, dclModalSize } from '../../runtime-modules/dclKit'
-import { HudBoard, HudChip, HudTimer, hudChipHeight } from '../../runtime-modules/hudKit'
+import { HudBar, HudBoard, HudChip, HudObjective, HudStatus, HudTimer, hudChipHeight } from '../../runtime-modules/hudKit'
 import { UiText, uiSizes } from '../../runtime-modules/uiComponents'
 import { BODY_LINE, labelHeight } from '../../runtime-modules/pure/dclModalLayout'
 import { ActionHint } from '../../runtime-modules/actionIcons'
@@ -197,4 +197,14 @@ it('draws the clock, the bar and the medals of a style that has them, and the ki
   for (const piece of ['timer', 'coin', 'bar', 'fill', 'gold', 'silver', 'bronze', 'heading']) expect(all, piece).toContain(piece)
   for (const piece of ['timer', 'coin', 'bar', 'gold', 'heading']) expect(pictures(false), piece).not.toContain(piece)
   expect(drawn(true).map((node) => node.text?.replace('<b>', ''))).toEqual(expect.arrayContaining(['0:09', '3/10', 'Best', 'P3']))
+})
+
+it('draws a shaped style\'s counters, clock, bar and lines in its own silhouettes, with no chip behind them', () => {
+  host.art = recipeArt(normalRecipe({ shape: 'Cozy', panel: '#FFFBEF', button: '#5FA84E', rim: '#E0B465', text: '#6B3F17', titleFont: 'Fredoka', bodyFont: 'Fredoka', heading: 'None', drawing: '0badc0de', hud: true, shapes: true }))
+  const drawn = checked([HudTimer({ seconds: 9 }), HudChip({ coin: true, label: 'Gold', value: '20', id: 'gold' }), HudChip({ mark: 'goal', label: 'Pearls', value: '3/12', id: 'pearls' }), HudChip({ label: 'Lap', value: '2', id: 'lap' }),
+    HudBar({ id: 'health', value: 40, max: 100, label: 'Health' }), HudObjective({ text: 'Round 2' }), HudStatus({ text: 'Two left' })])
+  const pieces = new Set(drawn.flatMap((node) => /drawn-0badc0de-(\w+)\.png/.exec(node.image ?? '')?.[1] ?? []))
+  expect([...pieces].sort()).toEqual(['clock', 'coin', 'fill', 'gauge', 'goal', 'life', 'ribbon'])
+  expect(drawn.map((node) => node.text?.replace('<b>', ''))).toEqual(expect.arrayContaining(['0:09', '20', 'Gold', '3/12', '2', '40 / 100', 'Round 2', 'Two left']))
+  expect(drawn.map((node) => node.id)).toEqual(expect.arrayContaining(['gold', 'gold-label', 'health-value', 'hud-objective', 'hud-status']))
 })

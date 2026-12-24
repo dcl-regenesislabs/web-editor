@@ -270,14 +270,17 @@ components; see the [service README](../packages/service/README.md).
 - `draw_ui_style` (runs on the service, where an image model is signed in): the image model
   draws a UI style of the game's own (window, banner, buttons, chip, close button, emblem, two objects) as one
   sheet over a layout template the browser sends. The assistant picks the window's shape (Frame, Scroll, Sign or
-  Shield), which has a template of its own. The browser (`packages/ui/src/ai/ui-sheet.ts`) cuts it into the kit's
+  Shield), which has a template of its own, and a finish (Cartoon, Painted, Clean, Soft, Neon or Paper): references for how
+  to draw it, chosen from the game and the creator's words, which win where they differ. The browser (`packages/ui/src/ai/ui-sheet.ts`) cuts it into the kit's
   nine-slices, evens the sides that stretch and checks it: pieces in place, a calm solid middle, text that
   reads, a main button that stands out. A failed sheet saves nothing and is drawn again with the problems
   named, three times at most; then the assistant falls back to a baked Own style. The pictures are saved as
   `assets/images/ui-styles/drawn-<id>-*.png` and the UI Theme's `ownStyle.drawing` names them, with
   the shape in `ownStyle.window`. A second sheet (`ui-hud-sheet.ts`), drawn to match the first, holds what stays on
-  screen during play: a health bar and its fill, a clock, a coin, a health mark, three medals, a win's banner and a score
-  board's title plaque. It gets two tries; with it `ownStyle.hud` is true, and without it the style is saved as it is
+  screen during play: a health bar and its fill, a clock, a coin, marks for health, what the player collects and the score,
+  a round button, three medals, a ribbon, a win's banner and a score board's title plaque. Each has a silhouette of its own
+  (`ownStyle.shapes`), so counters stand on the world with no box; a clock and a win's banner are cut round the empty face
+  they were drawn with (`fitFace`). It gets two tries; with it `ownStyle.hud` is true, and without it the style is saved as it is
   and those pieces stay the kit's own. Each drawing
   counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 30 per wallet, 0 turns the tool off), apart from
   thumbnails.

@@ -7,10 +7,10 @@
 //   mountWalletHud({ label: 'Coins' })
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { DclText, dclKitPalette, dclKitSizes, dclTextWidth, showDclToast } from './dclKit'
-import { addHudItem } from './hudLayout'
+import { HUD_COLUMN_WIDTH, addHudItem } from './hudLayout'
 import { pictureFace, sidePad } from './styleFace'
-import { sceneUiShape } from './uiTheme'
-import { CoinMark } from './hudArt'
+import { sceneUiShape, sceneUiTheme } from './uiTheme'
+import { ArtCounter, CoinMark } from './hudArt'
 import { changedFor, countedValue, markMotion, motionSince } from './uiMotion'
 import { hop, kickScale } from './pure/uiMotion'
 import { currencyKey } from './pure/walletRules'
@@ -29,6 +29,7 @@ function MoneyPill(props: { amount: number; label: string }) {
   const height = sizes.toast.min
   const font = sizes.text
   const art = sceneUiShape().art
+  if (art?.shapes === true) return <ArtCounter id={ID} theme={sceneUiTheme()} art={art} mark="coin" value={String(props.amount)} label={props.label} max={HUD_COLUMN_WIDTH} />
   const pad = sizes.tag.pad
   const side = sidePad(art, 'chip', 240, pad)
   // a change kicks the coin and the amount and counts the amount to its new value

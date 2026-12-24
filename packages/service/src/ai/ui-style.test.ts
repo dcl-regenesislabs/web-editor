@@ -79,6 +79,15 @@ describe('draw_ui_style', () => {
     await expect(drawUiStyle({ ...args, window: 'Hexagon' }, call, images)).rejects.toThrow('window (Frame, Scroll, Sign or Shield)')
   })
 
+  it('draws in the finish it was given, a painted one when none was, and lets the theme win', async () => {
+    const { call, generate, images } = setup([{ ownStyle }, { ownStyle }], [], [{ ownStyle }, { ownStyle }])
+    await drawUiStyle(args, call, images)
+    await drawUiStyle({ ...args, finish: 'Paper' }, call, images)
+    expect(generate.mock.calls[0][0].prompt).toContain('big-budget fantasy game')
+    expect(generate.mock.calls[2][0].prompt).toMatch(/storybook: cut paper[\s\S]*follow the theme/)
+    await expect(drawUiStyle({ ...args, finish: 'Loud' }, call, images)).rejects.toThrow('finish (Cartoon, Painted, Clean, Soft, Neon, Paper)')
+  })
+
   it('draws the pieces of play after the first sheet, in its style', async () => {
     const { call, requests, generate, images } = setup([{ ownStyle, preview: 'SMALL' }])
     const result = await drawUiStyle(args, call, images)

@@ -232,8 +232,8 @@
     "digest": "1ee5d3205340d3b60b98597b86cb901df611cb3f6b2f22d0418c91902b3be502"
   },
   "ui-theme": {
-    "version": "1.10.0",
-    "digest": "32e697e2dac1086ba02840028a7422a3bfa1569b65cd43af892c0cfc6e5b7259"
+    "version": "1.11.0",
+    "digest": "475d332a577e33a972bcf2f9cd757f8d837ea33bfe36ef17e0b80703684a20e5"
   },
   "video-screen": {
     "version": "1.0.0",

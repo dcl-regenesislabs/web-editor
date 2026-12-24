@@ -168,7 +168,7 @@ function BigTimer(props: { run: RunHudProps; theme: UiTheme }) {
   const { art } = theme
   if (art?.hud === true) {
     const line = goals === '' ? 0 : hudLineHeight(goals, HUD_COLUMN_WIDTH, theme)
-    return <UiEntity uiTransform={{ width: HUD_COLUMN_WIDTH, height: artTimerHeight(BIG_CLOCK) + (line > 0 ? 6 + line : 0), flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+    return <UiEntity uiTransform={{ width: HUD_COLUMN_WIDTH, height: artTimerHeight(art, BIG_CLOCK) + (line > 0 ? 6 + line : 0), flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
       <ArtTimer id="game:time:value" theme={theme} art={art} value={formatRunTime(run.elapsedMs)} width={BIG_CLOCK} />
       {line > 0 && <HudStatus id="game:goals" theme={theme} text={goals} width={HUD_COLUMN_WIDTH} />}
     </UiEntity>

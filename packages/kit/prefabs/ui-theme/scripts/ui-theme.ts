@@ -26,7 +26,8 @@ export class UiTheme {
       drawing: string
       window: 'Frame' | 'Scroll' | 'Sign' | 'Shield'
       hud: boolean
-    } = { shape: 'Cozy', panel: '#FFFBEF', button: '#5FA84E', rim: '#E0B465', text: '#6B3F17', titleFont: 'Fredoka', bodyFont: 'Fredoka', heading: 'As the shape', drawing: '', window: 'Frame', hud: false }
+      shapes: boolean
+    } = { shape: 'Cozy', panel: '#FFFBEF', button: '#5FA84E', rim: '#E0B465', text: '#6B3F17', titleFont: 'Fredoka', bodyFont: 'Fredoka', heading: 'As the shape', drawing: '', window: 'Frame', hud: false, shapes: false }
   ) {}
 
   start(): void {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clearBackdrop, dropNeighbours, evenSides, findPiece, finishPiece, HUD_ZONES, hiddenButton, hudProblems, placeProblem, rimColor, SHEET, SHEET_ZONES, windowShape, type Box, type Pixels } from './ui-sheet-pixels'
+import { clearBackdrop, dropNeighbours, evenSides, findPiece, finishPiece, fitFace, HUD_ZONES, hiddenButton, hudProblems, placeProblem, rimColor, SHEET, SHEET_ZONES, windowShape, type Box, type Pixels } from './ui-sheet-pixels'
 
 type Rgb = [number, number, number]
 const MAGENTA: Rgb = [255, 0, 255]
@@ -125,6 +125,30 @@ describe('a drawn UI sheet', () => {
     expect(at(picture, 100, 2)).toEqual([...GOLD, 255])
     expect(at(picture, 100, 50)).toEqual([...GREEN, 255])
     expect(at(picture, 197, 50)[3]).toBe(0)
+  })
+
+  it('opens a small hole that is not quite magenta, and keeps a large pink face', () => {
+    const sheet = blank(200, 100, GREEN)
+    fill(sheet, 20, 20, 8, 8, [235, 70, 225])
+    fill(sheet, 60, 20, 100, 60, [235, 70, 225])
+    clearBackdrop(sheet)
+    expect(at(sheet, 24, 24)[3]).toBeLessThan(200)
+    expect(at(sheet, 110, 50)[3]).toBe(255)
+  })
+
+  it('cuts a clock round the face it was drawn with, and refuses one with a small face', () => {
+    const zone = { x: 100, y: 100, w: 200, h: 120, out: [240, 160] as [number, number], grow: 20, face: [0.25, 0.25, 0.25, 0.25] as [number, number, number, number] }
+    const sheet = blank(400, 320, GOLD)
+    for (let i = 3; i < sheet.data.length; i += 4) sheet.data[i] = 0
+    fill(sheet, 110, 120, 200, 120, GREEN)
+    fill(sheet, 160, 150, 100, 60, WHITE)
+    const cut = fitFace(sheet, zone, { x: 110, y: 120, w: 200, h: 120 })!
+    expect(Math.abs(cut.x + cut.w / 2 - 210)).toBeLessThanOrEqual(3)
+    expect(Math.abs(cut.y + cut.h / 2 - 180)).toBeLessThanOrEqual(3)
+    expect(cut.w / cut.h).toBeCloseTo(240 / 160)
+    fill(sheet, 160, 150, 100, 60, GREEN)
+    fill(sheet, 175, 160, 70, 42, WHITE)
+    expect(fitFace(sheet, zone, { x: 110, y: 120, w: 200, h: 120 })).toBeNull()
   })
 
   it('names a fill lost in its bar and a medal on a plate', () => {
