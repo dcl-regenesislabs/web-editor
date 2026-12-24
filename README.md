@@ -299,6 +299,8 @@ four custom textures) produce warnings. The default browser build accepts up to 
 
 The editor can combine compatible solid paints into one small palette texture
 to meet the material limit or merge static parts into fewer draw calls.
+When repeated parts have several solid paints, the editor can group their
+faces by paint while keeping shared vertices intact.
 Different tints of the same textured finish share surface maps. Stone and wood
 boxes sample different patches at one tile per metre, even across different sizes.
 When a default export exceeds the triangle limit,

@@ -268,6 +268,7 @@ function animatedNodes(root: THREE.Object3D, clips: readonly THREE.AnimationClip
 }
 
 const mergeMinimum = 5
+const maxUint16Vertices = 65535
 
 function mergeLayout(geometry: THREE.BufferGeometry) {
   const attributes = Object.entries(geometry.attributes)
@@ -326,7 +327,7 @@ export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationC
       for (const { geometry } of meshes) if (geometry.index) indexedVertices += geometry.getAttribute('position').count
     }
     // Avoid turning 16-bit indices into 32-bit ones for a smaller draw count.
-    return group.size > 1 && parts >= mergeMinimum && draws >= 3 && indexedVertices <= 65535
+    return group.size > 1 && parts >= mergeMinimum && draws >= 3 && indexedVertices <= maxUint16Vertices
   })
   const count = batches.reduce((n, g) => n + g.size, 0)
   if (count === 0) return
@@ -360,6 +361,48 @@ export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationC
   map.needsUpdate = true
 }
 
+function groupedPaint(mesh: THREE.Mesh) {
+  const { geometry, material } = mesh
+  if (!Array.isArray(material) || !geometry.index || !geometry.groups.length ||
+      geometry.drawRange.start !== 0 || geometry.drawRange.count !== Infinity) return false
+  let end = 0
+  for (const { start, count, materialIndex } of geometry.groups) {
+    const paint = material[materialIndex ?? 0]
+    if (start !== end || count <= 0 || count % 3 !== 0 || !(paint instanceof THREE.MeshStandardMaterial) ||
+        !paint.visible || paint.transparent || paint.opacity !== 1 || Object.values(paint).some(v => v instanceof THREE.Texture)) return false
+    end += count
+  }
+  return end === geometry.index.count
+}
+
+// Reorder indices after winding correction. Vertices on paint boundaries stay shared.
+function regroupPaint(merged: THREE.BufferGeometry, meshes: THREE.Mesh[]) {
+  const index = merged.index!.array
+  const byPaint = new Map<THREE.Material, typeof index[]>()
+  let offset = 0
+  for (const mesh of meshes) {
+    for (const { start, count, materialIndex } of mesh.geometry.groups) {
+      const paint = (mesh.material as THREE.Material[])[materialIndex ?? 0]
+      const faces = byPaint.get(paint) ?? []
+      faces.push(index.subarray(offset + start, offset + start + count))
+      byPaint.set(paint, faces)
+    }
+    offset += mesh.geometry.index!.count
+  }
+  const ordered = new Uint16Array(index.length)
+  let next = 0
+  for (const faces of byPaint.values()) {
+    const start = next
+    for (const face of faces) {
+      ordered.set(face, next)
+      next += face.length
+    }
+    merged.addGroup(start, next - start, merged.groups.length)
+  }
+  merged.setIndex(new THREE.BufferAttribute(ordered, 1))
+  return [...byPaint.keys()]
+}
+
 // Each part is a draw call per material, so many static unnamed parts sharing one become one mesh.
 // Merging copies shared geometry, so small groups stay apart: the file would only grow.
 export function mergeStatic(root: THREE.Object3D, clips: readonly THREE.AnimationClip[], least = mergeMinimum): void {
@@ -371,9 +414,10 @@ export function mergeStatic(root: THREE.Object3D, clips: readonly THREE.Animatio
     if (!(node instanceof THREE.Mesh) || node instanceof THREE.InstancedMesh || node instanceof THREE.SkinnedMesh) return
     if (node.name !== '' || held.has(node) || !shown(node, root)) return
     const geometry: THREE.BufferGeometry = node.geometry
-    if (Array.isArray(node.material) || Object.keys(geometry.morphAttributes).length > 0) return
-    const material: THREE.Material = node.material
-    const key = `${material.uuid}|${mergeLayout(geometry)}`
+    if (Object.keys(geometry.morphAttributes).length > 0) return
+    const material: THREE.Material | THREE.Material[] = node.material
+    if (Array.isArray(material) && !groupedPaint(node)) return
+    const key = `${Array.isArray(material) ? 'grouped' : material.uuid}|${mergeLayout(geometry)}`
     const matches = groups.get(key)
     if (matches) matches.push(node)
     else groups.set(key, [node])
@@ -382,8 +426,10 @@ export function mergeStatic(root: THREE.Object3D, clips: readonly THREE.Animatio
   for (const meshes of groups.values()) {
     if (meshes.length < least) continue
     const parts: THREE.BufferGeometry[] = meshes.map(mesh => mesh.geometry)
-    if (parts.reduce((n, part) => n + part.getAttribute('position').count, 0) > modelVertexLimit('high'))
-      throw Error('Too many vertices to merge. Reduce the detail of repeated pieces.')
+    const vertices = parts.reduce((n, part) => n + part.getAttribute('position').count, 0)
+    const grouped = Array.isArray(meshes[0].material)
+    if (grouped && (vertices > maxUint16Vertices || new Set(parts).size !== parts.length)) continue
+    if (vertices > modelVertexLimit('high')) throw Error('Too many vertices to merge. Reduce the detail of repeated pieces.')
     const merged = mergeGeometries(parts)
     if (merged === null) continue
     if (parts.every(part => part.userData.keepUVs === true)) merged.userData.keepUVs = true
@@ -425,7 +471,7 @@ export function mergeStatic(root: THREE.Object3D, clips: readonly THREE.Animatio
         emptied = above
       }
     }
-    root.add(new THREE.Mesh(merged, meshes[0].material))
+    root.add(new THREE.Mesh(merged, grouped ? regroupPaint(merged, meshes) : meshes[0].material))
   }
   root.updateMatrixWorld(true)
 }

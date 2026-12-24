@@ -34,6 +34,46 @@ describe('a model build', () => {
     expect(clone).not.toHaveBeenCalled()
   })
 
+  it('combines repeated face groups by paint after transforming mirrored parts', () => {
+    const root = new THREE.Group()
+    const paints: THREE.Material[] = [0xff0000, 0x00ff00, 0x0000ff].map(color => new THREE.MeshStandardMaterial({ color }))
+    for (let i = 0; i < 6; i++) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), [paints[i % 2], paints[2]])
+      mesh.geometry.addGroup(0, 3, 0)
+      mesh.geometry.addGroup(3, 3, 1)
+      mesh.position.x = i * 2
+      mesh.scale.x = i % 2 ? -1 : 1
+      root.add(mesh)
+    }
+    mergeStatic(root, [])
+    expect(root.children).toHaveLength(1)
+    const { geometry, material } = root.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>
+    expect(geometry.groups).toHaveLength(3)
+    expect(geometry.index?.count).toBe(36)
+    const seen: number[][] = [[], [], []]
+    for (const { start, count, materialIndex } of geometry.groups) {
+      for (let i = start; i < start + count; i += 3) {
+        const [a, b, c] = [0, 1, 2].map(j => new THREE.Vector3().fromBufferAttribute(
+          geometry.getAttribute('position'), geometry.index!.getX(i + j)))
+        const face = new THREE.Triangle(a, b, c)
+        expect(face.getNormal(new THREE.Vector3()).z).toBe(1)
+        seen[paints.indexOf(material[materialIndex!])].push(Math.floor((face.getMidpoint(new THREE.Vector3()).x + 1) / 2))
+      }
+    }
+    expect(seen).toEqual([[0, 2, 4], [1, 3, 5], [0, 1, 2, 3, 4, 5]])
+  })
+
+  it('leaves partial or transparent face groups separate', () => {
+    const root = new THREE.Group()
+    for (let i = 0; i < 10; i++) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), [new THREE.MeshStandardMaterial({ transparent: i < 5 })])
+      mesh.geometry.addGroup(0, i < 5 ? 6 : 3, 0)
+      root.add(mesh)
+    }
+    mergeStatic(root, [])
+    expect(root.children).toHaveLength(10)
+  })
+
   it('merges compatible static paints below the material limit without splitting shared geometry', () => {
     const root = new THREE.Group()
     const parts = Array.from({ length: 5 }, (_, i) =>
