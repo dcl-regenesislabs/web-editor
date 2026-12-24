@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { creationRun, createInOnePass } from './batch-runs'
-import { browserSceneRequest } from './scene'
+import { browserSceneRequest, refreshPlacedModels } from './scene'
 import { stopPlay } from './playtest'
 import { playChange } from './play-change'
 import { stationSurface } from './model-placement'
@@ -138,7 +138,7 @@ function buildOnce(budget: Awaited<ReturnType<typeof sceneBudget>>, minY?: numbe
   vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
   vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
   vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
-    bounds: minY === undefined ? null : { min: { y: minY }, size: { y: height } }, sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    bounds: minY === undefined ? null : { min: { y: minY }, size: { y: height } }, sharedImages: [], externalResources: [], textureProblems: [], animations: [], clipDetails: [] } as unknown as ReturnType<typeof inspectModel>)
 }
 
 it('builds a reusable avatar clip and editable source without changing the scene', async () => {
@@ -979,6 +979,36 @@ describe('assistant scene requests', () => {
     await expect(build(undefined)).resolves.toMatchObject({ limits: { materials: 16, largestTexture: 1024 } })
     expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
     expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], undefined)
+  })
+
+  it('refreshes a linked model once for all its instances and keeps distinct collision masks', async () => {
+    const enc = new TextEncoder()
+    const budget = await sceneBudget()
+    const signal = new AbortController().signal
+    const bytes = enc.encode('original')
+    const src = 'models/gate-' + (await sha256Hex(bytes)).slice(0, 8) + '.glb'
+    const script = 'models/src/gate.js'
+    const source = enc.encode('const {width} = addons.sceneDesign.settings')
+    const design = enc.encode(encodeSceneDesign({ settings: { width: 6 } }))
+    const files = new Map<string, Uint8Array>([[src, bytes], [script, source], ['src/scripts/sceneDesign.ts', design]])
+    editing({
+      '600': { Transform: {}, GltfContainer: { src, visibleMeshesCollisionMask: 3 } },
+      '601': { Transform: {}, GltfContainer: { src, visibleMeshesCollisionMask: 0 } }
+    })
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(source).mockResolvedValueOnce(design)
+      .mockResolvedValueOnce(enc.encode('models/src/\n')).mockResolvedValueOnce(source)
+    vi.mocked(inspectModel).mockReturnValueOnce({ animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    buildOnce(budget)
+    vi.mocked(previewCodeModel).mockClear()
+    await expect(refreshPlacedModels(files, signal, true)).resolves.toEqual([script])
+    const next = (state.snapshot['600'].GltfContainer as { src: string }).src
+    expect(next).not.toBe(src)
+    expect(state.snapshot['600'].GltfContainer).toMatchObject({ src: next, visibleMeshesCollisionMask: 3 })
+    expect(state.snapshot['601'].GltfContainer).toMatchObject({ src: next, visibleMeshesCollisionMask: 0 })
+    expect(previewCodeModel).not.toHaveBeenCalled()
+    for (const [path, data] of vi.mocked(dataLayerSaveFileBytes).mock.calls) files.set(path, data)
+    expect(files.has('models/src/' + next.slice(7, -4) + '.design.json')).toBe(true)
+    await expect(refreshPlacedModels(new Map(files), signal, true)).resolves.toEqual([])
   })
 
   it('rebuilds the saved model script without resending its code', async () => {

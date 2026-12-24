@@ -5,7 +5,7 @@ import { groundFor, interiorGround, terrainScript, TERRAIN_NAME, TERRAIN_SCRIPT 
 import { parcelRects } from '../features/editor/scene-check-space'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
 import { attachScript } from '../script/attach'
-import { isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, SCENE_DESIGN_PATH, type ModelCopy } from '@dcl-editor/contract'
+import { isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
 import { MODEL_LIMIT_ERROR } from '../../../contract/src/model-budget'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
@@ -38,12 +38,12 @@ import { announceBuiltModel } from '../features/ai/built-models'
 import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET } from './code-model'
 import { modelLimits } from '../three/protocol'
 import { modelStats, optimizePlacedModel } from './optimize-model'
-import { generatedModelPath } from './generated-model-path'
+import { earlierCopies, refreshDesignModels } from './model-targets'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
 import { fitModelHeight, fitNewDisplay, hasPlacementScale, modelCollisions, replacementPose, staleAnimator, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
 import { ignoreModelScripts, modelSource } from './model-source'
-import { changedModels, modelBinding } from './model-design'
+import { modelBinding } from './model-design'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
@@ -564,19 +564,6 @@ function checkModelTarget(request: Record<string, unknown>): void {
   }
 }
 
-// The other entities on the file an earlier build of this model put on `into`: its copies, which follow a rebuild.
-// Those with into's collisions then follow a change of them too.
-function earlierCopies(into: string | undefined, slug: string, rel: string, collisions: unknown): Array<{ id: string; sameCollisions: boolean }> {
-  const previous = into === undefined ? undefined : state.snapshot[into]?.GltfContainer
-  if (!object(previous) || typeof previous.src !== 'string' || generatedModelPath(previous.src)?.slug !== slug) return []
-  const masks = (gltf: Record<string, unknown>): string => `${gltf.visibleMeshesCollisionMask}/${gltf.invisibleMeshesCollisionMask}`
-  const baseline = provenanceBaseline()
-  const copies = Object.entries(state.snapshot).flatMap(([id, { GltfContainer: gltf }]) => id !== into && !isReservedEntity(id) &&
-    !isRuntimeEntity(id, baseline) && object(gltf) && gltf.src === previous.src ? [{ id, sameCollisions: masks(gltf) === masks(previous) }] : [])
-  // the same file again changes only the collisions of the copies that share into's
-  return previous.src !== rel ? copies : copies.filter((copy) => copy.sameCollisions && collisions !== undefined)
-}
-
 // The entities the model builds in flight will place their files on. The service tells targets apart only by the text
 // it was given, so a name and an id of one entity reach here as two: a second build that would place a different
 // file on one of them at the same time is refused here instead.
@@ -627,29 +614,8 @@ async function placeOn(id: string, rel: string, collision: Record<string, number
   return replacingPrimitive
 }
 
-export async function refreshDesignModels(files: ReadonlyMap<string, Uint8Array>, signal: AbortSignal, designEdited: boolean) {
-  if (!files.has(SCENE_DESIGN_PATH)) return []
-  await needEditMode(signal)
-  const targets = new Map<string, string>()
-  const baseline = provenanceBaseline()
-  for (const [id, { GltfContainer: gltf }] of Object.entries(state.snapshot)) {
-    if (!object(gltf) || typeof gltf.src !== 'string' || targets.has(gltf.src) || isReservedEntity(id) ||
-        isUiEntity(state.snapshot, id) || isRuntimeEntity(id, baseline)) continue
-    targets.set(gltf.src, id)
-  }
-  const changes = await changedModels(files, targets, designEdited)
-  const rebuilt: string[] = []
-  for (const { model, bytes, sourceHash, ...request } of changes) {
-    signal.throwIfAborted()
-    const info = inspectModel(bytes, 'generated')
-    const moving = info.clipDetails?.filter(clip => clip.changing).map(clip => clip.name)
-    const reviewOf = { model, sourceHash, clips: info.animations, moving }
-    const result = await asAssistant(() => buildModel({ ...request, reviewOf, autoplay: false }, signal, undefined, false))
-    if (Array.isArray(result.also) && result.also.some(copy => object(copy) && copy.refused))
-      throw Error('Some copies of ' + model + ' changed while rebuilding. Inspect them and build again.')
-    rebuilt.push(request.script)
-  }
-  return rebuilt
+export function refreshPlacedModels(files: ReadonlyMap<string, Uint8Array>, signal: AbortSignal, edited: boolean) {
+  return refreshDesignModels(files, signal, edited, request => buildModel(request, signal, undefined, false))
 }
 
 export async function buildModel(request: Record<string, unknown>, signal: AbortSignal, settings?: SceneSettingsEditor, withPreview = true): Promise<Record<string, unknown>> {
