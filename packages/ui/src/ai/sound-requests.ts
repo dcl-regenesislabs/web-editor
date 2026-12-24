@@ -29,6 +29,20 @@ export function generatedSoundPath(name: string, files: readonly string[]): stri
   }
 }
 
+const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/
+
+/** Where sounds still being made will be saved, so the code that plays them can be written meanwhile. `taken`: the paths
+ *  promised to others that are not saved yet. */
+export async function soundPaths(request: Record<string, unknown>): Promise<{ paths: string[] }> {
+  const { names, taken = [] } = request
+  if (!Array.isArray(names) || !names.every((name) => typeof name === 'string' && NAME.test(name) && name.length <= 40) ||
+    !Array.isArray(taken) || !taken.every((path) => typeof path === 'string')) throw new Error('soundPaths needs names.')
+  const files = [...await dataLayerListFiles(), ...taken]
+  const paths: string[] = []
+  for (const name of names) paths.push(generatedSoundPath(name, [...files, ...paths]))
+  return { paths }
+}
+
 const isMp3 = (bytes: Uint8Array): boolean =>
   (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) || (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33)
 
@@ -36,15 +50,17 @@ const isMp3 = (bytes: Uint8Array): boolean =>
 let saving: Promise<unknown> = Promise.resolve()
 
 export async function saveSound(request: Record<string, unknown>, signal: AbortSignal): Promise<{ path: string; bytes: number; mapped?: false; note?: string }> {
-  const { name, audio } = request
-  if (typeof name !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 40 ||
+  const { path: wanted, audio } = request
+  const name = typeof wanted === 'string' && wanted.startsWith(`${FOLDER}/`) && wanted.endsWith('.mp3') ? wanted.slice(FOLDER.length + 1, -4) : ''
+  if (!NAME.test(name) || name.length > 50 ||
     typeof audio !== 'string' || audio.length > Math.ceil(MAX_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
-    throw new Error('saveSound needs a name and the sound model\'s mp3.')
+    throw new Error('saveSound needs a path from soundPaths and the sound model\'s mp3.')
   }
   const bytes = Uint8Array.from(atob(audio), (char) => char.charCodeAt(0))
   if (!isMp3(bytes)) throw new Error('saveSound needs an mp3.')
   const write = saving.then(async () => {
     signal.throwIfAborted()
+    // a file that took the path meanwhile stays
     const free = generatedSoundPath(name, await dataLayerListFiles())
     await dataLayerSaveFileBytes(free, bytes)
     return free

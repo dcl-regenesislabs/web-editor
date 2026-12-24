@@ -1,31 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { object } from '../../../contract/src/assistant.ts'
-import { createWalletSounds, makeSounds, type SoundReport, type WalletSounds } from './make-sounds.ts'
+import { backgroundSounds, createWalletSounds, SoundsSpent, type SoundReport, type WalletSounds } from './make-sounds.ts'
 import { finishSound, readWav, type Pcm } from './sound-file.ts'
 import { SOUND_SIGN_IN } from './sounds.ts'
 import type { BrowserCall } from './types.ts'
+import { RATE, tone, wav } from '../testing/wav.ts'
 
-const RATE = 48000
-
-/** A stereo 16-bit WAV of `level(t)`, with a chunk before the data as real files have. */
-function wav(seconds: number, level: (t: number) => number): Uint8Array {
-  const frames = Math.round(seconds * RATE)
-  const data = Buffer.alloc(frames * 4)
-  for (let i = 0; i < frames; i++) {
-    const sample = Math.round(level(i / RATE) * 32767)
-    data.writeInt16LE(sample, i * 4)
-    data.writeInt16LE(sample, i * 4 + 2)
-  }
-  const header = Buffer.alloc(20 + 16 + 8 + 4 + 8)
-  header.write('RIFF', 0); header.writeUInt32LE(header.length - 8 + data.length, 4); header.write('WAVE', 8)
-  header.write('fmt ', 12); header.writeUInt32LE(16, 16)
-  header.writeUInt16LE(1, 20); header.writeUInt16LE(2, 22); header.writeUInt32LE(RATE, 24)
-  header.writeUInt32LE(RATE * 4, 28); header.writeUInt16LE(4, 32); header.writeUInt16LE(16, 34)
-  header.write('LIST', 36); header.writeUInt32LE(4, 40)
-  header.write('data', 48); header.writeUInt32LE(data.length, 52)
-  return new Uint8Array(Buffer.concat([header, data]))
-}
-const tone = (t: number, hz = 440) => 0.3 * Math.sin(2 * Math.PI * hz * t)
 const seconds = (audio: Pcm | null) => (audio?.channels[0].length ?? 0) / RATE
 
 describe('finishSound', () => {
@@ -58,87 +38,175 @@ describe('finishSound', () => {
 })
 
 const brief = (name: string, kind = 'effect') => ({ name, kind, description: `the sound of ${name}`, seconds: 1 })
+const names = (count: number) => Array.from({ length: count }, (_, i) => brief(`s${i}`))
+const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
 
-function setup(refusals: Array<string | null> = []) {
-  const saved: Array<{ name: unknown; audio: Buffer }> = []
-  const call: BrowserCall = async (_tool, input) => {
+/** A browser with these files, and a sound model that waits for `open()` when `held`. */
+function setup({ held = false, files = [] as string[] } = {}) {
+  const saved = new Map<string, Buffer>()
+  const call = vi.fn<BrowserCall>(async (_tool, input) => {
     const request = object(input.request) ? input.request : {}
-    saved.push({ name: request.name, audio: Buffer.from(String(request.audio), 'base64') })
-    return JSON.stringify({ path: `assets/audio/generated/${String(request.name)}.mp3` })
+    if (request.type === 'soundPaths') {
+      const taken = new Set([...files, ...(Array.isArray(request.taken) ? request.taken : [])])
+      const path = (name: string) => `assets/audio/generated/${name}.mp3`
+      return JSON.stringify({ paths: (Array.isArray(request.names) ? request.names : []).map((name) => taken.has(path(name)) ? path(`${name}-2`) : path(name)) })
+    }
+    const path = files.includes(String(request.path)) ? String(request.path).replace('.mp3', '-9.mp3') : String(request.path)
+    saved.set(path, Buffer.from(String(request.audio), 'base64'))
+    return JSON.stringify({ path })
+  })
+  let open = () => {}
+  const gate = held ? new Promise<void>((resolve) => { open = resolve }) : Promise.resolve()
+  const generate = vi.fn<WalletSounds['generate']>(async (_request, signal) => {
+    await gate
+    signal?.throwIfAborted()
+    return wav(1, tone)
+  })
+  const refusal = vi.fn<WalletSounds['refusal']>(async () => null)
+  const jobs = backgroundSounds(call, { generate, refusal })
+  const start = async (sounds: unknown) => {
+    const { content } = await jobs.tool!.execute('test', { sounds }, undefined, undefined, {} as never)
+    return content.map((part) => part.type === 'text' ? part.text : '').join('')
   }
-  const generate = vi.fn<WalletSounds['generate']>(async () => wav(1, tone))
-  return { call, saved, generate, sounds: { generate, refusal: async () => refusals.shift() ?? null } }
+  return { call, saved, generate, refusal, jobs, start, open: () => open(), files }
 }
 
 describe('make_sounds', () => {
-  it('saves each sound as an mp3 and answers with paths, not audio', async () => {
-    const { call, saved, generate, sounds } = setup()
-    const { content } = await makeSounds({ sounds: [brief('cannon'), brief('sea', 'ambience')] }, call, sounds)
-    expect(saved.map(({ name }) => name).sort()).toEqual(['cannon', 'sea'])
-    for (const { audio } of saved) expect(audio[0] === 0xff || audio.subarray(0, 3).toString() === 'ID3').toBe(true)
+  it('answers with the paths while the sounds are made, and only what runs the scene waits for them', async () => {
+    const { saved, generate, jobs, start, open } = setup({ held: true })
+    const answer = await start([brief('cannon'), brief('sea', 'ambience')])
+    expect(answer).toContain('assets/audio/generated/cannon.mp3 (effect)')
+    expect(answer).toContain('assets/audio/generated/sea.mp3 (ambience, loops)')
+    expect(answer).toContain('cannot hear')
+    expect(saved.size).toBe(0)
+    expect(jobs.before('write_file')).toBeUndefined()
+    expect(jobs.before('scene_request')).toBeUndefined()
+    const waiting = [jobs.before('build'), jobs.before('playtest'), jobs.before('mobile_check')]
+    expect(waiting.every((wait) => wait !== undefined && wait === jobs.settled())).toBe(true)
+    expect(jobs.takeReport()).toBeUndefined()
+    open()
+    await jobs.before('build')
+    expect([...saved.keys()].sort()).toEqual(['assets/audio/generated/cannon.mp3', 'assets/audio/generated/sea.mp3'])
+    for (const audio of saved.values()) expect(audio[0] === 0xff || audio.subarray(0, 3).toString() === 'ID3').toBe(true)
     expect(generate.mock.calls[0][0]).toMatchObject({ kind: 'effect', seconds: 1, description: expect.stringContaining('the sound of cannon') })
-    expect(content[0].text).toContain('cannon: assets/audio/generated/cannon.mp3 (effect, ')
-    expect(content[0].text).toContain('cannot hear')
-    expect(content[0].text.length).toBeLessThan(500)
+    expect(jobs.settled()).toBeUndefined()
+    expect(jobs.takeReport()).toContain('Sounds saved: assets/audio/generated/')
+    expect(jobs.takeReport()).toBeUndefined()
   })
 
-  it('makes three at a time and keeps each kind to its longest length', async () => {
-    const { call, generate, sounds } = setup()
+  it('does not send a finished assistant back for sounds that are where it expects them', async () => {
+    const { jobs, start } = setup()
+    await start([brief('cannon')])
+    await jobs.settled()
+    expect(jobs.takeReport(true)).toBeUndefined()
+    expect(jobs.takeReport()).toBeUndefined()
+  })
+
+  it('makes six at a time across calls, and keeps each kind to its longest length', async () => {
+    const { generate, jobs, start } = setup()
     let running = 0
     let most = 0
     generate.mockImplementation(async () => {
       most = Math.max(most, ++running)
-      await new Promise((resolve) => setTimeout(resolve, 5))
+      await tick()
       running--
       return wav(1, tone)
     })
-    await makeSounds({ sounds: ['a', 'b', 'c', 'd', 'e'].map((name) => ({ ...brief(name, 'music'), seconds: 900 })) }, call, sounds)
-    expect(most).toBe(3)
-    expect(generate.mock.calls.every(([request]) => request.seconds === 60)).toBe(true)
+    await start(names(9).map((sound) => ({ ...sound, kind: 'music', seconds: 900 })))
+    await start([brief('late')])
+    await jobs.settled()
+    expect(generate).toHaveBeenCalledTimes(10)
+    expect(most).toBe(6)
+    expect(generate.mock.calls.slice(0, 9).every(([request]) => request.seconds === 60)).toBe(true)
+  })
+
+  it('never promises one path twice, and says when a file took it meanwhile', async () => {
+    const { files, jobs, start, open } = setup({ held: true })
+    const [first, second] = await Promise.all([start([brief('cannon')]), start([brief('cannon')])])
+    expect(first).toContain('generated/cannon.mp3')
+    expect(second).toContain('generated/cannon-2.mp3')
+    files.push('assets/audio/generated/cannon.mp3')
+    open()
+    await jobs.settled()
+    expect(jobs.takeReport(true)).toContain('cannon.mp3 was taken meanwhile: play assets/audio/generated/cannon-9.mp3 instead')
   })
 
   it('says which sound was not made and why, and stops asking a model that refuses the sign-in', async () => {
     const one = setup()
     one.generate.mockRejectedValueOnce(new Error('The sound model did not make it: blocked'))
-    const mixed = (await makeSounds({ sounds: [brief('a'), brief('b')] }, one.call, one.sounds)).content[0].text
-    expect(mixed).toContain('a: not made. The sound model did not make it: blocked')
-    expect(mixed).toContain('b: assets/audio/generated/b.mp3')
+    await one.start([brief('a'), brief('b')])
+    await one.jobs.settled()
+    const mixed = one.jobs.takeReport(true)
+    expect(mixed).toContain('assets/audio/generated/a.mp3: The sound model did not make it: blocked')
+    expect(mixed).toContain('Sounds saved: assets/audio/generated/b.mp3')
     expect(mixed).toContain('findSounds')
 
     const refused = setup()
     refused.generate.mockRejectedValue(new Error(SOUND_SIGN_IN))
-    await makeSounds({ sounds: ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => brief(name)) }, refused.call, refused.sounds)
-    expect(refused.generate.mock.calls.length).toBeLessThanOrEqual(3)
+    await refused.start(names(12))
+    await refused.jobs.settled()
+    expect(refused.generate.mock.calls.length).toBeLessThanOrEqual(6)
+    expect(refused.jobs.takeReport()?.match(/sign-in was refused/g)).toHaveLength(12)
   })
 
-  it('makes nothing once the day is spent, and leaves a stopped turn stopped', async () => {
-    const spent = setup(['No more today.'])
-    expect((await makeSounds({ sounds: [brief('a')] }, spent.call, spent.sounds)).content[0].text).toContain('a: not made. No more today.')
-    expect(spent.generate).not.toHaveBeenCalled()
-    const stopped = setup()
-    stopped.generate.mockRejectedValue(new Error('aborted'))
-    await expect(makeSounds({ sounds: [brief('a')] }, stopped.call, stopped.sounds, AbortSignal.abort())).rejects.toThrow('aborted')
-  })
-
-  it('refuses malformed requests before spending anything', async () => {
-    const { call, generate, sounds } = setup()
-    for (const bad of [{}, { sounds: [] }, { sounds: [brief('../up')] }, { sounds: [brief('a', 'speech')] }, { sounds: [brief('a'), brief('a')] },
-      { sounds: Array.from({ length: 7 }, (_, i) => brief(`s${i}`)) }]) await expect(makeSounds(bad, call, sounds)).rejects.toThrow()
+  it('starts nothing once the day is spent', async () => {
+    const { generate, refusal, jobs, start } = setup()
+    refusal.mockResolvedValue('No more today.')
+    expect(await start([brief('a')])).toContain('No sound was made. No more today.')
     expect(generate).not.toHaveBeenCalled()
+    expect(jobs.settled()).toBeUndefined()
+  })
+
+  it('drops the sounds of a stopped turn, and can make others in the next', async () => {
+    const { saved, generate, jobs, start, open } = setup({ held: true })
+    await start(names(8))
+    await tick()
+    jobs.abort()
+    open()
+    await jobs.settled()
+    expect(generate).toHaveBeenCalledTimes(6)
+    expect(saved.size).toBe(0)
+    expect(jobs.takeReport()).toBeUndefined()
+    await start([brief('next')])
+    await jobs.settled()
+    expect([...saved.keys()]).toEqual(['assets/audio/generated/next.mp3'])
+  })
+
+  it('refuses malformed requests before spending anything, and is no tool without a model', async () => {
+    const { generate, jobs, start } = setup()
+    for (const bad of [undefined, [], [brief('../up')], [brief('a', 'speech')], [brief('a'), brief('a')], names(13)]) await expect(start(bad)).rejects.toThrow()
+    expect(generate).not.toHaveBeenCalled()
+    expect(jobs.settled()).toBeUndefined()
+    const none = backgroundSounds(vi.fn(), undefined)
+    expect(none.tool).toBeUndefined()
+    expect(none.before('build')).toBeUndefined()
   })
 })
 
 describe('createWalletSounds', () => {
+  const balance = async () => ({ dailyPercent: 0, dailyResetAt: 'tomorrow', weeklyPercent: 0, weeklyResetAt: '' })
+
   it('counts every try against the day and reports it with its kind, length and time', async () => {
     const reports: SoundReport[] = []
-    const record = vi.fn(async () => ({ dailyPercent: 0, dailyResetAt: '', weeklyPercent: 0, weeklyResetAt: '' }))
+    const record = vi.fn(balance)
     const generate = vi.fn(async () => new Uint8Array(1))
     let clock = 0
-    const sounds = createWalletSounds({ generate }, { record, balance: record, exhausted: async () => false }, 30, (made) => reports.push(made), () => clock += 100)
+    const sounds = createWalletSounds({ generate }, { record, balance, exhausted: async () => false }, 30, (made) => reports.push(made), () => clock += 100)
     await sounds.generate({ kind: 'music', seconds: 45, description: 'x' })
     generate.mockRejectedValue(new Error('no'))
     await expect(sounds.generate({ kind: 'effect', seconds: 2, description: 'x' })).rejects.toThrow('no')
     expect(record).toHaveBeenCalledTimes(2)
     expect(reports).toEqual([{ ok: true, kind: 'music', seconds: 45, durationMs: 100 }, { ok: false, kind: 'effect', seconds: 2, durationMs: 100 }])
+  })
+
+  it('stops at the day\'s last sound when several are asked for together', async () => {
+    let used = 28
+    const generate = vi.fn(async () => new Uint8Array(1))
+    const usage = { balance, exhausted: async () => { await tick(); return used >= 30 }, record: async (cost: number) => { await tick(); used += cost; return balance() } }
+    const sounds = createWalletSounds({ generate }, usage, 30, () => {})
+    const results = await Promise.allSettled(Array.from({ length: 6 }, () => sounds.generate({ kind: 'effect', seconds: 1, description: 'x' })))
+    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(2)
+    expect(results.at(-1)).toMatchObject({ reason: expect.any(SoundsSpent) })
+    expect(generate).toHaveBeenCalledTimes(2)
   })
 })

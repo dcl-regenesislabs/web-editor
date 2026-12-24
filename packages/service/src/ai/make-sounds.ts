@@ -8,8 +8,8 @@ import type { WalletUsage } from './usage.ts'
 
 /** Sounds a wallet gets a day: a game or two with sounds of their own, on top of the library's. */
 export const DEFAULT_SOUNDS_PER_DAY = 30
-const MAX_SOUNDS = 6
-const AT_ONCE = 3
+const MAX_SOUNDS = 12
+const AT_ONCE = 6
 /** Longest clip of each kind: what a scene needs, and what its deploy size can take. */
 const MAX_SECONDS: Record<GeneratedSoundKind, number> = { effect: 10, ambience: 30, music: 60 }
 const MIN_SECONDS = 0.5
@@ -18,9 +18,12 @@ const MIN_SECONDS = 0.5
 export interface WalletSounds {
   /** null when a sound can be made now, else what to tell the creator */
   refusal(): Promise<string | null>
-  /** Counts one sound against the wallet's day, whether or not the model delivers it. */
+  /** Counts one sound against the wallet's day, whether or not the model delivers it; SoundsSpent when the day has none left. */
   generate(request: SoundRequest & { kind: GeneratedSoundKind }, signal?: AbortSignal): Promise<Uint8Array>
 }
+
+/** The wallet's day is over: the message is the refusal. */
+export class SoundsSpent extends Error {}
 
 export interface SoundReport {
   ok: boolean
@@ -31,13 +34,25 @@ export interface SoundReport {
 }
 
 export function createWalletSounds(provider: SoundProvider, usage: WalletUsage, perDay: number, report: (made: SoundReport) => void, now = Date.now): WalletSounds {
-  return {
-    async refusal() {
-      if (!(await usage.exhausted())) return null
-      return `This account has made today's ${perDay} sounds. More can be made after ${(await usage.balance()).dailyResetAt}.`
-    },
-    async generate({ kind, ...request }, signal) {
+  const refusal = async () => {
+    if (!(await usage.exhausted())) return null
+    return `This account has made today's ${perDay} sounds. More can be made after ${(await usage.balance()).dailyResetAt}.`
+  }
+  // one at a time: sounds asked for together must not all pass on the day's last one
+  let counting: Promise<unknown> = Promise.resolve()
+  const count = () => {
+    const counted = counting.then(async () => {
+      const refused = await refusal()
+      if (refused !== null) throw new SoundsSpent(refused)
       await usage.record(1)
+    })
+    counting = counted.catch(() => {})
+    return counted
+  }
+  return {
+    refusal,
+    async generate({ kind, ...request }, signal) {
+      await count()
       const started = now()
       const done = (ok: boolean) => report({ ok, kind, seconds: request.seconds, durationMs: now() - started })
       try {
@@ -53,6 +68,14 @@ export function createWalletSounds(provider: SoundProvider, usage: WalletUsage, 
 }
 
 interface SoundBrief { name: string; kind: GeneratedSoundKind; description: string; seconds: number }
+
+function briefsOf(args: unknown): SoundBrief[] {
+  const list = object(args) && Array.isArray(args.sounds) ? args.sounds : []
+  if (list.length === 0 || list.length > MAX_SOUNDS) throw new Error(`make_sounds takes 1 to ${MAX_SOUNDS} sounds.`)
+  const briefs = list.map(briefOf)
+  if (new Set(briefs.map((brief) => brief.name)).size !== briefs.length) throw new Error('Each sound needs a name of its own.')
+  return briefs
+}
 
 function briefOf(value: unknown): SoundBrief {
   const kind = object(value) ? GENERATED_SOUND_KINDS.find((known) => known === value.kind) : undefined
@@ -72,64 +95,126 @@ const HOW: Record<GeneratedSoundKind, string> = {
   music: 'Original instrumental background music for a game that plays in a loop: a steady level, no intro, no fade-out, no vocals.'
 }
 
-const FALLBACK = 'Use the closest library sound (findSounds) instead, and tell the creator why the sound was not made.'
+const FALLBACK = 'Play the closest library sound (findSounds) in place of each sound that was not made, and tell the creator why.'
+/** What must find the files in place: the build bundles them, and the checks run them. */
+const NEEDS_FILES = new Set(['build', 'playtest', 'mobile_check'])
 
 type Said = { content: Array<{ type: 'text'; text: string }>; details: Record<string, never> }
 const said = (text: string): Said => ({ content: [{ type: 'text', text }], details: {} })
 
-export async function makeSounds(args: unknown, call: BrowserCall, sounds: WalletSounds, signal?: AbortSignal): Promise<Said> {
-  const list = object(args) && Array.isArray(args.sounds) ? args.sounds : []
-  if (list.length === 0 || list.length > MAX_SOUNDS) throw new Error(`make_sounds takes 1 to ${MAX_SOUNDS} sounds.`)
-  const briefs = list.map(briefOf)
-  if (new Set(briefs.map((brief) => brief.name)).size !== briefs.length) throw new Error('Each sound needs a name of its own.')
-  const lines: string[] = new Array(briefs.length)
-  // once the plan or the sign-in refuses one, the rest would be refused too
-  let stopped: string | null = null
-  let made = 0
+/** make_sounds and what it still has running. The tool answers with the paths at once, so the assistant writes the code
+ *  that plays them meanwhile; what is ready or failed reaches it with a later tool's answer. Without a sound model
+ *  there is no tool and nothing to wait for. */
+export function backgroundSounds(call: BrowserCall, sounds: WalletSounds | undefined) {
+  const promised = new Set<string>()
+  const slots: Array<() => void> = []
+  let running = 0
+  let cancel = new AbortController()
+  let pending: Promise<void> | undefined
+  let ready: string[] = []
+  let moved: string[] = []
+  let failed: string[] = []
 
-  async function one(at: number): Promise<void> {
-    const brief = briefs[at]
-    const refused = stopped ?? await sounds.refusal()
-    if (refused !== null) { lines[at] = `${brief.name}: not made. ${refused}`; return }
+  async function slot(): Promise<void> {
+    if (running < AT_ONCE) { running++; return }
+    await new Promise<void>((resolve) => slots.push(resolve))
+  }
+  function release(): void {
+    const next = slots.shift()
+    if (next === undefined) running--
+    else next()
+  }
+
+  // two calls of one message must not be promised the same path
+  let naming: Promise<unknown> = Promise.resolve()
+  function pathsFor(names: string[], signal: AbortSignal): Promise<string[]> {
+    const named = naming.then(async () => {
+      const answer: unknown = JSON.parse(await call('scene_request', { request: { type: 'soundPaths', names, taken: [...promised] }, label: 'Making sounds' }, signal))
+      const paths = object(answer) && Array.isArray(answer.paths) ? answer.paths.filter((path) => typeof path === 'string') : []
+      if (paths.length !== names.length) throw new Error('The browser did not name the sounds.')
+      for (const path of paths) promised.add(path)
+      return paths
+    })
+    naming = named.catch(() => {})
+    return named
+  }
+
+  async function make(model: WalletSounds, brief: SoundBrief, path: string, group: { stopped: string | null }, signal: AbortSignal): Promise<void> {
+    await slot()
     try {
-      const wav = await sounds.generate({ kind: brief.kind, seconds: brief.seconds, description: `${HOW[brief.kind]} ${brief.description}` }, signal)
+      signal.throwIfAborted()
+      if (group.stopped !== null) throw new Error(group.stopped)
+      const wav = await model.generate({ kind: brief.kind, seconds: brief.seconds, description: `${HOW[brief.kind]} ${brief.description}` }, signal)
       const audio = finishSound(readWav(wav), brief.kind)
-      if (audio === null) { lines[at] = `${brief.name}: not saved, the model made silence.`; return }
+      if (audio === null) throw new Error('The model made silence.')
       const mp3 = await encodeMp3(audio, brief.kind)
       const saved: unknown = JSON.parse(await call('scene_request', {
-        request: { type: 'saveSound', name: brief.name, audio: Buffer.from(mp3).toString('base64') }, label: 'Saving the sound'
+        request: { type: 'saveSound', path, audio: Buffer.from(mp3).toString('base64') }, label: 'Saving the sound'
       }, signal))
       if (!object(saved) || typeof saved.path !== 'string') throw new Error('The browser did not save the sound.')
-      made++
-      const seconds = Math.round(audio.channels[0].length / audio.sampleRate * 100) / 100
-      lines[at] = `${brief.name}: ${saved.path} (${brief.kind}, ${seconds} s, ${Math.ceil(mp3.length / 1024)} KB${brief.kind === 'effect' ? '' : ', loops'})` +
-        (typeof saved.note === 'string' ? `. ${saved.note}` : '')
+      if (saved.path === path) ready.push(`${path} (${Math.round(audio.channels[0].length / audio.sampleRate * 10) / 10} s)`)
+      else moved.push(`${path} was taken meanwhile: play ${saved.path} instead`)
     } catch (error) {
-      if (signal?.aborted === true) throw error
+      if (signal.aborted) return
       const reason = error instanceof Error ? error.message : String(error)
-      if (reason === SOUND_SIGN_IN || reason.includes('usage limit')) stopped = reason
-      lines[at] = `${brief.name}: not made. ${reason}`
+      // once the day, the plan or the sign-in refuses one, the rest would be refused too
+      if (error instanceof SoundsSpent || reason === SOUND_SIGN_IN || reason.includes('usage limit')) group.stopped = reason
+      failed.push(`${path}: ${reason}`)
+    } finally {
+      promised.delete(path)
+      release()
     }
   }
 
-  let next = 0
-  await Promise.all(Array.from({ length: Math.min(AT_ONCE, briefs.length) }, async () => {
-    while (next < briefs.length) await one(next++)
-  }))
-  return said([
-    ...lines,
-    ...(made === 0 ? [] : ['You cannot hear them: wire them as game-sounds/SKILL.md says, and ask the creator to listen in Play.']),
-    ...(made === briefs.length ? [] : [FALLBACK])
-  ].join('\n'))
+  async function start(model: WalletSounds, args: unknown, signal: AbortSignal | undefined): Promise<Said> {
+    const briefs = briefsOf(args)
+    const combined = signal === undefined ? cancel.signal : AbortSignal.any([signal, cancel.signal])
+    combined.throwIfAborted()
+    const refused = await model.refusal()
+    if (refused !== null) return said(`No sound was made. ${refused} ${FALLBACK}`)
+    const paths = await pathsFor(briefs.map((brief) => brief.name), combined)
+    const group = { stopped: null }
+    const all: Promise<void> = Promise.all([pending, ...briefs.map((brief, i) => make(model, brief, paths[i], group, combined))])
+      .then(() => { if (pending === all) pending = undefined })
+    pending = all
+    return said([
+      `Making ${briefs.length === 1 ? 'the sound' : `${briefs.length} sounds`} in the background. Write the code that plays these paths now and go on with other work; build waits for the files.`,
+      ...briefs.map((brief, i) => `${paths[i]} (${brief.kind}${brief.kind === 'effect' ? '' : ', loops'})`),
+      'One that cannot be made is reported later. You cannot hear them: wire them as game-sounds/SKILL.md says, and ask the creator to listen in Play.'
+    ].join('\n'))
+  }
+
+  return {
+    tool: sounds === undefined ? undefined : makeSoundsTool((args, signal) => start(sounds, args, signal)),
+    before: (name: string) => NEEDS_FILES.has(name) ? pending : undefined,
+    settled: () => pending,
+    abort(): void {
+      cancel.abort()
+      cancel = new AbortController()
+    },
+    /** What finished since the last report. `ended`: the assistant has stopped, and is sent back only for what it must change. */
+    takeReport(ended = false): string | undefined {
+      const parts = [
+        ...(ready.length === 0 || (ended && moved.length + failed.length === 0) ? [] : [`Sounds saved: ${ready.join(', ')}.`]),
+        ...(moved.length === 0 ? [] : [`${moved.join('. ')}.`]),
+        ...(failed.length === 0 ? [] : [`Sounds NOT made:\n${failed.join('\n')}\n${FALLBACK}`])
+      ]
+      ready = []
+      moved = []
+      failed = []
+      return parts.length === 0 ? undefined : parts.join('\n')
+    }
+  }
 }
 
-export function makeSoundsTool(call: BrowserCall, sounds: WalletSounds): ToolDefinition {
+function makeSoundsTool(start: (args: unknown, signal: AbortSignal | undefined) => Promise<Said>): ToolDefinition {
   return {
     name: 'make_sounds', label: 'Make sounds',
-    description: `Make new sounds with a sound model: effects, ambience loops and instrumental background music, saved as mp3 in assets/audio/generated/. Takes 10 to 40 seconds for up to ${MAX_SOUNDS}, ` +
-      'made together: ask for all you need in one call. The library comes first: its sounds are instant and free, so call this only when findSounds has nothing that fits, or the creator ' +
-      'asks for a sound or music of their own. Not for speech, singing, an existing song or an artist\'s style. A name that is taken is saved beside the old file under a new number: ' +
-      'point the code at the path in the answer. To change a sound, make it again with a better description, and only when the creator asks.',
+    description: `Make new sounds with a sound model: effects, ambience loops and instrumental background music, saved as mp3 in assets/audio/generated/. Takes up to ${MAX_SOUNDS} a call and answers with their paths at once, ` +
+      'while they are made in the background (10 to 60 seconds): ask for all you need in one call, early, before you write the code that plays them. ' +
+      'The library comes first: its sounds are instant and free, so call this only when findSounds has nothing that fits, or the creator ' +
+      'asks for a sound or music of their own. Not for speech, singing, an existing song or an artist\'s style. A name that is taken gets a new number: ' +
+      'use the path in the answer. To change a sound, make it again with a better description, and only when the creator asks.',
     parameters: Type.Object({
       sounds: Type.Array(Type.Object({
         name: Type.String({ pattern: '^[a-z0-9]+(-[a-z0-9]+)*$', maxLength: 40, description: 'File name without extension, such as cannon-shot' }),
@@ -140,6 +225,6 @@ export function makeSoundsTool(call: BrowserCall, sounds: WalletSounds): ToolDef
       }), { minItems: 1, maxItems: MAX_SOUNDS }),
       label: Type.Optional(Type.String({ description: 'What you are doing now, for the creator, at most six words' }))
     }),
-    execute: (_id, args, signal) => makeSounds(args, call, sounds, signal)
+    execute: (_id, args, signal) => start(args, signal)
   }
 }

@@ -75,8 +75,9 @@ Use only names the index has. When nothing fits:
 - **With the `make_sounds` tool** (Decentraland editor on the web, where the service has a sound model): make it.
   One call for every sound the library lacks, or when the creator asks for sounds or music of their own.
   Describe what is heard, not what it is for: the source and its material, what happens in order, how close,
-  and what it must not sound like. The answer gives each path under `assets/audio/generated/`; play that path as
-  it is, since `play(name)` below builds library paths. You cannot hear the result, so the report asks the creator to.
+  and what it must not sound like. Call it early: it answers with each path under `assets/audio/generated/` at once
+  and makes the files in the background, so write the code that plays them meanwhile. Play the path as it is, since
+  `play(name)` below builds library paths. Do not wait or check for the files: `build` does. You cannot hear the result, so the report asks the creator to.
 - **Without it**: use the closest and say so in the report; the creator can import their own file into
   `assets/audio/` later.
 

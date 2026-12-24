@@ -281,8 +281,11 @@ components; see the [service README](../packages/service/README.md).
   and those pieces stay the kit's own. Each drawing
   counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 30 per wallet, 0 turns the tool off), apart from
   thumbnails.
-- `make_sounds` (runs on the service, where the image sign-in may use ChatGPT's Sound tool): up to 6 effects, ambience
-  loops or instrumental tracks a call, made three at a time, for what the library lacks or when the creator asks for sounds of their own.
+- `make_sounds` (runs on the service, where the image sign-in may use ChatGPT's Sound tool): up to 12 effects, ambience
+  loops or instrumental tracks a call, for what the library lacks or when the creator asks for sounds of their own.
+  It answers with their paths at once (`scene_request soundPaths`) and makes them in the background, six at a time, while
+  the assistant writes the code. `build`, `playtest` and `mobile_check` wait for the files. What was saved or failed comes
+  with a later tool's answer; an assistant that has stopped is sent back only for a sound that failed or changed its path.
   The service calls the tool on ChatGPT's MCP server for apps (`src/ai/sounds.ts`; it is not in OpenAI's API), then
   cuts the silence, closes the loops, levels each to the library's loudness and encodes it as mp3
   (`src/ai/sound-file.ts`; effects and ambience mono, music stereo). The browser saves it as

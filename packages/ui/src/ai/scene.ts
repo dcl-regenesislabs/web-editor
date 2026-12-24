@@ -62,7 +62,7 @@ import { sceneOutline } from './roster'
 import { refreshSceneChecks } from '../features/editor/scene-check-context'
 import { materialsGrowthWarning } from '../features/editor/scene-check-budget'
 import { isPictureRequest, pictureRequest } from './picture-requests'
-import { addSound, saveSound } from './sound-requests'
+import { addSound, saveSound, soundPaths } from './sound-requests'
 import { deleteSpareFiles, deploySize } from '../deploy-files'
 
 function entity(ref: unknown): string {
@@ -353,6 +353,7 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     }
   }
   if (request.type === 'addSound') return addSound(request.name)
+  if (request.type === 'soundPaths') return soundPaths(request)
   if (request.type === 'saveSound') return saveSound(request, signal)
   if (request.type === 'placeModel') {
     checkModelTarget(request)
