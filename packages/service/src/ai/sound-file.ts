@@ -19,7 +19,10 @@ const CEILING = 0.89
 const ATTACK = 0.02
 const TAIL = 0.002
 
-export function readWav(bytes: Uint8Array): Pcm {
+/** A minute of music is most of a second of work: between its steps the service's other sockets get in. */
+const breathe = () => new Promise((resolve) => setImmediate(resolve))
+
+export function readWav(bytes: Uint8Array, maxSeconds = Infinity): Pcm {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const tag = (at: number): string => at + 4 <= bytes.length ? String.fromCharCode(...bytes.subarray(at, at + 4)) : ''
   if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE') throw new Error('The sound model sent something other than a WAV.')
@@ -31,7 +34,7 @@ export function readWav(bytes: Uint8Array): Pcm {
       format = { channels: view.getUint16(at + 10, true), sampleRate: view.getUint32(at + 12, true) }
     }
     if (tag(at) === 'data' && format !== null && format.channels > 0) {
-      const frames = Math.floor(Math.min(size, bytes.length - at - 8) / 2 / format.channels)
+      const frames = Math.min(Math.floor(Math.min(size, bytes.length - at - 8) / 2 / format.channels), Math.round(maxSeconds * format.sampleRate))
       const channels = Array.from({ length: format.channels }, () => new Float32Array(frames))
       for (let frame = 0; frame < frames; frame++) {
         for (let c = 0; c < channels.length; c++) channels[c][frame] = view.getInt16(at + 8 + (frame * channels.length + c) * 2, true) / 32768
@@ -61,13 +64,15 @@ function bodyEnd(channels: Float32Array[], sampleRate: number): number {
 const loudest = (channels: Float32Array[], frame: number): number => channels.reduce((top, channel) => Math.max(top, Math.abs(channel[frame])), 0)
 
 /** Trims, closes the loop and levels; null for a clip that is silent. */
-export function finishSound(audio: Pcm, kind: GeneratedSoundKind): Pcm | null {
+export async function finishSound(audio: Pcm, kind: GeneratedSoundKind): Promise<Pcm | null> {
   const spec = KINDS[kind]
   const { sampleRate } = audio
   const frames = audio.channels[0]?.length ?? 0
   let peak = 0
+  await breathe()
   for (let i = 0; i < frames; i++) peak = Math.max(peak, loudest(audio.channels, i))
   if (peak < 0.001) return null
+  await breathe()
   let start = 0
   while (loudest(audio.channels, start) < peak * ATTACK) start++
   let end = spec.crossfade > 0 ? bodyEnd(audio.channels, sampleRate) : frames
@@ -75,6 +80,7 @@ export function finishSound(audio: Pcm, kind: GeneratedSoundKind): Pcm | null {
   start = Math.max(0, start - Math.round(0.005 * sampleRate))
   // an effect keeps a moment to die away in; a loop must not carry its silence round
   if (spec.crossfade === 0) end = Math.min(frames, end + Math.round(0.05 * sampleRate))
+  await breathe()
   let channels = audio.channels.map((channel) => channel.slice(start, end))
   if (spec.channels === 1 && channels.length > 1) {
     channels = [channels[0].map((_, i) => channels.reduce((sum, channel) => sum + channel[i], 0) / channels.length)]
@@ -95,9 +101,11 @@ export function finishSound(audio: Pcm, kind: GeneratedSoundKind): Pcm | null {
     const out = Math.min(Math.round(0.02 * sampleRate), length)
     for (const channel of channels) for (let i = 0; i < out; i++) channel[length - 1 - i] *= i / out
   }
+  await breathe()
   let sum = 0
   peak = 0
   for (const channel of channels) for (const sample of channel) { sum += sample * sample; peak = Math.max(peak, Math.abs(sample)) }
+  await breathe()
   const rms = Math.sqrt(sum / (channels.length * channels[0].length))
   const gain = Math.min(10 ** (spec.targetDb / 20) / rms, 10 ** (spec.maxGainDb / 20), CEILING / peak)
   for (const channel of channels) for (let i = 0; i < channel.length; i++) channel[i] *= gain
@@ -113,8 +121,7 @@ export async function encodeMp3(audio: Pcm, kind: GeneratedSoundKind): Promise<U
     const slice = (channel: Float32Array) => channel.subarray(at, at + audio.sampleRate)
     // the encoder answers with a view of its own memory
     parts.push(Buffer.from(encoder.encode(right === undefined ? [slice(left)] : [slice(left), slice(right)])))
-    // a minute of music is most of a second of work: let the service's other sockets in between
-    await new Promise((resolve) => setImmediate(resolve))
+    await breathe()
   }
   parts.push(Buffer.from(encoder.finalize()))
   return Buffer.concat(parts)

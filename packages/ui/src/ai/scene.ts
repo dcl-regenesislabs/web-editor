@@ -328,6 +328,9 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
     if (set !== undefined && index.sets[set] === undefined) throw new Error(`findIcons set is one of: ${Object.keys(index.sets).join(', ')}.`)
     return { icons: searchIcons(index, request.query, limit, set), total: index.icons.length }
   }
+  // only files, written while the turn goes on: a game the creator is playing meanwhile is left alone
+  if (request.type === 'soundPaths') return soundPaths(request)
+  if (request.type === 'saveSound') return saveSound(request, signal)
   await needEditMode(signal)
   return asAssistant(() => editScene(request, signal, settings))
 }
@@ -353,8 +356,6 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
     }
   }
   if (request.type === 'addSound') return addSound(request.name)
-  if (request.type === 'soundPaths') return soundPaths(request)
-  if (request.type === 'saveSound') return saveSound(request, signal)
   if (request.type === 'placeModel') {
     checkModelTarget(request)
     if (typeof request.id !== 'string') throw new Error('placeModel needs the id of a findModels result.')

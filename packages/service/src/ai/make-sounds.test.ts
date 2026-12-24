@@ -9,15 +9,15 @@ import { RATE, tone, wav } from '../testing/wav.ts'
 const seconds = (audio: Pcm | null) => (audio?.channels[0].length ?? 0) / RATE
 
 describe('finishSound', () => {
-  it('starts an effect at its attack, keeps its tail, and makes it mono', () => {
-    const audio = finishSound(readWav(wav(3, (t) => t < 0.9 || t > 2 ? 0 : tone(t) * Math.exp(-(t - 0.9) * 4))), 'effect')
+  it('starts an effect at its attack, keeps its tail, and makes it mono', async () => {
+    const audio = await finishSound(readWav(wav(3, (t) => t < 0.9 || t > 2 ? 0 : tone(t) * Math.exp(-(t - 0.9) * 4))), 'effect')
     expect(audio?.channels).toHaveLength(1)
     expect(seconds(audio)).toBeGreaterThan(1.1)
     expect(seconds(audio)).toBeLessThan(1.2)
   })
 
-  it('closes a loop without a jump, and leaves out the silence a track ends with', () => {
-    const audio = finishSound(readWav(wav(10, (t) => t > 8 ? 0 : tone(t, 97.3))), 'music')
+  it('closes a loop without a jump, and leaves out the silence a track ends with', async () => {
+    const audio = await finishSound(readWav(wav(10, (t) => t > 8 ? 0 : tone(t, 97.3))), 'music')
     expect(audio?.channels).toHaveLength(2)
     expect(seconds(audio)).toBeCloseTo(7.75, 1)
     const [left] = audio?.channels ?? [new Float32Array(1)]
@@ -25,14 +25,14 @@ describe('finishSound', () => {
     expect(Math.abs(left[0] - left[left.length - 1])).toBeLessThanOrEqual(step * 1.5)
   })
 
-  it('levels a quiet sound without clipping, and refuses silence', () => {
+  it('levels a quiet sound without clipping, and refuses silence', async () => {
     const peak = (audio: Pcm | null) => (audio?.channels[0] ?? new Float32Array(1)).reduce((top, sample) => Math.max(top, Math.abs(sample)), 0)
-    expect(peak(finishSound(readWav(wav(1, (t) => tone(t) / 20)), 'effect'))).toBeGreaterThan(0.1)
-    expect(peak(finishSound(readWav(wav(1, (t) => t > 0.5 && t < 0.501 ? 1 : tone(t) / 100)), 'effect'))).toBeLessThanOrEqual(0.9)
-    expect(finishSound(readWav(wav(1, () => 0)), 'effect')).toBeNull()
+    expect(peak(await finishSound(readWav(wav(1, (t) => tone(t) / 20)), 'effect'))).toBeGreaterThan(0.1)
+    expect(peak(await finishSound(readWav(wav(1, (t) => t > 0.5 && t < 0.501 ? 1 : tone(t) / 100)), 'effect'))).toBeLessThanOrEqual(0.9)
+    expect(await finishSound(readWav(wav(1, () => 0)), 'effect')).toBeNull()
   })
 
-  it('refuses what is not a WAV', () => {
+  it('refuses what is not a WAV', async () => {
     expect(() => readWav(new Uint8Array(100))).toThrow('other than a WAV')
   })
 })
@@ -92,6 +92,14 @@ describe('make_sounds', () => {
     expect(jobs.settled()).toBeUndefined()
     expect(jobs.takeReport()).toContain('Sounds saved: assets/audio/generated/')
     expect(jobs.takeReport()).toBeUndefined()
+  })
+
+  it('cuts a sound the model made longer than its kind may be, instead of losing it', async () => {
+    const { generate, jobs, start } = setup()
+    generate.mockResolvedValue(wav(12, tone))
+    await start([brief('cannon')])
+    await jobs.settled()
+    expect(jobs.takeReport()).toContain('assets/audio/generated/cannon.mp3 (10 s)')
   })
 
   it('does not send a finished assistant back for sounds that are where it expects them', async () => {

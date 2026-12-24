@@ -144,7 +144,8 @@ export function backgroundSounds(call: BrowserCall, sounds: WalletSounds | undef
       signal.throwIfAborted()
       if (group.stopped !== null) throw new Error(group.stopped)
       const wav = await model.generate({ kind: brief.kind, seconds: brief.seconds, description: `${HOW[brief.kind]} ${brief.description}` }, signal)
-      const audio = finishSound(readWav(wav), brief.kind)
+      // no longer than the kind may be, whatever the model answered
+      const audio = await finishSound(readWav(wav, MAX_SECONDS[brief.kind]), brief.kind)
       if (audio === null) throw new Error('The model made silence.')
       const mp3 = await encodeMp3(audio, brief.kind)
       const saved: unknown = JSON.parse(await call('scene_request', {
@@ -165,26 +166,35 @@ export function backgroundSounds(call: BrowserCall, sounds: WalletSounds | undef
     }
   }
 
-  async function start(model: WalletSounds, args: unknown, signal: AbortSignal | undefined): Promise<Said> {
+  /** From the tool's first moment, before its paths are known: a build in the same message runs beside it and must wait too. */
+  function track(work: Promise<unknown>): void {
+    const all: Promise<void> = Promise.all([pending, work]).then(() => { if (pending === all) pending = undefined })
+    pending = all
+  }
+
+  async function start(model: WalletSounds, args: unknown, signal: AbortSignal | undefined): Promise<{ answer: Said; made?: Promise<unknown> }> {
     const briefs = briefsOf(args)
     const combined = signal === undefined ? cancel.signal : AbortSignal.any([signal, cancel.signal])
     combined.throwIfAborted()
     const refused = await model.refusal()
-    if (refused !== null) return said(`No sound was made. ${refused} ${FALLBACK}`)
+    if (refused !== null) return { answer: said(`No sound was made. ${refused} ${FALLBACK}`) }
     const paths = await pathsFor(briefs.map((brief) => brief.name), combined)
     const group = { stopped: null }
-    const all: Promise<void> = Promise.all([pending, ...briefs.map((brief, i) => make(model, brief, paths[i], group, combined))])
-      .then(() => { if (pending === all) pending = undefined })
-    pending = all
-    return said([
+    const made = Promise.all(briefs.map((brief, i) => make(model, brief, paths[i], group, combined)))
+    const answer = said([
       `Making ${briefs.length === 1 ? 'the sound' : `${briefs.length} sounds`} in the background. Write the code that plays these paths now and go on with other work; build waits for the files.`,
       ...briefs.map((brief, i) => `${paths[i]} (${brief.kind}${brief.kind === 'effect' ? '' : ', loops'})`),
       'One that cannot be made is reported later. You cannot hear them: wire them as game-sounds/SKILL.md says, and ask the creator to listen in Play.'
     ].join('\n'))
+    return { answer, made }
   }
 
   return {
-    tool: sounds === undefined ? undefined : makeSoundsTool((args, signal) => start(sounds, args, signal)),
+    tool: sounds === undefined ? undefined : makeSoundsTool(async (args, signal) => {
+      const started = start(sounds, args, signal)
+      track(started.then(({ made }) => made, () => {}))
+      return (await started).answer
+    }),
     before: (name: string) => NEEDS_FILES.has(name) ? pending : undefined,
     settled: () => pending,
     abort(): void {
