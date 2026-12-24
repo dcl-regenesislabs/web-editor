@@ -95,6 +95,8 @@ it('retains clips through art and rule edits but requires replacements for chang
     revise: 'base', bindings: { actions: [{ ...action, ...changes }] }, ...extra
   }, false, previous, { prior: script.bindings })
   expect(edit({ result: 'more points' }).avatarClips).toEqual(previous)
+  expect(edit({ feedback: 'flour puff' }).avatarClips).toEqual(previous)
+  expect(() => edit({ feedback: undefined, cancel: undefined })).toThrow('slice needs feedback, cancel')
   for (const changes of [{ motion: 'kneel' }, { contact: 'floor' }, { tool: 'Axe' }, { avatar: undefined, id: 'throw' }]) {
     expect(() => edit(changes)).toThrow(/avatarMotions/)
   }
@@ -103,6 +105,15 @@ it('retains clips through art and rule edits but requires replacements for chang
   expect(changed.avatarMotions).toBeDefined()
   const proposal = { bindings: { actions: [{ ...action, motion: 'kneel' }] }, avatarClips: previous }
   expect(checkMotions(proposal, false, previous, { prior: script.bindings, planningOnly: true })).not.toHaveProperty('avatarClips')
+})
+
+it('reports missing fields for all player actions in one correction', () => {
+  const actions = [
+    { ...prep, feedback: undefined },
+    { ...prep, id: 'lift', cancel: undefined, contact: undefined }
+  ]
+  expect(() => checkMotions({ ...build, bindings: { actions } }, true))
+    .toThrow('slice needs feedback. lift needs contact, cancel.')
 })
 
 it('imports an exact catalog match before writing the controller and rejects untrusted paths', async () => {

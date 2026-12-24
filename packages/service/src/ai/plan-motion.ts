@@ -17,23 +17,28 @@ export const avatarMotions = Type.Optional(Type.Array(Type.Object({
 }))
 
 type Motion = Static<typeof avatarMotions>[number]
+type Action = Bindings['actions'][number]
 
 export function checkMotions(plan: Record<string, unknown>, newGame = false, previous?: unknown,
   { prior, planningOnly }: { prior?: unknown; planningOnly?: boolean } = {}): Record<string, unknown> {
   const jobs = plan.avatarMotions as Motion[] | undefined
   const bindings = plan.bindings as Bindings
   let { actions } = bindings
-  const before = object(prior) && Array.isArray(prior.actions) ? prior.actions.filter(object) : []
-  const samePose = (a: Bindings['actions'][number]) => before.some(old =>
-    old.id === a.id && old.avatar === a.avatar && old.motion === a.motion && old.contact === a.contact && old.tool === a.tool)
+  const before = new Map(object(prior) && Array.isArray(prior.actions)
+    ? prior.actions.filter(object).map(action => [action.id, action]) : [])
+  const unchanged = (a: Action, fields: (keyof Action)[]) => {
+    const old = before.get(a.id)
+    return old && fields.every(key => old[key] === a[key])
+  }
+  const samePose = (a: Action) => unchanged(a, ['avatar', 'motion', 'contact', 'tool'])
   const building = newGame || jobs || (!plan.revise && (plan.models || plan.modules || plan.defer))
-  const needsClip = (a: Bindings['actions'][number]) => !a.avatar && (building || (before.length > 0 && !samePose(a)))
+  const needsClip = (a: Action) => !a.avatar && (building || (before.size > 0 && !samePose(a)))
   if (actions.some(needsClip)) {
     actions = actions.map(a => needsClip(a) ? { ...a, avatar: 'clip' } : a)
     plan = { ...plan, bindings: { ...bindings, actions } }
   }
   const retained = !newGame && Array.isArray(previous) ? previous.filter(c => object(c) &&
-    actions.some(a => a.avatar === 'clip' && a.id === c.action && (!before.length || samePose(a))) &&
+    actions.some(a => a.avatar === 'clip' && a.id === c.action && (!before.size || samePose(a))) &&
     !jobs?.some(job => job.action === c.action)) : []
   const names = new Set<string>()
   for (const motion of jobs ?? []) {
@@ -45,6 +50,7 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     if (motion.ref?.startsWith('builtin:')) throw Error('Choose an importable clip or write a pose. Built-in social emotes have no clip file.')
     if (motion.upperBody && motion.playback !== 'emote') throw Error('Only emotes support upperBody.')
   }
+  const incomplete: string[] = []
   for (const a of actions) {
     if (planningOnly) continue
     const ordered = jobs?.some(m => m.action === a.id)
@@ -52,7 +58,7 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
       if (plan.revise) throw Error(a.id + ' needs avatarMotions for its new pose. Resend the revision with the changed clips or a full plan.')
       throw Error(a.id + ' needs avatarMotions with an exact catalog ref or custom pose code.')
     }
-    if (!building && (!before.length || samePose(a))) continue
+    if (!building && (!before.size || (samePose(a) && unchanged(a, ['via', 'clip', 'feedback', 'cancel'])))) continue
     if (a.avatar !== 'clip' && ordered) throw Error(a.id + ' has conflicting playback. Use avatar:clip for avatarMotions.')
     if (a.avatar === 'native' && newGame)
       throw Error(a.id + ' needs avatarMotions for player actions. Use walk only for ordinary travel, ui for menus or world for automatic events.')
@@ -61,8 +67,11 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
       if (a.clip && (a.avatar === 'walk' || a.avatar === 'ui')) throw Error(a.id + ' has only a prop clip. Animate the player or separate an automatic world event.')
       continue
     }
-    if (!a.motion || !a.contact || !a.feedback || !a.cancel)
-      throw Error(a.id + ' needs motion, contact, feedback and cancel for the player action.')
+    const missing = (['motion', 'contact', 'feedback', 'cancel'] as const).filter(key => !a[key])
+    if (missing.length) {
+      incomplete.push(a.id + ' needs ' + missing.join(', ') + '.')
+      continue
+    }
     if (a.avatar === 'clip') continue
     const station = a.avatar !== 'mine'
     const via = station ? 'work-station' : 'resource-node'
@@ -70,6 +79,7 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     if (actions.some(other => other.target === a.target && (other.via === via || other.via === 'builtin:' + via) && other.avatar !== a.avatar && (other.avatar === 'mine' || other.avatar === 'chop' || other.avatar === 'stir')))
       throw Error(a.target + ' cannot play different built-in work motions. Use separate stations or a custom controller.')
   }
+  if (incomplete.length) throw Error(incomplete.join(' '))
   if (!retained.length && plan.avatarClips === undefined) return plan
   const { avatarClips: _old, ...rest } = plan
   return retained.length ? { ...rest, avatarClips: retained } : rest

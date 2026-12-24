@@ -469,7 +469,8 @@ Shared dimensions and rules live in `src/scripts/sceneDesign.ts`. Scripts import
 `sceneDesign` and model builders read the same data through `addons.sceneDesign`.
 Rebuild affected models from their saved scripts after changing dimensions.
 If the file has hand edits the assistant must reconcile them before replacing it.
-Only new or changed poses need new avatar clips.
+Only new or changed poses need new avatar clips. Changing feedback or cancellation
+keeps the clip and checks that the action still defines both.
 When a hand target is unreachable, the editor suggests a reachable point for
 each affected wrist key. For stationary interactions the client can use
 `lockTravel()` from `./runtime/playerControls`. Keep its release function for
