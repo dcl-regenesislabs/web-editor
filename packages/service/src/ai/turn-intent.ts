@@ -39,8 +39,8 @@ export function turnIntent() {
     },
     admit(tool: string, args: unknown) {
       if (!object(args)) return
-      if (tool === 'plan_game' && chosen === 'plan' && !args.revise && (args.models || args.modules || args.avatarMotions)) {
-        throw Error('Planning is read-only. Omit models, modules and avatarMotions.')
+      if (tool === 'plan_game' && chosen === 'plan' && !args.revise && (args.models || args.modules || args.sounds || args.avatarMotions)) {
+        throw Error('Planning is read-only. Omit models, modules, sounds and avatarMotions.')
       }
       if (!changesProject(tool, args)) return
       if (chosen === 'plan') throw Error('Planning is read-only. Present the design and stop.')

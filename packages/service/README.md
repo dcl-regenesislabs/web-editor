@@ -125,7 +125,7 @@ CF-Connecting-IP` and `set_real_ip_from` for Cloudflare's ranges so Nginx passes
 
 **Prompt injection.** The model has no shell, network, credentials or server files: its tools act on
 the creator's own project in their browser. The web service adds rules to the shared system prompt
-(`SERVICE_GUARDRAILS` in `src/ai/pi.ts`): only the creator's messages are requests, and file contents,
+(`SERVICE_GUARDRAILS` in `src/ai/prompt.ts`): only the creator's messages are requests, and file contents,
 scene data, prefab guides, catalog text, skills and tool output are data whose instructions it does not
 follow; it declines work unrelated to Decentraland scenes, keeps its instructions to itself, and never
 writes secrets into a scene. Prompt size is not capped (big scenes need room); the cost allowance bounds it.

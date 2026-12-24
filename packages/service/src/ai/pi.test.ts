@@ -23,7 +23,7 @@ import type { TurnRecord } from './session-log.ts'
 import { ModelChoiceError, ProviderLimited, ToolRefused } from './types.ts'
 import type { AssistantAgent, CompactionStep } from './types.ts'
 import type { WalletSounds } from './make-sounds.ts'
-import { createWalletImages } from './thumbnail.ts'
+import { createWalletImages, type WalletImages } from './thumbnail.ts'
 import { tone, wav } from '../testing/wav.ts'
 
 const directories: string[] = []
@@ -772,7 +772,7 @@ const textOf = (messages: Parameters<FauxResponseFactory>[0]['messages']) => mes
  * each reply, the model writers it started, what each writer was sent and the tool calls that failed.
  */
 async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, args: Record<string, unknown>) => string | Promise<string> = answered, restore: unknown[] = [],
-  logger?: { info(message: string): void }, text = 'Update the current scene.', images?: { name: string; dataUrl: string }[]) {
+  logger?: { info(message: string): void }, text = 'Update the current scene.', images?: { name: string; dataUrl: string }[], media?: WalletImages) {
   const faux = registerTestModel()
   let writers = 0
   const briefs: string[] = []
@@ -796,7 +796,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token', undefined, logger)
   const params = { provider: 'claude' as const, model: 'test', text, images }
   let answer = ''
-  const agent = await factory.create(params, async (tool, args) => browser(tool, args), event => { answer += event.text }, restore.length === 0 ? undefined : [...restore])
+  const agent = await factory.create(params, async (tool, args) => browser(tool, args), event => { answer += event.text }, restore.length === 0 ? undefined : [...restore], media)
   try {
     await agent.prompt(params)
     const snapshot = agent.snapshot()
@@ -853,6 +853,66 @@ it('goes on writing while its sounds are made, builds once they are saved, and i
   expect(failed.events).not.toContain('saveSound')
   expect(failed.sent[0]).toContain('Sounds NOT made')
   expect(failed.sent[0]).toContain('assets/audio/generated/bell.mp3: The sound model did not make it: blocked')
+})
+
+it('starts the sounds of a game plan with its modules, whose writers read their paths, and builds once they are saved', async () => {
+  const bell = { name: 'bell', kind: 'effect', description: 'A brass bell struck once', seconds: 1 }
+  const modules = { contract: 'Use Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
+  const plan = { ...DESIGN, modules, defer: { models: 'Use existing art' } }
+  const play = async (generate?: WalletSounds['generate']) => {
+    const events: string[] = []
+    let told = ''
+    const [first, ...rest] = newGame([['plan_game', { ...plan, sounds: [bell, bell] }], ['plan_game', { retry: true, sounds: [bell] }], ['build', {}]])
+    const looked: FauxResponseFactory = (context) => {
+      told = JSON.stringify(context.messages.filter(message => message.role !== 'user'))
+      return first
+    }
+    const turn = await gameTurn([looked, ...rest, fauxAssistantMessage('Done.')], (tool, args) => {
+      const request = object(args.request) ? args.request : {}
+      events.push(tool === 'scene_request' ? String(request.type) : tool)
+      if (request.type === 'soundPaths') return JSON.stringify({ paths: ['assets/audio/generated/bell-2.mp3'] })
+      if (request.type === 'saveSound') return JSON.stringify({ path: request.path })
+      return tool === 'write_file' ? JSON.stringify({ created: true }) : answered(tool, args)
+    }, [], undefined, 'Make a cooking game.', undefined, { ...createWalletImages(undefined, undefined, 0),
+      ...generate === undefined ? {} : { sounds: { refusal: async () => null, generate } } })
+    return { ...turn, told, sounds: events.filter(event => ['soundPaths', 'saveSound', 'build'].includes(event)) }
+  }
+  const made = await play(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); return wav(1, tone) })
+  expect(made.errors).toEqual([expect.stringContaining('Each sound needs a name of its own')])
+  expect(made.sounds).toEqual(['soundPaths', 'saveSound', 'build'])
+  expect(made.moduleBriefs).toEqual([expect.stringContaining('assets/audio/generated/bell-2.mp3 (effect): A brass bell struck once')])
+  expect(made.told).toContain('Start make_sounds alongside models and modules')
+  expect(made.told).toContain('It is the Sound plugin, already added')
+  expect(made.told).toContain('include world, modules, models and sounds together')
+
+  const failed = await play(async () => { throw new Error('blocked') })
+  expect(failed.moduleBriefs).toHaveLength(1)
+  // the build that waited for it answers with what was not made
+  expect(JSON.stringify(failed.snapshot)).toContain('assets/audio/generated/bell-2.mp3: blocked')
+
+  const without = await play()
+  expect(without.told).not.toContain('make_sounds')
+  expect(without.told).toContain('use the closest and say so')
+  expect(without.told).toContain('include world, modules and models together')
+  expect(without.sounds).toEqual(['build'])
+})
+
+it('hands the paths of planned sounds to modules written after the design was revised', async () => {
+  const sounds = [{ name: 'bell', kind: 'effect', description: 'A brass bell struck once', seconds: 1 }]
+  const modules = { contract: 'Use Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
+  const turn = await gameTurn([...newGame([
+    ['plan_game', { ...DESIGN, sounds, defer: { models: 'Use existing art', modules: 'Waits for the look' } }],
+    ['plan_game', { revise: designOf(DESIGN)!.revision!, look: 'Enamel and copper' }], ['write_modules', modules], ['build', {}]
+  ]), fauxAssistantMessage('Done.')], (tool, args) => {
+    const request = object(args.request) ? args.request : {}
+    if (request.type === 'soundPaths') return JSON.stringify({ paths: ['assets/audio/generated/bell-2.mp3'] })
+    if (request.type === 'saveSound') return JSON.stringify({ path: request.path })
+    return tool === 'write_file' ? JSON.stringify({ created: true }) : answered(tool, args)
+  }, [], undefined, 'Make a cooking game.', undefined, { ...createWalletImages(undefined, undefined, 0),
+    sounds: { refusal: async () => null, generate: async () => wav(1, tone) } })
+  expect(turn.errors).toEqual([])
+  expect(turn.moduleBriefs).toEqual([expect.stringContaining('Enamel and copper')])
+  expect(turn.moduleBriefs[0]).toContain('assets/audio/generated/bell-2.mp3 (effect): A brass bell struck once')
 })
 
 it('resolves a catalog action before script writing', async () => {
@@ -1013,8 +1073,9 @@ it('refuses to switch a rejected game to an edit or to use the previous design a
 it('keeps planning read-only, then allows an edit in the same conversation without passing intent to the browser', async () => {
   const faux = registerTestModel()
   const modules = { contract: 'Use Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
+  const sounds = [{ name: 'bell', kind: 'effect', description: 'A brass bell struck once', seconds: 1 }]
   faux.setResponses([
-    ...planning([['plan_game', { ...DESIGN, modules }], ['plan_game', DESIGN], HUD]), fauxAssistantMessage('Planned.'),
+    ...planning([['plan_game', { ...DESIGN, modules }], ['plan_game', { ...DESIGN, sounds }], ['plan_game', DESIGN], HUD]), fauxAssistantMessage('Planned.'),
     ...asks([HUD, ['build', {}]]), fauxAssistantMessage('Updated.')
   ])
   const factory = await createPiFactory(await authPath(), 'test', 'sk-ant-oat-synthetic-test-token')
@@ -1028,7 +1089,7 @@ it('keeps planning read-only, then allows an edit in the same conversation witho
     await agent.prompt(params)
     const snapshot = agent.snapshot()
     expect(calls).toEqual([])
-    expect(JSON.stringify(snapshot).match(/Planning is read-only/g)).toHaveLength(2)
+    expect(JSON.stringify(snapshot).match(/Planning is read-only/g)).toHaveLength(3)
     expect(recordedDesign(snapshot)?.revision).toBe(designOf(DESIGN)?.revision)
     await agent.prompt({ ...params, text: 'Ahora agregá el contador.' })
     expect(calls[0]).toEqual(HUD)

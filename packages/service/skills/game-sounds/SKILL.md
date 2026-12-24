@@ -74,7 +74,8 @@ For anything else, look it up:
 Use only names the index has. When nothing fits:
 
 - **With the `make_sounds` tool** (Decentraland editor on the web, where the service has a sound model): make it.
-  One call for every sound the library lacks, or when the creator asks for sounds or music of their own.
+  One call for every sound the library lacks, or when the creator asks for sounds or music of their own. In a new game
+  that call is `sounds` of `plan_game`, sent with its models and modules; the rest of this applies to both.
   Describe what is heard, not what it is for: the source and its material, what happens in order, how close,
   and what it must not sound like. Call it early: it answers with each path under `assets/audio/generated/` at once
   and makes the files in the background, so write the code that plays them meanwhile. Play the path as it is, since
