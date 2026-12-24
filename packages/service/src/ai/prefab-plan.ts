@@ -135,6 +135,16 @@ export function planDraft(logger?: { info(message: string): void }, current?: ()
         : input.modelRows !== undefined ? patchModels(failed, input)
         : input.retry === true ? updateFields(failed ?? {}, input) : input
       if (candidate.revise && candidate.revise !== base?.revision) throw Error('Stale design. Read the current revision.')
+      if (input.retry && object(failed?.bindings) && Array.isArray(failed.bindings.actions) &&
+          object(candidate.bindings) && Array.isArray(candidate.bindings.actions)) {
+        const physical = new Set(failed.bindings.actions.filter(object)
+          .filter(a => a.motion || a.tool || a.contact || a.avatar === 'clip').map(a => a.id))
+        for (const action of candidate.bindings.actions.filter(object)) {
+          if (physical.has(action.id) && ['ui','world','walk'].includes(String(action.avatar))) {
+            throw Error(action.id + ' moves the player or equipment. Keep its motion and contact. Retry with avatar:clip and avatarMotions or a matching work prefab.')
+          }
+        }
+      }
       failed = undefined
       // Check before dispatch so a rejected draft can be repaired without echoing it back.
       try {

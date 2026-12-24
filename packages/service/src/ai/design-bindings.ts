@@ -18,7 +18,7 @@ export const BINDINGS = Type.Object({
       Type.Literal('clip'), Type.Literal('chop'), Type.Literal('stir'), Type.Literal('mine'),
       Type.Literal('walk'), Type.Literal('ui'), Type.Literal('world'), Type.Literal('native')
     ], {
-      description: 'Defaults to clip on the player. Work Station supports chop/stir and Resource Node mine. Exceptions: walk for standard walking/running/jumping, ui for menu commands, world for automatic events. native is legacy only.'
+      description: 'Defaults to clip on the player, including direct equipment controls in an overhead view. Work Station supports chop/stir and Resource Node mine. Use walk for ordinary travel, ui for menu commands, world for automatic events. native is legacy only.'
     })),
     feedback: Type.Optional(detail), clip: Type.Optional(clip), cancel: Type.Optional(detail)
   }), { minItems: 1, description: 'One per action, including implied physical steps. via names the kit slug, script or runtime:module. Give physical actions motion, contact, feedback and cancel. Name equipment as tool. clip animates only the target GLB.' }),
