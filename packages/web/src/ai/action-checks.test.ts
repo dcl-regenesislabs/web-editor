@@ -5,6 +5,17 @@ import { sampleAvatar } from '@ui/three/avatar-motion'
 import { actionChecks } from './action-checks'
 import { motionEvidence } from './motion-evidence'
 
+it('flags stationary input that still lets the player jog through a throw', () => {
+  const check = (options: string) => motionEvidence(new Map([['src/scripts/Delivery.ts', new TextEncoder().encode(
+    "InputModifier.createOrReplace(engine.PlayerEntity,{mode:{$case:'standard',standard:{" + options + "}}})"
+  )]])).issues
+  const partial = 'disableWalk:true,disableRun:true'
+  expect(check(partial)).toEqual([expect.stringContaining('disableJog')])
+  expect(check(partial + ',disableJog:true')).toEqual([])
+  expect(check(partial + ',disableAll:true')).toEqual([])
+  expect(check('...limits,' + partial)).toEqual([])
+})
+
 function scene(...scripts: Array<Record<string, unknown>>) {
   const data = Object.fromEntries(
     scripts.map(({ kind = 'task-point', ...values }, i) => {

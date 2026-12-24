@@ -57,7 +57,6 @@ import {
   Billboard,
   BillboardMode,
   GltfContainer,
-  InputModifier,
   Material,
   MeshRenderer,
   PlayerIdentityData,
@@ -67,7 +66,6 @@ import {
   engine,
   type Entity,
   type LastWriteWinElementSetComponentDefinition,
-  type PBInputModifier,
   type PBMaterial,
   type PBMeshRenderer
 } from '@dcl/sdk/ecs'
@@ -79,6 +77,7 @@ import { propMotion } from './propMotion'
 import { game, reportProblem, type Player } from './game'
 import { addInteractions, sayNotice, type PromptAction, type PromptCandidate } from './interactPrompt'
 import { localPlayerPosition } from './playerPositions'
+import { lockTravel } from './playerControls'
 import { entityWorld } from './sceneNames'
 import { CarryPrediction } from './pure/carryPrediction'
 import {
@@ -188,8 +187,7 @@ interface CarryHub {
   motionQueue?: Promise<void>
   playingWork?: boolean
   holdUntil: number
-  // the player's InputModifier from before a pick's hold, put back when it ends
-  heldInput: PBInputModifier | null
+  releaseTravel?: () => void
   words?: (text: string) => string
   // optional: a hub made by an older copy of this module has none until setKindLook adds it
   looks?: Map<string, string>
@@ -225,7 +223,7 @@ function hub(): CarryHub {
   const created: CarryHub = {
     pickups: new Map(), stations: new Map(), extras: new Map(), rules: { sources: {}, stations: {} },
     side: null, state: freshCarry(), view: null, seenRaw: undefined, listeners: new Set(), prediction: null,
-    visuals: new Map(), bars: new Map(), hidden: new Map(), lastSeen: new Map(), holdUntil: 0, heldInput: null
+    visuals: new Map(), bars: new Map(), hidden: new Map(), lastSeen: new Map(), holdUntil: 0
   }
   globals[KEY] = created
   return created
@@ -630,21 +628,15 @@ function playPickEmote(h: CarryHub, pickup: Pickup | null): void {
   triggerSceneEmote({ src, loop: false }).catch((error: unknown) => console.log(`[carry] the pick emote did not play: ${String(error)}`))
   const hold = pickup?.pickHoldSeconds ?? 0
   if (hold <= 0) return
-  // walking would cut the emote short: a squat to the floor plays out before the player moves on
-  if (h.holdUntil === 0) h.heldInput = InputModifier.getOrNull(engine.PlayerEntity)
-  InputModifier.createOrReplace(engine.PlayerEntity, {
-    mode: { $case: 'standard', standard: { disableWalk: true, disableJog: true, disableRun: true, disableJump: true } }
-  })
+  h.releaseTravel ??= lockTravel({ disableJump: true })
   h.holdUntil = game.now() + hold * 1000
 }
 
 function releaseHold(h: CarryHub, now: number): void {
   if (h.holdUntil === 0 || now < h.holdUntil) return
   h.holdUntil = 0
-  const before = h.heldInput
-  h.heldInput = null
-  if (before === null) InputModifier.deleteFrom(engine.PlayerEntity)
-  else InputModifier.createOrReplace(engine.PlayerEntity, before)
+  h.releaseTravel?.()
+  h.releaseTravel = undefined
 }
 
 function kindSpec(h: CarryHub, kind: string): Pickup | null {

@@ -47,6 +47,28 @@ the transition. This clears momentum and buffered jumps while keeping the camera
 Reserve `stop()` for returning to ordinary movement. To test, cross the finish while
 holding forward, check the avatar stays on the platform, then retry and accelerate.
 
+## Stationary actions
+
+Use `lockTravel` from `./runtime/playerControls` in a client script when the
+avatar must stay at a launch line, workbench or other fixed location. Store
+`const release = lockTravel()` on entry. Call `release()` when the action ends,
+including cancellation and reset. The function can be called more than once.
+
+On a flat test scene, holding W for 625 ms moved the avatar 3.50 m with walk
+and run disabled. Disabling jog too held it still. The helper covers all three.
+It preserves existing input settings. Pass `{ disableJump: true }` to block jumping
+as well. Physical impacts and scene-directed motion can still move the body.
+
+The same throw in Copper Curling used E for 520 ms, then W for 1.14 s. With
+only walk and run disabled, W moved the avatar 7.15 m and cancelled the throw.
+After switching the generated script to `lockTravel()`, the avatar stayed at
+z = 20 m, the stone settled and the HUD advanced to stone 2 of 5. Space released
+the lock. The next W input moved the avatar 3.44 m.
+
+| Before | After |
+| --- | --- |
+| ![Off the rink during delivery](motion/delivery-before.jpg) | ![Stone in play after the same input](motion/delivery-after.jpg) |
+
 ## Arena controls
 
 Choose by how input affects velocity. A steering wheel uses `drive` and `turn`. A guided character requests `target` in m/s. A rolling or sliding character uses a scene-space `move` stick every frame, including `{x:0,z:0}` when released. The stick adds acceleration and leaves sideways momentum intact. Tune `airControl` as a multiplier and `jumpGrace` and `jumpBuffer` in seconds. All three default to zero.

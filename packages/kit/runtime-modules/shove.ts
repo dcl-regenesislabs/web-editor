@@ -19,7 +19,8 @@
 //   onShoveLanded(fn): client, every player: a shove landed at `at` (feet of the victim), for a burst there.
 //
 // The push can carry a player off an edge: keep shoves inside the playing area or give the arena walls.
-import { engine, InputModifier, Physics, Transform, type PBInputModifier } from '@dcl/sdk/ecs'
+import { engine, Physics, Transform } from '@dcl/sdk/ecs'
+import { lockTravel } from './playerControls'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { isServer } from '@dcl/sdk/network'
 import { game } from './game'
@@ -44,7 +45,7 @@ interface ShovedMessage { attacker: string; x: number; z: number }
 interface LandedMessage { attacker: string; victim: string; x: number; y: number; z: number }
 
 let started = false
-let stun: { left: number; restore: PBInputModifier | null; wrote: string } | null = null
+let stun: { left: number; release: () => void } | null = null
 
 // module-level: the editor's engine stops a scene that registers a system it created inside a frame
 function recover(dt: number): void {
@@ -52,11 +53,7 @@ function recover(dt: number): void {
   stun.left -= dt
   if (stun.left > 0) return
   engine.removeSystem(recover)
-  // the game wrote its own modifier during the stun (a round ended, a carrier slowed down): that one stands
-  if (JSON.stringify(InputModifier.getOrNull(engine.PlayerEntity)) === stun.wrote) {
-    if (stun.restore === null) InputModifier.deleteFrom(engine.PlayerEntity)
-    else InputModifier.createOrReplace(engine.PlayerEntity, stun.restore)
-  }
+  stun.release()
   stun = null
 }
 let options: Required<ShoveRules> & Required<Pick<ShoveOptions, 'force' | 'lift' | 'stunSeconds'>> & ShoveOptions =
@@ -122,14 +119,7 @@ function beShoved(message: ShovedMessage): void {
   if (direction === null) return
   Physics.applyImpulseToPlayer(Vector3.create(direction.x, options.lift, direction.z), options.force)
   if (options.stunSeconds > 0 && stun === null) {
-    // on top of the game's own limits, which come back when the stun ends. Jump is left as the game set it: the
-    // phone's jump button follows disableJump, and a button that blinks on every hit is noise.
-    const before = InputModifier.getOrNull(engine.PlayerEntity)
-    const kept = before?.mode?.$case === 'standard' ? before.mode.standard : {}
-    InputModifier.createOrReplace(engine.PlayerEntity,
-      { mode: InputModifier.Mode.Standard({ ...kept, disableWalk: true, disableJog: true, disableRun: true }) })
-    stun = { left: options.stunSeconds, restore: before === null ? null : JSON.parse(JSON.stringify(before)) as PBInputModifier,
-      wrote: JSON.stringify(InputModifier.getOrNull(engine.PlayerEntity)) }
+    stun = { left: options.stunSeconds, release: lockTravel() }
     engine.addSystem(recover)
   }
   for (const fn of shovedListeners) fn(message.attacker)
