@@ -105,7 +105,7 @@ export function createMotionController(options: ControllerOptions = {}) {
     }
   }
 
-  function update(dt: number, input: MotionInput) {
+  function update(dt: number, input: MotionInput & { hold?: boolean }) {
     const player = Transform.getOrNull(engine.PlayerEntity)?.position
     if (!player) return
     const at = options.footHeight ? { ...player, y: player.y - options.footHeight } : player
@@ -135,11 +135,16 @@ export function createMotionController(options: ControllerOptions = {}) {
       }
     }
     const push = info?.externalVelocity
-    if (push) sim.impulse(push)
+    if (push && !input.hold) sim.impulse(push)
     if (input.jump && !heldJump) queuedJump = true
     heldJump = !!input.jump
     const step = info && info.stepTime > 0 ? info.stepTime : undefined
-    const tick = clock.advance(dt, seconds => {
+    if (input.hold) {
+      sim.hold(at, heldJump)
+      clock.reset()
+      queuedJump = false
+    }
+    const tick = input.hold ? { elapsed: 0, remainder: 0, discontinuity: false } : clock.advance(dt, seconds => {
       sim.step(seconds, queuedJump ? { ...input, jump: true } : input)
       queuedJump = false
     }, step)
@@ -153,7 +158,7 @@ export function createMotionController(options: ControllerOptions = {}) {
     const v = frame.velocity, p = frame.position
     const start = last ?? at
     function command(axis: keyof Vec3) {
-      if (tick.discontinuity) return 0
+      if (input.hold || tick.discontinuity) return 0
       if (!step || !tick.elapsed) return v[axis] + Math.max(-1.5, Math.min(1.5, (p[axis] - at[axis]) * 6))
       // A rebound can change direction partway through a single engine frame.
       const mean = (p[axis] - start[axis]) / tick.elapsed

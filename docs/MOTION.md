@@ -41,6 +41,12 @@ For a guided run pass `target: { x: turn * 4, z: 7 }` in place of `drive`. While
 
 Use `mountGear` from `./runtime/motion` for a collider-free visual at the soles. Run its cleanup, restore any input overrides and call `exit` on dismount or teardown. For a restart, reposition first and call `pilot.reset(heading)`. Keep standard movement available on clients without moving avatar poses. The server still owns rewards and shared outcomes.
 
+For a stationary countdown or results screen, keep writing movement each frame with
+`pilot.update(dt, { hold: true })`. Pass `jump` too if the button can stay down across
+the transition. This clears momentum and buffered jumps while keeping the camera.
+Reserve `stop()` for returning to ordinary movement. To test, cross the finish while
+holding forward, check the avatar stays on the platform, then retry and accelerate.
+
 ## Arena controls
 
 Choose by how input affects velocity. A steering wheel uses `drive` and `turn`. A guided character requests `target` in m/s. A rolling or sliding character uses a scene-space `move` stick every frame, including `{x:0,z:0}` when released. The stick adds acceleration and leaves sideways momentum intact. Tune `airControl` as a multiplier and `jumpGrace` and `jumpBuffer` in seconds. All three default to zero.
@@ -114,6 +120,12 @@ Use W to accelerate, A/D to steer, S to brake and Space to jump. Miss a gap, con
 | ![Glass marble at the start of the first descent](motion/marble-course.jpg) | ![Four checkpoints and a personal best](motion/marble-finish.jpg) |
 
 The original brawl and race both lost server positions while Pulse reported `SceneListenerIpLimitExceeded`. The brawl refused Fight and the race let the player steer with a frozen timer. Closing one idle editor with an embedded scene server and reconnecting the same builds restored both. Confirm a live timer and a checkpoint before assessing the course.
+
+In a separate server build I changed the finish handler to keep writing movement with
+`hold: true`. With W down, the avatar and camera stayed in place for 47 samples over
+3.95 seconds at centimetre precision. Another 2.45 seconds of W left the avatar there.
+E reset the timer and gate count. The previous attempt carried over into this run's time.
+Run `npm test -- prefabs/motion-runtime.test.ts` for the held-input regression.
 
 ## Wheeled movement
 

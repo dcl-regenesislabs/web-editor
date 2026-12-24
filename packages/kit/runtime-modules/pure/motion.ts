@@ -113,6 +113,16 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     contacts.push({ kind, point: { ...point }, normal: direction, material, strength: clamp(speed / 9), time })
   }
 
+  function hold(point: Vec3, jump = false) {
+    body.position = { ...point }
+    body.velocity = zero()
+    body.lean = drift = 0
+    jumpUntil = supportedUntil = -Infinity
+    jumping = jump
+    sliding = tuck = false
+    contacts.length = 0
+  }
+
   function steerWheels(dt: number, grip: number, slide: boolean) {
     const { heading, lean, velocity: v } = body
     const steering = heading - drift
@@ -299,7 +309,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
       downhill, bank, slip, sliding: grounded && sliding, tuck, travelHeading: tune.turnRadius ? heading - drift : undefined,
       material: support?.material, contacts: contacts.splice(0) }
   }
-  return { reset, step, sample, impulse, body, surface }
+  return { reset, hold, step, sample, impulse, body, surface }
 }
 
 export type MotionFrame = ReturnType<ReturnType<typeof createSurfaceMotion>['sample']>

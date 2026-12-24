@@ -220,7 +220,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
         'Use onContact({kind,point,normal,material,strength,time}) once per jump, land, slide or impact. Return {burst,sound} for feedback. ' +
         'Use f.grounded, sliding, speed, lean and slip to choose the exact stance path. Write AvatarMovement.createOrReplace(engine.PlayerEntity, ' +
         '{...f.movement,animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) once. The helper owns the clock and follow camera. ' +
-        'Use mountGear(visual, localOffset) from ./runtime/motion for rigid gear at the soles. Call pilot.reset(heading) after placement. On exit call pilot.stop(), ' +
+        'Use mountGear(visual, localOffset) from ./runtime/motion for rigid gear at the soles. Keep writing movement from pilot.update(dt,{hold:true}) during stationary countdowns and results. Call pilot.reset(heading) after placement. On exit call pilot.stop(), ' +
         'AvatarMovement.deleteFrom(engine.PlayerEntity) and the gear cleanup. Keep shared rewards server-authoritative.')
     }
     if (plan.avatarClips.some(c => object(c) && c.playback === 'emote')) {

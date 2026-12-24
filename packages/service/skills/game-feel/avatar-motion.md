@@ -138,7 +138,9 @@ Use the actual clip paths for those constants. Match stance to speed and lean.
 Attach rigid gear at the soles with `mountGear(visual, offset)` from
 `./runtime/motion` once on entry. The visual faces +Z with no collider.
 Pick sound and particle cues from each contact's kind, material and strength.
-Keep rewards on the server. On reset call `pilot.reset(heading)` after
+Keep rewards on the server. During stationary countdowns and results, keep
+writing movement from `pilot.update(dt, { hold: true })` so a held key cannot walk
+the player off the platform. On reset call `pilot.reset(heading)` after
 placement. On exit call `pilot.stop()`, `AvatarMovement.deleteFrom(engine.PlayerEntity)`
 and the gear cleanup. Restore inputs and keep ordinary travel available on
 unsupported clients. For unusual physics supply `integrate(body,input,dt,emit)` to

@@ -32,6 +32,7 @@ vi.mock('@dcl/sdk/ecs', () => ({
 }))
 
 beforeEach(() => {
+  for (const delayed of sdk.systems) delayed(1.1)
   vi.clearAllMocks()
   sdk.position = { x: 0, y: 0, z: 0 }
   sdk.camera = { virtualCameraEntity: 8 }
@@ -73,6 +74,35 @@ it('replays one takeoff and landing at different render rates and emits one matc
   expect(sdk.burst.mock.calls[0][0].y).toBe(0)
   expect(sdk.burst.mock.calls[0][2].amount).toBeGreaterThan(1)
   expect(sdk.sound.mock.calls[0][1].volume).toBeGreaterThan(0.5)
+  expect(sdk.camera.virtualCameraEntity).toBe(8)
+})
+
+it('keeps the player and camera at the finish while controls are held, then starts cleanly', () => {
+  sdk.time = 1 / 60
+  sdk.info = { stepTime: sdk.time }
+  const pilot = createMotionController({ heading: 15 })
+  pilot.impulse({ x: 0, y: 0, z: 15 })
+  const run = pilot.update(sdk.time, { drive: 1 })!
+  sdk.position = { ...run.position }
+  const owner = sdk.camera.virtualCameraEntity
+  const controls = { hold: true, drive: 1, jump: true }
+  for (let i = 0; i < 120; i++) {
+    const result = pilot.update(sdk.time, controls)!
+    expect(result.movement.velocity).toEqual({ x: 0, y: 0, z: 0 })
+    expect(result.position).toEqual(sdk.position)
+    expect(result.contacts).toEqual([])
+    expect(sdk.camera.virtualCameraEntity).toBe(owner)
+  }
+  const released = pilot.update(sdk.time, { jump: true })!
+  expect(released.speed).toBe(0)
+  expect(released.contacts).toEqual([])
+  sdk.position = { x: 0, y: 0, z: -15 }
+  pilot.reset()
+  const next = pilot.update(sdk.time, { drive: 1 })!
+  expect(next.speed).toBeGreaterThan(0)
+  expect(next.speed).toBeLessThan(1)
+  expect(next.position.z).toBeCloseTo(-15)
+  pilot.stop()
   expect(sdk.camera.virtualCameraEntity).toBe(8)
 })
 
