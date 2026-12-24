@@ -113,7 +113,17 @@ it('keeps feet level while solving reachable steps and clamps impossible reaches
   expect(foot().y).toBeCloseTo(1 - 2 * Math.hypot(0.5, 0.4))
 })
 
-it('runs grain along timber at one scale and cuts neighbouring slats from different parts of the same map', () => {
+it('keeps distinct paint colors when a script reuses a Color object', () => {
+  const { mat } = craft(new T.Group(), [])
+  const tint = new T.Color(0xcc3311)
+  const red = mat(tint)
+  expect(mat(tint.clone())).toBe(red)
+  tint.set(0x2277aa)
+  expect(mat(tint).color.equals(tint)).toBe(true)
+  expect(red.color.getHex()).toBe(0xcc3311)
+})
+
+it('keeps stone and timber at metre scale with different cuts on neighbouring parts', () => {
   vi.stubGlobal('OffscreenCanvas', class {
     get canvas() { return this }
     getContext() { return this }
@@ -123,6 +133,12 @@ it('runs grain along timber at one scale and cuts neighbouring slats from differ
   try {
     const root = new T.Group()
     const kit = craft(root, [])
+    const stone = kit.mat('#887766', 'stone', new T.Color(0x998877))
+    const flecked = kit.mat('#887766', 'stone', new T.Color(0xffeecc))
+    expect(flecked.map).not.toBe(stone.map)
+    expect(flecked.normalMap).toBe(stone.normalMap)
+    const block = (x: number) => kit.box(root, stone, [x, 1, 0], [0.5, 0.4, 0.3])
+    expect(block(0).geometry.getAttribute('uv').getX(0)).not.toBe(block(0.5).geometry.getAttribute('uv').getX(0))
     const oak = kit.mat('#8e5028', 'wood')
     for (const size of [1, 6]) for (const bevel of [0, 0.012, 0.07]) {
       const beam = kit.box(root, oak, [0, 1, 0], [size, 0.2, 0.2], bevel)

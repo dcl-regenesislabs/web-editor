@@ -41,13 +41,13 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
     p.add(node)
     return node
   }
-  function offsetGrain(geo: T.BufferGeometry, [x, y, z]: Point3) {
+  function offsetTile(geo: T.BufferGeometry, [x, y, z]: Point3) {
     const u = (x * 1.71 + y * 2.39 + z * 3.17) % 1, v = (x * 3.73 - y * 1.97 + z * 2.61) % 1
     const uv = geo.getAttribute('uv')
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + u, uv.getY(i) + v)
   }
   function mesh(p: Node, m: Paint, geo: T.BufferGeometry, at: Point3 = zero, rot: Point3 = zero) {
-    if (takeGrainMapping(geo) && m instanceof T.Material && tiledFinish(m) === 'wood') offsetGrain(geo, at)
+    if (takeGrainMapping(geo) && m instanceof T.Material && tiledFinish(m) === 'wood') offsetTile(geo, at)
     return add(p, new T.Mesh(geo, m instanceof T.Material ? m : mat(m)), at, rot)
   }
   const group = (p: Node, at: Point3 = zero, rot: Point3 = zero) => add(p, new T.Group(), at, rot)
@@ -55,7 +55,7 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
     const [w, h, d] = size
     const finish = m instanceof T.Material ? tiledFinish(m) : undefined
     const geo = bevelBox(w, h, d, bevel, finish)
-    if (finish === 'wood') offsetGrain(geo, at)
+    if (finish === 'wood' || finish === 'stone') offsetTile(geo, at)
     return mesh(p, m, geo, at, rot)
   }
   function oval(p: Node, m: Paint, at: Point3, radii: number | Point3, rot: Point3 = zero) {

@@ -101,6 +101,10 @@ again* if you'd rather it didn't). ⌘Z brings back a deleted entity, or a
 component you removed from the inspector. Press **?** in the editor for the full
 cheatsheet.
 
+In either editor mode, you can ask the assistant for changes during Play.
+When an edit or build needs the saved scene, the editor ends the current run
+automatically. Press **Play** again to try the changes from the start.
+
 In Simple mode, Play moves the **Edit / Play** switch and the assistant button
 to the bottom right. Hide the chat to see the whole game. Choose **Edit** or
 press **F5** to return.
@@ -299,9 +303,13 @@ preview images and visual-check instructions. Its modeling skill covers camera d
 material scale and both realistic and stylized art. Usual model budgets (8,000 triangles, six materials,
 four custom textures) produce warnings. The default browser build accepts up to 16 materials, 16 custom textures, 1024 px per texture side and 20 MiB per GLB.
 
-When a model exceeds the material limit, the editor can combine compatible solid
-paints into one palette texture. Different colors of the same textured finish
-share their surface maps. Both detail levels preserve the authored triangle count on export.
+The editor can combine compatible solid paints into one small palette texture
+to meet the material limit or merge static parts into fewer draw calls.
+When repeated parts have several solid paints, the editor can group their
+faces by paint while keeping shared vertices intact.
+Different tints of the same textured finish share surface maps. Stone and wood
+boxes sample different patches at one tile per metre, even across different sizes.
+Both detail levels preserve the authored triangle count on export.
 The editor can resize compatible embedded textures and keeps the original images.
 Worker memory, build time, texture and file size safeguards still apply.
 Rebuilding a generated model updates copies that use the same file, including

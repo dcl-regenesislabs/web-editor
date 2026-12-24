@@ -122,39 +122,25 @@ describe('the assistant deleting an entity', () => {
     expect(deleteRecursive).not.toHaveBeenCalled()
   })
 
-  it('waits for edit mode, as every other edit does, and is told to send the stop of its own playtest on its own first', async () => {
+  it.each([
+    { simple: true, by: 'creator' },
+    { simple: false, by: 'creator' },
+    { simple: false, by: 'assistant' }
+  ] as const)('stops Play before deleting with simple=$simple and by=$by', async ({ simple, by }) => {
+    vi.mocked(entryMode).mockReturnValue(simple)
     state.frozen = false
-    playback.by = 'assistant'
-    await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal))
-      .rejects.toThrow(/^The scene is playing\. Run playtest stop in a message of its own.*same message/)
-    expect(deleteRecursive).not.toHaveBeenCalled()
-  })
-
-  it('stops a game the creator started, then deletes in edit mode', async () => {
-    state.frozen = false
-    playback.by = 'creator'
-    vi.mocked(stopPlay).mockImplementation(async () => { state.frozen = true })
+    playback.by = by
+    vi.mocked(stopPlay).mockClear().mockImplementationOnce(async () => { state.frozen = true })
     await browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal)
-    expect(stopPlay).toHaveBeenCalledTimes(1)
-    expect(deleteRecursive).toHaveBeenCalledTimes(1)
+    expect(stopPlay).toHaveBeenCalledOnce()
+    expect(deleteRecursive).toHaveBeenCalledOnce()
   })
 
-  it('sends the assistant to the creator, not back to playtest, when their stopped game would not pause', async () => {
+  it('does not delete from the running instance if the engine cannot stop it', async () => {
     state.frozen = false
     playback.by = 'creator'
-    vi.mocked(stopPlay).mockResolvedValue()
-    await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal)).rejects.toThrow('Ask them to press Edit')
-    expect(deleteRecursive).not.toHaveBeenCalled()
-  })
-
-  it('leaves the creator\'s game running outside Simple mode, and names their Stop: the assistant has no playtest to stop it with', async () => {
-    vi.mocked(entryMode).mockReturnValue(false)
-    vi.mocked(stopPlay).mockClear()
-    state.frozen = false
-    playback.by = 'creator'
-    await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal))
-      .rejects.toThrow('nothing was changed. Ask the creator to press Stop, then make this change again.')
-    expect(stopPlay).not.toHaveBeenCalled()
+    vi.mocked(stopPlay).mockResolvedValueOnce()
+    await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'Old Station' }, signal)).rejects.toThrow('Retry the edit once')
     expect(deleteRecursive).not.toHaveBeenCalled()
   })
 
