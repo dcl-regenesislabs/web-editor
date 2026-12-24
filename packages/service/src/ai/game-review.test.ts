@@ -24,6 +24,7 @@ function validated() {
 
 it('counts saved drawings and applied review fixes as project changes', () => {
   expect(changesProject('draw_ui_style', {})).toBe(true)
+  expect(changesProject('make_sounds', {})).toBe(true)
   expect(changesProject('apply_review', { apply: ['F1'] })).toBe(true)
   expect(changesProject('apply_review', { skip: [{ id: 'F1', why: 'Already fixed' }] })).toBe(false)
 })

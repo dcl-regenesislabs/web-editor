@@ -18,6 +18,7 @@ import { CODE_REVIEW_PROMPT, readChecklist, runReview, type Checklist } from './
 import { createCodeReview, DEFAULT_CODE_REVIEW_MODE, type CodeReviewMode } from './code-review-turn.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
+import { backgroundSounds } from './make-sounds.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { uiStyleTool } from './ui-style.ts'
 import { backgroundModules, includesOperation, MODULE_PROMPT, MODULE_RULE, PROXIMITY_RULE, moduleTool } from './module-writer.ts'
@@ -307,12 +308,14 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         call: observedCall, slot: builds.slot, charge: builds.charge, logger,
         write: sessionWriter(runtime, model, () => current, MODULE_PROMPT)
       }))
+      const sounds = backgroundSounds(call, images?.sounds)
       const tools: ToolDefinition[] = (Object.keys(schema) as (keyof typeof schema)[]).map((name) => ({
         name, label: name, description: name === 'view' ? 'Inspect the editor camera, an entity or a chosen position in edit mode.' : descriptions[name], parameters: schema[name],
         execute: async (_id, args, signal) => {
           if (!object(args)) throw new Error('Invalid tool arguments')
           // what looks at the scene sees the models, not the stand-ins their builds are still replacing
           await timing.wait(name + ':modules', modules.before(name, args))
+          await timing.wait(name + ':sounds', sounds.before(name))
           // a look around the scene does not wait out the model builds: it shows their stand-ins and says so
           const building = exploring(name, args) ? builds.status().building : []
           if (building.length === 0 && (name === 'view' || (name === 'scene_request' && includesOperation(args.request, 'createPrefab')))) {
@@ -348,8 +351,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             review.standIns()
           }
           const report = builds.takeReport(content)
-          const written = modules.takeReport()
-          if (written) content.push({ type: 'text', text: written })
+          for (const text of [modules.takeReport(), sounds.takeReport()]) if (text) content.push({ type: 'text', text })
           const notes = codeReview.takeReport()
           const reported = report === null ? content : [...content, ...report.content]
           return { content: notes === null ? reported : [...reported, { type: 'text' as const, text: notes }], details: environment ? { environment } : {} }
@@ -502,6 +504,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       })
       tools.push(thumbnailTool(call, images ?? createWalletImages(undefined, undefined, 0)))
       if (images?.styles !== undefined) tools.push(uiStyleTool(call, images.styles))
+      if (sounds.tool !== undefined) tools.push(sounds.tool)
       const reviewer = sessionWriter(runtime, model, () => current, CODE_REVIEW_PROMPT)
       let checklist: Promise<Checklist> | undefined
       const readOnce = (): Promise<Checklist> => checklist ??= readChecklist().catch((error: unknown) => {
@@ -661,7 +664,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           })
           retryCancelled = false
           // a closing turn refuses the writers' calls: what they still write could not be placed
-          const stopBuilds = () => { modules.abort(); builds.abort() }
+          const stopBuilds = () => { modules.abort(); builds.abort(); sounds.abort() }
           const notDone = () => {
             const missing = review.missing()
             if (missing.length > 0) emit({ text: `\n\nNot done this turn: ${missing.join('; ')}.` })
@@ -678,7 +681,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               let buildRounds = 0
               let sentBack = false
               for (;;) {
-                await timing.wait('reply', Promise.all([builds.settled(), modules.settled()]))
+                await timing.wait('reply', Promise.all([builds.settled(), modules.settled(), sounds.settled()]))
                 const ended = session.messages.at(-1)
                 if (ended?.role !== 'assistant' || ended.stopReason !== 'stop') break
                 // a turn at its limit ends with this reply: nothing sends the assistant back to work
@@ -687,9 +690,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
                   if (ended.content.some(part => part.type === 'text' && part.text.trim() !== '')) notDone()
                   break
                 }
-                const followUps: string[] = []
-                const written = modules.takeReport()
-                if (written) followUps.push(written)
+                const followUps = [modules.takeReport(), sounds.takeReport(true)].filter((text) => text !== undefined)
                 const previews: Extract<EditorToolContent, { type: 'image' }>[] = []
                 const report = builds.takeReport()
                 if (report !== null) {
@@ -726,8 +727,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               close?.signal.removeEventListener('abort', stopBuilds)
               acceptingBuilds = false
               modules.abort()
-              await timing.wait('reply', Promise.all([builds.settled(), modules.settled()]))
+              sounds.abort()
+              await timing.wait('reply', Promise.all([builds.settled(), modules.settled(), sounds.settled()]))
               modules.takeReport()
+              sounds.takeReport()
               builds.takeReport()
               builds.resetImages()
             }
@@ -773,14 +776,12 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           return accounts !== undefined ? accounts.scope(run) : run()
         },
         abort: () => {
-          modules.abort()
-          builds.abort()
+          for (const work of [modules, builds, sounds]) work.abort()
           codeReview.stop()
           return session.abort()
         },
         dispose: () => {
-          modules.abort()
-          builds.abort()
+          for (const work of [modules, builds, sounds]) work.abort()
           codeReview.stop()
           session.dispose()
         },

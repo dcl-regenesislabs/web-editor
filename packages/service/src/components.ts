@@ -22,6 +22,8 @@ import {
   ASSISTANT_MODEL, CACHE_WARMING_MODES, createPiFactory, DEFAULT_CACHE_WARMING, DEFAULT_COMPACT_AT_TOKENS, isCacheWarming, MIN_COMPACT_AT_TOKENS
 } from './ai/pi.ts'
 import { codexTokenSource, createCodexImageProvider } from './ai/images.ts'
+import { canMakeSounds, createCodexSoundProvider } from './ai/sounds.ts'
+import { createMediaPlan } from './ai/media-plan.ts'
 import type { AgentFactory } from './ai/types.ts'
 import { createRateLimiter, createUploadGate, envFromConfig, DEFAULT_LIMITS, walletAllowlist } from './config.ts'
 import { createQuotaStore } from './quota-store.ts'
@@ -59,7 +61,8 @@ async function assistantLimits(config: IConfigComponent, enabled: boolean): Prom
     turnsPerDayTotal: await count('ASSISTANT_TURNS_PER_DAY_TOTAL', DEFAULT_ASSISTANT_LIMITS.turnsPerDayTotal),
     turnsAtOnce: await count('ASSISTANT_TURNS_AT_ONCE', DEFAULT_ASSISTANT_LIMITS.turnsAtOnce),
     imagesPerDay: await count('ASSISTANT_IMAGES_PER_DAY', DEFAULT_ASSISTANT_LIMITS.imagesPerDay),
-    uiStylesPerDay: await count('ASSISTANT_UI_STYLES_PER_DAY', DEFAULT_ASSISTANT_LIMITS.uiStylesPerDay, 0)
+    uiStylesPerDay: await count('ASSISTANT_UI_STYLES_PER_DAY', DEFAULT_ASSISTANT_LIMITS.uiStylesPerDay, 0),
+    soundsPerDay: await count('ASSISTANT_SOUNDS_PER_DAY', DEFAULT_ASSISTANT_LIMITS.soundsPerDay, 0)
   }
 }
 
@@ -109,10 +112,12 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
     daily: (await config.getNumber('ASSISTANT_DAILY_LIMIT')) ?? DEFAULT_USAGE_LIMITS.daily,
     weekly: (await config.getNumber('ASSISTANT_WEEKLY_LIMIT')) ?? DEFAULT_USAGE_LIMITS.weekly
   })
+  const imageToken = imageAuthPath === undefined ? undefined : await codexTokenSource(imageAuthPath)
   // the pool estimates each account's share from telemetry's spend, and telemetry reports the pool's reading
   let accounts: AccountPool | undefined
   const telemetry = await createTelemetryComponent({ config, logs }, {
-    stateDir: authPath === undefined ? undefined : dirname(authPath), quota: () => accounts?.quota() ?? DISABLED_QUOTA
+    stateDir: authPath === undefined ? undefined : dirname(authPath), quota: () => accounts?.quota() ?? DISABLED_QUOTA,
+    mediaPlan: imageToken === undefined ? undefined : createMediaPlan({ token: imageToken, logError: (message) => logs.getLogger('assistant').warn(message) })
   })
   if (authPath !== undefined) {
     accounts = await createAccountPool({
@@ -164,7 +169,7 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
       production: process.env.NODE_ENV === 'production'
     }),
     basePath: env.basePath, version: env.version, historyUrl: telemetry.historyUrl,
-    operations: telemetry.operations, quota: telemetry.quota, telemetry: telemetry.delivery, accounts,
+    operations: telemetry.operations, quota: telemetry.quota, mediaPlan: telemetry.mediaPlan, telemetry: telemetry.delivery, accounts,
     models: factory?.models,
     allowance: usage === undefined ? undefined : async (wallet) => usage.forWallet(wallet).balance(),
     pool: poolService === undefined ? undefined : () => poolService.status(),
@@ -172,6 +177,10 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
   })
   const drainSeconds = (await config.getNumber('ASSISTANT_DRAIN_SECONDS')) ?? 600
   if (!Number.isSafeInteger(drainSeconds) || drainSeconds < 0) throw new Error('ASSISTANT_DRAIN_SECONDS must be a whole number of seconds')
+  const makesSounds = imageAuthPath !== undefined && limits.soundsPerDay > 0 && await canMakeSounds(imageAuthPath)
+  if (imageAuthPath !== undefined && limits.soundsPerDay > 0 && !makesSounds) {
+    logs.getLogger('assistant').warn('The AI_IMAGE_AUTH_PATH session may not use the sound model, so make_sounds is off: sign in again with image-login')
+  }
   const assistant = createAssistantComponent({ logs }, {
     factory, allowedOrigins: env.allowedOrigins, basePath: env.basePath,
     limits, operations: telemetry.operations, drainMs: drainSeconds * 1000,
@@ -181,11 +190,17 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
     countsPath: authPath === undefined ? undefined : join(dirname(authPath), 'prompt-counts.json'),
     usage,
     // one image counts 1, so the meter's daily limit is the image cap
-    images: imageAuthPath === undefined ? undefined : {
-      provider: createCodexImageProvider({ token: await codexTokenSource(imageAuthPath) }),
+    images: imageAuthPath === undefined || imageToken === undefined ? undefined : {
+      provider: createCodexImageProvider({ token: imageToken }),
       usage: createUsageMeter(join(dirname(imageAuthPath), 'image-usage'), { daily: limits.imagesPerDay, weekly: limits.imagesPerDay * 7 }),
       ...(limits.uiStylesPerDay === 0 ? {} : {
         styles: createUsageMeter(join(dirname(imageAuthPath), 'ui-style-usage'), { daily: limits.uiStylesPerDay, weekly: limits.uiStylesPerDay * 7 })
+      }),
+      ...(!makesSounds ? {} : {
+        sounds: {
+          provider: createCodexSoundProvider({ token: imageToken }),
+          usage: createUsageMeter(join(dirname(imageAuthPath), 'sound-usage'), { daily: limits.soundsPerDay, weekly: limits.soundsPerDay * 7 })
+        }
       })
     }
   })
