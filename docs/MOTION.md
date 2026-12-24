@@ -41,6 +41,42 @@ For a guided run pass `target: { x: turn * 4, z: 7 }` in place of `drive`. While
 
 Use `mountGear` from `./runtime/motion` for a collider-free visual at the soles. Run its cleanup, restore any input overrides and call `exit` on dismount or teardown. For a restart, reposition first and call `pilot.reset(heading)`. Keep standard movement available on clients without moving avatar poses. The server still owns rewards and shared outcomes.
 
+## Arena controls
+
+Choose by how input affects velocity. A steering wheel uses `drive` and `turn`. A guided character requests `target` in m/s. A rolling or sliding character uses a scene-space `move` stick every frame, including `{x:0,z:0}` when released. The stick adds acceleration and leaves sideways momentum intact. Tune `airControl` as a multiplier and `jumpGrace` and `jumpBuffer` in seconds. All three default to zero.
+
+```ts
+import { createMotionController } from './runtime/motion'
+import { createArenaSweep } from './runtime/pure/arena'
+import { createGroupCamera } from './runtime/pure/groupCamera'
+
+const pilot = createMotionController({
+  sweep: createArenaSweep(0.4, [
+    { a: { x: 8, z: 11 }, radius: 0.6, kick: 12, material: 'bell' },
+    { a: { x: 4, z: 4 }, b: { x: 4, z: 13 }, bounce: 0.85 }
+  ]),
+  camera: createGroupCamera({
+    targets: () => [{ x: 4, y: 0, z: 4 }, { x: 12, y: 0, z: 13 }],
+    aspect: () => 16 / 9
+  })
+})
+pilot.impulse({ x: 0, y: 0, z: 9 })
+```
+
+Use the actual canvas aspect on resize. Pass either play-area corners or live actors' feet to `targets`. The camera includes the player automatically. Remove eliminated actors. Use the same positions and radii for art and collision. A moving layout receives the start time of each sweep and returns barriers with horizontal velocity in m/s. Optional `bottom` and `top` filter by the simulated point's height. Rails translate along straight lines during each step. For complex moving surfaces or loops use a custom solver.
+
+`pilot.impulse` adds velocity once. For a multiplayer push, use `startShove` from `./runtime/shove` on both sides. Filter teammates or players out of play with `allow`, and line of sight with `clear(from,to)` on the server. Score from server positions. [Player physics](https://docs.decentraland.org/creator/scenes-sdk7/interactivity/player-physics) applies forces on the local player. The controller already consumes the reported impulse. Applying it again would double the push.
+
+For pucks and bots, advance `createSurfaceMotion` instances together with `createFixedClock` from `./runtime/pure/fixedClock`. Call `collideDisks({body,radius,mass}, other, bounce)` once per overlapping pair in the same plane per step. Pairs use discrete contact. Use swept barriers for fast projectiles crossing a thin obstacle.
+
+To replace the movement law, supply `integrate(body,input,dt,emit)`. Update position, velocity, heading, lean and grounded directly. The controller advances time and presents the result. Emit contacts at the physical interaction. A custom camera can provide `update(frame,dt,surface)` returning `{position,yaw,pitch,roll,fov}` in metres and degrees, plus `reset()`. See the [swing and zero-gravity trials](../packages/kit/fixtures/motion-lab/games.ts).
+
+## Replaying the mechanics
+
+Run `npm test -- motion-games arena motion-runtime shove-runtime`. Each of the [20 trials](../packages/kit/fixtures/motion-lab/games.ts) has a scripted input, a rule for winning and a no-input control. The suite compares outcome, contacts, position and finish tick at 30, 60, 120 and 144 Hz and with 92 ms stalls. It exercises gameplay logic. It does not measure model generation time, visual quality or network latency.
+
+[Marble Run's ball simulation](https://github.com/robtfm/marble-run/blob/26aa2814506848d3eceaa0d4b83eedefb68b1283/src/sim/ball.ts) uses track contacts, moving surfaces and short steps. Its [avatar adapter](https://github.com/robtfm/marble-run/blob/26aa2814506848d3eceaa0d4b83eedefb68b1283/src/avatar.ts) accounts for the upcoming movement interval. The kit keeps a [fixed timestep](https://gafferongames.com/post/fix_your_timestep/) of 1/120 s. It uses [time of impact](https://box2d.org/documentation/md_collision.html) for swept barriers, consuming the remaining travel after each hit up to six contacts per step. A custom sweep without a fraction still corrects just the endpoint. The controller commands the net displacement across the engine frame, including reversals, and corrects drift when the engine reuses a previous command.
+
 ## Wheeled movement
 
 Use a positive `tune.turnRadius` to steer by distance travelled. The default of zero keeps the existing turn rate controls. Use the same track for the road mesh and the controller.
@@ -70,7 +106,7 @@ const pilot = createMotionController({
 
 - **Surface** defaults to the entry height. Return `{ height, dx, dz, rise, grip, material }` from `surface(x, z, seconds)`. Only height is required. The derivatives are slopes along X and Z and vertical speed at a fixed point. Grip multiplies the steering grip. Return `undefined` over a gap. Sample the same surface for the visible mesh.
 - **Course** uses `const road = courseSurface(track, width, 'snow')` from `./runtime/pure/courseSurface` with a `makeCourse` track and full width. Pass `...road` for banks and side rails, or only `surface: road.surface` for free travel. `road.locate(x, z)` gives progress and lateral offset as `distance` and `right`. Define finish, out-of-bounds and recovery in the game. For stacked crossings select the surface by game progress.
-- **Forces and obstacles** use `force(body, input)` for extra acceleration in m/s² and `sweep(from, to, time)` for a blocking point and outward horizontal normal. Supply a material and bounce for a custom impact. The simulation handles one horizontal hit per step. It has no rigid bodies or automatic scene-wide raycasts.
+- **Forces and obstacles** use `force(body, input)` for extra acceleration in m/s² and `sweep(from, to, endTime, dt)` for a blocking point and outward horizontal normal. Supply a material, bounce and fraction of travel before impact to continue along the deflection. Geometry and scene-wide raycasts are up to the game.
 - **Camera** follows the actual player, samples terrain and eases back out of obstructions. For a lower view during a tuck, pass `offset: f => ({ up: f.tuck ? -0.65 : 0, side: -0.22 * f.lean })` inside `camera`. Offsets in metres along the camera’s right, up and back axes use critically damped springs. The camera retracts immediately at a terrain hit and eases back when clear. The rider’s pitch and bank settle independently of the simulation so a jump still starts on input. For walls, return the clear fraction of the arm from `camera.clear(pivot, eye)`. Set `camera: false` to keep an authored view.
 - **Feedback** uses `onContact` for jump, slide, impact and landing. Each event includes the point, normal, time, material and a strength from 0 to 1. Return a burst name and/or a scene sound path in `{ burst, sound }`. Drive continuous trails or a loop from speed and slip instead.
 

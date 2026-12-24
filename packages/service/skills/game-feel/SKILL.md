@@ -10,9 +10,10 @@ following as implementation references where they fit. Preserve existing scene e
 
 ## Camera
 
-- Ordinary walking keeps the player's own camera. For controlled travel use the shared follow camera from `./runtime/motion`. Set stance changes with its damped `offset` and check the view during takeoff, turns and recovery. A single-screen game where the whole area matters gets a **fixed camera** that frames all of it, on a phone too (a phone
-  is wider and shorter than a monitor, so frame for 1600x720). The "camera-rig" prefab supports a fixed view.
-  For custom cameras check the pinned SDK and restore the player's camera on exit.
+- Walking keeps the player's own camera. For controlled travel use the controller's follow view and damped `camera.offset`.
+  When several actors matter, pass `createGroupCamera({targets:()=>liveFeet,aspect:()=>width/height})`
+  from `./runtime/pure/groupCamera` as the controller's camera. Drop eliminated players. For a fixed view include arena corners or use the camera-rig prefab.
+  Check takeoff, turns, recovery and camera restoration on exit.
 - Size the area around travel time, movement speed and the player's decision. Place a warning far enough
   before a fast turn for the driver to react; at walking pace, use sightlines and sound to invite a detour.
 - Frame playable bounds and avatar height with the HUD present on desktop and phone. Allow space for edge stations. The scene's pinned SDK determines the available camera settings.

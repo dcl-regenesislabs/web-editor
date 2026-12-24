@@ -103,8 +103,10 @@ The web editor's Bevy runtime supports moving poses on AvatarMovement.animation.
 For other runtimes check support before relying on it.
 For controlled travel create one local `createMotionController` from
 `./runtime/motion`. The controller writer receives motion.ts.
-For guided travel, pass target:{x,z} in m/s instead of drive. Tune
-response for cutbacks and set turnRate:0 to lean without yaw. Use `surface` for the playable profile, `force` for
+For guided travel pass `target:{x,z}` in m/s. For independent momentum
+pass `move:{x,z}` every frame, including zero on release. Add launches with
+`pilot.impulse({x,y,z})` once. For obstacles request `pure/arena.ts` and
+share the same paths between the visuals and the sweep. Use `surface` for the playable profile, `force` for
 extra acceleration and `sweep` for obstacles. The same controller handles
 steering, grip, braking, jump edges, recovery and a damped follow camera.
 For rolling gear use a full-lean radius in metres, e.g. `tune: {turnRadius:12, slideAngle:42}`.
@@ -134,5 +136,9 @@ Pick sound and particle cues from each contact's kind, material and strength.
 Keep rewards on the server. On reset call `pilot.reset(heading)` after
 placement. On exit call `pilot.stop()`, `AvatarMovement.deleteFrom(engine.PlayerEntity)`
 and the gear cleanup. Restore inputs and keep ordinary travel available on
-unsupported clients. For unusual physics keep the same pose and contact
-contract and supply a custom step with `createMovementClock` from `./runtime/ride`.
+unsupported clients. For unusual physics supply `integrate(body,input,dt,emit)` to
+replace the default solver. Advance position, velocity, heading and grounded
+at each fixed step. The controller owns time, presentation and cleanup.
+For shared objects use a server-owned simulation and `createFixedClock` from
+`./runtime/pure/fixedClock`. Apply shoves through `./runtime/shove` once.
+Filter teams with `allow`, barriers with `clear`, and score ring-outs on the server.
