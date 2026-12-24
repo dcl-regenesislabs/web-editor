@@ -78,8 +78,8 @@ and challenges that depend on aiming.
 For human characters (dancers, vendors, guards, a crowd, an audience) it
 probably makes sense to use AvatarShape, also when each one has to look
 different. Body shape, hair, hats, clothes, colors and a scale from 0.88 to
-1.15 give each a silhouette of their own, and headphones or a tool can be
-attached. Then they are not in `models`: put their looks in the modules'
+1.15 give each a silhouette of their own. Headphones or glasses can be worn as
+wearables. Then they are not in `models`: put their looks in the modules'
 contract and make their dances and gestures as emotes. Models probably make
 sense for what an avatar cannot be, like creatures, robots and statues, or
 when the creator asks for a body or style that wearables cannot give. Before

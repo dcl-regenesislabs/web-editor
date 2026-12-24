@@ -119,6 +119,7 @@ function dance(npc: Entity, src: string, cycle: number, since = 0) {
 }
 // in update(dt)
 for (const [npc, d] of dancers) {
+  if (!AvatarShape.has(npc)) { dancers.delete(npc); continue } // the NPC was removed
   d.since += dt
   if (d.since >= d.cycle) dance(npc, d.src, d.cycle, d.since - d.cycle)
 }
@@ -127,4 +128,5 @@ for (const [npc, d] of dancers) {
 Start each NPC's first dance at a different moment so a group is not in step. To change dance
 call it with the other path and that clip's own cycle. For clicks see npcs/SKILL.md, Option A.
 An accessory worn as a wearable shows on web and phones. One held by AvatarAttach with the
-NPC's avatarId shows on web, not yet on phones.
+NPC's avatarId shows on web, not yet on phones. Play emotes on people who stand: one who
+walks loses the emote on desktop.
