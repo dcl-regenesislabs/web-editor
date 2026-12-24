@@ -63,9 +63,11 @@ const pilot = createMotionController({
 pilot.impulse({ x: 0, y: 0, z: 9 })
 ```
 
-Use the actual canvas aspect on resize. Pass either play-area corners or live actors' feet to `targets`. The camera includes the player automatically. Remove eliminated actors. Use the same positions and radii for art and collision. A moving layout receives the start time of each sweep and returns barriers with horizontal velocity in m/s. Optional `bottom` and `top` filter by the simulated point's height. Rails translate along straight lines during each step. For complex moving surfaces or loops use a custom solver.
+Use the actual canvas aspect on resize. Pass either play-area corners or live actors' feet to `targets`. The camera includes the player automatically. Remove eliminated actors. Use the same positions and radii for art and collision. A moving layout receives the start time of each sweep and returns barriers with horizontal velocity in m/s. Optional `bottom` and `top` filter by the simulated point's height. For a rotating rail, `a` is the pivot, `b` the tip and `spin` the angular velocity in radians per second from +X toward +Z. Supply both endpoints at the start of each interval. A tip transfers more speed than the hinge. Use the same angle function to draw the rail. For loops use a custom solver.
 
 `pilot.impulse` adds velocity once. For a multiplayer push, use `startShove` from `./runtime/shove` on both sides. Filter teammates or players out of play with `allow`, and line of sight with `clear(from,to)` on the server. Score from server positions. [Player physics](https://docs.decentraland.org/creator/scenes-sdk7/interactivity/player-physics) applies forces on the local player. The controller already consumes the reported impulse. Applying it again would double the push.
+
+An unranked solo round can read the local avatar's `Transform` and run its opponents on the same clock. Keep shared results and records on the server. If inputs work but `game.positionOf(player)` stays null, check the runtime log for `SceneListenerIpLimitExceeded`. Pulse can limit scene servers across one IP. Close unused preview tabs, including editors with an in-tab server, and allow time for reconnection. Never substitute a client-reported position for a server check.
 
 For pucks and bots, advance `createSurfaceMotion` instances together with `createFixedClock` from `./runtime/pure/fixedClock`. Call `collideDisks({body,radius,mass}, other, bounce)` once per overlapping pair in the same plane per step. Pairs use discrete contact. Use swept barriers for fast projectiles crossing a thin obstacle.
 
@@ -73,9 +75,45 @@ To replace the movement law, supply `integrate(body,input,dt,emit)`. Update posi
 
 ## Replaying the mechanics
 
-Run `npm test -- motion-games arena motion-runtime shove-runtime`. Each of the [20 trials](../packages/kit/fixtures/motion-lab/games.ts) has a scripted input, a rule for winning and a no-input control. The suite compares outcome, contacts, position and finish tick at 30, 60, 120 and 144 Hz and with 92 ms stalls. It exercises gameplay logic. It does not measure model generation time, visual quality or network latency.
+Run `npm test -- motion-games playable-course arena motion-runtime shove-runtime`. Each of the [20 trials](../packages/kit/fixtures/motion-lab/games.ts) has a scripted input, a rule for winning and a no-input control. The suite compares outcome, contacts, position and finish tick at 30, 60, 120 and 144 Hz and with 92 ms stalls. It exercises gameplay logic. It does not measure model generation time, visual quality or network latency.
 
 [Marble Run's ball simulation](https://github.com/robtfm/marble-run/blob/26aa2814506848d3eceaa0d4b83eedefb68b1283/src/sim/ball.ts) uses track contacts, moving surfaces and short steps. Its [avatar adapter](https://github.com/robtfm/marble-run/blob/26aa2814506848d3eceaa0d4b83eedefb68b1283/src/avatar.ts) accounts for the upcoming movement interval. The kit keeps a [fixed timestep](https://gafferongames.com/post/fix_your_timestep/) of 1/120 s. It uses [time of impact](https://box2d.org/documentation/md_collision.html) for swept barriers, consuming the remaining travel after each hit up to six contacts per step. A custom sweep without a fraction still corrects just the endpoint. The controller commands the net displacement across the engine frame, including reversals, and corrects drift when the engine reuses a previous command.
+
+## Three generated games
+
+Each started from a new Blank project with one Astra 6.3 prompt. Times cover generation through the final response. These builds predate the new guidance on local solo play, rotating rails and open edges. The tests below used keyboard and HUD input in a muted headless editor. A single player ran the server-backed games. Multiple human players remain untested.
+
+### Platform brawl · 5m 58s
+
+> Make me a chaotic party game where my Decentraland avatar fights three computer rivals on a shrinking floating platform above lava. We can all dodge and shove each other off. Last one standing wins. I want to be able to play again.
+
+Press Fight. Move with WASD, use E to shove and F to dodge. Watch a windup, evade it, then push a rival over the shrinking edge. Check that Play Again returns all four fighters to their starting positions. The unchanged build recorded a win and restarted. A separate solo adaptation also produced a loss to Orchid.
+
+| Countdown | Result |
+| --- | --- |
+| ![Three rivals and the player on the ring](motion/arena-start.jpg) | ![Win and replay controls](motion/arena-finish.jpg) |
+
+### Human pinball · 6m 53s
+
+> Build a human pinball arcade game where my avatar is the ball. Let me actually play the two flippers to stop myself draining, chain bumper combos for a high score and get three lives. Make it feel like a glowing old arcade machine.
+
+Launch with Space. Let the first ball drain to check the life count. Relaunch and tap E and F as the avatar approaches each flipper. The original awarded 100 points on its first hit, but the dark bats were difficult to see. Lighting the bats and thickening the orbit in the test scene made them readable. The revised scene registered a 2× chain and a run reached 700 points. This game wrote its own table solver.
+
+| Generated | After adjusting three models |
+| --- | --- |
+| ![Low contrast flippers on the dark table](motion/pinball-original.jpg) | ![Lit bats and a two-hit chain](motion/pinball-lit.jpg) |
+
+### Marble race · 6m 20s
+
+> Make a marble obstacle race through a floating mountain world. Put my avatar inside a rolling transparent ball and let me steer and jump. I want a long winding course with banked turns, narrow bridges, jumps, moving hazards, shortcuts, pickups and checkpoints. Give me a smooth chase camera and a finish time I can try to beat.
+
+Use W to accelerate, A/D to steer, S to brake and Space to jump. Miss a gap, confirm recovery at the last gate and try the shortcut. The generated main line measures 715 m. The original finished in 1m 08.28s with all four gates, seven pickups and three hits. E reset the course and kept the best time. In a [solo copy](motion/marble-practice.jpg), I made the marble more visible and kept the controller active on the results screen so holding W could no longer send the avatar off the platform.
+
+| Generated course | Server result |
+| --- | --- |
+| ![Glass marble at the start of the first descent](motion/marble-course.jpg) | ![Four checkpoints and a personal best](motion/marble-finish.jpg) |
+
+The original brawl and race both lost server positions while Pulse reported `SceneListenerIpLimitExceeded`. The brawl refused Fight and the race let the player steer with a frozen timer. Closing one idle editor with an embedded scene server and reconnecting the same builds restored both. Confirm a live timer and a checkpoint before assessing the course.
 
 ## Wheeled movement
 
@@ -105,7 +143,7 @@ const pilot = createMotionController({
 ## Change one part
 
 - **Surface** defaults to the entry height. Return `{ height, dx, dz, rise, grip, material }` from `surface(x, z, seconds)`. Only height is required. The derivatives are slopes along X and Z and vertical speed at a fixed point. Grip multiplies the steering grip. Return `undefined` over a gap. Sample the same surface for the visible mesh.
-- **Course** uses `const road = courseSurface(track, width, 'snow')` from `./runtime/pure/courseSurface` with a `makeCourse` track and full width. Pass `...road` for banks and side rails, or only `surface: road.surface` for free travel. `road.locate(x, z)` gives progress and lateral offset as `distance` and `right`. Define finish, out-of-bounds and recovery in the game. For stacked crossings select the surface by game progress.
+- **Course** uses `const road = courseSurface(track, width, 'snow')` from `./runtime/pure/courseSurface` with a `makeCourse` track and full width. Pass `...road` for banks and side rails. Use `surface: road.deck` alone to let players fall off the ends and sides. For variable width and gaps use a function in metres, e.g. `courseSurface(track, s => s < 20 ? 6 : s < 23 ? 0 : 3)`. Match it in the mesh. `road.surface` extends the height beyond the deck for continuous terrain. `road.locate(x, z)` gives progress and lateral offset as `distance` and `right`. Define finish, out-of-bounds and recovery in the game. For stacked crossings select the surface by game progress.
 - **Forces and obstacles** use `force(body, input)` for extra acceleration in m/s² and `sweep(from, to, endTime, dt)` for a blocking point and outward horizontal normal. Supply a material, bounce and fraction of travel before impact to continue along the deflection. Geometry and scene-wide raycasts are up to the game.
 - **Camera** follows the actual player, samples terrain and eases back out of obstructions. For a lower view during a tuck, pass `offset: f => ({ up: f.tuck ? -0.65 : 0, side: -0.22 * f.lean })` inside `camera`. Offsets in metres along the camera’s right, up and back axes use critically damped springs. The camera retracts immediately at a terrain hit and eases back when clear. The rider’s pitch and bank settle independently of the simulation so a jump still starts on input. For walls, return the clear fraction of the arm from `camera.clear(pivot, eye)`. Set `camera: false` to keep an authored view.
 - **Feedback** uses `onContact` for jump, slide, impact and landing. Each event includes the point, normal, time, material and a strength from 0 to 1. Return a burst name and/or a scene sound path in `{ burst, sound }`. Drive continuous trails or a loop from speed and slip instead.

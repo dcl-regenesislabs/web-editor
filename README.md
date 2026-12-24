@@ -227,8 +227,11 @@ For physical actions the assistant plans movement or gestures for your own
 Decentraland avatar, so your wearables can stay visible. Equipment is modeled
 separately. Games with a continuous track can share distances, slopes and
 turns between the road, the players and the camera. [Arena controls](docs/MOTION.md#arena-controls)
-support free movement, moving barriers, group framing and custom physics.
-Run `npm test -- motion-games` to replay 20 small games against the shared controller.
+support free movement, translating and rotating barriers, group framing and custom physics.
+Courses can have open edges, variable widths and gaps. The assistant is asked to run
+unranked solo controls and opponents locally and verify shared results on the server.
+Run `npm test -- motion-games playable-course` for 20 scripted physics trials
+and checks for moving flippers, bridge edges and jump landings.
 If the assistant asks you to reload an older tab, reopen the editor before building custom terrain.
 It checks the build and scene in edit mode. Play and phone previews stay under your control.
 Parcel changes load the new preview during the same turn, so it can keep building.
