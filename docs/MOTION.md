@@ -278,13 +278,16 @@ to avoid a camera that zooms in and out during a rally.
 
 ```ts
 import { fitView } from './runtime/pure/cameraRig'
+import { isMobile } from '@dcl/sdk/platform'
 
 const points = [...corners, feet, { ...feet, y: feet.y + 2.15 }]
-camera.set(fitView(points, width / height, { pitch: 49, fov: 55, margin: 1.16 }))
+const insets = isMobile() ? { top: .2 } : {}
+camera.set(fitView(points, width / height, { pitch: 49, fov: 55, margin: 1.16, insets }))
 ```
 
-Pitch, yaw and vertical field of view use degrees. A margin larger than one
-leaves room for the HUD. In the same rooftop game a vertical view hid the
+Pitch, yaw and vertical field of view use degrees. Set top, bottom, left and
+right insets as fractions of the screen. The margin applies inside the space
+left over. In the same rooftop game a vertical view hid the
 player's stance. The tilted view keeps the avatar and both goals in frame.
 
 | Original | Fitted to the player and the court |

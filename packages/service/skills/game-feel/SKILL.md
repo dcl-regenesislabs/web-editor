@@ -16,7 +16,7 @@ following as implementation references where they fit. Preserve existing scene e
   Check takeoff, turns, recovery and camera restoration on exit.
 - Size the area around travel time, movement speed and the player's decision. Place a warning far enough
   before a fast turn for the driver to react; at walking pace, use sightlines and sound to invite a detour.
-- For a fixed overhead view, import `fitView` from `./runtime/pure/cameraRig`. On entry and resize use `camera.set(fitView(points, width/height, {pitch:52, margin:1.16}))` with world-space corners, stations, avatar feet and head. Tilt to show the hands when the player controls equipment. Check both ends of the field with the HUD visible.
+- For a fixed overhead view, import `fitView` from `./runtime/pure/cameraRig`. On entry and resize use `camera.set(fitView(points, width/height, {pitch:52, insets}))` with world-space corners, stations, avatar feet and head. Reserve the fraction of each edge covered by the HUD, e.g. `{top: isMobile() ? .2 : .06}` for a top objective. Check both ends of the playfield and the player's stance.
 
 ## Controls and verbs
 

@@ -573,6 +573,20 @@ describe('_runtime camera rig framing', () => {
     }
   })
 
+  it.each([PHONE_ASPECT, 9 / 16])('keeps the far goal below the objective and clear of the controls at aspect %s', aspect => {
+    const points = [...corners({ x: 32, y: 1, z: 32 }, 0, { width: 8.5, height: .2, depth: 12.6 }),
+      { x: 30, y: 0, z: 24.8 }, { x: 30, y: 2.15, z: 24.8 }]
+    const insets = { top: .2, bottom: .06, left: .15, right: .08 }
+    const view = fitView(points, aspect, { pitch: 49, fov: 55, margin: 1, insets })
+    for (const point of points) {
+      const p = project(view, point, aspect)
+      expect((1 - p.y) / 2).toBeGreaterThanOrEqual(insets.top - 1e-6)
+      expect((1 + p.y) / 2).toBeGreaterThanOrEqual(insets.bottom - 1e-6)
+      expect((1 + p.x) / 2).toBeGreaterThanOrEqual(insets.left - 1e-6)
+      expect((1 - p.x) / 2).toBeGreaterThanOrEqual(insets.right - 1e-6)
+    }
+  })
+
   it('keeps one fixed view when targets are reordered and rejects missing targets', () => {
     const targets = [{ x: -7, y: 3, z: 6 }, { x: 2, y: 4, z: 8 }, { x: 9, y: 2, z: -5 }]
     const view = fitView(targets, 0)
@@ -580,6 +594,7 @@ describe('_runtime camera rig framing', () => {
     for (const axis of ['x', 'y', 'z'] as const) expect(reversed.position[axis]).toBeCloseTo(view.position[axis], 7)
     expect(() => fitView([], 1)).toThrow(/target/)
     expect(() => fitView([{ x: NaN, y: 2, z: 3 }], 1)).toThrow(/finite/)
+    expect(() => fitView(targets, 1, { insets: { top: .6, bottom: .4 } })).toThrow(/insets/)
   })
 
   it('looks straight-ish down for top-down and clamps the creator angle otherwise', () => {

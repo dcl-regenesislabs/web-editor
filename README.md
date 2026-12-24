@@ -239,7 +239,7 @@ support free movement, translating and rotating barriers, group framing and cust
 Moving platforms can carry riders through turns and takeoff. A [disk arena](docs/MOTION.md#fast-pucks-and-paddles)
 handles fast rebounds, passes and impacts against driven paddles.
 A [fixed overview](docs/MOTION.md#fixed-overviews) can fit the playfield and
-an avatar standing outside it to the current screen.
+an avatar standing outside it to the screen space left by the HUD.
 Courses can have open edges, tapered rails and gaps. A width of zero removes
 both the floor and rails. For stationary countdowns
 and results, `pilot.update(dt, { hold: true })` keeps control of the avatar and camera.

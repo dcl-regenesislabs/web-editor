@@ -34,7 +34,7 @@ it('shares the player and camera timing rule between planning and implementation
     expect(prompt).toContain('camera.aimOverShoulder(yaw,pitch)')
     expect(prompt).toContain('view.pointAt')
     expect(prompt).toContain('aim from view.position along view.forward')
-    expect(prompt).toContain('fitView(points,width/height)')
+    expect(prompt).toContain('fitView(points,width/height,{insets})')
     expect(prompt).toContain('same motion sample')
     expect(prompt).toContain('pure/arena.ts')
     expect(prompt).toContain('pure/groupCamera.ts')
