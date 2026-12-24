@@ -57,6 +57,9 @@ bow(1.6,.03,0)
   from the shoulder is 54 cm. Turn sets hand rotation in degrees from the sideways T pose,
   default fingers forward. Omit Arm, ForeArm and Hand on that side. You can still curl
   fingers. Keep the target on consecutive keys to hold contact, omit it to release.
+- If a wrist falls outside the reach of the arm, the editor suggests reachable
+  coordinates for each affected key. Keep the original reference frame. Adjust
+  the hips or prop if using the suggested point would break contact.
 - Edit the returned models/src script and pass its path as script instead of code to rebuild.
   Rebind the returned animations/*_emote.glb path when it changes. Keep existing clips in use.
 

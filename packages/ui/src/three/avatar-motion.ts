@@ -96,6 +96,7 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
   const points = origin.map(p => p.clone())
   const edges = origin.map((p, i) => parents[i] < 0 ? p : p.clone().sub(origin[parents[i]]))
 
+  const corrections: string[] = []
   function limb(side: string, arm: boolean) {
     const top = index(side + (arm ? 'Arm' : 'UpLeg'))
     const mid = index(side + (arm ? 'ForeArm' : 'Leg'))
@@ -104,14 +105,22 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
     const restPole = new Vector3(0, 0, arm ? -1 : 1)
     const fromA = basis(edges[mid], restPole).invert(), fromB = basis(edges[tip], restPole).invert()
     const label = side + (arm ? ' wrist' : ' foot')
-    function solve(target: Target, weight: number, time: number) {
+    function solve(target: Target, weight: number, time: number, authored?: Target) {
       const pole = arm
         ? new Vector3(side === 'Left' ? .8 : -.8, -1, -.45).applyQuaternion(deltas[parents[top]])
         : restPole.clone().applyQuaternion(target.turn)
       const start = points[top]
       const dir = target.at.clone().sub(start), dist = dir.length()
       if (dist < 1e-6 || (weight === 1 && (dist > upper + lower + 1e-5 || dist < Math.abs(upper - lower)))) {
-        throw Error(label + ' out of reach at ' + time.toFixed(2) + ' s. Adjust the target or hips.')
+        const failure = label + ' out of reach at ' + time.toFixed(2) + ' s.'
+        if (!authored) throw Error(failure + ' Adjust the target or hips.')
+        const distance = Math.max(Math.abs(upper - lower) + .01, Math.min(dist, upper + lower - .01))
+        if (dist < 1e-6) dir.set(0, 0, 1)
+        const near = start.clone().addScaledVector(dir.normalize(), distance)
+        const anchor = authored.anchor
+        if (anchor !== undefined) near.sub(points[anchor]).applyQuaternion(deltas[anchor].clone().invert())
+        corrections.push(failure + ' Try at:[' + near.toArray().map(x => x.toFixed(3)).join(',') + '].')
+        return
       }
       dir.normalize()
       // The elbow or knee lies on the circle where the two bone-length spheres meet.
@@ -156,9 +165,10 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
     applyPose(key, key, 0)
     for (const arm of arms) {
       const reach = key.reaches.get(arm.side)
-      if (reach) arm.solve(resolve(reach), 1, key.time)
+      if (reach) arm.solve(resolve(reach), 1, key.time, reach)
     }
   }
+  if (corrections.length) throw Error(corrections.join(' '))
 
   let key = 0
   for (let frame = 0; frame < count; frame++) {

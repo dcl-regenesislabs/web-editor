@@ -465,7 +465,8 @@ for a clear sky, or give clouds a color, opacity and drift speed. Choose `world:
 enclosed play. Fitting a new interior hides the surrounding landscape and replaces
 the untouched starter meadow with a flat floor. Use `world: "existing"` to keep authored land.
 Planning without jobs and revising a recorded design leave the scene intact.
-For stationary interactions the client can use
+When a hand target is unreachable, the editor suggests a reachable point for
+each affected wrist key. For stationary interactions the client can use
 `lockTravel()` from `./runtime/playerControls`. Keep its release function for
 cancel, reset and exit. Other active holds stay in force.
 For a new interactive prop it can place a catalog prefab and build the visual under that

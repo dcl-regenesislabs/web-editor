@@ -14,6 +14,18 @@ function bake(code: string, loop = false) {
 }
 
 describe('avatar motion', () => {
+  it('reports all unreachable wrist keys in their own coordinate frames with usable corrections', () => {
+    const program = (a: string, b: string) =>
+      `pose(0,{});pose(.8,{RightReach:{at:${a}}});pose(.97,{Head:[0,30,0],LeftReach:{from:"Head",at:${b}}});pose(1.3,{})`
+    let message = ''
+    try { bake(program('[1,2,2]', '[0,1,1]')) } catch (error) { message = String(error) }
+    expect(message).toContain('Right wrist out of reach at 0.80')
+    expect(message).toContain('Left wrist out of reach at 0.97')
+    const suggestions = [...message.matchAll(/at:(\[[^\]]+\])/g)]
+    expect(suggestions).toHaveLength(2)
+    expect(() => bake(program(suggestions[0][1], suggestions[1][1]))).not.toThrow()
+  })
+
   it.each([
     { stance: 'plant([.01,.27,68],[-.01,-.27,101])', left: [-.01,-.27], right: [.01,.27], yaw: 84 },
     { stance: 'plant()', left: [.089, 0], right: [-.089, 0], yaw: 0 },
