@@ -46,7 +46,6 @@ import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
-import { leastText } from './dclText'
 import { fitLabel } from './pure/textFit'
 import { DclModal, DclTag, DclText, dclKitPalette, dclTextWidth, dclModalSize, dclTagSize, type DclAction, type DclModalProps, type DclModalSize } from './dclKit'
 import { RankMedal } from './hudArt'
@@ -118,9 +117,11 @@ export function ResultsScreen(props: ResultsView & { id: string }) {
   const { sizes, stats, kicker, gap, modal, inner } = resultsLayout(props)
   const headline = props.headline ?? ''
   const art = sceneUiShape().art
-  // the headline lands just after the window has unfolded, when its peak size still fits across the window
-  const landing = dclTextWidth(headline, sizes.headline * SLAM.from, art?.fonts.title) <= inner ? slam(shownFor(`${props.id}-headline`), 0.35) : { scale: 1, opacity: 1 }
   const headlineHeight = slammedHeight(sizes.headline)
+  const face = { font: art?.fonts.title }
+  const fitted = fitLabel(headline, sizes.headline, inner, headlineHeight, sizes.statLabel, face)
+  const landing = fitted.size === sizes.headline && dclTextWidth(headline, sizes.headline * SLAM.from, face.font) <= inner
+    ? slam(shownFor(`${props.id}-headline`), 0.35) : { scale: 1, opacity: 1 }
   const tile = stats.length === 0 ? 0 : Math.floor((inner - (stats.length - 1) * gap) / stats.length)
   return <DclModal {...modal}>
     {kicker > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-kicker-box`, width: inner, height: kicker, flexShrink: 0, justifyContent: 'center', pointerFilter: 'none' }}>
@@ -128,7 +129,7 @@ export function ResultsScreen(props: ResultsView & { id: string }) {
     </UiEntity>}
     {headline !== '' && <UiEntity uiTransform={{ elementId: `${props.id}-headline-box`, width: inner, height: headlineHeight, flexShrink: 0,
       margin: { top: kicker > 0 ? gap : 0 }, opacity: landing.opacity, pointerFilter: 'none' }}>
-      <DclText id={`${props.id}-headline`} value={headline} size={sizes.headline * landing.scale} width={inner} height={headlineHeight}
+      <DclText id={`${props.id}-headline`} value={fitted.text} size={fitted.size * landing.scale} width={inner} height={headlineHeight}
         font={art?.fonts.title} {...titleInk(art, palette.surface, palette.title)} />
     </UiEntity>}
     {stats.length > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-stats`, width: inner, height: statTileHeight(sizes), flexShrink: 0, flexDirection: 'row',
@@ -198,7 +199,7 @@ export function RewardScreen(props: RewardView & { id: string; onDone(): void })
   // a long prize puts its name under the amount rather than lose digits
   const fitted = fitLabel(whole, sizes.amount, textWidth, icon > 0 ? icon : sizes.amount * 2.9, sizes.amount * 0.5, { font: art?.fonts.title })
   const { size } = fitted
-  const shown = fitted.text.includes('\n') ? text.replace(' ', '\n') : text
+  const shown = fitted.text.includes('\n') ? fitted.text.replace(`+${props.amount}`, `+${amount}`) : text
   return <DclModal {...modal}>
     <UiEntity uiTransform={{ elementId: `${props.id}-prize`, width: inner, height, flexShrink: 0, flexDirection: 'row', alignItems: 'center',
       justifyContent: 'center', pointerFilter: 'none' }}>

@@ -43,14 +43,20 @@ export function fitLine(text: string, size: number, width: number, least: number
 
 /** The same in a box with room for two lines: a label of several words breaks in two before it is cut or set too small. */
 export function fitLabel(text: string, size: number, width: number, height: number, least: number, face: LineFace = {}): { text: string; size: number } {
+  const twoSize = Math.min(size, Math.floor(height / 3.5))
+  if (text.includes('\n')) return fitLine(text, twoSize, width, least, face)
   const line = fitLine(text, size, width, least, face)
-  const words = text.split(' ')
-  if (words.length < 2 || (line.text === text && line.size >= size * 0.8)) return line
-  let best = line
-  for (let i = 1; i < words.length; i++) {
-    const broken = `${words.slice(0, i).join(' ')}\n${words.slice(i).join(' ')}`
-    const two = fitLine(broken, Math.min(size, Math.floor(height / 3.5)), width, least, face)
-    if (two.text === broken && (best.text !== text && !best.text.includes('\n') || two.size > best.size)) best = two
+  if (!text.includes(' ') || (line.text === text && line.size >= Math.min(size * 0.8, twoSize))) return line
+  let balanced = text
+  let narrowest = Infinity
+  for (let i = text.indexOf(' '); i >= 0; i = text.indexOf(' ', i + 1)) {
+    const broken = text.slice(0, i) + '\n' + text.slice(i + 1)
+    const room = lineRoom(broken, 100, face)
+    if (room < narrowest) {
+      narrowest = room
+      balanced = broken
+    }
   }
-  return best
+  const two = fitLine(balanced, twoSize, width, least, face)
+  return two.text === balanced && (line.text !== text || two.size > line.size) ? two : line
 }

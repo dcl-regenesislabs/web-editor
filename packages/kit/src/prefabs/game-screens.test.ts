@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { createUiTheme } from '../../runtime-modules/pure/uiTheme'
+import { createUiTheme, styleArt } from '../../runtime-modules/pure/uiTheme'
 import { LeaderboardScreen, ResultsScreen, RewardScreen, DialogScreen, closeCountdown, closeDialog, mountResults, showCountdown, showDialog } from '../../runtime-modules/gameScreens'
 import { HudBoard } from '../../runtime-modules/hudKit'
 import { mountStatusHud } from '../../runtime-modules/statusHud'
@@ -7,12 +7,16 @@ import { countdownStep, dialogLine, boardRows, resultsContentHeight, GAME_SCREEN
 
 const host = vi.hoisted(() => ({
   mobile: false,
+  fantasy: false,
   systems: [] as Array<(dt: number) => void>,
   items: [] as Array<{ slot: string; render: () => unknown; open?: () => boolean }>
 }))
-vi.mock('@dcl/sdk/ecs', () => ({ engine: { addSystem: (fn: (dt: number) => void) => { host.systems.push(fn) }, removeSystem: () => {} } }))
+vi.mock('@dcl/sdk/ecs', () => ({ UiCanvasInformation: { getOrNull: () => null },
+  engine: { RootEntity: 0, addSystem: (fn: (dt: number) => void) => { host.systems.push(fn) }, removeSystem: () => {} } }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.mobile }))
-vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1 }), hasSceneUiTheme: () => false, bindUiTheme: () => {} }))
+vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(),
+  sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1, art: host.fantasy ? styleArt('Fantasy') : undefined }),
+  hasSceneUiTheme: () => false, bindUiTheme: () => {} }))
 vi.mock('~runtime/hudLayout', () => ({
   HUD_COLUMN_WIDTH: 340, HUD_NOTICE_WIDTH: 440, HUD_GAP: 12, markFixedWidthWindow: () => {},
   addHudItem: (slot: string, render: () => unknown, options?: { open?: () => boolean }) => {
@@ -63,8 +67,19 @@ function measurable(drawn: NodeProps[]): NodeProps[] {
 
 beforeEach(() => {
   host.mobile = false
+  host.fantasy = false
   host.items = []
   host.systems = []
+})
+
+it.each([false, true])('keeps the score in a themed results headline on mobile=%s', mobile => {
+  host.mobile = mobile
+  host.fantasy = true
+  const headline = 'Round best: 4 in a row'
+  const drawn = nodes(ResultsScreen({ id: 'album', title: 'Meridian Album', headline }))
+  const score = drawn.find(node => node.uiTransform?.elementId === 'album-headline')
+  expect(score?.value?.replace('<b>', '')).toBe('Round best:\n4 in a row')
+  expect(score?.fontSize).toBeGreaterThanOrEqual(mobile ? 20 : 13)
 })
 
 it.each([false, true])('draws a results screen with its headline, stats and action on mobile=%s', mobile => {

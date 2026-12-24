@@ -266,6 +266,34 @@ hoop still counted and the HUD opened at 36 seconds.
 | --- | --- |
 | ![Small hoops and 30 seconds of air](motion/reef-before.jpg) | ![Larger hoops and a 36 second maximum](motion/reef-after.jpg) |
 
+## Results and replay
+
+In a blank scene ask for a rooftop telescope game. Use E to take control,
+A and D to pan, E to photograph three constellations and F to leave.
+Individually ask for a double-size sight with matching scoring, a fourth
+constellation called Silver Hare and a best streak with replay.
+
+The Astra 6.3 run took 4:53, 0:20, 1:59 and 0:46. A shot 6° off centre
+missed. A shot 4.18° off centre scored inside the wider sight. The original
+left limit was −40°. The edit extended it to −59° to reach the new target at
+−51°. All four photographs counted.
+
+| First photo inside the larger sight | Fourth target beyond the old limit |
+| --- | --- |
+| ![Swan scores near the rim](motion/moon-swan.jpg) | ![Silver Hare in the sight](motion/moon-hare.jpg) |
+
+The Fantasy theme clipped the score off a long headline. Run
+`npm test -- game-screens` to check both layouts. Complete a round and
+check the full streak is visible before pressing Try again.
+After exporting and importing the project, replay cleared the photos and
+kept the session best. A miss cleared the new streak. F returned control
+to the avatar. The aiming view still frames the telescope without the
+avatar's shoulder requested in the brief.
+
+| Before | With headline fitting |
+| --- | --- |
+| ![Result cuts off before the number](motion/moon-results-before.jpg) | ![Result includes the score](motion/moon-results-after.jpg) |
+
 ## Editing geometry
 
 Each generated model records the settings it read and whether it used the
