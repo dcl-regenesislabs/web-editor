@@ -24,6 +24,8 @@ at X ±.21, Y 1.22, Z .41 and outward backs. Omit travel for fixed feet.
 Place a moving prop at the scene root in its neutral pose (e.g. a wheel centered
 on its hub). Clear a player-width strip along the stance path. Use the same
 sample for `f.applyTo(prop)` and `animation.playbackTime`.
+For a view that includes the operator and distant action, give `station.view`
+the extremes of the play area and the bounds of nearby equipment.
 For individual clips call `scene_request` with `{type:"buildModel", avatar:true, name:"Lookout", loop:true, code:"..."}`.
 This creates an animation for the player's existing body and wearables. No entity or model search.
 Use a separate call per clip. Save the returned path before writing playback code.

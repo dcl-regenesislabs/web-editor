@@ -133,6 +133,7 @@ it('shares a reversible control across the generated clip, prop, script and late
   const design = designOf(baked)
   expect(design?.text).toContain('station.sample(value')
   expect(design?.text).toContain('f.applyTo(movingEntity)')
+  expect(design?.text).toContain('station.view(neutralFeet,headingDegrees,field')
   expect(design?.text).not.toContain('pilot.update')
   expect(modelAssignment({ into: 'Board', brief: 'Equipment' }, design).brief).toContain(JSON.stringify(control))
   expect(modelAssignment({ into: 'Counter', brief: 'Furniture' }, design).brief).not.toContain(JSON.stringify(control))

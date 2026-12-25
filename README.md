@@ -503,6 +503,8 @@ cancel, reset and exit. Other active holds stay in force.
 For a separate view, create one `createGameCamera()` from `./runtime/gameCamera`.
 Use `set({ position, rotation, fov })` on entry and `release()` on exit.
 The game plan shares requested `framing` with the environment and controller writers.
+For an operator view, [station.view](docs/MOTION.md#continuous-grips) frames the
+avatar, grips and distant action across the control's range.
 For shoulder aiming, `camera.aimOverShoulder(yaw, pitch)` follows the avatar and
 returns the sight line. [See camera examples](docs/MOTION.md#camera-handoffs).
 The motion controller uses the same 0.4 s entry blend. Set

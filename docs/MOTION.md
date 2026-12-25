@@ -228,7 +228,25 @@ exit, reset or loss of control. Keep input and scoring independent of
 `f.movement`, which is absent without a usable renderer step or after a
 teleport away from the station. Check both ends of the sweep from the side.
 
-Run `npm test -- control.test motion-runtime avatar-animations/bake plan-motion action-checks`
+To show the operator and distant play together, set one view on entry and
+refit when the canvas changes size. Pass the outermost points of the action
+in world metres, including the tops of tall targets. Keep the same points
+when an actor moves. Reserve each HUD edge as a fraction of the canvas.
+
+```ts
+const view = station.view(neutralFeet, headingDegrees, [leftTarget, rightTarget], {
+  insets: { top: .12, bottom: .15 },
+  obstacles: [{ center: housingCenter, radius: .55 }]
+})
+camera.set(view)
+```
+
+The view samples the grip path, head and shoulders. It favors angles with
+clear sight lines past the head and supplied spheres. It cannot detect
+other geometry or guarantee a clear shot in an enclosed space. For an
+overhead view use `fitView`. Release the camera on exit.
+
+Run `npm test -- control.test control-view motion-runtime avatar-animations/bake plan-motion action-checks`
 to check hand and foot positions in exported clips, seek times, planning and release.
 
 ### Moving controls
