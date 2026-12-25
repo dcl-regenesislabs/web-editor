@@ -336,14 +336,6 @@ For a narrowing course, share the mesh’s width function with the controller.
 The rails follow the slope of the edge. A width of zero removes the floor and both
 rails, even when spreading `...road`. Use `road.deck` alone for open sides.
 
-In the editor, two simulated riders started 2.5 m either side of centre at 6 m/s.
-Dots mark their paths every ten steps as the road narrows from 8 m to 2 m.
-Red marks samples outside the deck. Run `npm test -- playable-course`.
-
-| Before | After |
-| --- | --- |
-| ![Both paths leave the road](motion/taper-before.jpg) | ![Both rails redirect the riders](motion/taper-after.jpg) |
-
 ### Fixed overviews
 
 For an arena, board or puzzle, include the extremes of play and the player
@@ -401,68 +393,6 @@ and arena for replay. Run `npm test -- disk-arena arena-motion stroke`.
 ## Replaying the mechanics
 
 Run `npm test -- motion-games playable-course arena motion-runtime shove-runtime`. Each of the [20 trials](../packages/kit/fixtures/motion-lab/games.ts) has a scripted input, a rule for winning and a no-input control. The suite compares outcome, contacts, position and finish tick at 30, 60, 120 and 144 Hz and with 92 ms stalls. It exercises gameplay logic. It does not measure model generation time, visual quality or network latency.
-
-[Marble Run's ball simulation](https://github.com/robtfm/marble-run/blob/26aa2814506848d3eceaa0d4b83eedefb68b1283/src/sim/ball.ts) uses track contacts, moving surfaces and short steps. Its [avatar adapter](https://github.com/robtfm/marble-run/blob/26aa2814506848d3eceaa0d4b83eedefb68b1283/src/avatar.ts) accounts for the upcoming movement interval. The kit keeps a [fixed timestep](https://gafferongames.com/post/fix_your_timestep/) of 1/120 s. It uses [time of impact](https://box2d.org/documentation/md_collision.html) for swept barriers, consuming the remaining travel after each hit up to six contacts per step. A custom sweep without a fraction still corrects just the endpoint. The controller commands the net displacement across the engine frame, including reversals, and corrects drift when the engine reuses a previous command.
-
-## Three generated games
-
-Each started from a new Blank project with one Astra 6.3 prompt. Times cover generation through the final response. These builds predate the new guidance on local solo play, rotating rails and open edges. The tests below used keyboard and HUD input in a muted headless editor. A single player ran the server-backed games. Multiple human players remain untested.
-
-### Platform brawl · 5m 58s
-
-> Make me a chaotic party game where my Decentraland avatar fights three computer rivals on a shrinking floating platform above lava. We can all dodge and shove each other off. Last one standing wins. I want to be able to play again.
-
-Press Fight. Move with WASD, use E to shove and F to dodge. Watch a windup, evade it, then push a rival over the shrinking edge. Check that Play Again returns all four fighters to their starting positions. The unchanged build recorded a win and restarted. A separate solo adaptation also produced a loss to Orchid.
-
-| Countdown | Result |
-| --- | --- |
-| ![Three rivals and the player on the ring](motion/arena-start.jpg) | ![Win and replay controls](motion/arena-finish.jpg) |
-
-### Human pinball · 6m 53s
-
-> Build a human pinball arcade game where my avatar is the ball. Let me actually play the two flippers to stop myself draining, chain bumper combos for a high score and get three lives. Make it feel like a glowing old arcade machine.
-
-Launch with Space. Let the first ball drain to check the life count. Relaunch and tap E and F as the avatar approaches each flipper. The original awarded 100 points on its first hit, but the dark bats were difficult to see. Lighting the bats and thickening the orbit in the test scene made them readable. The revised scene registered a 2× chain and a run reached 700 points. This game wrote its own table solver.
-
-| Generated | After adjusting three models |
-| --- | --- |
-| ![Low contrast flippers on the dark table](motion/pinball-original.jpg) | ![Lit bats and a two-hit chain](motion/pinball-lit.jpg) |
-
-### Marble race · 6m 20s
-
-> Make a marble obstacle race through a floating mountain world. Put my avatar inside a rolling transparent ball and let me steer and jump. I want a long winding course with banked turns, narrow bridges, jumps, moving hazards, shortcuts, pickups and checkpoints. Give me a smooth chase camera and a finish time I can try to beat.
-
-Use W to accelerate, A/D to steer, S to brake and Space to jump. Miss a gap, confirm recovery at the last gate and try the shortcut. The generated main line measures 715 m. The original finished in 1m 08.28s with all four gates, seven pickups and three hits. E reset the course and kept the best time. In a [solo copy](motion/marble-practice.jpg), I made the marble more visible and kept the controller active on the results screen so holding W could no longer send the avatar off the platform.
-
-| Generated course | Server result |
-| --- | --- |
-| ![Glass marble at the start of the first descent](motion/marble-course.jpg) | ![Four checkpoints and a personal best](motion/marble-finish.jpg) |
-
-The original brawl and race both lost server positions while Pulse reported `SceneListenerIpLimitExceeded`. The brawl refused Fight and the race let the player steer with a frozen timer. Closing one idle editor with an embedded scene server and reconnecting the same builds restored both. Confirm a live timer and a checkpoint before assessing the course.
-
-In a separate server build I changed the finish handler to keep writing movement with
-`hold: true`. With W down, the avatar and camera stayed in place for 47 samples over
-3.95 seconds at centimetre precision. Another 2.45 seconds of W left the avatar there.
-E reset the timer and gate count. The previous attempt carried over into this run's time.
-Run `npm test -- prefabs/motion-runtime.test.ts` for the held-input regression.
-
-## Seventeen replays from earlier projects
-
-One guest imported earlier game ZIPs into separate projects and played them sequentially
-on desktop. Each check covered an interaction. These runs measure compatibility and
-include misses, retries and hand-tuned scenes. They do not measure fresh generation quality.
-
-| Games | What happened |
-| --- | --- |
-| Desert Run, Skyline | Missing a jump respawned the player. Holding forward through takeoff reached the next roof in both, earning a stamp and a checkpoint respectively. |
-| Longboard Trail, Frostline | Carving hit 35 km/h on the board. The snowboard cleared two gates and missed the third for a three-second penalty. |
-| Aurora Ice, Tidal Wall | A pirouette and a jump raised shared light to 45%. Surfing registered a gate and a wipeout. |
-| Skipping Stones, Crater Club | Throwing while moving scored a point. A kick broke a rock and started the timer. |
-| Gale Run, Cheese Wheel | A missed jump returned the player to the Hearth. A rolling pin reset the wheel to zero. |
-| Silent Orbit, Ward 17 | Two cores were collected against an oxygen clock. The Recovery chart revealed a time clue. |
-| Tide Garden, Salt Cay, Snowbell | Found a pearl, loaded a fuse and delivered the first gift. |
-| Rainy Noodles | The boiler reached Ready. A late input got a busy message. A full order remains unverified. |
-| Flood Rescue | An experimental export crashed when copying the dog into the player's hand. After the [item display fix](SCENE-GENERATION.md), the same ZIP registered one rescue. |
 
 ## Editing a game
 
@@ -658,67 +588,3 @@ Spread `...water` into the controller options. Use the frame time for the visibl
 ## Verify
 
 Run `npm test -- motion-runtime` from the repository root. The replay checks the same inputs at 30, 60 and 120 Hz and with repeated 92 ms gaps. Separate tests exercise ice, a moving wave, banked slopes, gaps, collisions, camera reversal and cleanup. In Play, also check foot placement, view comfort, release and restart with the actual avatar and level.
-
-## Camera checks in Play
-
-An early road test recorded one 2.89 m camera displacement between updates. The camera now limits yaw and has a test for a reversal across ±180°. In the final keyboard run with a jump, rail contact, landing and slide, the largest step after the first 12 updates was 0.27 m. Scripted snow and road runs peaked at 0.32 m and 0.39 m. These are distances between scene updates. Input timing varied and the initial spike lacked a trace, so its cause remains uncertain.
-
-## Longboard trial
-
-I adapted a copy of Freewheel, keeping its road, board and five avatar clips. The solo time trial omits the pacer and traffic. This checks the controller on an existing course. A fresh generation may choose different mechanics.
-
-| Original race | Time trial |
-| --- | --- |
-| ![The original first bend with a rival and particles](motion/coast-original.jpg) | ![Turning right with two rear wheel marks in the imported scene](motion/coast-skid.jpg) |
-
-The automated rider followed the centre of the 490 m course and requested slides on four bends. It reached the finish with four slide events, zero impacts and zero airborne updates. Peak speed was 68 km/h. The largest measured gap between the player's soles and the intended clearance was 4.9 cm. The [second turn](motion/coast-bend.jpg) shows the view following the road as the deck swings across it.
-
-In a separate keyboard check I exported and reimported the time trial. E starts or restarts, A and D carve, Space with a turn slides, W tucks, S brakes and F dismounts. Coasting through the first turn without steering took the rider to the outside rail and back onto the road. F restored the default camera and idle animation.
-
-Run `npm test -- motion-runtime` to reproduce the bank, slide and rail checks. Before the banking fix a 350-step test reported 104 airborne steps. The same test now stays grounded throughout.
-
-## Surfing trial
-
-> Make a tropical surfing game at sunrise. Let me catch a wave, cut back and duck inside the barrel.
-
-Three fresh Astra 6.3 runs used this same prompt in the muted headless editor. Each time includes planning, generation, repairs and build. Manual playtesting came afterward.
-
-- **5m 02s.** The writer used the clock and implemented steering and camera itself.
-- **7m 53s.** After adding guided velocity and changing the planner handoff, the writer used `createMotionController` with a velocity target, the wave height and movement clips. It still wrote a separate camera. This run also hit geometry limits twice and recovered a failed model request. The run times include that extra work.
-- **4m 53s.** After the offset guidance and smoother stance transitions, the generated game used the shared controller, camera offsets and avatar animations together. The first playthrough missed the barrel. On the second, I cleared both buoys and the barrel. No game code was edited for that run. These three runs cannot isolate the cost of any single change.
-
-I duplicated the second scene and replaced its chase camera with the shared one. The following frames are from Play on the same course. Timing and the HUD vary between runs.
-
-| Generated camera | Shared camera |
-| --- | --- |
-| ![Turning near the first buoy using the generated camera](motion/generated.jpg) | ![Turning near the same buoy using the shared camera](motion/shared.jpg) |
-
-The first tuck lowered the camera by 0.65 m. The wave lip covered the rider’s head at entry. I changed just the offset to lower it 1.1 m and shorten the arm by 0.95 m during the tuck.
-
-| Initial tuck | Lower and closer |
-| --- | --- |
-| ![Wave lip covers the head](motion/shallow.jpg) | ![Rider visible under the wave](motion/lower.jpg) |
-
-Both runs registered the high line, cutback and 3.4 seconds in the barrel for [800 points](motion/score.jpg). Reset returned the player to spawn with ordinary movement and the default view. That was a manual integration check.
-
-### Full-detail replay
-
-I rebuilt the third game's original wave script in a separate guest copy after removing the triangle caps. The exported mesh went from 100,000 to 154,574 triangles. I kept the original game scripts and played through again with the updated runtime and soft particle textures. In this run, E starts the ride, D and A steer through the yellow and red buoys, holding E enters the barrel and F restores the default view. The 4m 53s timing above predates the export change.
-
-| First view | In the barrel | Finish |
-| --- | --- | --- |
-| ![Sunrise at the starting line](motion/lineup.jpg) | ![The player's avatar inside the wave](motion/ride.jpg) | ![Both buoys and the barrel cleared](motion/ride-end.jpg) |
-
-The crest still has some rigid spray shapes and the start of the wave meets the flat water at a visible seam. More geometry alone did little for these issues. A separate experiment with a transparent edge exposed the back of the wave. I left that experiment out.
-
-### Curved models
-
-I reshaped a previously generated van by hand using `loft` with rounded cross-sections, fitted `surface` trim and `smallParts` for repeated fittings. Both images use the same location and camera. This demonstrates the tools. It does not measure automatic adoption by model writers.
-
-| Original · 34,312 triangles | Revised · 17,230 triangles |
-| --- | --- |
-| ![Original van with a flat roof and squared cabin](motion/van-before.jpg) | ![Curved roof and wraparound glass with fitted trim](motion/van-after.jpg) |
-
-A separate [96-palm terrain test](motion/grove.jpg) exported 206,578 triangles in a standard browser build. A higher triangle count can increase draw time and download size. Test on the intended devices.
-
-For a new run, prompt the editor, inspect the generated controller for movement and camera ownership, and use the generated controls. Check that the real avatar turns with the board, ducks under the wave, earns points and dismounts. The course and controls can change on each generation.
