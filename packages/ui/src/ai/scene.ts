@@ -43,7 +43,7 @@ import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
 import { fitModelHeight, fitNewDisplay, hasPlacementScale, modelCollisions, replacementPose, staleAnimator, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
 import { ignoreModelScripts, modelSource } from './model-source'
-import { modelBinding } from './model-design'
+import { clearModelBinding, modelBinding } from './model-design'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
@@ -681,6 +681,9 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   if (sceneDesign) {
     const binding = await modelBinding(rel, name, scriptPath, sourceHash, detail, sceneDesign, designInputs)
     await dataLayerSaveFileBytes(binding.path, binding.bytes)
+  } else {
+    // A different script can produce identical bytes and reuse the bound path.
+    await clearModelBinding(rel)
   }
   if (!mapped) {
     warnings.push('The model or its shared textures will appear after the next scene build.')

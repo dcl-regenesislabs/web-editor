@@ -467,8 +467,10 @@ the untouched starter meadow with a flat floor. Use `world: "existing"` to keep 
 Planning stays read-only. Edits keep the world, script assignments and unchanged
 poses. [Editing a game](docs/MOTION.md#editing-a-game) explains how scripts and
 models share dimensions and rules through `src/scripts/sceneDesign.ts`. Building
-refreshes affected placed models. Review edited or optimized files before
-replacing them. The editor keeps dependency records in `models/src` out of published scenes.
+refreshes affected placed models. Rebuilding a model with a script that no
+longer reads the design removes the link, even if the model looks identical.
+Review edited or optimized files before replacing them. The editor keeps
+dependency records in `models/src` out of published scenes.
 
 For [custom poses](packages/service/skills/game-feel/avatar-motion.md#pose-script),
 the editor suggests reachable hand targets. Use [continuous grips](docs/MOTION.md#continuous-grips)

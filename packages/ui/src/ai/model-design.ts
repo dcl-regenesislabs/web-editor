@@ -1,4 +1,5 @@
 import { isModelScriptPath, modelSlug, object, readSceneDesign, SCENE_DESIGN_PATH } from '@dcl-editor/contract'
+import { dataLayerListFiles, dataLayerRemoveFile } from '../engine/datalayer'
 import { sha256Hex } from '../prefabs/hashes'
 import { designKeys, designValues } from '../three/design-inputs'
 import type { ModelDetail } from '../three/protocol'
@@ -12,6 +13,13 @@ const fingerprint = (design: Design, keys: string[]) => sha256Hex(encoder.encode
 
 function bindingPath(model: string) {
   return 'models/src/' + model.slice('models/'.length, -4) + '.design.json'
+}
+
+export async function clearModelBinding(model: string) {
+  const path = bindingPath(model)
+  if ((await dataLayerListFiles()).includes(path) && !await dataLayerRemoveFile(path)) {
+    throw Error('Could not remove the old design link for ' + model + '.')
+  }
 }
 
 export async function modelBinding(model: string, name: string, script: string, sourceHash: string, detail: ModelDetail | undefined,
