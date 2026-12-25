@@ -116,7 +116,8 @@ export function createMotionController(options: ControllerOptions = {}) {
       }
     }
     const push = info?.externalVelocity
-    if (push && !input.hold) sim.impulse(push)
+    // The first report belongs to the previous controller and can include a spawn correction.
+    if (push && !entering && !input.hold) sim.impulse(push)
     if (input.jump && !heldJump) queuedJump = true
     heldJump = !!input.jump
     const step = info && info.stepTime > 0 ? info.stepTime : undefined

@@ -218,6 +218,14 @@ it('unwinds a bank gradually on takeoff while responding to a jump on the first 
   pilot.stop()
 })
 
+it('discards a pre-spawn push on takeover and keeps the deliberate launch', () => {
+  const pilot = createMotionController({ camera: false, surface: () => undefined, tune: { gravity: 0, drag: 0 } })
+  sdk.info = { externalVelocity: { x: 16.78, y: 13.37, z: 0 } }
+  pilot.impulse({ x: 0, y: 0, z: 4 })
+  expect(pilot.update(1 / 60, {})?.velocity).toEqual({ x: 0, y: 0, z: 4 })
+  pilot.stop()
+})
+
 it('accepts engine collisions and new impulses without pulling the player back through a wall', () => {
   const pilot = createMotionController({ camera: false })
   sdk.time = 1 / 60
