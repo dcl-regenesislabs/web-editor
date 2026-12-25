@@ -470,6 +470,9 @@ for crisp edges and use `world.weatherColor` to tint particles. Set `world.weath
 from 0.05 to 1 for sparse drift through storms (default 0.5). Use `clear` for still air.
 Bevy renders fog by distance when the player has fog enabled. A separate perimeter keeps the player on the terrain.
 Single-scene Bevy realms hide the surrounding landscape for these closed maps.
+Set `world.skyline` to `coast`, `ridges`, `city` or `none` to shape the background
+outside the playable area. New sea edges default to coast. Open exits and drops
+stay clear.
 Use `world.edge: "open"`
 when the game leads onto adjoining land. The same design supplies
 the palette and camera to the art writers. Set `world.sky.clouds.opacity` to 0

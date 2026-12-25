@@ -6,6 +6,7 @@ import { architecture, type Surface } from './district-architecture'
 import { bounded, count, seededRandom, type Point3 } from './model-geometry'
 import { terrainField, type TerrainOptions, type Terrain } from './model-terrain'
 import { plantBorder } from './plant-border'
+import { skyline } from './skyline'
 import { paintGround } from './painted-ground'
 import { gameClearance, groundCover } from './district-cover'
 import { terrainTheme } from './terrain-themes'
@@ -429,7 +430,7 @@ function gamePerimeter({ spec: { width, depth }, route, arrival }: DistrictPlan,
   ])
   const boundary = new T.Mesh(sides, material)
   boundary.name = 'Perimeter_collider'
-  return boundary
+  return { boundary, left, right, near, far }
 }
 
 function ownGround(root: T.Group, plan: DistrictPlan, make: Ground, surface: Surface, looks: Looks) {
@@ -470,7 +471,12 @@ function ownGround(root: T.Group, plan: DistrictPlan, make: Ground, surface: Sur
     if (shade) wash(node, shade)
   })
   root.add(land.group)
-  if (plan.spec.map && plan.spec.map.edge !== 'open') root.add(gamePerimeter(plan, land.group, materials.ground!))
+  if (plan.spec.map && plan.spec.map.edge !== 'open') {
+    const perimeter = gamePerimeter(plan, land.group, materials.ground!)
+    root.add(perimeter.boundary)
+    if (own.skyline && own.skyline !== 'none' && plan.spec.map.edge !== 'drop')
+      root.add(skyline(plan.spec, perimeter, land.heightAt))
+  }
   return {
     trees: trees.map((at) => at.map((n) => Math.round(n * 10) / 10)),
     // the ground beside a sloping path is not at the path's height

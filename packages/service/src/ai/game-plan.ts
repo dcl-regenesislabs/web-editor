@@ -149,6 +149,7 @@ Use "asset" for a standalone item or "edit" for a focused change to existing wor
 Use "plan" for advice or design only. Keep the project read-only.
 Share one palette and direction across model jobs. Use direction.reference for a physical detail from life or a supplied image. Set referenceImage on relevant models.
 Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}, even for one area. Choose the light, weather and terrain for the requested mood. Use #rrggbb. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Tune mistColor, clouds, rim, stars and sun for the atmosphere. Use wear:0 for clean graphics.
+If the camera can see the map edge, choose world.skyline for the setting. Use coast for headlands even on flat water, ridges for hills or city for rooftops.
 Put spawn:[x,z] inside the first area. Aim face:[x,z] for the opening view. Use winding:true for curves. The editor builds the world and places site models automatically. Never order another ground, sky, district or sceneLight for it. The blank card meadow is fresh land.
 Only start work for a build request. For a planning request omit jobs and stop after presenting the design.`
 

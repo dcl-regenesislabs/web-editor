@@ -13,6 +13,11 @@ it('states the island waterline up front and identifies every submerged area in 
   expect(() => gameWorld(plan, design, true)).toThrow(/Shore, Pier to at least 3\.3 m/)
   design.origins[0].height = design.origins[1].height = 3.3
   expect(gameWorld(plan, design, true)?.map.areas).toEqual(design.origins)
+  expect(gameWorld(plan, design, true)?.custom.skyline).toBe('coast')
+  const withSkyline = (skyline: string) => gameWorld({ world: { ...plan.world, skyline } }, design, true)
+  expect(withSkyline('none')?.custom.skyline).toBe('none')
+  expect(withSkyline('city')?.custom.skyline).toBe('city')
+  expect(() => withSkyline('unknown')).toThrow('custom.skyline')
   expect(JSON.stringify(GAME_WORLD)).toContain('3.3 m')
 })
 
