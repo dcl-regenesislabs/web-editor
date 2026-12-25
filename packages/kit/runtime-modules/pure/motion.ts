@@ -151,6 +151,25 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     }
   }
 
+  function groundAt(next: Vec3, time: number, dt: number, velocity?: Vec3) {
+    const support = surface(next.x, next.z, time)
+    if (!support || options.integrate) return support
+    const p = body.position
+    const x = next.x - p.x, z = next.z - p.z
+    const rise = (support.rise ?? 0) * dt + (support.dx ?? 0) * x + (support.dz ?? 0) * z
+    if (Math.abs(support.height - p.y - rise) <= 0.02) return support
+    // Check continuity on steep terrain that supplies only heights.
+    const mid = surface(p.x + x / 2, p.z + z / 2, time - dt / 2)
+    if (mid && Math.abs(mid.height - (p.y + support.height) / 2) <= 0.02) return support
+    if (support.height < p.y) return
+    const here = surface(p.x, p.z, time)
+    if (!here || Math.abs(here.height - p.y) > 0.02 + Math.abs(here.rise ?? 0) * dt) return
+    next.x = p.x
+    next.z = p.z
+    if (velocity) velocity.x = velocity.z = 0
+    return here
+  }
+
   function step(dt: number, input: MotionInput) {
     if (options.integrate) {
       options.integrate(body, input, dt, event => contacts.push(event))
@@ -290,8 +309,8 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
       }
     }
 
-    const support = surface(next.x, next.z, body.time)
     const wasGrounded = !!floor && !jump
+    const support = wasGrounded ? groundAt(next, body.time, dt, v) : surface(next.x, next.z, body.time)
     body.grounded = false
     if (support) {
       let surfaceSpeed = (support.rise ?? 0) + v.x * (support.dx ?? 0) + v.z * (support.dz ?? 0)
@@ -326,7 +345,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
   function sample(remainder = 0) {
     const { position: p, velocity: v, heading, lean, grounded, time } = body
     const position = { x: p.x + v.x * remainder, y: p.y + v.y * remainder, z: p.z + v.z * remainder }
-    const support = grounded ? surface(position.x, position.z, time + remainder) : undefined
+    const support = grounded ? groundAt(position, time + remainder, remainder) : undefined
     if (support && !options.integrate) position.y = support.height
     const sin = Math.sin(heading * rad), cos = Math.cos(heading * rad)
     const dx = support?.dx ?? 0, dz = support?.dz ?? 0

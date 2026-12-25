@@ -76,6 +76,25 @@ it('keeps a sideways push sideways and normalizes diagonal input', () => {
   expect(sim.body.velocity.z).toBeCloseTo(-sim.body.velocity.x)
 })
 
+it('blocks a ledge in both the predicted frame and the physics step', () => {
+  const sim = createSurfaceMotion({ surface: (_x, z) => ({ height: z < 1 ? 0 : 4 }) })
+  sim.reset({ ...origin, z: .99 }, 0, { ...origin, z: 2 })
+  expect(sim.sample(.006).position.y).toBe(0)
+  sim.step(dt, {})
+  expect(sim.body.position.z).toBeLessThan(1)
+  expect(sim.body.position.y).toBe(0)
+  expect(sim.body.grounded).toBe(true)
+})
+
+it('follows a continuous height-only slope on a rising platform', () => {
+  const sim = createSurfaceMotion({ surface: (_x, z, t) => ({ height: 2 * z + 3 * t, rise: 3 }), tune })
+  sim.reset(origin, 0, { ...origin, z: 6 })
+  expect(sim.sample(dt / 2).position.y).toBeCloseTo(15 * dt / 2)
+  sim.step(dt, {})
+  expect(sim.body.position.y).toBeCloseTo(15 * dt)
+  expect(sim.body.grounded).toBe(true)
+})
+
 it('cannot pull a falling player back on top from below the platform', () => {
   const sim = createSurfaceMotion({ surface: x => x > 0 ? { height: 2 } : undefined })
   sim.reset({ ...origin, x: -0.01 }, 90, { ...origin, x: 5 })
