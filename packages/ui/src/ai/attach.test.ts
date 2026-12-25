@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { refreshWrittenScript } from './attach'
 
-const { snapshot, setValue, scene, restartScene, writesBy } = vi.hoisted(() => {
+const { snapshot, setValue, scene, stopPlay, writesBy } = vi.hoisted(() => {
   const snapshot: Record<string, Record<string, unknown>> = {}
   const scene = { snapshot, activeEntity: null, frozen: true }
   const writesBy: string[] = []
@@ -9,10 +9,10 @@ const { snapshot, setValue, scene, restartScene, writesBy } = vi.hoisted(() => {
     writesBy.push(scene.frozen ? 'edit mode' : 'playing')
     snapshot[id][component] = JSON.parse(json)
   })
-  const restartScene = vi.fn(async () => {
+  const stopPlay = vi.fn(async () => {
     scene.frozen = true
   })
-  return { snapshot, setValue, scene, restartScene, writesBy }
+  return { snapshot, setValue, scene, stopPlay, writesBy }
 })
 vi.mock('@scene/state', () => ({
   state: scene,
@@ -22,7 +22,7 @@ vi.mock('@scene/state', () => ({
 vi.mock('@scene/custom-components', () => ({ entityName: () => 'Tower HUD', NAME_COMPONENT: 'core::Name' }))
 vi.mock('../actions/components', () => ({ uiSetComponentValue: setValue, uiAddComponent: vi.fn() }))
 vi.mock('../engine/datalayer', () => ({ dataLayerReadFile: vi.fn() }))
-vi.mock('../boot/boot', () => ({ restartScene }))
+vi.mock('./playtest', () => ({ stopPlay }))
 vi.mock('../core/autosave', () => ({ asAssistant: <T>(work: () => Promise<T>) => work() }))
 
 const PATH = 'src/scripts/TowerHud.tsx'
@@ -58,7 +58,7 @@ describe('refreshWrittenScript', () => {
     scene.frozen = false
     writesBy.length = 0
     await refreshWrittenScript(PATH, source(`public courseId: string = 'tower', public laps: number = 3`))
-    expect(restartScene).toHaveBeenCalledOnce()
+    expect(stopPlay).toHaveBeenCalledOnce()
     expect(writesBy.length).toBeGreaterThan(0)
     expect(writesBy).not.toContain('playing')
     expect(Object.keys(paramsOf('550'))).toEqual(['courseId', 'laps'])

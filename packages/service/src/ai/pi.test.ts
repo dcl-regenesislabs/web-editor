@@ -992,6 +992,7 @@ it('waits for real avatar clips before dispatch and restores paths without the p
   expect(turn.moduleBriefs).toHaveLength(1)
   expect(turn.moduleBriefs[0]).toContain(path)
   expect(turn.moduleBriefs[0]).toContain('AvatarMovement.createOrReplace(engine.PlayerEntity')
+  expect(turn.moduleBriefs[0]).toContain('clock.advance(dt, simulate)')
   expect(turn.moduleBriefs[0]).toContain('...rideFrame(heading, downhill, bank)')
   expect(turn.moduleBriefs[0]).toContain('mountGear(visual, localOffset)')
   expect(turn.moduleBriefs[0]).toContain('ride.ts')
@@ -1139,7 +1140,7 @@ it('holds the writers when an obstacle course can ship without a planned decisio
   const course = {
     ...old, game: 'Collect three tokens and reach the arch', loop: 'Jump the same gap and sweeper each time',
     footprint: { width: 64, depth: 64 },
-    bindings: { owner: 'local', targets: ['Gate'], actions: [{ id: 'pass', target: 'Gate', via: 'Rules', input: 'run', result: 'finish', avatar: 'native' }] },
+    bindings: { owner: 'local', targets: ['Gate'], actions: [{ id: 'pass', target: 'Gate', via: 'Rules', input: 'run', result: 'finish', avatar: 'walk' }] },
     modules: { contract: 'Use Gate', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] },
     defer: { models: 'Use existing objects' }
   }

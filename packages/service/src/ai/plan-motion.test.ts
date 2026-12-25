@@ -9,9 +9,47 @@ const clip = { action: 'slice', name: 'Slice', playback: 'emote', ref: 'editor:c
 const build = { game: 'Prep game', firstTenSeconds: 'reach board', loop: 'prepare vegetables', feedback: 'crunch', session: 'round', content: 'orders', screen: 'score', footprint: { width: 32, depth: 32 }, modules: {}, place: 'counter', look: 'wood', bindings: { actions: [prep] } }
 const script = { ...build, bindings: { actions: [{ ...prep, via: 'Prep', avatar: 'clip' }] } }
 
-it('requires a decision on every build action before dispatch without changing planning-only drafts', () => {
+it('defaults physical actions to the player across games, with or without equipment or a course', () => {
+  const actions = ['balance', 'throw', 'pick'].map(id => ({
+    id, via: 'Controller', target: 'Zone', input: 'play', result: 'points',
+    contact: 'contact at impact', motion: id, feedback: 'sound', cancel: 'release'
+  }))
+  const bindings = { actions, targets: ['Board', 'Zone'] }
+  const jobs = actions.map(({ id }, i) => ({ action: id, name: id, playback: i === 0 ? 'movement' : 'emote',
+    ...(i === 1 ? { upperBody: true } : {}), loop: i === 0, code: 'pose(0,{});pose(1,{})' }))
+  for (const { id } of actions) {
+    expect(() => checkMotions({ bindings, avatarMotions: jobs.filter(m => m.action !== id) }, true)).toThrow(id + ' needs avatarMotions')
+  }
+  const plan = checkMotions({ ...build, bindings, avatarMotions: jobs }, true)
+  expect(plan.bindings).toMatchObject({ actions: actions.map(({ id }) => ({ id, avatar: 'clip' })) })
+  expect(actions[0]).not.toHaveProperty('avatar')
+  const equipped = { ...bindings, actions: [{ ...actions[0], tool: 'Board' }, ...actions.slice(1)] }
+  const saved = jobs.map(({ action, playback }) => ({ action, playback, path: action + '_emote.glb' }))
+  const design = designOf({ ...checkMotions({ ...plan, bindings: equipped }, true), avatarClips: saved })!
+  const brief = (into: string) => modelAssignment({ into, brief: 'Game' }, design).brief
+  expect(brief('Board')).toContain('equipment alone')
+  expect(brief('Board')).toContain('contact at impact')
+  expect(brief('Rival')).not.toContain('equipment alone')
+})
+
+it('rejects the stand-in rider plan and a prop-only pickup in a new game', () => {
+  const race = ['carve', 'tuck', 'slide'].map(id => ({ id, target: 'Reef', via: 'Coast', avatar: 'native', clip: id }))
+  expect(() => checkMotions({ ...build, bindings: { actions: race } }, true)).toThrow('carve')
+  const action = { id: 'take', target: 'Rock', via: 'Controller', clip: 'Lift' }
+  expect(() => checkMotions({ bindings: { actions: [action] } }, true)).toThrow('take needs avatarMotions')
+  for (const avatar of ['walk', 'ui', 'world']) {
+    const check = (fields: Record<string, unknown>) => checkMotions({ bindings: { actions: [{ id: 'x', avatar, ...fields }] } }, true)
+    expect(() => check({})).not.toThrow()
+    expect(() => check({ contact: 'wrist' })).toThrow('physical')
+    expect(() => check({ tool: 'Rock' })).toThrow('physical')
+  }
+  expect(() => checkMotions({ bindings: { actions: race }, revise: 'v1' })).not.toThrow()
+  expect(() => checkMotions({ bindings: { actions: [action] } })).not.toThrow()
+})
+
+it('checks player actions before dispatch without changing planning-only drafts', () => {
   const plan = (fields: Record<string, unknown>) => ({ ...build, bindings: { actions: [{ ...prep, ...fields }] } })
-  expect(() => checkMotions(plan({ avatar: undefined }))).toThrow('explicit avatar')
+  expect(() => checkMotions(plan({ avatar: undefined }))).toThrow('avatarMotions')
   expect(() => checkMotions(plan({ avatar: 'native', tool: 'Knife' }))).toThrow('physical work')
   expect(() => checkMotions(plan({ cancel: undefined }))).toThrow('cancel')
   expect(() => checkMotions(plan({ via: 'Rules' }))).toThrow('work-station')
@@ -22,7 +60,7 @@ it('requires a decision on every build action before dispatch without changing p
   expect(() => checkMotions({ bindings: { actions: [prep] } })).not.toThrow()
   expect(() => checkMotions({ ...build, bindings: { actions: [{ id: 'boil', avatar: 'native' }] } })).not.toThrow()
   const other = { ...prep, id: 'dice', avatar: undefined }
-  expect(() => checkMotions({ ...build, bindings: { actions: [prep, other] } })).toThrow('dice needs an explicit avatar')
+  expect(() => checkMotions({ ...build, bindings: { actions: [prep, other] } })).toThrow('dice needs avatarMotions')
   expect(() => checkMotions({ ...build, bindings: { actions: [prep, { ...other, avatar: 'stir' }] } })).toThrow('different built-in')
 })
 

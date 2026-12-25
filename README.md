@@ -101,6 +101,10 @@ again* if you'd rather it didn't). ⌘Z brings back a deleted entity, or a
 component you removed from the inspector. Press **?** in the editor for the full
 cheatsheet.
 
+In either editor mode, you can ask the assistant for changes during Play.
+When an edit or build needs the saved scene, the editor ends the current run
+automatically. Press **Play** again to try the changes from the start.
+
 In Simple mode, Play moves the **Edit / Play** switch and the assistant button
 to the bottom right. Hide the chat to see the whole game. Choose **Edit** or
 press **F5** to return.
@@ -221,6 +225,12 @@ Simple mode shows the authored arrival when a scene opens or its starting view c
 Play starts there again. Advanced mode keeps your editing camera.
 Describe the mood, materials and silhouettes you want, or attach a reference image.
 The first models can share a palette and art direction that carry over to later edits.
+The design can include a physical reference, such as how ribs join the hull of a ship,
+and specify matching finishes and texture scale across the scene.
+For physical actions the assistant plans movement or gestures for your own
+Decentraland avatar, so your wearables can stay visible. Equipment is modeled
+separately. Games with a continuous track can share distances, slopes and
+turns between the road, the players and the camera.
 If the assistant asks you to reload an older tab, reopen the editor before building custom terrain.
 It checks the build and scene in edit mode. Play and phone previews stay under your control.
 Parcel changes load the new preview during the same turn, so it can keep building.
@@ -259,6 +269,10 @@ photo-scanned materials (stone, brick, wood, metal, grass, snow and white oak; C
 Color, normal and packed roughness/metalness maps are stored once in `models/materials/`
 as `T_<Name>_D.jpg`, `T_<Name>_N.jpg` and `T_<Name>_RM.png`. Each surface uses three shared textures;
 `finish:false` omits the finish map, and `relief:false` omits the normal map.
+When you publish a World, generated models can also share identical embedded PNG or JPEG
+maps in `models/materials/`. The editor checks for exact matches and keeps small swatches
+inline. It leaves the editable models, Play and exported project ZIP unchanged. The publish
+size estimate includes the shared files. Ignore rules in `.dclignore` still apply.
 The assistant reports the scene’s placed textures after generating or replacing a model. A previous
 model counts while another entity still uses it. Exceeding the scene recommendation is a warning.
 Material warnings recommend reusing model files; identical colors in separate exports still count separately.
@@ -266,7 +280,9 @@ Budget counts do not establish runtime performance. Custom models default to bel
 while following an explicitly requested art style. Reusable helpers build branched trees, shaped foliage,
 irregular rocks, curved parts and turned profiles with less modeling code. Tubes take one radius for a
 uniform pipe or one per path point for a taper. Curved parts keep their
-directional texture mapping, including when authored UVs are merged. Each build returns two opposing low
+directional texture mapping, including when authored UVs are merged. Procedural wood on box
+parts follows the long edge. Separate boards can show different grain while sharing a material.
+Each build returns two opposing low
 views and a 55° elevated view of the exported model for the assistant
 to inspect, plus its build time and file size; it is instructed to check placement and lighting in the scene. If studio
 preview is unavailable, the saved model remains usable and the assistant is told to inspect it in the scene.
@@ -281,9 +297,13 @@ material scale and both realistic and stylized art. Usual model budgets (8,000 t
 four custom textures) produce warnings. The default browser build accepts up to 100,000 triangles,
 16 materials, 16 custom textures, 1024 px per texture side and 20 MiB per GLB.
 
-When a model exceeds the material limit, the editor can combine compatible solid
-paints into one palette texture. Different colors of the same textured finish
-share their surface maps. When a default export exceeds the triangle limit,
+The editor can combine compatible solid paints into one small palette texture
+to meet the material limit or merge static parts into fewer draw calls.
+When repeated parts have several solid paints, the editor can group their
+faces by paint while keeping shared vertices intact.
+Different tints of the same textured finish share surface maps. Stone and wood
+boxes sample different patches at one tile per metre, even across different sizes.
+When a default export exceeds the triangle limit,
 the editor tries to reduce static meshes and rigid animated parts locally.
 It preserves collision meshes and checks that moving clips still move.
 Both detail levels can resize compatible embedded textures and keep the
@@ -421,7 +441,9 @@ source records the seed used for that layout.
 For new outdoor games, `plan_game.world` builds terrain, paths, a custom sky,
 lighting, weather and spawn on untouched starter land. It uses the game's footprint,
 area heights and routes, including forks and loops. Painted paths blend into the
-ground and small props grow in groups along the route. Set `world.wear` to 0
+ground. Slopes pick up the chosen rock color, and the ground darkens in hollows
+and around planned tree sites. Small props cluster along routes and under taller
+scenery. Low, wide pieces follow the slope where there’s room. Set `world.wear` to 0
 for crisp edges and use `world.weatherColor` to tint particles. Set `world.weatherIntensity`
 from 0.05 to 1 for sparse drift through storms (default 0.5). Use `clear` for still air.
 Bevy renders fog by distance when the player has fog enabled. A separate perimeter keeps the player on the terrain.
@@ -483,15 +505,21 @@ player for the opening third-person camera. For a varied skyline, put two
 `site: "trees"` models with different shapes in the same plan. They share
 the available spots and triangle budget. Mark hand-placed
 scenery with `surroundings: true` or explain existing coverage in `defer.surroundings`.
-New game plans choose how the player moves for each action. Work Station and
-Resource Node can play bundled motions. For other physical actions the editor
-imports a matching catalog clip or [builds a custom pose](docs/EMOTES.md)
-on the player's rig in the browser. Writers receive the actual clip paths,
-equipment contacts and feedback cues. Edits reuse resolved clips for unchanged
-action IDs. A new clip action requires a full plan with `avatarMotions`.
+When building a game, each action in `bindings.actions` defaults to an
+animation on the player. Work Station and Resource Node can play bundled
+motions. For other physical actions the editor imports a matching catalog
+clip or [builds a custom pose](docs/EMOTES.md) on the player's rig.
+Controllers can use `createMovementClock()` from `./runtime/ride` to step
+custom movement using the time reported by the engine.
+Use `avatar: "walk"` for standard travel, `"ui"` for menu commands and
+`"world"` for automatic events. Writers receive the clip paths, equipment
+contacts and feedback cues. Edits reuse resolved clips for unchanged action
+IDs. A new clip action requires a full plan with `avatarMotions`.
 Static checks look for playback, permissions and cleanup, including the clip
-assigned to the player and release of `AvatarMovement`. They cannot verify
-that a controller runs or that the avatar touches a moving prop.
+assigned to the player and release of `AvatarMovement`. The assistant also
+checks edited scripts for incorrectly capitalized calls on common named
+SDK math imports. These checks cannot verify that a controller runs or that
+the avatar touches a moving prop. See [how we evaluate gameplay](docs/GAMEPLAY-QUALITY.md).
 On mobile, actions and Work Stations can stop a loop even when Godot
 omits the emote reply. Moving poses still depend on Bevy’s `AvatarMovement`.
 The assistant designs the world before choosing its footprint. Area distances and

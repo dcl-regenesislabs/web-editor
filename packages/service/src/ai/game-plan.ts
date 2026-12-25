@@ -7,9 +7,26 @@ import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
 import { createHash } from 'node:crypto'
 import { BINDINGS, bindingIssue, balanceNote, type Bindings } from './design-bindings.ts'
 
+function courseBrief(course: unknown, model = false): string {
+  if (!object(course) || !Array.isArray(course.points)) return ''
+  const api = model ? 'addons.makeCourse' : 'makeCourse'
+  const usage = model
+    ? 'Build the surface, edges and scenery from these samples, subtracting this model’s placement from world positions. Keep vehicles and riders in their own local frame, facing +Z.'
+    : 'Import { makeCourse } from "./runtime/pure/course". Share one course across simulation, traffic, chase camera and HUD. ' +
+      'For coasting integrate 9.81*grade against rolling resistance, drag proportional to speed squared (lower in a tuck) and braking. ' +
+      'Use speed squared times bend for outward drift. Reward skilled lines. Match board pitch and wheel contact to the surface, ' +
+      'show rider weight transfer, slip and recovery. Give hard impacts a distinct consequence and safe re-entry.'
+  return '\nShared course in world metres, full width ' + course.width + '. ' +
+    'Build once with const track=' + api + '(' + JSON.stringify(course.points) + '). ' +
+    'track.length in metres. track.at(distanceMetres, rightMetres=0) returns {x,y,z,heading,downhill,bank,grade,bend}. ' +
+    'Angles in degrees from +Z, positive right, nose down, right edge down. grade is downhill gravity fraction, bend is signed radians/m (+right). ' + usage
+}
+
 export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
   spec: T, design?: Pick<RecordedDesign, 'source' | 'revision'>
 ): T {
+  const course = courseBrief(design?.source?.course, true)
+  if (course) spec = { ...spec, brief: spec.brief + course }
   const models = design?.source?.models
   if (Array.isArray(models) && models.some(m => object(m) && m.into === spec.into && m.surroundings === true)) {
     spec = { ...spec, brief: spec.brief + '\nFrame the play space with overlapping silhouettes at different depths. Preserve negative space around the action. Use simple profiles and grouped variation for distant repeats.' }
@@ -21,7 +38,8 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
   const race = bindings.race
   const upgradedWork = object(race) && object(race.upgrade) && race.upgrade.grants === spec.into ? race.work : undefined
   const actions = bindings.actions.filter(object).filter(a =>
-    a.target === target || a.target === spec.into || a.tool === spec.into || (upgradedWork !== undefined && upgradedWork === a.id))
+    a.target === target || a.target === spec.into || a.tool === spec.into || a.tool === target ||
+    (upgradedWork !== undefined && upgradedWork === a.id))
   if (!actions.length) return spec
   const clips = actions.flatMap(a => (a.target === target || a.target === spec.into) && typeof a.clip === 'string' ? [a.clip] : [])
   const use = actions.map(({ id, target, tool, avatar, motion, contact, feedback, clip }) =>
@@ -29,9 +47,9 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
   const play = design?.source?.playthrough
   const cue = object(play) && actions.some(a => a.id === play.action) ? '\nMake this decision readable: ' + String(play.change) : ''
   const avatar = design?.source?.avatarClips
-  const equipment = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a =>
-    a.id === c.action && (a.tool === spec.into || a.id === upgradedWork)))
-    ? '\nThe player wears their own avatar. Model the equipment alone without a body or rider.' : ''
+  const tool = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a =>
+    a.id === c.action && (a.tool === spec.into || a.tool === target || a.id === upgradedWork)))
+  const equipment = tool ? '\nModel the equipment alone without a body. Match the player avatar’s contact points.' : ''
   const brief = spec.brief + equipment + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
   return {
     ...spec, brief, ...(placement ? { placePrefab: placement } : {}),
@@ -77,6 +95,10 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   place: section('How the environment transforms play from the opening view to the payoff. Include camera and scale.'),
   screen: section(SECTIONS.screen),
   bindings: BINDINGS,
+  course: Type.Optional(Type.Object({
+    width: positive,
+    points: Type.Array(Type.Array(Type.Number(), { minItems: 3, maxItems: 4 }), { minItems: 2, maxItems: 48 })
+  }, { description: 'For continuous race or ride tracks. Full width in metres and ordered world [x,y,z,bankDegrees?] points (+bank lowers right edge). Include runout, vary turn radius and grade, allow for width. Shared smooth distance sampler supplied to writers.' })),
   avatarMotions,
   assumptions: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
   revise: Type.Optional(Type.String({ description: 'Revision from the receipt. Supply only changed fields. Lists replace in full. No jobs.' })),
@@ -110,18 +132,17 @@ const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look an
   'Resolve avatarMotion.blockers after build. Check clip paths, permissions and action bindings in code. ' +
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
-export const VEHICLE_CAMERA_RULE = 'If a chase camera leaves the avatar behind, place the avatar outside the full course, facing the vehicle. Allow launch from there and restore camera and input on exit or failure.'
+export const PLAYER_RULE = 'The player is always their own Decentraland avatar with wearables. Never park, hide or replace them with a model. For follow cameras use the same motion sample as the avatar, damp the view and reset smoothing on teleport. Restore camera and input on exit, reset or failure.'
 
 export const GAME_PLAN_RULE = `Interpret the whole creator request in its language, with the conversation, images and project. Set intent once on the first tool call of each creator message, including a read. Keep it through retries and follow-ups.
 Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design.
+Physical actions default to the player's avatar. Read game-feel/avatar-motion.md for avatarMotions, including implied actions like picking up a prop. Share contact points with equipment and controller writers. ${PLAYER_RULE}
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
 Use "plan" for advice or design only. Keep the project read-only.
-For a new visual theme set palette and direction here so parallel writers share exact colors, proportions, finish and a recurring motif. Vary the silhouettes and the way that motif appears across pieces. Put the most detail where the player acts. When the creator attaches references, set referenceImage on each relevant model.
-Design the whole setting in world in the same plan as gameplay, look, models and modules. Every fresh outdoor game, including a one-area game, needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}. Use #rrggbb colors from the same palette as the figures and props. Choose the air, light, landforms and weather for the requested mood. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Use mistColor for colored air, sky.clouds for cloud tint and motion (opacity:0 clears them), sky.rim for a horizon glow, stars at night and sun:{color,intensity,visible} to tint or soften direct light. Let exploration include hidden destinations.
-Put spawn:[x,z] within the first area. Set face:[x,z] to a point that frames the opening view. ${VEHICLE_CAMERA_RULE} Supply paths between named areas for forks and loops. Use winding:true for curves. Use site:"trees" for tall silhouettes and one site:"cover" for small, place-specific traces along the route. Echo what happened here with different variants for the first few areas. Leave deliberate empty spaces. Put exact story beats at coordinates with surroundings:true. Choose weather (petals, motes, embers, leaves, rain, snow, blowing dust or rising bubbles) with weatherColor and weatherIntensity (.1 sparse, .5 ordinary, 1 storm) to match the air and motion. Use clear for still air. Set wear:0 for clean graphics. The editor builds this world and places site models automatically. Never order another ground, sky, district or sceneLight for it.
-Use world:"existing" to preserve authored land and world:"interior" only for enclosed play. A new fitted interior starts with a flat floor at y=0. Design the visible floor just above it, the room lighting and what appears through openings. The blank card meadow is fresh land.
-For a small change inspect the existing scene and revise only affected decisions. Preserve everything else.
+Share one palette and direction across model jobs. Use direction.reference for a physical detail from life or a supplied image. Set referenceImage on relevant models.
+Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}, even for one area. Choose the light, weather and terrain for the requested mood. Use #rrggbb. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Tune mistColor, clouds, rim, stars and sun for the atmosphere. Use wear:0 for clean graphics.
+Put spawn:[x,z] inside the first area. Aim face:[x,z] for the opening view. Use winding:true for curves. The editor builds the world and places site models automatically. Never order another ground, sky, district or sceneLight for it. The blank card meadow is fresh land.
 Only start work for a build request. For a planning request omit jobs and stop after presenting the design.`
 
 interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
@@ -140,9 +161,10 @@ const AREAS_HEADING = 'AREAS, in route order:'
 const AREAS_RECORDED = '\nUse the same area names, positions and heights for art and gameplay.'
 
 export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = false): string {
+  const course = courseBrief(design?.source?.course)
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
   const clips = design?.source?.avatarClips
-  const motion = Array.isArray(clips) ? '\nPlayer avatar clips supplied to writers: ' + JSON.stringify(clips) : ''
+  const motion = course + (Array.isArray(clips) ? '\nPlayer avatar clips supplied to writers: ' + JSON.stringify(clips) : '')
   const bindings = design?.source?.bindings
   const prefab = object(bindings) && Array.isArray(bindings.actions) && bindings.actions.some(a =>
     object(a) && ['chop', 'stir', 'mine'].includes(String(a.avatar)))
@@ -189,9 +211,14 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   if (Array.isArray(plan.avatarClips)) {
     sections.push('PLAYER AVATAR. Use the exact paths for these actions. ' + JSON.stringify(plan.avatarClips))
     if (plan.avatarClips.some(c => object(c) && c.playback === 'movement')) {
-      sections.push('For movement the local controller updates AvatarMovement.createOrReplace(engine.PlayerEntity, ' +
+      sections.push('For custom movement use createMovementClock(), rideFrame and optional mountGear from ./runtime/ride. ' +
+        'Create one clock per local controller. Once per update call const frame = clock.advance(dt, simulate) with dt in seconds. ' +
+        'Step physics only in simulate(seconds), queue edge inputs until consumed and emit contacts with position and strength once. ' +
+        'For free motion sample position + velocity * frame.remainder between steps. Respect contact limits. Drive pose, camera, sound and effects from the same sample and contacts. ' +
+        'On frame.discontinuity resync to the player. Reset the clock and camera on restart. ' +
+        'Once per update write AvatarMovement.createOrReplace(engine.PlayerEntity, ' +
         '{velocity, ...rideFrame(heading, downhill, bank), groundDirection:{x:0,y:-1,z:0}, animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) ' +
-        'each tick. Supply gravity and state changes. Use ./runtime/ride. Heading = atan2(vx,vz) in degrees (+X right), ' +
+        'Align on entry. Limit velocity corrections and respect collisions. Supply gravity. Heading = atan2(vx,vz) in degrees (+X right), ' +
         'retain facing at rest. Positive downhill pitches the nose down and positive bank leans right. ' +
         'For rigid gear underfoot call mountGear(visual, localOffset) once on entry. Match the support surface to ' +
         'the planted soles. Never move or rotate the gear separately. Call the returned cleanup on dismount. ' +
@@ -207,6 +234,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   }
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   let place = plan.place
+  if (plan.course !== undefined) sections.push(courseBrief(plan.course))
   if (plan.world !== undefined) sections.push('WORLD. ' + JSON.stringify(plan.world))
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
@@ -293,6 +321,14 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
   const outside = (x: number, z: number, r = 0) =>
     size && (x - r < 0 || z - r < 0 || x + r > size.width || z + r > size.depth)
   const ceiling = size ? buildLimit(size) : Infinity
+  if (object(plan.course) && Array.isArray(plan.course.points)) {
+    const points = plan.course.points as number[][]
+    for (const [i, [x, y, z]] of points.entries()) {
+      if (outside(x, z) || y < 0 || y > ceiling) throw Error('Course point ' + (i + 1) + ' is outside the planned build volume.')
+      const prev = points[i - 1]
+      if (prev && Math.hypot(x - prev[0], z - prev[2]) < 0.001) throw Error('Course points need horizontal separation.')
+    }
+  }
   const distances: string[] = []
   let farthest = 0
   let metres = 0

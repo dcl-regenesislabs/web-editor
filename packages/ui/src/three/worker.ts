@@ -16,6 +16,7 @@ import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh
 import { modelVertexLimit, type ModelDetail, type ThreeReply, type ThreeRequest } from './protocol'
 import { scriptError } from './script-error'
 import { runScript } from './run-script'
+import { makeCourse } from '../../../kit/runtime-modules/pure/course'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
 import { libraryProjection, externalizeLibraryImages, grainUVs } from './library-glb'
@@ -156,7 +157,7 @@ function note(...values: unknown[]): void {
 let ground: DistrictSurfaces | undefined
 
 const addons = {
-  note, craft,
+  note, craft, makeCourse,
   architecture: (input: unknown) => architecture(input, libraryMaterial),
   district: (root: THREE.Group, clips: unknown[], input: unknown, layer: DistrictLayer, looks?: Looks): ReturnType<typeof generateDistrict> =>
     generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial, looks, custom => { ground = districtSurfaces(custom) }),

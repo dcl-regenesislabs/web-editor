@@ -86,7 +86,7 @@ export function siteModels(models: SitedModel[], sites: DistrictSites | undefine
         at: [0, 0, 0], collisions: 'none', triangles,
         cover: { spec: sites.spec, seed: peers.indexOf(model), triangles },
         brief: `${model.brief}\nDeclare const variants = [...] at script scope. Make 2 to 6 distinct clumps, each a THREE.Group standing on y=0 at its own origin, 0.5 to 1.2 m across. ` +
-          'Vary silhouette, height and accents. Use about 15 to 50 triangles per clump and share up to 3 materials. ' +
+          'Vary silhouette, height and accents. Give each clump a base that reaches slightly below ground on slopes. Use about 15 to 50 triangles per clump and share up to 3 materials. ' +
           (areas ? `Echo local details in this order: ${JSON.stringify(areas)}. Each area favors its matching variant, but they mix. Face the interesting side toward -Z. ` : '') +
           'The editor appends the scatter call and places them around paths and buildings. Leave root empty. Do not call strew or return.'
       }

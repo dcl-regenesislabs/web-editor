@@ -9,7 +9,6 @@ import { dataLayerListFiles } from '../engine/datalayer'
 import { log } from '../log'
 import { hostV1, previewServerLogReader } from '../engine/hosted'
 import { withActiveViewport } from '../engine/viewport-activity'
-import { entryMode } from '../features/editor/entry-mode'
 import { errorLines, isServerError } from '../features/editor/log-roles'
 import { worldTransformOf } from '@scene/world-pos'
 import { bounded, gameView, holds, mergeRequests, parseProbe, statePath, stateChanges, type ProbeAnswer, type ProbeRequest, type StateCondition } from './game-probe'
@@ -451,8 +450,7 @@ export function stopPlay(): Promise<void> {
   return playChange(async () => {
     forget()
     await usePlatform('desktop')
-    // in Simple mode the creator's own game ends as their Stop ends it: their editing camera back, the scene server restarted
-    await (entryMode() && playback.by === 'creator' && !state.frozen ? uiStop('assistant') : restartScene())
+    await (playback.by === 'creator' && !state.frozen ? uiStop('assistant') : restartScene())
   })
 }
 

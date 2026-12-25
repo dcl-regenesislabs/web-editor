@@ -129,8 +129,6 @@ async function waitForFreshBuild(): Promise<void> {
   state.saveStatus = ''
 }
 
-// Who pressed Play last. In Simple mode the assistant takes the scene back from a creator's game when it has to
-// edit (ai/edit-mode.ts), while its own playtest is its own to stop.
 export type PlayedBy = 'creator' | 'assistant'
 export const playback = reactive<{ by: PlayedBy | null }>({ by: null })
 

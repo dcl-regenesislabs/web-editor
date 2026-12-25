@@ -281,7 +281,7 @@ describe('assistant playtesting', () => {
     expect(mock.command).not.toHaveBeenCalled()
   })
 
-  it('ends a game the creator started as their own Stop does in Simple mode, and any other by a restart', async () => {
+  it('restores the creator camera and restarts the server in either mode', async () => {
     onTestFinished(() => { mock.playback.by = null; mock.simple = true })
     mock.playback.by = 'creator'
     await stopPlay()
@@ -295,8 +295,8 @@ describe('assistant playtesting', () => {
     mock.playback.by = 'creator'
     mock.simple = false
     await stopPlay()
-    expect(mock.stop).toHaveBeenCalledTimes(1)
-    expect(mock.restart).toHaveBeenCalledTimes(2)
+    expect(mock.stop).toHaveBeenCalledTimes(2)
+    expect(mock.restart).toHaveBeenCalledTimes(1)
   })
 
   it('plays as on a phone until stopped, and a turn never leaves the creator on one', async () => {

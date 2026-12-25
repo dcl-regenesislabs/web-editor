@@ -12,7 +12,26 @@ function booleanLiteral(node: ts.Node) {
 
 type MotionRefs = Record<'starts' | 'stops' | 'paths' | 'identifiers', Set<string>>
 
+function hidesAllAvatars(call: ts.CallExpression): boolean {
+  const fn = call.expression
+  if (!ts.isPropertyAccessExpression(fn) || !ts.isIdentifier(fn.expression) || fn.expression.text !== 'AvatarModifierArea' ||
+    (fn.name.text !== 'create' && fn.name.text !== 'createOrReplace')) return false
+  const area = call.arguments[1]
+  if (!area || !ts.isObjectLiteralExpression(area)) return false
+  let hides = false
+  for (const prop of area.properties) {
+    if (ts.isSpreadAssignment(prop) || (ts.isShorthandPropertyAssignment(prop) && prop.name.text === 'excludeIds')) return false
+    if (!ts.isPropertyAssignment(prop) || !(ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name))) continue
+    const value = prop.initializer
+    if (prop.name.text === 'excludeIds' && (!ts.isArrayLiteralExpression(value) || value.elements.length)) return false
+    if (prop.name.text === 'modifiers' && ts.isArrayLiteralExpression(value))
+      hides = value.elements.some(v => ts.isPropertyAccessExpression(v) && v.name.text === 'AMT_HIDE_AVATARS')
+  }
+  return hides
+}
+
 function collectMotion(file: ts.SourceFile, { starts, stops, paths, identifiers }: MotionRefs) {
+  let hides = false
   const imports = new Map<string, string>()
   const namespaces = new Set<string>()
   for (const statement of file.statements) {
@@ -30,6 +49,7 @@ function collectMotion(file: ts.SourceFile, { starts, stops, paths, identifiers 
     if (ts.isStringLiteralLike(node)) paths.add(node.text)
     if (ts.isIdentifier(node)) identifiers.add(node.text)
     if (ts.isCallExpression(node)) {
+      hides ||= hidesAllAvatars(node)
       const fn = node.expression
       const name = ts.isIdentifier(fn) ? imports.get(fn.text)
         : ts.isPropertyAccessExpression(fn) && ts.isIdentifier(fn.expression) && namespaces.has(fn.expression.text) ? fn.name.text : undefined
@@ -45,6 +65,7 @@ function collectMotion(file: ts.SourceFile, { starts, stops, paths, identifiers 
     ts.forEachChild(node, visit)
   }
   visit(file)
+  return hides
 }
 
 // Static signals only. Neither an imported clip nor a call proves the hands meet the target in Play.
@@ -76,6 +97,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
   const clips = Array.isArray(plannedClips) ? plannedClips.filter(object) : []
   const paths = new Set<string>()
   const identifiers = new Set<string>()
+  const moving = clips.some(c => c.playback === 'movement' && bound.some(a => a.id === c.action))
   for (const [path, bytes] of files) {
     if (/^custom\/.+_emote\.glb$/i.test(path)) bundled++
     if (/^animations\/.+_emote\.glb$/i.test(path)) imported++
@@ -85,7 +107,8 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
         (plannedActions && source.includes('AMT_HIDE_AVATARS'))) {
       const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
       scripts.set(path, file)
-      collectMotion(file, { starts, stops, paths, identifiers })
+      const hides = collectMotion(file, { starts, stops, paths, identifiers })
+      if (moving && hides) blockers.push(path + ' sets AMT_HIDE_AVATARS without exclusions. Remove it or exclude the player ID.')
     }
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
         !/\b(?:addInteractions|inputSystem\.(?:isTriggered|isPressed))\s*\(/.test(source)) aimedActions.push(path)
@@ -93,7 +116,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
     stop ||= /\bstopEmote\s*\(/.test(source)
   }
   const { assigned: movement, paths: movementPaths, released } = movementBindings(scripts)
-  if (!released && clips.some(c => c.playback === 'movement' && bound.some(a => a.id === c.action))) {
+  if (!released && moving) {
     blockers.push('Release movement with AvatarMovement.deleteFrom(engine.PlayerEntity) on exit and reset.')
   }
   for (const action of bound) {
@@ -135,7 +158,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
       issues.push('Check triggerSceneEmote and ALLOW_TO_TRIGGER_AVATAR_EMOTE for the planned scene emote.')
     }
   }
-  if (identifiers.has('AMT_HIDE_AVATARS')) issues.push('Check AMT_HIDE_AVATARS. Keep the player visible unless the creator requested a separate character.')
+  if (identifiers.has('AMT_HIDE_AVATARS')) issues.push('Check AMT_HIDE_AVATARS. Keep the player and their wearables visible.')
   directPlayback ||= starts.size > 0
   stop ||= stops.size > 0
   const review = movement && !directPlayback && bundled === 0
