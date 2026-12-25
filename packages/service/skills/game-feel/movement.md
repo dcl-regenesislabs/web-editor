@@ -19,6 +19,19 @@ Use the game design for pacing and the location of checkpoints. Verify any route
 depend on against the strongest moves available to that player. Change the layout first.
 When a game rule calls for different movement, the SDK offers these controls.
 
+- For discrete inputs create `const pressed = createPressReader()` from `./runtime/playerControls` once per controller.
+  Call `pressed(InputAction.IA_PRIMARY)` on update. For sustained input use `inputSystem.isPressed`.
+- For stationary actions call `const release = lockTravel()` from `./runtime/playerControls` once on entry.
+  Call `release()` on exit, cancel and reset. Use `{disableJump:true}` only when jumping must stop too.
+  Walking, jogging and running have independent controls.
+- For a new view, keep one `const camera = createGameCamera()` from `./runtime/gameCamera`.
+  Call `camera.set({position, rotation, fov})` on entry and as the view moves. Call `camera.release()`
+  on exit, cancel and reset. Pass 0 to `createGameCamera` for an intentional cut.
+  A motion controller already owns its follow camera.
+- For over-the-shoulder aiming call `const view = camera.aimOverShoulder(yaw, pitch)` each tick.
+  It sets the camera from the live avatar. Pass degrees, negative pitch for up and an optional third
+  argument `'left'` for the left shoulder. Once `view` is defined, center the sight at `view.pointAt(distance)`.
+  Test hits from `view.position` along `view.forward`. Keep equipment clear of this ray.
 - `InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableDoubleJump: true, disableGliding: true }) })`
   removes the double jump and the glide; `disableJump`, `disableRun`, `disableJog`, `disableWalk`,
   `disableEmote` and `disableAll` exist too. Remove the component to give them back.

@@ -114,6 +114,60 @@ export function fitDistance(box: Box, pitchDeg: number, aspect: number, fovDeg =
   return distance
 }
 
+export interface ViewOptions {
+  pitch?: number
+  yaw?: number
+  fov?: number
+  margin?: number
+  /** Fraction of the screen occupied by UI on each edge, before applying the margin. */
+  insets?: { left?: number; right?: number; top?: number; bottom?: number }
+}
+
+function screenSlopes(tan: number, margin: number, low = 0, high = 0) {
+  if (!(low >= 0 && high >= 0 && low + high < 1)) throw Error('Camera insets must leave room for play.')
+  const half = (1 - low - high) / margin
+  return [tan * (half - low + high), tan * (half + low - high)]
+}
+
+/** Fixed perspective view of world-space points. Pitch, yaw and vertical FOV are in degrees. */
+export function fitView(points: readonly Vec3[], aspect: number, options: ViewOptions = {}) {
+  if (!points.length) throw Error('Expected at least one camera target.')
+  const { pitch = 52, yaw = 0, fov = 54, margin = 1.12, insets = {} } = options
+  const angle = pitchFor('isometric', pitch)
+  const heading = (Number.isFinite(yaw) ? yaw : 0) * DEG
+  const sin = Math.sin(heading), cos = Math.cos(heading)
+  const up = Math.sin(angle * DEG), front = Math.cos(angle * DEG)
+  const lens = Math.min(120, Math.max(10, finitePositive(fov, 54)))
+  const scale = Math.max(1, finitePositive(margin, 1.12))
+  const tanY = Math.tan(lens * DEG / 2)
+  const tanX = tanY * finitePositive(aspect, DESKTOP_ASPECT)
+  const [l, r] = screenSlopes(tanX, scale, insets.left, insets.right)
+  const [b, t] = screenSlopes(tanY, scale, insets.bottom, insets.top)
+  const pivot = points[0]
+  let right = -Infinity, left = -Infinity, top = -Infinity, bottom = -Infinity, near = -Infinity
+  for (const p of points) {
+    if (!Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) throw Error('Expected finite camera targets.')
+    const dx = p.x - pivot.x, dy = p.y - pivot.y, dz = p.z - pivot.z
+    const x = dx * cos - dz * sin, forward = dx * sin + dz * cos
+    const y = dy * front + forward * up, z = forward * front - dy * up
+    right = Math.max(right, x - r * z)
+    left = Math.max(left, -x - l * z)
+    top = Math.max(top, y - t * z)
+    bottom = Math.max(bottom, -y - b * z)
+    near = Math.max(near, MIN_DISTANCE_M - z)
+  }
+  // Balance each pair of frustum planes, then back up only as far as the tighter axis needs.
+  const distance = Math.max(near, (right + left) / (r + l), (top + bottom) / (t + b))
+  const side = (right - left + distance * (l - r)) / 2
+  const lift = (top - bottom + distance * (b - t)) / 2
+  const aim = {
+    x: pivot.x + side * cos + lift * up * sin,
+    y: pivot.y + lift * front,
+    z: pivot.z - side * sin + lift * up * cos
+  }
+  return { ...cameraPose(aim, heading, angle, distance), fov: lens }
+}
+
 export interface FramingInput {
   mode: CameraMode
   /** The creator's distance param; 0 or less means fit. */

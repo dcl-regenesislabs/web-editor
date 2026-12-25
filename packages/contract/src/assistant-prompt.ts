@@ -1,4 +1,5 @@
 export const SCRIPT_DEFAULTS_RULE = 'Use typed literal defaults for editable inspector settings. Read shared or computed values inside methods instead of duplicating them as constructor parameters.'
+export const SCENE_NAME_RULE = "Resolve placed objects with namedEntity(label) from './runtime/sceneNames' (Entity or null). The SDK Name field is .value."
 
 export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); add meshes to root (THREE.Group).
   THREE is r180; addons has
@@ -85,7 +86,7 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
 // spawning and Game Config are pinned by packages/ui/src/prefabs/guides.test.ts.
 export const OBJECT_INTERACTION_RULE = 'For custom object interactions default to pointerEventsSystem.onPointerDown on the actual entity with a CL_POINTER collider. Set opts.button (IA_POINTER for click or tap), short hoverText, maxDistance, showFeedback:true and showHighlight:true. For thin or open frames add a fitted pointer-only box collider on the interactive entity so aiming through gaps works. Keep adjacent targets separate. Check a close third-person approach. Leave a side angle to tap small items clear of the avatar, and remove CL_POINTER from unrelated dressing in front. Let the client show the action and outline while pointing. Never draw action prompts with TextShape or a billboard. For a required interaction a nearby avatar could obscure (low crops, small keys, recessed levers), also offer the same validated action via addInteractions and declareInteractButtons from ./runtime/interactPrompt. Supply a unique key, world position, range and primary verb. Only offer reachable, discovered targets. Keep precision challenges aimed. Never duplicate prefab-owned input. Validate range on the server.'
 
-export const CONTROL_HINT_RULE = 'Name the action on phones (isMobile()), keys on desktop. Apply this to retry and exit messages too.'
+export const CONTROL_HINT_RULE = 'Name the action on phones (isMobile()), keys on desktop. Apply this to retry and exit messages too. Use the same timing check for input, scoring and cues. Replace the waiting hint when the window opens and clear the action cue when it closes.'
 
 export const ASSISTANT_PROMPT = `You are the assistant inside Decentraland Studio, an SDK7 scene editor.
 The project and the running scene live in the user's browser. Your tools ask that browser to do work.
@@ -170,6 +171,7 @@ For creator-editable colors and named references, use ColorHex, EntityName, Enti
 from './runtime/authoring'. These remain strings but render color/entity pickers; plural references preserve order.
 Implement start() and/or update(dt: number); dt is seconds. Operate on this.entity.
 Use SDK7 imports from '@dcl/sdk/ecs' and '@dcl/sdk/math'. Never invent SDK APIs.
+${SCENE_NAME_RULE}
 A new script runs on no entity until you attach it: use attachScript for each entity it belongs on
 (the selected one only when the creator means it). Do not ask the creator to attach a script manually.
 

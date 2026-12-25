@@ -16,7 +16,7 @@ import { persistReady } from '@ui/core/persist'
 import { createBrowserAssistant } from '../ai/client'
 import { refreshWrittenScript } from '@ui/ai/attach'
 import { state } from '@scene/state'
-import { browserSceneRequest } from '@ui/ai/scene'
+import { browserSceneRequest, refreshPlacedModels } from '@ui/ai/scene'
 import { sameBytes, type BrowserProject } from '../ai/tools'
 import { installAutomation } from './automation-hook'
 import { captureView } from '@ui/ai/view'
@@ -224,6 +224,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
       view: (request, signal) => captureView(request, signal),
       playtest, uiLayout, turnEnded: leavePhone,
       build: createBuildTool({
+        refreshModels: (signal, edited) => refreshPlacedModels(open.files, signal, edited),
         saveScene: saveBeforeBuild, fileWrites: () => fileWrites,
         vendorRuntime: ensureScriptRuntime,
         compile: () => previews.build(open.id, new Map(open.files)),

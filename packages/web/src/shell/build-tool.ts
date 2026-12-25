@@ -1,8 +1,10 @@
 // The assistant's build tool: compile the open project's files and run the result once.
 import type { BuildDiagnostic } from '@dcl-editor/scene-compiler'
+import { SCENE_DESIGN_PATH } from '@dcl-editor/contract'
 import type { BuildRun } from '@ui/actions/verify-build'
 
 export interface BuildToolDeps {
+  refreshModels?(signal: AbortSignal, designEdited: boolean): Promise<string[]>
   // writes the edits still waiting in the autosave's debounce
   saveScene(): Promise<void>
   // resolves once every queued file write has landed in the project
@@ -23,6 +25,8 @@ export interface BuildToolDeps {
 export function createBuildTool(deps: BuildToolDeps): (signal: AbortSignal, args?: Record<string, unknown>) => Promise<unknown> {
   return async (signal, args = {}) => {
     signal.throwIfAborted()
+    const rebuiltModels = await deps.refreshModels?.(signal, Array.isArray(args.written) && args.written.includes(SCENE_DESIGN_PATH))
+    signal.throwIfAborted()
     // the save is itself a file write: it has to be queued before the queue is awaited
     await deps.saveScene()
     await deps.fileWrites()
@@ -40,6 +44,7 @@ export function createBuildTool(deps: BuildToolDeps): (signal: AbortSignal, args
     // compiled is not working: run it once and report what it printed
     const run = await deps.run(args)
     signal.throwIfAborted()
-    return { ok: true, diagnostics: result.diagnostics, run, mobilePreview: deps.mobilePreview() }
+    return { ok: true, diagnostics: result.diagnostics, run, mobilePreview: deps.mobilePreview(),
+      ...(rebuiltModels?.length ? { rebuiltModels } : {}) }
   }
 }

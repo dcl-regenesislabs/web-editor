@@ -1,9 +1,14 @@
+import type { Entity } from '@dcl/sdk/ecs'
+import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createArenaSweep } from '../../runtime-modules/pure/arena'
 import { createGroupCamera } from '../../runtime-modules/pure/groupCamera'
 import { createMotionController } from '../../runtime-modules/motion'
+import { createControl } from '../../runtime-modules/control'
+import { createGameCamera, shoulderView } from '../../runtime-modules/gameCamera'
 
 const sdk = vi.hoisted(() => ({
+  located: true,
   position: { x: 0, y: 0, z: 0 },
   time: 0,
   info: {},
@@ -11,6 +16,7 @@ const sdk = vi.hoisted(() => ({
   lens: { fov: 60 },
   next: 21,
   systems: new Set<(dt: number) => void>(),
+  getProp: vi.fn(),
   transform: vi.fn(),
   mark: vi.fn(),
   hide: vi.fn(),
@@ -22,7 +28,7 @@ vi.mock('../../runtime-modules/juice', () => ({ burst: sdk.burst }))
 vi.mock('@dcl/sdk/ecs', () => ({
   engine: { PlayerEntity: 1, CameraEntity: 2, addEntity: () => sdk.next++, removeEntity: sdk.remove,
     addSystem: (f: (dt: number) => void) => sdk.systems.add(f), removeSystem: (f: (dt: number) => void) => sdk.systems.delete(f) },
-  Transform: { getOrNull: () => ({ position: sdk.position }), createOrReplace: sdk.transform, deleteFrom: sdk.hide },
+  Transform: { getMutableOrNull: sdk.getProp, getOrNull: () => sdk.located ? { position: sdk.position } : null, createOrReplace: sdk.transform, deleteFrom: sdk.hide },
   MeshRenderer: { setBox: sdk.mark },
   Material: { setPbrMaterial: vi.fn() },
   AvatarMovementInfo: { getOrNull: () => ({ ...sdk.info, previousStepTime: sdk.time }) },
@@ -34,11 +40,62 @@ vi.mock('@dcl/sdk/ecs', () => ({
 beforeEach(() => {
   for (const delayed of sdk.systems) delayed(1.1)
   vi.clearAllMocks()
+  sdk.located = true
   sdk.position = { x: 0, y: 0, z: 0 }
   sdk.camera = { virtualCameraEntity: 8 }
   sdk.info = {}
   sdk.systems.clear()
   sdk.next = 21
+})
+
+it('turns a placed wheel around the hub and preserves an off-centre model through repeated reversals', () => {
+  const wheel = createControl({ axis: [0, 0, 1], range: [-90, 90], pivot: [0, 1.22, .4],
+    grips: [{ at: [.34, 1.22, .4], axis: [0, 1, 0], back: [1, 0, 0] }] })
+  const feet = Vector3.create(32, 9, 14)
+  const hub = Vector3.create(32.4, 10.22, 14)
+  const heading = Quaternion.fromEulerDegrees(0, 90, 0)
+  const prop = { position: { ...hub }, rotation: heading }
+  const rim = { position: { ...hub, z: 13.66 }, rotation: heading }
+  sdk.getProp.mockImplementation((e: number) => e === 3 ? prop : rim)
+  for (const angle of [90, -90, 0, 90, 0]) {
+    const f = wheel.sample(angle, feet, 90)
+    f.applyTo(3 as Entity)
+    f.applyTo(4 as Entity)
+    expect(Vector3.distance(prop.position, hub)).toBeLessThan(.0001)
+    expect(rim.position.y).toBeCloseTo(hub.y + Math.sign(angle) * .34)
+    expect(rim.position.z).toBeCloseTo(angle ? 14 : 13.66)
+    expect(Vector3.rotate(Vector3.Right(), prop.rotation).y).toBeCloseTo(Math.sign(angle))
+  }
+})
+
+it('drives a control from actual feet in the rotated station frame and lets go on teleport', () => {
+  const control = createControl({ range: [-1, 1], axis: [1, 0, 0], travel: .8,
+    grips: [{ at: [.22, 1.18, .42], axis: [0, 1, 0], back: [1, 0, 0] }] })
+  const origin = { x: 2, y: 1, z: 3 }
+  sdk.position = { ...origin }
+  expect(control.sample(0, origin).movement).toBeUndefined()
+  for (const dt of [1/30, 1/60, 1/120]) {
+    sdk.info = { stepTime: dt }
+    for (const value of [0, .05, .1, .05, 0, -.05, -.05, 0]) {
+      const f = control.sample(value, origin, 90)
+      const v = f.movement!.velocity
+      sdk.position.z += v.z * dt
+      expect(sdk.position.z).toBeCloseTo(3 - .8 * value)
+      expect(sdk.position.z + f.grips.RightGrip.at[0]).toBeCloseTo(3 - value - .22)
+      expect(f.movement!.orientation).toBe(270)
+    }
+  }
+  sdk.info = { stepTime: 1/120 }
+  const end = control.sample(1, origin)
+  expect(end.playbackTime).toBeGreaterThan(2.4 - 1/30)
+  expect(end.playbackTime).toBeLessThan(2.4)
+  expect(end.movement!.velocity.x).toBeCloseTo(8)
+  expect(control.sample(-1, origin).movement!.velocity.x).toBeCloseTo(-8)
+  sdk.info = { stepTime: .6 }
+  expect(control.sample(0, origin).movement).toBeUndefined()
+  sdk.info = { stepTime: 1/60 }
+  sdk.position.z += 5
+  expect(control.sample(0, origin).movement).toBeUndefined()
 })
 
 it('replays one takeoff and landing at different render rates and emits one matched cue', () => {
@@ -182,6 +239,7 @@ it('keeps a short tap between ticks, resynchronizes over a pause and respects la
   expect(pilot.update(0, { jump: true })!.contacts).toEqual([])
   expect(pilot.update(0, {})!.contacts.map(e => e.kind)).toEqual(['jump'])
   expect(sdk.camera.virtualCameraEntity).toBe(21)
+  expect(sdk.lens).toMatchObject({ defaultTransition: { transitionMode: { $case: 'time', time: 0.4 } } })
   sdk.position = { x: 80, y: 8, z: 15 }
   sdk.time = 1
   const cut = pilot.update(1, {})!
@@ -201,6 +259,82 @@ it('keeps a short tap between ticks, resynchronizes over a pause and respects la
   for (const delayed of sdk.systems) delayed(1.1)
   expect(sdk.remove).toHaveBeenCalledWith(22)
   expect(sdk.systems.size).toBe(0)
+})
+
+it('keeps the avatar off the sight line across yaw and pitch and matches aiming to the lens', () => {
+  const feet = { x: 24, y: 5, z: 10 }
+  for (const yaw of [-180, -59, 0, 40, 90]) for (const pitch of [-20, 0, 25]) {
+    const view = shoulderView(feet, yaw, pitch)
+    const { position: p, forward: f, rotation: q } = view
+    const r = yaw * Math.PI / 180
+    expect((p.x - feet.x) * Math.cos(r) - (p.z - feet.z) * Math.sin(r)).toBeCloseTo(1.1)
+    const depth = (feet.x - p.x) * f.x + (feet.y + 1.45 - p.y) * f.y + (feet.z - p.z) * f.z
+    expect(depth).toBeCloseTo(2.8)
+    expect(f.x).toBeCloseTo(2 * (q.x * q.z + q.y * q.w))
+    expect(f.y).toBeCloseTo(-Math.sin(pitch * Math.PI / 180))
+    expect(f.z).toBeCloseTo(Math.cos(r) * Math.cos(pitch * Math.PI / 180))
+  }
+  expect(shoulderView(feet, 0, 0, { side: -1 }).position.x).toBeCloseTo(23)
+})
+
+it('anchors an aiming camera to the live avatar and places the reticle on its scoring ray', () => {
+  const camera = createGameCamera()
+  sdk.located = false
+  expect(camera.aimOverShoulder(0)).toBeUndefined()
+  expect(sdk.camera.virtualCameraEntity).toBe(8)
+  sdk.located = true
+  sdk.position = { x: 31.55, y: 6, z: 25.1 }
+  const view = camera.aimOverShoulder(0, -16)!
+  expect(view.position.x).toBeCloseTo(32.65)
+  expect(view.position.z).toBeLessThan(23)
+  expect(sdk.transform).toHaveBeenLastCalledWith(21, { position: view.position, rotation: view.rotation })
+  const sight = view.pointAt(4)
+  expect(sight.x).toBeCloseTo(view.position.x)
+  expect(sight.y).toBeCloseTo(view.position.y + 4 * view.forward.y)
+  expect(sight.z).toBeCloseTo(view.position.z + 4 * view.forward.z)
+  sdk.position = { x: 4, y: 1, z: 5 }
+  const turned = camera.aimOverShoulder(90, 0, 'left')!
+  expect(turned.position.x).toBeCloseTo(1.2)
+  expect(turned.position.z).toBeCloseTo(6.1)
+  expect(sdk.camera.virtualCameraEntity).toBe(21)
+  camera.release()
+  expect(sdk.camera.virtualCameraEntity).toBe(8)
+})
+
+it('updates the same camera while moving and skips a released view when leaving a nested shot', () => {
+  const pose = { position: sdk.position, rotation: { x: 0, y: 0, z: 0, w: 1 } }
+  const aim = createGameCamera(0.6)
+  aim.set(pose)
+  expect(sdk.lens).toMatchObject({ fov: 60, defaultTransition: { transitionMode: { time: 0.6 } } })
+  aim.set({ ...pose, fov: 42 })
+  expect(sdk.lens.fov).toBe(42)
+  const result = createGameCamera(0)
+  result.set(pose)
+  expect(sdk.camera.virtualCameraEntity).toBe(22)
+  expect(sdk.lens).toMatchObject({ defaultTransition: { transitionMode: { time: 0 } } })
+  aim.release()
+  expect(sdk.camera.virtualCameraEntity).toBe(22)
+  result.release()
+  result.release()
+  expect(sdk.camera.virtualCameraEntity).toBe(8)
+  for (const delayed of sdk.systems) delayed(1.1)
+  expect(sdk.remove).toHaveBeenCalledTimes(2)
+  expect(sdk.systems.size).toBe(0)
+})
+
+it('allows an instant start and restores the active motion view on leaving a temporary shot', () => {
+  const pilot = createMotionController({ cameraTransitionSeconds: 0 })
+  sdk.time = 1 / 60
+  pilot.update(sdk.time, {})
+  expect(sdk.lens).toMatchObject({ defaultTransition: { transitionMode: { time: 0 } } })
+  const shot = createGameCamera()
+  shot.set({ position: sdk.position, rotation: { x: 0, y: 0, z: 0, w: 1 } })
+  pilot.update(sdk.time, {})
+  expect(sdk.camera.virtualCameraEntity).toBe(22)
+  shot.release()
+  expect(sdk.camera.virtualCameraEntity).toBe(21)
+  pilot.stop()
+  expect(sdk.camera.virtualCameraEntity).toBe(8)
 })
 
 it('restores an unbound camera after Play initializes without stealing from a cutscene', () => {

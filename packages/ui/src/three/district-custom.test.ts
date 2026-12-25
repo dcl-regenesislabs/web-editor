@@ -80,6 +80,56 @@ it('keeps players on a raised game map on all four sides and at the corners, inc
   expect(ground({ custom }).root.getObjectByName('Perimeter_collider')).toBeUndefined()
 })
 
+it.each(['coast', 'ridges', 'city'])('keeps the %s skyline outside the original playable area', skyline => {
+  const input = { ...trail, custom: { ...trail.custom, rim: 0, skyline } }
+  const { root } = ground(input)
+  const horizon = root.getObjectByName('Skyline')
+  if (!(horizon instanceof T.Group)) throw Error('Missing skyline')
+  const plain = ground({ ...trail, custom: { ...trail.custom, rim: 0 } }).root
+  expect(plain.getObjectByName('Skyline')).toBeUndefined()
+  const boundary = (g: T.Group) => new T.Box3().setFromObject(g.getObjectByName('Perimeter_collider')!)
+  const box = boundary(plain)
+  expect(boundary(root)).toEqual(box)
+  const repeat = ground(input).root.getObjectByName('Skyline')!
+  expect(horizon.children).toHaveLength(2)
+  let triangles = 0
+  for (const [index, layer] of horizon.children.entries()) {
+    const copy = repeat.children[index]
+    if (!(layer instanceof T.Mesh) || !(copy instanceof T.Mesh)) throw Error('Missing skyline layer')
+    const points = layer.geometry.getAttribute('position')
+    const heights = new Set<number>()
+    for (let i = 0; i < points.count; i++) {
+      const p = new T.Vector3().fromBufferAttribute(points, i)
+      if (!(p.x >= 0 && p.x <= 64 && p.z >= 0 && p.z <= 64 && p.y >= 0) || box.containsPoint(p.setY(1)))
+        throw Error('Skyline outside the border strip')
+      heights.add(Math.round(points.getY(i) * 10))
+    }
+    expect(heights.size).toBeGreaterThan(20)
+    triangles += layer.geometry.getIndex().count / 3
+    expect(copy.geometry.getAttribute('position').array).toEqual(points.array)
+  }
+  expect(triangles).toBeLessThan(2400)
+})
+
+it.each(['drop', 'open'])('keeps an intentional %s clear', edge => {
+  const { root } = ground({ ...trail, custom: { ...trail.custom, skyline: 'ridges' }, map: { ...trail.map, edge } })
+  expect(root.getObjectByName('Skyline')).toBeUndefined()
+})
+
+it('closes each waterline with headlands but leaves the side touching a clearing bare', () => {
+  const edge = 'sea'
+  const custom = { ...trail.custom, skyline: 'coast', rim: 0 }
+  const area = { name: 'Dock', x: 32, z: 32, radius: 4, height: 4 }
+  function rays(x: number) {
+    const { root } = ground({ ...trail, custom, map: { edge, areas: [{ ...area, x }] } })
+    const shoreline = root.getObjectByName('Skyline')!
+    return [[1, 0], [0, -1], [0, 1], [-1, 0]].map(([dx, dz]) =>
+      new T.Raycaster(new T.Vector3(32, 3.1, 32), new T.Vector3(dx, 0, dz)).intersectObject(shoreline).length > 0)
+  }
+  expect(rays(32)).toEqual([true, true, true, true])
+  expect(rays(4)).toEqual([true, true, true, false])
+})
+
 it('keeps edge clearings and the spawn inside the perimeter even on small maps', () => {
   const areas = [{ name: 'Camp', x: 3, z: 3, height: 0, radius: 2.5 }]
   const map = { areas, spawn: [0.5, 3] }

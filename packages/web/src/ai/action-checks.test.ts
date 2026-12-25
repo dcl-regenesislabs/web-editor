@@ -5,6 +5,17 @@ import { sampleAvatar } from '@ui/three/avatar-motion'
 import { actionChecks } from './action-checks'
 import { motionEvidence } from './motion-evidence'
 
+it('flags stationary input that still lets the player jog through a throw', () => {
+  const check = (options: string) => motionEvidence(new Map([['src/scripts/Delivery.ts', new TextEncoder().encode(
+    "InputModifier.createOrReplace(engine.PlayerEntity,{mode:{$case:'standard',standard:{" + options + "}}})"
+  )]])).issues
+  const partial = 'disableWalk:true,disableRun:true'
+  expect(check(partial)).toEqual([expect.stringContaining('disableJog')])
+  expect(check(partial + ',disableJog:true')).toEqual([])
+  expect(check(partial + ',disableAll:true')).toEqual([])
+  expect(check('...limits,' + partial)).toEqual([])
+})
+
 function scene(...scripts: Array<Record<string, unknown>>) {
   const data = Object.fromEntries(
     scripts.map(({ kind = 'task-point', ...values }, i) => {
@@ -279,10 +290,10 @@ it('traces movement clips to the player and checks release even in a separate cl
   const encoder = new TextEncoder()
   const start = 'AvatarMovement.createOrReplace(engine.PlayerEntity, { animation: { src } })'
   const end = 'AvatarMovement.deleteFrom(engine.PlayerEntity)'
-  const check = (code: string, cleanup = end) => {
+  const check = (code: string, cleanup = end, control = false) => {
     files.set('src/scripts/Ride.ts', encoder.encode(`const src = '${path}'\n${code}`))
     files.set('src/scripts/Reset.ts', encoder.encode('export function reset() { ' + cleanup + '\n}'))
-    return motionEvidence(files, [{ id: 'ride', avatar: 'clip' }], [{ action: 'ride', path, playback: 'movement' }]).blockers
+    return motionEvidence(files, [{ id: 'ride', avatar: 'clip' }], [{ action: 'ride', path, playback: 'movement', control }]).blockers
   }
   expect(check('// ' + start)).toEqual([expect.stringContaining('AvatarMovement')])
   expect(check(start.replace('engine.PlayerEntity', 'npc'))).toHaveLength(1)
@@ -290,6 +301,10 @@ it('traces movement clips to the player and checks release even in a separate cl
   expect(check(start, '// ' + end)).toEqual([expect.stringContaining('deleteFrom')])
   expect(check(start, 'AvatarMovement.deleteFrom(npc)')).toHaveLength(1)
   expect(check(start)).toEqual([])
+  expect(check(start, end, true)).toEqual([expect.stringContaining('playbackTime')])
+  expect(check(start.replace('src }', 'src, playbackTime: 0 }'), end, true)).toHaveLength(1)
+  expect(check(start.replace('{ src }', 'turn ? { src } : { src: "other.glb", playbackTime: f.playbackTime }'), end, true)).toHaveLength(1)
+  expect(check(start.replace('src }', 'src, playbackTime: f.playbackTime }'), end, true)).toEqual([])
   const hide = 'AvatarModifierArea.create(zone, {modifiers: [AvatarModifierType.AMT_HIDE_AVATARS]})'
   expect(check(start + '\n' + hide)).toEqual([expect.stringContaining('AMT_HIDE_AVATARS')])
   expect(check(start + '\n' + hide.replace('modifiers:', 'excludeIds: [playerId], modifiers:'))).toEqual([])

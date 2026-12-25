@@ -16,6 +16,7 @@ import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh
 import { modelVertexLimit, type ModelDetail, type ThreeReply, type ThreeRequest } from './protocol'
 import { scriptError } from './script-error'
 import { runScript } from './run-script'
+import { observeDesign } from './design-inputs'
 import { makeCourse } from '../../../kit/runtime-modules/pure/course'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
@@ -230,7 +231,7 @@ function capGeometry(detail?: ModelDetail): void {
   }
 }
 
-async function build({ code, name: model, surface, detail, avatar }: Extract<ThreeRequest, { kind: 'build' }>): Promise<void> {
+async function build({ code, name: model, surface, detail, avatar, sceneDesign }: Extract<ThreeRequest, { kind: 'build' }>): Promise<void> {
   // a build worker runs one script and is thrown away, so it is locked for good
   const now = performance.now.bind(performance)
   const started = now()
@@ -247,7 +248,8 @@ async function build({ code, name: model, surface, detail, avatar }: Extract<Thr
   namer = partNamer(model)
   const root = new THREE.Group()
   const clips: unknown[] = []
-  runScript(code, { ...addons, canvas: modelCanvas(detail) }, root, clips)
+  const inputs = observeDesign(sceneDesign)
+  runScript(code, { ...addons, sceneDesign: inputs.design, canvas: modelCanvas(detail) }, root, clips)
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
   expandVectorTracks(root, animations)
@@ -275,7 +277,8 @@ async function build({ code, name: model, surface, detail, avatar }: Extract<Thr
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
   const { glb, used } = externalizeLibraryImages(exported)
   const times = { geometry: Math.max(0, Math.round(ready - started - surfaces)), surfaces: Math.round(surfaces), glb: Math.round(now() - ready) }
-  reply({ kind: 'built', glb, times, atmosphere: surrounds, surfaces: ground, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])
+  reply({ kind: 'built', glb, times, atmosphere: surrounds, surfaces: ground, clips: animations.map((clip) => clip.name), library: used, warnings, notes,
+    designInputs: [...inputs.keys] }, [glb])
 }
 
 function externalUris(glb: ArrayBuffer, given: Record<string, ArrayBuffer>): boolean {

@@ -30,8 +30,22 @@ function hidesAllAvatars(call: ts.CallExpression): boolean {
   return hides
 }
 
+function leavesJogEnabled(node: ts.ObjectLiteralExpression): boolean {
+  const parent = node.parent
+  const standard = ts.isPropertyAssignment(parent) && parent.name.getText() === 'standard'
+  const factory = ts.isCallExpression(parent) && parent.expression.getText() === 'InputModifier.Mode.Standard'
+  if (!standard && !factory) return false
+  const flags = new Set<string>()
+  for (const field of node.properties) {
+    if (!ts.isPropertyAssignment(field) || !booleanLiteral(field.initializer)) return false
+    if (field.initializer.kind === ts.SyntaxKind.TrueKeyword) flags.add(field.name.getText())
+  }
+  return flags.has('disableWalk') && flags.has('disableRun') && !flags.has('disableJog') && !flags.has('disableAll')
+}
+
 function collectMotion(file: ts.SourceFile, { starts, stops, paths, identifiers }: MotionRefs) {
   let hides = false
+  let jog = false
   const imports = new Map<string, string>()
   const namespaces = new Set<string>()
   for (const statement of file.statements) {
@@ -48,6 +62,7 @@ function collectMotion(file: ts.SourceFile, { starts, stops, paths, identifiers 
   function visit(node: ts.Node) {
     if (ts.isStringLiteralLike(node)) paths.add(node.text)
     if (ts.isIdentifier(node)) identifiers.add(node.text)
+    if (ts.isObjectLiteralExpression(node)) jog ||= leavesJogEnabled(node)
     if (ts.isCallExpression(node)) {
       hides ||= hidesAllAvatars(node)
       const fn = node.expression
@@ -65,7 +80,7 @@ function collectMotion(file: ts.SourceFile, { starts, stops, paths, identifiers 
     ts.forEachChild(node, visit)
   }
   visit(file)
-  return hides
+  return { hides, jog }
 }
 
 // Static signals only. Neither an imported clip nor a call proves the hands meet the target in Play.
@@ -103,11 +118,13 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
     if (/^animations\/.+_emote\.glb$/i.test(path)) imported++
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     const source = decode.decode(bytes)
-    if (clips.length || source.includes('AvatarMovement') || (bound.length && source.includes('avatarAction')) ||
+    if (clips.length || source.includes('AvatarMovement') || source.includes('InputModifier') || (bound.length && source.includes('avatarAction')) ||
         (plannedActions && source.includes('AMT_HIDE_AVATARS'))) {
       const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
       scripts.set(path, file)
-      const hides = collectMotion(file, { starts, stops, paths, identifiers })
+      const { hides, jog } = collectMotion(file, { starts, stops, paths, identifiers })
+      if (jog && source.includes('InputModifier'))
+        issues.push(path + ' still allows jogging. For stationary actions use lockTravel from ./runtime/playerControls or set disableJog too.')
       if (moving && hides) blockers.push(path + ' sets AMT_HIDE_AVATARS without exclusions. Remove it or exclude the player ID.')
     }
     if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
@@ -115,7 +132,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
     directPlayback ||= /\btrigger(?:Scene)?Emote\s*\(/.test(source)
     stop ||= /\bstopEmote\s*\(/.test(source)
   }
-  const { assigned: movement, paths: movementPaths, released } = movementBindings(scripts)
+  const { assigned: movement, paths: movementPaths, sampled, released } = movementBindings(scripts)
   if (!released && moving) {
     blockers.push('Release movement with AvatarMovement.deleteFrom(engine.PlayerEntity) on exit and reset.')
   }
@@ -136,6 +153,8 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
       if (clip.playback === 'movement') {
         if (typeof clip.path !== 'string' || !movementPaths.has(clip.path))
           blockers.push(action.id + ' needs AvatarMovement on the player with ' + clip.path + '. Use a literal path or local constant for animation.src.')
+        else if (clip.control && !sampled.has(clip.path))
+          blockers.push(action.id + ' needs animation.playbackTime from the live control sample. A fixed pose cannot follow the handle.')
         continue
       }
       const args = JSON.stringify([action.id, clip.path, clip.loop, clip.upperBody === true])

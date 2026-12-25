@@ -944,6 +944,7 @@ it('resolves a catalog action before script writing', async () => {
   expect(events).toEqual(['editor:chop', 'write'])
   expect(turn.moduleBriefs[0]).toContain(path)
   expect(turn.moduleBriefs[0]).toContain('avatarAction.ts')
+  expect(turn.moduleBriefs[0]).toContain('mountHand(visual')
   expect(recordedDesign(turn.snapshot)?.text).toContain(path)
   const edit = { ...DESIGN, bindings: plan.bindings, look: 'Enamel' }
   const revised = await gameTurn([...asks([['plan_game', edit], ['build', {}]]), fauxAssistantMessage('Updated.')], (tool, args) => {
@@ -958,6 +959,41 @@ it('resolves a catalog action before script writing', async () => {
   ]), fauxAssistantMessage('Revised.')], answered, revised.snapshot)
   expect(removed.errors).toEqual([])
   expect(recordedDesign(removed.snapshot)?.source).not.toHaveProperty('avatarClips')
+})
+
+it('retains implementation ownership and untouched values across three restored edits without relaunching writers', async () => {
+  const modules = { contract: 'Board owns prep progress', files: [{ path: 'src/scripts/Prep.ts', job: 'Handle work' }] }
+  const settings = { counterHeight: 1, points: 4, rounds: 3 }
+  const plan = { ...DESIGN, settings, modules, defer: { models: 'Use the existing board' } }
+  const writes: string[] = []
+  const browser = (tool: string, args: Record<string, unknown>) => {
+    if (args.path === 'src/scripts/sceneDesign.ts') {
+      const revision = writes.length ? String(writes.length) : null
+      if (tool === 'read_file') return JSON.stringify({ content: writes.at(-1) ?? null, revision })
+      expect(args.revision).toBe(revision)
+      writes.push(String(args.content))
+      return JSON.stringify({ revision: String(writes.length), created: writes.length === 1 })
+    }
+    if (tool === 'write_file') return JSON.stringify({ created: true })
+    return answered(tool, args)
+  }
+  const preview = await gameTurn([...planning([['plan_game', { ...DESIGN, settings }]]), fauxAssistantMessage('Plan.')], browser)
+  expect(preview.errors).toEqual([])
+  expect(writes).toHaveLength(0)
+  let turn = await gameTurn([...newGame([['plan_game', plan]]), fauxAssistantMessage('Built.')], browser)
+  expect(turn.errors).toEqual([])
+  expect(turn.moduleBriefs[0]).toContain('sceneDesign.settings')
+  const edits: Asked[1][] = [{ settings: { points: 6 } }, { look: 'Midnight market' }, { settings: { counterHeight: 1.2 } }]
+  for (const edit of edits) {
+    const revise = recordedDesign(turn.snapshot)!.revision!
+    turn = await gameTurn([...asks([['plan_game', { revise, ...edit }]]), fauxAssistantMessage('Edited.')], browser, turn.snapshot)
+    expect(turn.errors).toEqual([])
+    expect(turn.moduleBriefs).toHaveLength(0)
+    expect(recordedDesign(turn.snapshot)?.source?.implementation).toEqual(modules)
+  }
+  expect(writes).toHaveLength(3)
+  expect(writes.at(-1)).toContain('"rounds": 3')
+  expect(recordedDesign(turn.snapshot)?.source).toMatchObject({ settings: { points: 6, rounds: 3, counterHeight: 1.2 }, look: 'Midnight market' })
 })
 
 it('waits for real avatar clips before dispatch and restores paths without the pose programs', async () => {
@@ -980,6 +1016,7 @@ it('waits for real avatar clips before dispatch and restores paths without the p
       return JSON.stringify({ path, seconds: 1 })
     }
     if (tool === 'read_file' && args.path === 'src/scripts/runtime/motion.ts') return JSON.stringify({ content: 'export function createMotionController() {}' })
+    if (tool === 'read_file' && String(args.path).startsWith('src/scripts/runtime/pure/')) return JSON.stringify({ content: 'export interface MotionInput {}' })
     if (tool === 'write_file') {
       events.push('write')
       return JSON.stringify({ created: true })
@@ -993,12 +1030,9 @@ it('waits for real avatar clips before dispatch and restores paths without the p
   expect(turn.moduleBriefs[0]).toContain(path)
   expect(turn.moduleBriefs[0]).toContain('AvatarMovement.createOrReplace(engine.PlayerEntity')
   expect(turn.moduleBriefs[0]).toContain('createMotionController')
-  expect(turn.moduleBriefs[0]).toContain('tune.turnRadius')
   expect(turn.moduleBriefs[0]).toContain('move:{x,z}')
-  expect(turn.moduleBriefs[0]).toContain('createArenaSweep')
-  expect(turn.moduleBriefs[0]).toContain('createGroupCamera')
   expect(turn.moduleBriefs[0]).toContain('integrate(body,input,dt,emit)')
-  expect(turn.moduleBriefs[0]).toContain('skidMarks:{track,rear,width}')
+  expect(turn.moduleBriefs[0]).not.toMatch(/createDiskArena|makeTravel|aimOverShoulder|station\.sample/)
   expect(turn.moduleBriefs[0]).toContain('...f.movement')
   expect(turn.moduleBriefs[0]).toContain('pilot.update(dt,{hold:true})')
   expect(turn.moduleBriefs[0]).toContain('pilot.stop()')

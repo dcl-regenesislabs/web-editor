@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { creationRun, createInOnePass } from './batch-runs'
-import { browserSceneRequest } from './scene'
+import { browserSceneRequest, refreshPlacedModels } from './scene'
 import { playChange } from './play-change'
 import { stationSurface } from './model-placement'
 import { state } from '@scene/state'
@@ -29,7 +29,7 @@ import { uiSetSpawnedOnly } from '../actions/spawned-only'
 import { stopPlay } from './playtest'
 import { uiAddEntities, uiAddEntity } from '../actions/entities'
 import { worldTransformOf } from '@scene/world-pos'
-import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS } from '@dcl-editor/contract'
+import { encodeSceneDesign, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS } from '@dcl-editor/contract'
 import { deleteSpareFiles, deploySize } from '../deploy-files'
 
 const { setValue, deleteValue, status } = vi.hoisted(() => {
@@ -138,7 +138,7 @@ function buildOnce(budget: Awaited<ReturnType<typeof sceneBudget>>, minY?: numbe
   vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
   vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
   vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
-    bounds: minY === undefined ? null : { min: { y: minY }, size: { y: height } }, sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    bounds: minY === undefined ? null : { min: { y: minY }, size: { y: height } }, sharedImages: [], externalResources: [], textureProblems: [], animations: [], clipDetails: [] } as unknown as ReturnType<typeof inspectModel>)
 }
 
 it('builds a reusable avatar clip and editable source without changing the scene', async () => {
@@ -803,7 +803,7 @@ describe('assistant scene requests', () => {
     buildOnce(await sceneBudget(), 0)
     const signal = new AbortController().signal
     await browserSceneRequest({ type: 'buildModel', into: '611', code: 'root' }, signal)
-    expect(buildCodeModel).toHaveBeenLastCalledWith('root', expect.any(String), signal, { itemHeight: 1.15, workClip: 'Press' }, undefined)
+    expect(buildCodeModel).toHaveBeenLastCalledWith('root', expect.any(String), signal, { itemHeight: 1.15, workClip: 'Press' }, undefined, undefined)
   })
 
   it('keeps the ground anchor under projecting trim without moving a small centered mesh', async () => {
@@ -972,7 +972,7 @@ describe('assistant scene requests', () => {
     const budget = await sceneBudget()
     buildOnce(budget)
     await expect(build('high')).resolves.toMatchObject({ limits: { materials: 32, largestTexture: 1024 } })
-    expect(buildCodeModel).toHaveBeenLastCalledWith('root', 'Boat', signal, undefined, 'high')
+    expect(buildCodeModel).toHaveBeenLastCalledWith('root', 'Boat', signal, undefined, 'high', undefined)
     expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
     expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], 'high')
     buildOnce(budget)
@@ -981,12 +981,44 @@ describe('assistant scene requests', () => {
     expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], undefined)
   })
 
+  it('refreshes a linked model once for all its instances and keeps distinct collision masks', async () => {
+    const enc = new TextEncoder()
+    const budget = await sceneBudget()
+    const signal = new AbortController().signal
+    const bytes = enc.encode('original')
+    const src = 'models/gate-' + (await sha256Hex(bytes)).slice(0, 8) + '.glb'
+    const script = 'models/src/gate.js'
+    const source = enc.encode('const {width} = addons.sceneDesign.settings')
+    const design = enc.encode(encodeSceneDesign({ settings: { width: 6 } }))
+    const files = new Map<string, Uint8Array>([[src, bytes], [script, source], ['src/scripts/sceneDesign.ts', design]])
+    editing({
+      '600': { Transform: {}, GltfContainer: { src, visibleMeshesCollisionMask: 3 } },
+      '601': { Transform: {}, GltfContainer: { src, visibleMeshesCollisionMask: 0 } }
+    })
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(source).mockResolvedValueOnce(design)
+      .mockResolvedValueOnce(enc.encode('models/src/\n')).mockResolvedValueOnce(source)
+    vi.mocked(inspectModel).mockReturnValueOnce({ animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    buildOnce(budget)
+    vi.mocked(previewCodeModel).mockClear()
+    await expect(refreshPlacedModels(files, signal, true)).resolves.toEqual([script])
+    const next = (state.snapshot['600'].GltfContainer as { src: string }).src
+    expect(next).not.toBe(src)
+    expect(state.snapshot['600'].GltfContainer).toMatchObject({ src: next, visibleMeshesCollisionMask: 3 })
+    expect(state.snapshot['601'].GltfContainer).toMatchObject({ src: next, visibleMeshesCollisionMask: 0 })
+    expect(previewCodeModel).not.toHaveBeenCalled()
+    for (const [path, data] of vi.mocked(dataLayerSaveFileBytes).mock.calls) files.set(path, data)
+    expect(files.has('models/src/' + next.slice(7, -4) + '.design.json')).toBe(true)
+    await expect(refreshPlacedModels(new Map(files), signal, true)).resolves.toEqual([])
+  })
+
   it('rebuilds the saved model script without resending its code', async () => {
-    const code = 'root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)));'
+    const code = 'root.add(new THREE.Mesh(new THREE.BoxGeometry(1, addons.sceneDesign.settings.height, 1)));'
+    const design = { settings: { height: 1.2 } }
     const signal = new AbortController().signal
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode(code))
+    vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode(encodeSceneDesign(design)))
     await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', script: 'models/src/chair.js' }, signal)).rejects.toThrow('built')
-    expect(buildCodeModel).toHaveBeenLastCalledWith(code, 'Chair', signal, undefined, undefined)
+    expect(buildCodeModel).toHaveBeenLastCalledWith(code, 'Chair', signal, undefined, undefined, design)
     await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', code, script: 'models/src/chair.js' }, signal)).rejects.toThrow('not both')
     for (const script of ['src/index.ts', 'models/src/../chair.js', 'models/chair.js']) {
       await expect(browserSceneRequest({ type: 'buildModel', name: 'Chair', script }, signal)).rejects.toThrow('saved model script')

@@ -7,13 +7,15 @@ export interface Surface {
   dx?: number
   dz?: number
   rise?: number
+  /** Horizontal velocity of the supporting deck at this point, in m/s. */
+  carry?: { x: number; z: number }
   grip?: number
   material?: string
 }
 
 export type SurfaceAt = (x: number, z: number, seconds: number) => Surface | undefined
 export interface MotionInput {
-  /** Desired horizontal velocity in scene m/s for guided travel. Replaces drive while grounded. */
+  /** Desired velocity relative to the ground in scene axes, m/s. Replaces drive while grounded. */
   target?: { x: number; z: number }
   /** Scene-space acceleration stick. A neutral stick preserves lateral momentum. */
   move?: { x: number; z: number }
@@ -86,6 +88,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
   let base = 0
   const surface: SurfaceAt = options.surface ?? (() => ({ height: base }))
   let jumping = false
+  let held = false
   let jumpUntil = -Infinity, supportedUntil = -Infinity
   let sliding = false
   let drift = 0
@@ -98,6 +101,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     const grounded = !!floor && point.y <= floor.height + 0.02 && (!velocity || velocity.y <= (floor.rise ?? 0))
     body.position = { ...point, y: grounded && floor ? floor.height : point.y }
     body.velocity = velocity ? { ...velocity } : zero()
+    if (grounded && floor?.carry && !velocity) Object.assign(body.velocity, { x: floor.carry.x, z: floor.carry.z })
     if (grounded && floor) body.velocity.y = (floor.rise ?? 0) + body.velocity.x * (floor.dx ?? 0) + body.velocity.z * (floor.dz ?? 0)
     body.heading = heading
     body.time = time
@@ -105,7 +109,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     body.lean = 0
     drift = 0
     lastWall = jumpUntil = supportedUntil = -Infinity
-    jumping = sliding = tuck = false
+    jumping = sliding = tuck = held = false
     contacts.length = 0
   }
 
@@ -119,6 +123,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     body.lean = drift = 0
     jumpUntil = supportedUntil = -Infinity
     jumping = jump
+    held = true
     sliding = tuck = false
     contacts.length = 0
   }
@@ -166,6 +171,13 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     jumping = !!input.jump
     body.time += dt
     body.lean += (turn - body.lean) * (1 - Math.exp(-dt * 9))
+    // Steering and drag are relative to the deck. Sweeps and airborne motion use world velocity.
+    const carry = floor && floor.carry
+    if (carry && !held) {
+      v.x -= carry.x
+      v.z -= carry.z
+    }
+    held = false
     const gripScale = slip ? (rolling ? 0.35 : 0.12) : 1
     const traction = floor ? Math.max(0, floor.grip ?? 1) * gripScale : 0
     const grip = tune.grip * traction
@@ -229,6 +241,10 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     const scale = Math.min(1 / (1 + drag * speed * dt), tune.maxSpeed / Math.max(1e-9, speed))
     v.x *= scale
     v.z *= scale
+    if (carry) {
+      v.x += carry.x
+      v.z += carry.z
+    }
     const next = { x: p.x + v.x * dt, y: p.y + v.y * dt, z: p.z + v.z * dt }
     if (options.sweep) {
       let from = p, remaining = dt
@@ -278,7 +294,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     const wasGrounded = !!floor && !jump
     body.grounded = false
     if (support) {
-      const surfaceSpeed = (support.rise ?? 0) + v.x * (support.dx ?? 0) + v.z * (support.dz ?? 0)
+      let surfaceSpeed = (support.rise ?? 0) + v.x * (support.dx ?? 0) + v.z * (support.dz ?? 0)
       const above = p.y + surfaceSpeed * dt >= support.height - 0.003
       const landing = next.y <= support.height && (wasGrounded || (above && v.y <= surfaceSpeed))
       if (landing || (wasGrounded && next.y - support.height < 0.003 && v.y - surfaceSpeed < 0.12)) {
@@ -286,6 +302,19 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
         if (!wasGrounded && v.y < surfaceSpeed) {
           const n = normal(support)
           emit('land', next, n, support.material ?? 'ground', (surfaceSpeed - v.y) * n.y)
+        }
+        if (support.carry) {
+          if (wasGrounded && carry) {
+            v.x += support.carry.x - carry.x
+            v.z += support.carry.z - carry.z
+          } else {
+            const dx = support.carry.x - v.x, dz = support.carry.z - v.z
+            const grip = Math.max(0, support.grip ?? 1) * Math.max(0, surfaceSpeed - v.y)
+            const transfer = Math.min(1, grip / Math.max(1e-9, Math.hypot(dx, dz)))
+            v.x += dx * transfer
+            v.z += dz * transfer
+          }
+          surfaceSpeed = (support.rise ?? 0) + v.x * (support.dx ?? 0) + v.z * (support.dz ?? 0)
         }
         v.y = surfaceSpeed
         body.grounded = true
@@ -304,7 +333,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     const speed = Math.hypot(v.x, v.z)
     const downhill = -Math.atan(dx * sin + dz * cos) / rad
     const bank = -Math.atan(dx * cos - dz * sin) / rad
-    const slip = v.x * cos - v.z * sin
+    const slip = (v.x - (support?.carry?.x ?? 0)) * cos - (v.z - (support?.carry?.z ?? 0)) * sin
     return { position, velocity: { ...v }, heading, speed, lean, grounded, time: time + remainder,
       downhill, bank, slip, sliding: grounded && sliding, tuck, travelHeading: tune.turnRadius ? heading - drift : undefined,
       material: support?.material, contacts: contacts.splice(0) }

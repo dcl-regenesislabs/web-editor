@@ -4,28 +4,16 @@ import { artBrief, directionSchema, paletteSchema, readDirection, readPalette } 
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
 import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
+import { actionControls, actionStrokes } from '../../../contract/src/scene-design.ts'
 import { createHash } from 'node:crypto'
 import { BINDINGS, bindingIssue, balanceNote, type Bindings } from './design-bindings.ts'
-
-function courseBrief(course: unknown, model = false): string {
-  if (!object(course) || !Array.isArray(course.points)) return ''
-  const api = model ? 'addons.makeCourse' : 'makeCourse'
-  const usage = model
-    ? 'Build the surface, edges and scenery from these samples, subtracting this model’s placement from world positions. Keep vehicles and riders in their own local frame, facing +Z.'
-    : 'Import { makeCourse } from "./runtime/pure/course". Share track with physics, geometry, traffic and HUD. ' +
-      'For surface travel import { courseSurface } from "./runtime/pure/courseSurface". const road = courseSurface(track,' + course.width + '). ' +
-      'Spread ...road into createMotionController for banked heights, gravity and rails. road.locate(x,z) gives distance and signed right in metres. ' +
-      'For open edges use surface:road.deck without rails. Use the same width function as the mesh, including tapers, in courseSurface(track,distance=>widthInMetres). Zero removes the floor and rails. Choose overpasses by progress. Recover from falls at a safe checkpoint.'
-  return '\nShared course in world metres, full width ' + course.width + '. ' +
-    'Build once with const track=' + api + '(' + JSON.stringify(course.points) + '). ' +
-    'track.length in metres. track.at(distanceMetres, rightMetres=0) returns {x,y,z,heading,downhill,bank,grade,bend}. ' +
-    'Angles in degrees from +Z, positive right, nose down, right edge down. grade is downhill gravity fraction, bend is signed radians/m (+right). ' + usage
-}
+import { checkSettingNames, designBrief } from './scene-design.ts'
+import { makeCourse, type CourseDesign } from '../../../kit/runtime-modules/pure/course.ts'
 
 export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
   spec: T, design?: Pick<RecordedDesign, 'source' | 'revision'>
 ): T {
-  const course = courseBrief(design?.source?.course, true)
+  const course = designBrief(design?.source, true)
   if (course) spec = { ...spec, brief: spec.brief + course }
   const models = design?.source?.models
   if (Array.isArray(models) && models.some(m => object(m) && m.into === spec.into && m.surroundings === true)) {
@@ -42,15 +30,22 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
     (upgradedWork !== undefined && upgradedWork === a.id))
   if (!actions.length) return spec
   const clips = actions.flatMap(a => (a.target === target || a.target === spec.into) && typeof a.clip === 'string' ? [a.clip] : [])
+  const controls = actionControls(design?.source)
+  const strokes = actionStrokes(design?.source)
   const use = actions.map(({ id, target, tool, avatar, motion, contact, feedback, clip }) =>
-    ({ id, target, tool: id === upgradedWork ? spec.into : tool, avatar, motion, contact, feedback, clip }))
+    ({ id, target, tool: id === upgradedWork ? spec.into : tool, avatar, motion, contact, feedback, clip,
+      control: typeof id === 'string' && controls && Object.hasOwn(controls, id) ? controls[id] : undefined,
+      stroke: typeof id === 'string' && strokes && Object.hasOwn(strokes, id) ? strokes[id] : undefined }))
   const play = design?.source?.playthrough
   const cue = object(play) && actions.some(a => a.id === play.action) ? '\nMake this decision readable: ' + String(play.change) : ''
   const avatar = design?.source?.avatarClips
   const tool = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a =>
     a.id === c.action && (a.tool === spec.into || a.tool === target || a.id === upgradedWork)))
   const equipment = tool ? '\nModel the equipment alone without a body. Match the player avatar’s contact points.' : ''
-  const brief = spec.brief + equipment + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
+  const moving = use.some(a => a.control)
+    ? '\nBuild the controlled part separately at its planned neutral placement. Read pivot and grip geometry from addons.sceneDesign.controls[actionId]. These coordinates are relative to the player’s feet (+X right, +Z forward). Subtract the model origin once. Leave the player path clear of colliders.'
+    : use.some(a => a.stroke) ? '\nAuthor the moving part separately in the SDK frame (+X right, +Z forward, origin at the feet). The controller drives it. Leave clearance for the full stroke.' : ''
+  const brief = spec.brief + equipment + moving + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
   return {
     ...spec, brief, ...(placement ? { placePrefab: placement } : {}),
     ...(clips.length ? { autoplay: false, requiredClips: [...new Set([...(spec.requiredClips ?? []), ...clips])] } : {})
@@ -65,10 +60,13 @@ const SECTIONS = {
 
 const section = (description: string) => Type.String({ minLength: 1, pattern: '\\S', description })
 const positive = Type.Number({ exclusiveMinimum: 0 })
+const setting = Type.Union([Type.Number(), Type.Boolean(), Type.String(), Type.Array(Type.Number())])
+const intervals = (description: string) => Type.Optional(Type.Array(Type.Array(Type.Number(), { minItems: 2, maxItems: 2 }), { description }))
 const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }
 
 export const GAME_PLAN_SCHEMA = Type.Object({
-  game: section('Player fantasy, camera and signature playable interaction unique to this setting.'),
+  game: section('Player fantasy and signature playable interaction unique to this setting.'),
+  framing: Type.Optional(section('Quote the requested viewpoint. Describe what must stay in frame during play and through turns.')),
   firstTenSeconds: section(SECTIONS.firstTenSeconds),
   areas: Type.Optional(Type.Array(Type.Object({
     name: Type.String({ minLength: 1, maxLength: 40 }),
@@ -92,16 +90,21 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   palette: Type.Optional(paletteSchema),
   direction: Type.Optional(directionSchema),
   world: Type.Optional(GAME_WORLD),
-  place: section('How the environment transforms play from the opening view to the payoff. Include camera and scale.'),
+  place: section('How the environment transforms play from the opening view to the payoff. Include scale.'),
   screen: section(SECTIONS.screen),
   bindings: BINDINGS,
+  settings: Type.Optional(Type.Record(Type.String(), Type.Union([setting, Type.Array(Type.Record(Type.String(), setting))]), {
+    description: 'Shared rules and dimensions. Use simple keys. Group repeated elements in one list of records, e.g. markers:[{name:"Arch",at:[8,1,3]}]. Replace a list in full with revise.'
+  })),
   course: Type.Optional(Type.Object({
     width: positive,
+    widths: intervals('Increasing [distance, full width] pairs in metres. Linear taper, last width holds.'),
+    gaps: intervals('Ordered [start, end] distances in metres with no deck or rails.'),
     points: Type.Array(Type.Array(Type.Number(), { minItems: 3, maxItems: 4 }), { minItems: 2, maxItems: 48 })
   }, { description: 'For continuous race or ride tracks. Full width in metres and ordered world [x,y,z,bankDegrees?] points (+bank lowers right edge). Include runout, vary turn radius and grade, allow for width. Shared smooth distance sampler supplied to writers.' })),
   avatarMotions,
   assumptions: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
-  revise: Type.Optional(Type.String({ description: 'Revision from the receipt. Supply only changed fields. Lists replace in full. No jobs.' })),
+  revise: Type.Optional(Type.String({ description: 'Revision from the receipt. Supply only changed fields. Lists replace in full. Supply avatarMotions for new or changed poses. Omit models and modules.' })),
   retry: Type.Optional(Type.Boolean({ description: 'After rejection in this turn send retry:true and only corrected fields.' })),
   singleView: Type.Optional(Type.Boolean({ description: 'One camera frames the play space.' })),
   footprint: Type.Object({
@@ -126,22 +129,26 @@ export const GAME_PLAN_SCHEMA = Type.Object({
 })
 
 export const GAME_PLAN_DESCRIPTION = 'Record the game design before building. Preserve creator decisions. ' +
-  'To revise a recorded design, send revise with its revision ID and only changed fields. Replace lists in full.'
+  'To revise a recorded design, send revise with its revision ID and only changed fields. Replace lists in full. Keep stable action IDs. Send avatarMotions for new or changed poses only.'
 
 const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look and place. Use exact target names. ' +
   'Resolve avatarMotion.blockers after build. Check clip paths, permissions and action bindings in code. ' +
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
-export const PLAYER_RULE = 'The player is always their own Decentraland avatar with wearables. Never park, hide or replace them with a model. Run unranked solo play and CPU rivals locally from the avatar transform, without waiting for a server position. Keep shared results, records and rewards server-authoritative. Keep ordinary locomotion for walking. For controlled travel give one client writer createMotionController from ./runtime/motion, avatar clips, camera and contact cues. Drive these from the same motion sample and reset smoothing on teleport. Choose drive for steering, target for guided velocity or move for free momentum. Request pure/arena.ts for swept obstacles or disk contacts and pure/groupCamera.ts for shared framing when useful. Invent missing mechanics with force, surface, sweep or a custom integrate step. Restore camera and input on exit, reset or failure.'
+export const PLAYER_RULE = `Use the player's own Decentraland avatar with wearables. Keep ordinary walking native. Run unranked solo play and CPU rivals locally from the avatar transform, even in a multiplayer game. Never gate practice on a server position. Keep shared results, records and rewards server-authoritative. Reconcile rejected actions without repeating effects. Drive camera, pose and contact from the same motion sample. Reset smoothing on teleport. Restore camera and input on exit, reset or failure.`
 
 export const GAME_PLAN_RULE = `Interpret the whole creator request in its language, with the conversation, images and project. Set intent once on the first tool call of each creator message, including a read. Keep it through retries and follow-ups.
-Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design.
-Physical actions default to the player's avatar. Read game-feel/avatar-motion.md for avatarMotions, including implied actions like picking up a prop. Share contact points with equipment and controller writers. ${PLAYER_RULE}
+Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design. Put requested camera angles in framing.
+Use settings for dimensions, pacing and targets that must agree across files. Put a route including tapers and gaps in course. Revise the same design before changing these values, actions or poses. Keep other systems intact. Use custom code for mechanics the helpers don't cover.
+${PLAYER_RULE}
+Read game-feel/avatar-motion.md for physical actions, including implied ones. Use avatarMotions[].control for continuous grips and .stroke for timed contact. Share contact points, axes, radii and origins. Model moving parts separately.
+Assign one client owner per controller. In ./runtime use playerControls.ts for presses and travel locks, gameCamera.ts for framing and aim, motion.ts for physical travel, pure/arena.ts for contacts, pure/groupCamera.ts for shared views and pure/travel.ts for timed paths. Read the chosen API before writing custom code.
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
 Use "plan" for advice or design only. Keep the project read-only.
 Share one palette and direction across model jobs. Use direction.reference for a physical detail from life or a supplied image. Set referenceImage on relevant models.
 Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}, even for one area. Choose the light, weather and terrain for the requested mood. Use #rrggbb. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Tune mistColor, clouds, rim, stars and sun for the atmosphere. Use wear:0 for clean graphics.
+If the camera can see the map edge, choose world.skyline for the setting. Use coast for headlands even on flat water, ridges for hills or city for rooftops.
 Put spawn:[x,z] inside the first area. Aim face:[x,z] for the opening view. Use winding:true for curves. The editor builds the world and places site models automatically. Never order another ground, sky, district or sceneLight for it. The blank card meadow is fresh land.
 Only start work for a build request. For a planning request omit jobs and stop after presenting the design.`
 
@@ -161,7 +168,7 @@ const AREAS_HEADING = 'AREAS, in route order:'
 const AREAS_RECORDED = '\nUse the same area names, positions and heights for art and gameplay.'
 
 export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = false): string {
-  const course = courseBrief(design?.source?.course)
+  const course = designBrief(design?.source)
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
   const clips = design?.source?.avatarClips
   const motion = course + (Array.isArray(clips) ? '\nPlayer avatar clips supplied to writers: ' + JSON.stringify(clips) : '')
@@ -195,6 +202,7 @@ const HEADINGS = Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>
 export function designOf(plan: unknown): RecordedDesign | undefined {
   if (!object(plan) || typeof plan.look !== 'string' || typeof plan.place !== 'string') return undefined
   const { intent: _intent, avatarMotions: _motions, modules: _jobs, sounds: _sounds, defer: _defer, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
+  if (object(_jobs) && typeof _jobs.contract === 'string') source.implementation = { contract: _jobs.contract, files: _jobs.files }
   const revision = createHash('sha256').update(JSON.stringify(source)).digest('hex').slice(0, 12)
   const sections = ['Design revision ' + revision]
   for (const key of HEADINGS) {
@@ -209,31 +217,19 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   if (object(plan.playthrough)) sections.push('PLAYTHROUGH. Implement the change and payoff. Show the cue before the player commits. ' + JSON.stringify(plan.playthrough))
   if (object(plan.bindings)) sections.push('SHARED BINDINGS. Use these names and values for scripts and HUD. ' + JSON.stringify(plan.bindings))
   if (Array.isArray(plan.avatarClips)) {
-    sections.push('PLAYER AVATAR. Use the exact paths for these actions. ' + JSON.stringify(plan.avatarClips))
-    if (plan.avatarClips.some(c => object(c) && c.playback === 'movement')) {
-      sections.push('One local movement owner. Align the player to the starting surface. Import { createMotionController } from "./runtime/motion". Create pilot once. ' +
-        'Per update const f=pilot.update(dt,input) in seconds. If absent wait. Choose drive and turn (-1..1) for steering, target:{x,z} for guided m/s, or move:{x,z} for free acceleration. A neutral move keeps sideways momentum. Optional brake 0..1, slide, tuck, jump. pilot.impulse({x,y,z}) adds m/s once. ' +
-        'For wheels tune.turnRadius is metres at full lean, slideAngle degrees below 90. Match footHeight to sole clearance and skidMarks:{track,rear,width} to wheel geometry. ' +
-        'Use surface(x,z,seconds) for {height,dx,dz,rise,grip,material} or undefined over gaps. Tune airControl, jumpGrace and jumpBuffer (last two in seconds). Add force(body,input) acceleration. ' +
-        'For posts or rails use sweep:createArenaSweep(radius,barriers) from ./runtime/pure/arena. For moving barriers supply seconds=>[{a,b,velocity,spin}] from the same poses as the visuals. Spin is rad/s around a, +X toward +Z. For new physics write integrate(body,input,dt,emit), replacing the default solver. Mutate position, velocity, heading (degrees right of +Z) and grounded. Time advances automatically. ' +
-        'Use camera.offset(f) for damped side/up/back. To frame a group use camera:createGroupCamera({targets:()=>liveFeet,aspect:()=>width/height}) from ./runtime/pure/groupCamera. For independent views set camera:false. ' +
-        'Use onContact({kind,point,normal,material,strength,time}) once per jump, land, slide or impact. Return {burst,sound} for feedback. ' +
-        'Use f.grounded, sliding, speed, lean and slip to choose the exact stance path. Write AvatarMovement.createOrReplace(engine.PlayerEntity, ' +
-        '{...f.movement,animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) once. The helper owns the clock and follow camera. ' +
-        'Use mountGear(visual, localOffset) from ./runtime/motion for rigid gear at the soles. Keep writing movement from pilot.update(dt,{hold:true}) during stationary countdowns and results. Call pilot.reset(heading) after placement. On exit call pilot.stop(), ' +
-        'AvatarMovement.deleteFrom(engine.PlayerEntity) and the gear cleanup. Keep shared rewards server-authoritative.')
-    }
-    if (plan.avatarClips.some(c => object(c) && c.playback === 'emote')) {
-      sections.push('Import playAction and stopAction from ./runtime/avatarAction. For each local action call ' +
-        'playAction("action ID","exact path",loop,upperBody) with literal strings and booleans on entry. ' +
-        'Call stopAction("action ID") on release, cancellation, completion and reset. If the explorer interrupted a held loop, ' +
-        'pass true as the fifth playAction argument once on re-entry. The helper owns triggerSceneEmote ' +
-        'and sets AvatarMask.AM_UPPER_BODY for upperBody:true. Coordinate contact, tool, sound and result from gameplay state.')
-    }
+    const clips = plan.avatarClips.filter(object).map(({ control, stroke, ...clip }) => ({
+      ...clip, control: control ? true : undefined, stroke: stroke ? true : undefined
+    }))
+    sections.push('PLAYER AVATAR. Use these exact clip paths. ' + JSON.stringify(clips))
   }
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   let place = plan.place
-  if (plan.course !== undefined) sections.push(courseBrief(plan.course))
+  if (typeof plan.framing === 'string' && plan.framing.trim()) {
+    const framing = 'GAMEPLAY CAMERA. ' + plan.framing
+    sections.push(framing)
+    place += '\n' + framing
+  }
+  if (plan.settings || plan.course || actionStrokes(plan) || actionControls(plan)) sections.push(designBrief(plan))
   if (plan.world !== undefined) sections.push('WORLD. ' + JSON.stringify(plan.world))
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
@@ -294,7 +290,8 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
       recorded = designOf(plan) ?? recorded
     }
   }
-  return recorded
+  const owners = recorded?.source?.implementation
+  return recorded && owners ? { ...recorded, text: recorded.text + '\nSCRIPT OWNERS. ' + JSON.stringify(owners) } : recorded
 }
 
 // Decentraland cuts what a published scene draws above this height.
@@ -304,6 +301,7 @@ const buildLimit = ({ width, depth }: { width: number; depth: number }): number 
 // Called only after the tool schema has validated the entire candidate.
 export function checkDesign(plan: Record<string, unknown>, design: RecordedDesign, newGame = false): string {
   const bindings = plan.bindings as Bindings
+  checkSettingNames(plan.settings)
   const conflict = bindingIssue(bindings) ?? outOfReach(plan)
   if (conflict) throw Error(conflict)
   const play = plan.playthrough
@@ -328,6 +326,7 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
       if (prev && Math.hypot(x - prev[0], z - prev[2]) < 0.001) throw Error('Course points need horizontal separation.')
     }
   }
+  if (object(plan.course)) makeCourse(plan.course as CourseDesign)
   const distances: string[] = []
   let farthest = 0
   let metres = 0

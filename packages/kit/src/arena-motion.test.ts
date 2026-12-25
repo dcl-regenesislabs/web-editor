@@ -5,6 +5,47 @@ const origin = { x: 0, y: 0, z: 0 }
 const tune = { friction: 0, drag: 0 }
 const dt = 1 / 120
 
+it('rides a reversing deck, steers relative to it and keeps its speed on takeoff', () => {
+  const sim = createSurfaceMotion({
+    surface: (_x, _z, t) => ({ height: 0, carry: { x: 4 * Math.cos(t * Math.PI), z: 0 } }),
+    tune: { ...tune, response: 20 }
+  })
+  sim.reset(origin)
+  for (let i = 0; i < 120; i++) {
+    sim.step(dt, { target: { x: 0, z: 1 } })
+    expect(sim.body.position.x).toBeCloseTo(4 * Math.sin(sim.body.time * Math.PI) / Math.PI, 1)
+  }
+  expect(sim.body.position.z).toBeCloseTo(.95, 2)
+  expect(sim.body.velocity.x).toBeCloseTo(-4)
+  sim.step(dt, { jump: true })
+  for (let i = 0; i < 30; i++) sim.step(dt, {})
+  expect(sim.body.grounded).toBe(false)
+  expect(sim.body.velocity.x).toBeCloseTo(-4)
+  expect(sim.sample().contacts.map(c => c.kind)).toEqual(['jump'])
+})
+
+it('combines a cooperative push with deck motion exactly once, including after a reset', () => {
+  const sim = createSurfaceMotion({ surface: x => x < 2 ? { height: 0, carry: { x: 3, z: 0 } } : undefined, tune })
+  for (let round = 0; round < 2; round++) {
+    sim.reset(origin)
+    sim.impulse({ x: 2, y: 0, z: 1 })
+    for (let i = 0; i < 60; i++) sim.step(dt, { move: origin })
+    expect(sim.body.position.x).toBeCloseTo(2.5)
+    expect(sim.body.position.z).toBeCloseTo(.5)
+    expect(sim.body.grounded).toBe(false)
+  }
+})
+
+it('boards the deck on countdown release without sliding or losing the first push', () => {
+  const sim = createSurfaceMotion({ surface: () => ({ height: 0, carry: { x: 4, z: 0 } }), tune })
+  sim.reset(origin)
+  sim.hold(origin)
+  expect(sim.sample().speed).toBe(0)
+  sim.impulse({ x: 1, y: 0, z: 0 })
+  sim.step(dt, { move: origin })
+  expect(sim.body.velocity.x).toBeCloseTo(5)
+})
+
 it('uses the rest of the tick after a rebound and reaches the second wall', () => {
   const sim = createSurfaceMotion({
     tune,

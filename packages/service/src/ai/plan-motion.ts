@@ -1,13 +1,30 @@
 import { Type, type Static } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
-import type { Bindings } from './design-bindings.ts'
+import { physicalActionHint, type Bindings } from './design-bindings.ts'
 import type { BrowserCall } from './types.ts'
+import { makeControl, makeStroke } from '../../../kit/runtime-modules/pure/stroke.ts'
+
+const xyz = Type.Array(Type.Number(), { minItems: 3, maxItems: 3 })
 
 export const avatarMotions = Type.Optional(Type.Array(Type.Object({
   action: Type.String({ minLength: 1, description: 'ID of the player action in bindings.actions.' }),
   name: Type.String({ minLength: 1, maxLength: 44 }),
   playback: Type.Union([Type.Literal('movement'), Type.Literal('emote')]),
   loop: Type.Boolean(),
+  control: Type.Optional(Type.Object({
+    axis: xyz, pivot: Type.Optional(xyz),
+    range: Type.Array(Type.Number(), { minItems: 2, maxItems: 2 }),
+    travel: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
+    grips: Type.Array(Type.Object({
+      at: xyz, axis: xyz, back: xyz, radius: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+      hand: Type.Optional(Type.Union([Type.Literal('left'), Type.Literal('right')]))
+    }), { minItems: 1, maxItems: 2 })
+  }, { description: 'For continuous hand control use movement, loop:false, omit code. SDK space from feet. [min,max] includes zero, degrees about pivot or metres along axis. Travel is the fraction of a horizontal slide covered by footsteps. Grips at neutral.' })),
+  stroke: Type.Optional(Type.Object({
+    axis: xyz, pivot: Type.Optional(xyz),
+    keys: Type.Array(Type.Array(Type.Number(), { minItems: 2, maxItems: 2 }), { minItems: 2, maxItems: 300 }),
+    contact: Type.Number({ exclusiveMinimum: 0 })
+  }, { description: 'For a timed action or release, one non-looping emote. SDK space (+X right). [seconds,value] keys, degrees about pivot or metres without it. Contact in seconds. Use stroke.poses((t,f)=>pose(t,{...f.grip({at,axis,back,radius})})).' })),
   upperBody: Type.Optional(Type.Boolean({ description: 'Overlay an emote while walking.' })),
   ref: Type.Optional(Type.String({ pattern: '\\S', description: 'Exact importable search_animations ref when the pose fits. Omit code.' })),
   code: Type.Optional(Type.String({ pattern: '\\S', maxLength: 60_000, description: 'Otherwise write a pose script from game-feel/avatar-motion.md.' }))
@@ -17,46 +34,74 @@ export const avatarMotions = Type.Optional(Type.Array(Type.Object({
 }))
 
 type Motion = Static<typeof avatarMotions>[number]
+type Action = Bindings['actions'][number]
 
-export function checkMotions(plan: Record<string, unknown>, newGame = false, previous?: unknown): Record<string, unknown> {
+export function checkMotions(plan: Record<string, unknown>, newGame = false, previous?: unknown,
+  { prior, planningOnly }: { prior?: unknown; planningOnly?: boolean } = {}): Record<string, unknown> {
   const jobs = plan.avatarMotions as Motion[] | undefined
-  if (plan.revise && jobs) throw Error('Send design edits without avatar motion jobs.')
   const bindings = plan.bindings as Bindings
   let { actions } = bindings
-  const building = !plan.revise && (newGame || plan.models || plan.modules || plan.defer || jobs)
-  if (building && actions.some(a => !a.avatar)) {
-    actions = actions.map(a => a.avatar ? a : { ...a, avatar: 'clip' })
+  const before = new Map(object(prior) && Array.isArray(prior.actions)
+    ? prior.actions.filter(object).map(action => [action.id, action]) : [])
+  const unchanged = (a: Action, fields: (keyof Action)[]) => {
+    const old = before.get(a.id)
+    return old && fields.every(key => old[key] === a[key])
+  }
+  const samePose = (a: Action) => unchanged(a, ['avatar', 'motion', 'contact', 'tool'])
+  const building = newGame || jobs || (!plan.revise && (plan.models || plan.modules || plan.defer))
+  const needsClip = (a: Action) => !a.avatar && (building || (before.size > 0 && !samePose(a)))
+  if (actions.some(needsClip)) {
+    actions = actions.map(a => needsClip(a) ? { ...a, avatar: 'clip' } : a)
     plan = { ...plan, bindings: { ...bindings, actions } }
   }
   const retained = !newGame && Array.isArray(previous) ? previous.filter(c => object(c) &&
-    actions.some(a => a.avatar === 'clip' && a.id === c.action) && !jobs?.some(job => job.action === c.action)) : []
+    actions.some(a => a.avatar === 'clip' && a.id === c.action && (!before.size || samePose(a))) &&
+    !jobs?.some(job => job.action === c.action)) : []
   const names = new Set<string>()
   for (const motion of jobs ?? []) {
     const slug = modelSlug(motion.name)
     if (!slug || names.has(slug)) throw Error('Give each avatar motion a distinct name with letters or numbers.')
     names.add(slug)
     if (!actions.some(action => action.id === motion.action)) throw Error('Unknown avatar motion action ID ' + motion.action)
-    if (!!motion.code === !!motion.ref) throw Error(motion.name + ' needs exactly one catalog ref or custom pose code.')
+    if (motion.control) {
+      if (motion.stroke || motion.ref || motion.loop || motion.upperBody || motion.playback !== 'movement')
+        throw Error('A continuous control needs non-looping movement without a stroke or ref.')
+      if (motion.action === '__proto__' || jobs?.some(m => m !== motion && m.action === motion.action))
+        throw Error('Use one unique action ID per control.')
+      makeControl(motion.control)
+    } else if (!!motion.code === !!motion.ref) throw Error(motion.name + ' needs exactly one catalog ref or custom pose code.')
+    if (motion.stroke) {
+      if (!motion.code || motion.loop || motion.playback !== 'emote') throw Error('A stroke needs a custom, non-looping emote.')
+      if (motion.action === '__proto__' || jobs?.some(m => m !== motion && m.action === motion.action))
+        throw Error('Use one unique action ID per stroke.')
+      const { seconds } = makeStroke(motion.stroke)
+      if (seconds < 1/30 || seconds > 299/30) throw Error('Use 1–299 frame intervals at 30 fps for a stroke.')
+    }
     if (motion.ref?.startsWith('builtin:')) throw Error('Choose an importable clip or write a pose. Built-in social emotes have no clip file.')
     if (motion.upperBody && motion.playback !== 'emote') throw Error('Only emotes support upperBody.')
   }
+  const incomplete: string[] = []
   for (const a of actions) {
+    if (planningOnly) continue
     const ordered = jobs?.some(m => m.action === a.id)
     if (a.avatar === 'clip' && !ordered && !retained.some(c => c.action === a.id)) {
-      if (plan.revise) throw Error(a.id + ' has no recorded motion. Send a full plan with avatarMotions and omit revise.')
+      if (plan.revise) throw Error(a.id + ' needs avatarMotions for its new pose. Resend the revision with the changed clips or a full plan.')
       throw Error(a.id + ' needs avatarMotions with an exact catalog ref or custom pose code.')
     }
-    if (!building) continue
+    if (!building && (!before.size || (samePose(a) && unchanged(a, ['via', 'clip', 'feedback', 'cancel'])))) continue
     if (a.avatar !== 'clip' && ordered) throw Error(a.id + ' has conflicting playback. Use avatar:clip for avatarMotions.')
     if (a.avatar === 'native' && newGame)
       throw Error(a.id + ' needs avatarMotions for player actions. Use walk only for ordinary travel, ui for menus or world for automatic events.')
     if (a.avatar === 'native' || a.avatar === 'walk' || a.avatar === 'ui' || a.avatar === 'world') {
-      if (a.tool || a.motion || a.contact) throw Error(a.id + ' describes physical work. Bind a matching prefab motion or avatar:clip.')
+      if (a.tool || a.motion || a.contact) throw Error(physicalActionHint(a.id))
       if (a.clip && (a.avatar === 'walk' || a.avatar === 'ui')) throw Error(a.id + ' has only a prop clip. Animate the player or separate an automatic world event.')
       continue
     }
-    if (!a.motion || !a.contact || !a.feedback || !a.cancel)
-      throw Error(a.id + ' needs motion, contact, feedback and cancel for the player action.')
+    const missing = (['motion', 'contact', 'feedback', 'cancel'] as const).filter(key => !a[key])
+    if (missing.length) {
+      incomplete.push(a.id + ' needs ' + missing.join(', ') + '.')
+      continue
+    }
     if (a.avatar === 'clip') continue
     const station = a.avatar !== 'mine'
     const via = station ? 'work-station' : 'resource-node'
@@ -64,6 +109,7 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     if (actions.some(other => other.target === a.target && (other.via === via || other.via === 'builtin:' + via) && other.avatar !== a.avatar && (other.avatar === 'mine' || other.avatar === 'chop' || other.avatar === 'stir')))
       throw Error(a.target + ' cannot play different built-in work motions. Use separate stations or a custom controller.')
   }
+  if (incomplete.length) throw Error(incomplete.join(' '))
   if (!retained.length && plan.avatarClips === undefined) return plan
   const { avatarClips: _old, ...rest } = plan
   return retained.length ? { ...rest, avatarClips: retained } : rest
@@ -72,17 +118,23 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
 export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCall, signal?: AbortSignal) {
   if (!Array.isArray(plan.avatarMotions)) return plan
   const avatarClips = Array.isArray(plan.avatarClips) ? [...plan.avatarClips] : []
-  for (const { action, playback, name, loop, code, ref, upperBody } of plan.avatarMotions as Motion[]) {
+  for (const { action, playback, name, loop, code, ref, upperBody, stroke, control } of plan.avatarMotions as Motion[]) {
     signal?.throwIfAborted()
+    const script = control ? 'const control = makeControl(' + JSON.stringify(control) + ');\n' + (code ?? 'control.poses()')
+      : stroke ? 'const stroke = makeStroke(' + JSON.stringify(stroke) + ');\n' + code : code
     const result: unknown = JSON.parse(ref
       ? await call('asset_request', { action: 'import_animation', ref, label: 'Importing ' + name }, signal)
       : await call('scene_request', {
-          request: { type: 'buildModel', avatar: true, name, loop, code }, label: 'Animating ' + name
+          request: { type: 'buildModel', avatar: true, name, loop, code: script }, label: 'Animating ' + name
         }, signal))
     if (!object(result) || typeof result.seconds !== 'number' || typeof result.path !== 'string' || !/^animations\/[\w-]+_emote\.glb$/i.test(result.path)) {
       throw Error('Missing avatar clip for ' + name)
     }
-    avatarClips.push({ action, playback, name, loop, ...(upperBody ? { upperBody } : {}), path: result.path, seconds: result.seconds })
+    if (control && Math.abs(result.seconds - makeControl(control).seconds) > 1/60 + 1e-6)
+      throw Error(name + ' must cover the whole range. Use control.poses().')
+    if (stroke && Math.abs(result.seconds - makeStroke(stroke).seconds) > 1/60 + 1e-6)
+      throw Error(name + ' must cover the whole stroke. Use stroke.poses((t,f)=>pose(t,{...})).')
+    avatarClips.push({ action, playback, name, loop, ...(upperBody ? { upperBody } : {}), ...(stroke ? { stroke } : {}), ...(control ? { control } : {}), path: result.path, seconds: result.seconds })
   }
   const { avatarMotions: _jobs, ...rest } = plan
   return { ...rest, avatarClips }
