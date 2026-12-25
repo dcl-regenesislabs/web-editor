@@ -2,7 +2,7 @@ import { Type, type Static } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import type { Bindings } from './design-bindings.ts'
 import type { BrowserCall } from './types.ts'
-import { makeStroke } from '../../../kit/runtime-modules/pure/stroke.ts'
+import { makeControl, makeStroke } from '../../../kit/runtime-modules/pure/stroke.ts'
 
 const xyz = Type.Array(Type.Number(), { minItems: 3, maxItems: 3 })
 
@@ -11,11 +11,20 @@ export const avatarMotions = Type.Optional(Type.Array(Type.Object({
   name: Type.String({ minLength: 1, maxLength: 44 }),
   playback: Type.Union([Type.Literal('movement'), Type.Literal('emote')]),
   loop: Type.Boolean(),
+  control: Type.Optional(Type.Object({
+    axis: xyz, pivot: Type.Optional(xyz),
+    range: Type.Array(Type.Number(), { minItems: 2, maxItems: 2 }),
+    travel: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
+    grips: Type.Array(Type.Object({
+      at: xyz, axis: xyz, back: xyz, radius: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+      hand: Type.Optional(Type.Union([Type.Literal('left'), Type.Literal('right')]))
+    }), { minItems: 1, maxItems: 2 })
+  }, { description: 'For continuous hand control use movement, loop:false, omit code. SDK space from feet. [min,max] includes zero, degrees about pivot or metres along axis. Travel is the fraction of a horizontal slide covered by footsteps. Grips at neutral.' })),
   stroke: Type.Optional(Type.Object({
     axis: xyz, pivot: Type.Optional(xyz),
     keys: Type.Array(Type.Array(Type.Number(), { minItems: 2, maxItems: 2 }), { minItems: 2, maxItems: 300 }),
     contact: Type.Number({ exclusiveMinimum: 0 })
-  }, { description: 'For a moving control or timed release, one non-looping emote. SDK space (+X right). [seconds,value] keys, degrees about pivot or metres without it. Contact in seconds. Use stroke.poses((t,f)=>pose(t,{...f.grip({at,axis,back,radius})})).' })),
+  }, { description: 'For a timed action or release, one non-looping emote. SDK space (+X right). [seconds,value] keys, degrees about pivot or metres without it. Contact in seconds. Use stroke.poses((t,f)=>pose(t,{...f.grip({at,axis,back,radius})})).' })),
   upperBody: Type.Optional(Type.Boolean({ description: 'Overlay an emote while walking.' })),
   ref: Type.Optional(Type.String({ pattern: '\\S', description: 'Exact importable search_animations ref when the pose fits. Omit code.' })),
   code: Type.Optional(Type.String({ pattern: '\\S', maxLength: 60_000, description: 'Otherwise write a pose script from game-feel/avatar-motion.md.' }))
@@ -54,7 +63,13 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     if (!slug || names.has(slug)) throw Error('Give each avatar motion a distinct name with letters or numbers.')
     names.add(slug)
     if (!actions.some(action => action.id === motion.action)) throw Error('Unknown avatar motion action ID ' + motion.action)
-    if (!!motion.code === !!motion.ref) throw Error(motion.name + ' needs exactly one catalog ref or custom pose code.')
+    if (motion.control) {
+      if (motion.stroke || motion.ref || motion.loop || motion.upperBody || motion.playback !== 'movement')
+        throw Error('A continuous control needs non-looping movement without a stroke or ref.')
+      if (motion.action === '__proto__' || jobs?.some(m => m !== motion && m.action === motion.action))
+        throw Error('Use one unique action ID per control.')
+      makeControl(motion.control)
+    } else if (!!motion.code === !!motion.ref) throw Error(motion.name + ' needs exactly one catalog ref or custom pose code.')
     if (motion.stroke) {
       if (!motion.code || motion.loop || motion.playback !== 'emote') throw Error('A stroke needs a custom, non-looping emote.')
       if (motion.action === '__proto__' || jobs?.some(m => m !== motion && m.action === motion.action))
@@ -103,20 +118,23 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
 export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCall, signal?: AbortSignal) {
   if (!Array.isArray(plan.avatarMotions)) return plan
   const avatarClips = Array.isArray(plan.avatarClips) ? [...plan.avatarClips] : []
-  for (const { action, playback, name, loop, code, ref, upperBody, stroke } of plan.avatarMotions as Motion[]) {
+  for (const { action, playback, name, loop, code, ref, upperBody, stroke, control } of plan.avatarMotions as Motion[]) {
     signal?.throwIfAborted()
+    const script = control ? 'const control = makeControl(' + JSON.stringify(control) + ');\n' + (code ?? 'control.poses()')
+      : stroke ? 'const stroke = makeStroke(' + JSON.stringify(stroke) + ');\n' + code : code
     const result: unknown = JSON.parse(ref
       ? await call('asset_request', { action: 'import_animation', ref, label: 'Importing ' + name }, signal)
       : await call('scene_request', {
-          request: { type: 'buildModel', avatar: true, name, loop,
-            code: stroke ? 'const stroke = makeStroke(' + JSON.stringify(stroke) + ');\n' + code : code }, label: 'Animating ' + name
+          request: { type: 'buildModel', avatar: true, name, loop, code: script }, label: 'Animating ' + name
         }, signal))
     if (!object(result) || typeof result.seconds !== 'number' || typeof result.path !== 'string' || !/^animations\/[\w-]+_emote\.glb$/i.test(result.path)) {
       throw Error('Missing avatar clip for ' + name)
     }
+    if (control && Math.abs(result.seconds - makeControl(control).seconds) > 1/60 + 1e-6)
+      throw Error(name + ' must cover the whole range. Use control.poses().')
     if (stroke && Math.abs(result.seconds - makeStroke(stroke).seconds) > 1/60 + 1e-6)
       throw Error(name + ' must cover the whole stroke. Use stroke.poses((t,f)=>pose(t,{...})).')
-    avatarClips.push({ action, playback, name, loop, ...(upperBody ? { upperBody } : {}), ...(stroke ? { stroke } : {}), path: result.path, seconds: result.seconds })
+    avatarClips.push({ action, playback, name, loop, ...(upperBody ? { upperBody } : {}), ...(stroke ? { stroke } : {}), ...(control ? { control } : {}), path: result.path, seconds: result.seconds })
   }
   const { avatarMotions: _jobs, ...rest } = plan
   return { ...rest, avatarClips }

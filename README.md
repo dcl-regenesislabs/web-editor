@@ -238,6 +238,9 @@ lets scripted objects carry speed through a turn or brake to a stop on cue.
 support free movement, translating and rotating barriers, group framing and custom physics.
 Moving platforms can carry riders through turns and takeoff. A [disk arena](docs/MOTION.md#fast-pucks-and-paddles)
 handles fast rebounds, passes and impacts against driven paddles.
+[Continuous grips](docs/MOTION.md#continuous-grips) keep one or two hands on
+a moving handle, including when you stop partway or reverse direction.
+Wide slides can include footwork. These poses require renderer support for AvatarMovement.
 A [fixed overview](docs/MOTION.md#fixed-overviews) can fit the playfield and
 an avatar standing outside it to the screen space left by the HUD.
 Courses can have open edges, tapered rails and gaps. A width of zero removes
@@ -246,7 +249,7 @@ and results, `pilot.update(dt, { hold: true })` keeps control of the avatar and 
 The shared results screen fits longer score headlines across two lines when needed.
 The assistant is asked to run
 unranked solo controls and opponents locally and verify shared results on the server.
-Run `npm test -- motion-games playable-course timed-travel stroke arena-motion disk-arena` for 20 scripted physics trials
+Run `npm test -- motion-games playable-course timed-travel stroke control.test avatar-animations/bake arena-motion disk-arena` for 20 scripted physics trials
 and checks for moving flippers, bridge edges, jump landings and timed arrivals.
 If the assistant asks you to reload an older tab, reopen the editor before building custom terrain.
 It checks the build and scene in edit mode. Play and phone previews stay under your control.

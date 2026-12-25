@@ -38,6 +38,22 @@ it('selects models by the fields actually read, including optional fields, alias
   expect(designKeys(['settings.gates', 2])).toEqual(['*'])
 })
 
+it('rebuilds only equipment that reads a changed action, even when controls and strokes share a name', () => {
+  const wheel = { grips: [{ at: [.2, 1.22, .42] }] }
+  const source = { controls: { 'helm-turn': wheel, slide: {} }, strokes: { 'helm-turn': {} } }
+  const tracked = observeDesign(source)
+  const controls = tracked.design!.controls as typeof source.controls
+  expect(controls['helm-turn']).toBe(wheel)
+  const keys = designKeys([...tracked.keys])
+  expect(keys).toEqual(['controls.helm-turn'])
+  const initial = designValues(source, keys)
+  expect(designValues({ controls: { 'helm-turn': wheel } }, keys)).toBe(initial)
+  expect(designValues({ ...source, controls: { 'helm-turn': { grips: [] } } }, keys)).not.toBe(initial)
+  expect(designValues({ strokes: source.strokes }, keys)).not.toBe(initial)
+  expect(Object.keys(controls)).toHaveLength(2)
+  expect(tracked.keys.has('controls')).toBe(true)
+})
+
 it('links old model scripts on an edit, then skips unrelated changes across reloads', async () => {
   const { files, targets, model, script, link, change } = await example()
   expect(await changedModels(files, targets, false)).toEqual([])

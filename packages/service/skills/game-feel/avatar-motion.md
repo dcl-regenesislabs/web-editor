@@ -2,8 +2,9 @@
 
 Choose playback by what the body does, independent of theme or input.
 - The game controls travel or balance. Use movement on the player for the base stance and each maneuver.
+- The hands follow the position of equipment. Use a continuous control for the grip.
 - The player keeps walking while acting. Use emote with upperBody:true and keep hips and legs free.
-- The whole body acts in place. Use emote, including the bend, contact and recovery.
+- The whole body performs a timed action in place. Use emote, including the bend, contact and recovery.
 At pickup call `const release = mountHand(visual, { hand: 'right', position, rotation })`
 from `./runtime/hand` once. Use a collider-free visual with its origin at the grip.
 Offsets are hand-local. Animate wrist `turn` as well as position through a swing.
@@ -14,6 +15,14 @@ For a new game, use `plan_game.avatarMotions` with one
 `{action, name, playback:"movement"|"emote", loop, code}` per clip. The editor
 bakes them before sending their paths to writers. For a matching importable
 catalog clip replace `code` with its exact `ref`. Do not generate them twice.
+For hands that follow a variable control, even when held or reversed, replace
+`code` with `control` and use `playback:"movement",loop:false`. Example slide
+`{axis:[1,0,0],range:[-.8,.8],travel:.85,grips:[{at:[.22,1.18,.42],axis:[0,1,0],back:[1,0,0],radius:.027}]}`.
+Use SDK metres from the neutral feet (+X right, +Z forward). For a wheel use
+`axis:[0,0,1],pivot:[0,1.22,.41],range:[-40,40]` in degrees with two grips
+at X ±.21, Y 1.22, Z .41 and outward backs. Omit travel for fixed feet.
+Build handles at these coordinates. Clear a player-width strip along the entire
+stance path. Drive the prop and animation from the resulting position or angle.
 For individual clips call `scene_request` with `{type:"buildModel", avatar:true, name:"Lookout", loop:true, code:"..."}`.
 This creates an animation for the player's existing body and wearables. No entity or model search.
 Use a separate call per clip. Save the returned path before writing playback code.
@@ -60,7 +69,7 @@ bow(1.6,.03,0)
   a crossbar and outward for a vertical handle. Keep it perpendicular to the shaft.
   Use the same `from` frames as Reach. Keep the grip on each key until release. Let Grip control
   the whole arm and fingers. Share the handle center, radius and direction with the model writer.
-  For a moving control, give its moving part a separate model with the origin at the player's
+  For a timed action, give its moving part a separate model with the origin at the player's
   feet, facing +Z. Stroke coordinates follow the SDK (+X right). Keep the mount fixed.
   Use a non-looping emote with a `stroke` field such as
   `{axis:[1,0,0],pivot:[.26,1.07,.4],keys:[[0,0],[.3,-30],[.5,-30],[.9,0]],contact:.3}`.

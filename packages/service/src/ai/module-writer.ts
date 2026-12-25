@@ -20,7 +20,7 @@ export const MODULE_SCHEMA = Type.Object({
   files: Type.Array(Type.Object({
     path: Type.String({ description: 'New src/scripts/Name.ts or .tsx file.' }),
     job: Type.String({ minLength: 1 }),
-    runtime: Type.Optional(Type.Array(Type.String(), { maxItems: 5, description: 'Relevant runtime filenames. Assign motion.ts to the movement owner and avatarAction.ts to the action owner. Put the controller first.' }))
+    runtime: Type.Optional(Type.Array(Type.String(), { maxItems: 5, description: 'Relevant runtime filenames. Assign control.ts for continuous grips, motion.ts for travel or avatarAction.ts for emotes. Put the controller first.' }))
   }), { minItems: 1, maxItems: 4 })
 })
 
@@ -32,13 +32,19 @@ interface Part {
 
 const runtimeFile = /^(?:pure\/)?[A-Za-z][\w-]*\.tsx?$/
 
+function clipRuntime(c: Record<string, unknown>) {
+  return c.playback === 'movement' ? c.control ? 'control.ts' : 'motion.ts' : c.playback === 'emote' ? 'avatarAction.ts' : undefined
+}
+
 function sharedRuntime(design: RecordedDesign): string[] {
   const bindings = design.source?.bindings
   if (!object(bindings) || !Array.isArray(bindings.actions)) return []
   const names = new Set<string>()
   const clips = design.source?.avatarClips
-  if (Array.isArray(clips) && clips.some(c => object(c) && c.playback === 'movement')) names.add('motion.ts')
-  if (Array.isArray(clips) && clips.some(c => object(c) && c.playback === 'emote')) names.add('avatarAction.ts')
+  if (Array.isArray(clips)) for (const clip of clips.filter(object)) {
+    const helper = clipRuntime(clip)
+    if (helper) names.add(helper)
+  }
   if (bindings.race) names.add('pure/roundTrade.ts')
   for (const { via } of bindings.actions.filter(object)) {
     if (typeof via !== 'string' || !via.startsWith('runtime:')) continue
@@ -53,9 +59,8 @@ function controllerOwners(design: RecordedDesign, files: Part[], name: string) {
   if (assigned.size) return assigned
   const bindings = design.source?.bindings
   const clips = design.source?.avatarClips
-  const playback = name === 'motion.ts' ? 'movement' : 'emote'
   if (object(bindings) && Array.isArray(bindings.actions) && Array.isArray(clips)) {
-    const ids = new Set(clips.filter(object).filter(c => c.playback === playback).map(c => c.action))
+    const ids = new Set(clips.filter(object).filter(c => clipRuntime(c) === name).map(c => c.action))
     const owners = new Set(bindings.actions.filter(object).filter(a => ids.has(a.id)).map(a => a.via))
     for (const file of files) {
       const local = file.path.slice('src/scripts/'.length)
@@ -114,7 +119,7 @@ export function moduleTool(options: {
       }
       const shared = { design: design.text, contract, files }
       const helpers = sharedRuntime(design)
-      const owners = new Map<string, Set<Part>>(helpers.filter(name => name === 'motion.ts' || name === 'avatarAction.ts')
+      const owners = new Map<string, Set<Part>>(helpers.filter(name => name === 'control.ts' || name === 'motion.ts' || name === 'avatarAction.ts')
         .map(name => [name, controllerOwners(design, files, name)]))
       const results = await Promise.all(files.map(async (file, index) => {
         const { path } = file

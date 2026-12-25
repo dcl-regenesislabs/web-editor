@@ -117,6 +117,32 @@ it('reports missing fields for all player actions in one correction', () => {
     .toThrow('slice needs feedback. lift needs contact, cancel.')
 })
 
+it('shares a reversible control across the generated clip, prop, script and later edits', async () => {
+  const control = { axis: [1,0,0], range: [-.12,.12],
+    grips: [{ at: [.22,1.18,.42], axis: [0,1,0], back: [1,0,0] }] }
+  const job = { ...clip, ref: undefined, loop: false, playback: 'movement', control }
+  const plan = checkMotions({ ...script, avatarMotions: [job] })
+  const call = vi.fn(async () => JSON.stringify({ path: 'animations/Slide_emote.glb', seconds: 2 }))
+  const baked = await bakeMotions(plan, call)
+  expect(call).toHaveBeenCalledWith('scene_request', expect.objectContaining({
+    request: expect.objectContaining({ code: 'const control = makeControl(' + JSON.stringify(control) + ');\ncontrol.poses()' })
+  }), undefined)
+  expect(readSceneDesign(encodeSceneDesign(plan))).toEqual({ controls: { slice: control } })
+  const edited = checkMotions({ ...script, revise: 'later' }, false, baked.avatarClips, { prior: script.bindings })
+  expect(encodeSceneDesign(edited)).toBe(encodeSceneDesign(plan))
+  const design = designOf(baked)
+  expect(design?.text).toContain('station.sample(value')
+  expect(design?.text).not.toContain('pilot.update')
+  expect(modelAssignment({ into: 'Board', brief: 'Equipment' }, design).brief).toContain(JSON.stringify(control))
+  expect(modelAssignment({ into: 'Counter', brief: 'Furniture' }, design).brief).not.toContain(JSON.stringify(control))
+  for (const bad of [{ ref: 'editor:chop' }, { playback: 'emote' }, { loop: true }, { stroke: {} }]) {
+    expect(() => checkMotions({ ...script, avatarMotions: [{ ...job, ...bad }] })).toThrow(/continuous control/)
+  }
+  expect(() => checkMotions({ ...script, avatarMotions: [job, { ...job, name: 'Other' }] })).toThrow(/unique/)
+  call.mockResolvedValue(JSON.stringify({ path: 'animations/Slide_emote.glb', seconds: .4 }))
+  await expect(bakeMotions(plan, call)).rejects.toThrow(/whole range/)
+})
+
 it('shares a stroke from the pose job through baking, controller generation and edits', async () => {
   const stroke = { axis: [0,-1,0], keys: [[0,0],[.3,.1],[.7,0]], contact: .3 }
   const job = { ...clip, ref: undefined, loop: false, stroke, code: 'stroke.poses((t,f)=>pose(t,{}))' }

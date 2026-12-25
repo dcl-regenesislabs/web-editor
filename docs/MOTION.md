@@ -175,6 +175,62 @@ for (const t of [0, 1.6, 3.2]) pose(t, {
 Run `npm test -- avatar-animations/bake` to check finger clearance through
 a roll, a vertical handle, release and unreachable targets.
 
+### Continuous grips
+
+When the player can pause partway or reverse direction, use a single
+`avatarMotions` job with `playback: "movement"`, `loop: false` and a `control`.
+Omit `code` to bake a reach automatically. The following slide covers 2.4 m.
+The feet cover 85% of it and the arm covers the rest.
+
+| Left stop | Right stop |
+| --- | --- |
+| ![Right hand drawn in at the left stop](motion/slide-left.jpg) | ![Right hand extended at the right stop](motion/slide-right.jpg) |
+
+These are inspection views from a modified copy of the hockey game.
+The normal play camera shows both goals. The handle reaches back from the
+paddle so the player can stand clear of the table collider.
+
+```json
+{
+  "axis": [1, 0, 0], "range": [-1.2, 1.2], "travel": 0.85,
+  "grips": [{ "at": [0.22, 1.18, 0.42], "axis": [0, 1, 0], "back": [1, 0, 0], "radius": 0.027 }]
+}
+```
+
+Coordinates are relative to the player's neutral feet, +X right and +Z forward.
+The range must include zero. Use a `pivot` for degrees about the axis and omit
+`travel` for planted feet. Give a wheel two grips, each with a handle direction
+and an outward hand back. The hand assigned at rest follows that grip through
+the turn. The default pose tries a forward lean if the handle would
+otherwise fall out of reach. For custom body language, supply `code` such as
+`control.poses(f => ({ Spine: [9, 0, -5 * f.value] }))`.
+
+Import `createControl` from `./runtime/control`. Make the movable model a
+child of a fixed parent at the neutral stance and yaw. Leave room for the
+avatar collider across the full range. Disable collisions on the handle.
+
+```ts
+const station = createControl(sceneDesign.controls.slide)
+// After each physics update, including while the handle is stationary
+const f = station.sample(displacement, neutralFeet, headingDegrees)
+const prop = Transform.getMutable(handle)
+prop.position = f.position
+prop.rotation = f.rotation
+if (f.movement) AvatarMovement.createOrReplace(engine.PlayerEntity, {
+  ...f.movement,
+  animation: { src: 'animations/slide_emote.glb', speed: 0, playbackTime: f.playbackTime,
+    loop: false, idle: false, transitionSeconds: .06, sounds: [] }
+})
+```
+
+Use the actual baked path. Release `AvatarMovement` with `deleteFrom` on
+exit, reset or loss of control. Keep input and scoring independent of
+`f.movement`, which is absent without a usable renderer step or after a
+teleport away from the station. Check both ends of the sweep from the side.
+
+Run `npm test -- control.test motion-runtime avatar-animations/bake plan-motion action-checks`
+to check hand and foot positions in exported clips, seek times, planning and release.
+
 ### Moving controls
 
 For a lever, wheel or press, split the moving part from its stand. Author it in

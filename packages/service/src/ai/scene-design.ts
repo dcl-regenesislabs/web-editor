@@ -1,5 +1,5 @@
 import { object } from '../../../contract/src/assistant.ts'
-import { SCENE_DESIGN_PATH as path, actionStrokes, encodeSceneDesign } from '../../../contract/src/scene-design.ts'
+import { SCENE_DESIGN_PATH as path, actionControls, actionStrokes, encodeSceneDesign } from '../../../contract/src/scene-design.ts'
 import type { BrowserCall } from './types.ts'
 
 export function checkSettingNames(value: unknown): void {
@@ -14,6 +14,7 @@ export function checkSettingNames(value: unknown): void {
 
 export async function prepareSceneDesign(plan: Record<string, unknown>, previous: Record<string, unknown> | undefined, call: BrowserCall, signal?: AbortSignal) {
   if (!plan.settings && !plan.course && !actionStrokes(plan) && !actionStrokes(previous) &&
+      !actionControls(plan) && !actionControls(previous) &&
       !(plan.revise && previous && (previous.settings || previous.course))) return
   const content = encodeSceneDesign(plan)
   const prior = encodeSceneDesign(previous ?? {})
@@ -33,11 +34,16 @@ export async function prepareSceneDesign(plan: Record<string, unknown>, previous
 
 export function designBrief(plan?: Record<string, unknown>, model = false) {
   const strokes = actionStrokes(plan)
-  if (!plan || (!plan.settings && !plan.course && !strokes)) return ''
+  const controls = actionControls(plan)
+  if (!plan || (!plan.settings && !plan.course && !strokes && !controls)) return ''
   const target = model ? 'addons.sceneDesign' : 'sceneDesign'
   let text = model ? '' : '\nImport { sceneDesign } from "./sceneDesign" for shared values. Never copy constants.'
   if (plan.settings) text += '\nRead relevant ' + target + '.settings fields directly. Current values: ' + JSON.stringify(plan.settings)
-  if (strokes && !model) text += '\nFor each moving control create const lever=makeStroke(sceneDesign.strokes[actionId]) once from ./runtime/pure/stroke. ' +
+  if (controls && !model) text += '\nFor continuous controls create const station=createControl(sceneDesign.controls[actionId]) once from ./runtime/control. ' +
+    'Enter at neutralFeet facing headingDegrees. After physics sample const f=station.sample(value,neutralFeet,headingDegrees) from the actual equipment value. ' +
+    'Set the moving child to f.position and f.rotation relative to this fixed stance. When f.movement exists write AvatarMovement.createOrReplace(engine.PlayerEntity,{...f.movement,animation:{src:"exact clip path",playbackTime:f.playbackTime,speed:0,loop:false,idle:false,transitionSeconds:0.06,sounds:[]}}). ' +
+    'Keep the player path free of colliders. Keep gameplay working without movement info. AvatarMovement.deleteFrom(engine.PlayerEntity) on lost movement, release, reset and exit. No second clock or motion controller while gripping.'
+  if (strokes && !model) text += '\nFor each timed stroke create const lever=makeStroke(sceneDesign.strokes[actionId]) once from ./runtime/pure/stroke. ' +
     'Call lever.start() with playAction. Each update const f=lever.advance(dt). Apply f.position and f.rotation to the moving child in avatar space, with geometry authored from the feet. ' +
     'Use f.hit once for contact or release, f.done for recovery. For throws release the hand attachment on f.hit. Launch from lever.at(lever.contact) using point(local) and velocityAt(local) in the same space, advancing f.afterContact seconds. Reset with lever.reset() on cancel, exit and replay.'
   if (object(plan.settings) && Object.values(plan.settings).some(v => Array.isArray(v) && object(v[0])))
@@ -57,5 +63,5 @@ export function designBrief(plan?: Record<string, unknown>, model = false) {
 export function revisionReceipt(revision: string | undefined, plan: Record<string, unknown>, changedPoses: boolean) {
   const clips = changedPoses && Array.isArray(plan.avatarClips) ? '\nWire avatar clips: ' + JSON.stringify(plan.avatarClips) : ''
   return 'Design revision ' + revision + '. Update only affected bindings. Preserve manual changes.' + clips +
-    (plan.course || plan.settings ? ' Run build to refresh placed models that read changed values. Use buildModel only for new or changed artwork.' : '')
+    (plan.course || plan.settings || actionControls(plan) || actionStrokes(plan) ? ' Run build to refresh placed models that read changed values. Use buildModel only for new or changed artwork.' : '')
 }
