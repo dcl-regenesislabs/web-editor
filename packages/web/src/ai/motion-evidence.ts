@@ -132,7 +132,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
     directPlayback ||= /\btrigger(?:Scene)?Emote\s*\(/.test(source)
     stop ||= /\bstopEmote\s*\(/.test(source)
   }
-  const { assigned: movement, paths: movementPaths, released } = movementBindings(scripts)
+  const { assigned: movement, paths: movementPaths, sampled, released } = movementBindings(scripts)
   if (!released && moving) {
     blockers.push('Release movement with AvatarMovement.deleteFrom(engine.PlayerEntity) on exit and reset.')
   }
@@ -153,6 +153,8 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
       if (clip.playback === 'movement') {
         if (typeof clip.path !== 'string' || !movementPaths.has(clip.path))
           blockers.push(action.id + ' needs AvatarMovement on the player with ' + clip.path + '. Use a literal path or local constant for animation.src.')
+        else if (clip.control && !sampled.has(clip.path))
+          blockers.push(action.id + ' needs animation.playbackTime from the live control sample. A fixed pose cannot follow the handle.')
         continue
       }
       const args = JSON.stringify([action.id, clip.path, clip.loop, clip.upperBody === true])

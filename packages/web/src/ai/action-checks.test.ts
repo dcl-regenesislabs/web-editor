@@ -290,10 +290,10 @@ it('traces movement clips to the player and checks release even in a separate cl
   const encoder = new TextEncoder()
   const start = 'AvatarMovement.createOrReplace(engine.PlayerEntity, { animation: { src } })'
   const end = 'AvatarMovement.deleteFrom(engine.PlayerEntity)'
-  const check = (code: string, cleanup = end) => {
+  const check = (code: string, cleanup = end, control = false) => {
     files.set('src/scripts/Ride.ts', encoder.encode(`const src = '${path}'\n${code}`))
     files.set('src/scripts/Reset.ts', encoder.encode('export function reset() { ' + cleanup + '\n}'))
-    return motionEvidence(files, [{ id: 'ride', avatar: 'clip' }], [{ action: 'ride', path, playback: 'movement' }]).blockers
+    return motionEvidence(files, [{ id: 'ride', avatar: 'clip' }], [{ action: 'ride', path, playback: 'movement', control }]).blockers
   }
   expect(check('// ' + start)).toEqual([expect.stringContaining('AvatarMovement')])
   expect(check(start.replace('engine.PlayerEntity', 'npc'))).toHaveLength(1)
@@ -301,6 +301,10 @@ it('traces movement clips to the player and checks release even in a separate cl
   expect(check(start, '// ' + end)).toEqual([expect.stringContaining('deleteFrom')])
   expect(check(start, 'AvatarMovement.deleteFrom(npc)')).toHaveLength(1)
   expect(check(start)).toEqual([])
+  expect(check(start, end, true)).toEqual([expect.stringContaining('playbackTime')])
+  expect(check(start.replace('src }', 'src, playbackTime: 0 }'), end, true)).toHaveLength(1)
+  expect(check(start.replace('{ src }', 'turn ? { src } : { src: "other.glb", playbackTime: f.playbackTime }'), end, true)).toHaveLength(1)
+  expect(check(start.replace('src }', 'src, playbackTime: f.playbackTime }'), end, true)).toEqual([])
   const hide = 'AvatarModifierArea.create(zone, {modifiers: [AvatarModifierType.AMT_HIDE_AVATARS]})'
   expect(check(start + '\n' + hide)).toEqual([expect.stringContaining('AMT_HIDE_AVATARS')])
   expect(check(start + '\n' + hide.replace('modifiers:', 'excludeIds: [playerId], modifiers:'))).toEqual([])
