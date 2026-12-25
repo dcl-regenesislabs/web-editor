@@ -383,7 +383,14 @@ and arena for replay. Run `npm test -- disk-arena arena-motion stroke`.
 
 ## Replaying the mechanics
 
-Run `npm test -- motion-games playable-course arena motion-runtime shove-runtime`. Each of the [20 trials](../packages/kit/fixtures/motion-lab/games.ts) has a scripted input, a rule for winning and a no-input control. The suite compares outcome, contacts, position and finish tick at 30, 60, 120 and 144 Hz and with 92 ms stalls. It exercises gameplay logic. It does not measure model generation time, visual quality or network latency.
+Run `npm test -- motion-games playable-course arena motion-runtime shove-runtime`. Each of the [24 trials](../packages/kit/fixtures/motion-lab/games.ts) has a scripted input, a rule for winning and a no-input control. The suite compares outcome, contact count, position and finish tick at 30, 60, 120 and 144 Hz and with 92 ms stalls. It exercises gameplay logic. It does not measure model generation time, visual quality or network latency.
+
+To adapt a trial, start with the physical interaction you need.
+
+- **Ferry jump** uses `surface.carry` for takeoff speed. The rider brakes on the pier.
+- **Flipper shot** uses a pivoting barrier. Its rotation determines the launch speed at contact.
+- **Pearl dive** combines a restoring force toward the waterline with damping and a dive input.
+- **Airlock** changes gravity in midair as a function of position, preserving velocity across the boundary.
 
 ## Editing a game
 

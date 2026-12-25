@@ -243,6 +243,51 @@ export const games: Trial[] = [
     markers: [at(2, 5)], bot: () => stick(0.89, 0.4),
     motion: { tune: ice, force: b => at(-4 - b.position.x, 2 - 0.4 * b.position.z) },
     win: ({ frame }) => near(frame.position, at(2, 5))
+  },
+  {
+    name: 'Ferry jump', goal: 'Carry the moving deck’s speed across the gap and stop on the pier.',
+    markers: [at(5.8, 0)],
+    motion: { tune: ice, surface: (x, _z, t) => x >= 5 ? { height: 0 }
+      : t < 1 && Math.abs(x - 3 * t) < 1 ? { height: 0, carry: at(3, 0) } : undefined },
+    bot: t => ({ jump: t > 0.78, target: still }),
+    win: ({ frame }) => frame.grounded && near(frame.position, at(5.8, 0), 0.35) && frame.speed < 0.1
+  },
+  {
+    name: 'Flipper shot', goal: 'Roll back onto the swinging flipper and launch up the lane.',
+    start: at(2, 3), bot: t => stick(0, t < 0.5 ? -1 : 0),
+    motion: { tune: { ...ice, acceleration: 10 } },
+    barriers: t => {
+      const angle = 2 * (Math.min(t, 0.8) - 0.6)
+      return [{ ...wall(still, at(4 * Math.cos(angle), 4 * Math.sin(angle)), 'flipper'), spin: t < 0.8 ? 2 : 0 }]
+    },
+    win({ frame, score }) {
+      if (hit(frame, 'flipper')) score.points++
+      return score.points === 1 && frame.position.z > 7 && frame.velocity.z > 6
+    }
+  },
+  {
+    name: 'Pearl dive', goal: 'Dive below the buoy, take the pearl and float back to the surface.',
+    start: at(0, 0, 2), markers: [at(0, 3, 0.8), at(0, 7, 2)],
+    motion: {
+      surface: () => undefined, tune: { ...ice, gravity: 0 },
+      force: ({ position, velocity }, input) => at(0, 5 * (2 * (input.move?.z ?? 0) - velocity.z),
+        12 * (2 - position.y) - 6 * velocity.y - 15 * (input.brake ?? 0))
+    },
+    bot: t => ({ ...stick(), brake: t < 1.8 ? 1 : 0 }),
+    win({ frame, score }) {
+      if (near(frame.position, at(0, 3, 0.8), 0.35)) score.points = 1
+      return score.points === 1 && near(frame.position, at(0, 7, 2), 0.3)
+    }
+  },
+  {
+    name: 'Airlock', goal: 'Jump through the lunar hatch and land in normal gravity on the other side.',
+    start: at(0, -1.5), markers: [at(0, 3, 2.75), at(0, 6)],
+    motion: { tune: { ...ice, jumpSpeed: 3.6 }, force: ({ position }) => at(0, 0, position.z < 3 ? 9.81 - 1.62 : 0) },
+    bot: t => ({ target: at(0, 3), jump: t > 0.6 }),
+    win({ frame, score }) {
+      if (near(frame.position, at(0, 3, 2.75), 0.35)) score.points = 1
+      return score.points === 1 && frame.contacts.some(c => c.kind === 'land' && near(c.point, at(0, 6), 0.45))
+    }
   }
 ]
 
