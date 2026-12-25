@@ -90,6 +90,28 @@ required target that the avatar can cover, plan a nearby action button
 alongside tapping. Route both through one action. Preserve hidden clues
 and challenges that depend on aiming.
 
+## Sound
+
+Decide how the game sounds along with how it looks. What does the place sound
+like when nobody acts? Which music fits each part of the session, such as
+waiting, playing and the end, and where does silence say more? Give each action
+in bindings.actions a sound of its own at the moment of contact, and a loss a
+different one from a win. Take common sounds from the library, and where a sound
+model is available make the ones that give this game its character. As many as
+the game needs, none as filler.
+
+## People
+
+For human characters (dancers, vendors, guards, a crowd, an audience) it
+probably makes sense to use AvatarShape, also when each one has to look
+different. Body shape, hair, hats, clothes, colors and a scale from 0.88 to
+1.15 give each a silhouette of their own. Headphones or glasses can be worn as
+wearables. Then they are not in `models`: put their looks in the modules'
+contract and make their dances and gestures as emotes. Models probably make
+sense for what an avatar cannot be, like creatures, robots and statues, or
+when the creator asks for a body or style that wearables cannot give. Before
+the plan read npcs/SKILL.md and game-feel/avatar-motion.md, "On an NPC".
+
 ## Avatar
 
 Keep the player's avatar and wearables. Break interactions into actions,

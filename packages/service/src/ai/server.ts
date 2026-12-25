@@ -16,6 +16,8 @@ import type { SessionLog } from './session-log.ts'
 import type { ImageProvider } from './images.ts'
 import { createWalletImages, DEFAULT_IMAGES_PER_DAY, type WalletImages } from './thumbnail.ts'
 import { DEFAULT_UI_STYLES_PER_DAY } from './ui-style.ts'
+import { createWalletSounds, DEFAULT_SOUNDS_PER_DAY } from './make-sounds.ts'
+import type { SoundProvider } from './sounds.ts'
 import { profileAvatar } from './profile.ts'
 import type { AgentFactory, AssistantService } from './types.ts'
 import type { BaseComponents } from '../types.ts'
@@ -48,12 +50,14 @@ export interface AssistantLimits {
   imagesPerDay: number
   /** UI style drawings one wallet may have made per UTC day; 0 turns them off. */
   uiStylesPerDay: number
+  /** Sounds one wallet may have made per UTC day; 0 turns them off. */
+  soundsPerDay: number
 }
 
 // few creators use it: generous, a guard against runaway scripts rather than a quota anyone meets
 export const DEFAULT_ASSISTANT_LIMITS: AssistantLimits = {
   wallets: null, turnsPerMinute: 30, turnsPerDay: 100, turnsPerIpPerDay: 300, turnsPerDayTotal: 2000, turnsAtOnce: 2,
-  imagesPerDay: DEFAULT_IMAGES_PER_DAY, uiStylesPerDay: DEFAULT_UI_STYLES_PER_DAY
+  imagesPerDay: DEFAULT_IMAGES_PER_DAY, uiStylesPerDay: DEFAULT_UI_STYLES_PER_DAY, soundsPerDay: DEFAULT_SOUNDS_PER_DAY
 }
 
 const MAX_SOCKETS = 32
@@ -92,7 +96,7 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
   /** Where today's prompt counts are kept, so a restart does not hand out a fresh day. */
   countsPath?: string
   /** The image model and its per-wallet day count; without it thumbnails report themselves unavailable. */
-  images?: { provider: ImageProvider; usage: UsageMeter; styles?: UsageMeter }
+  images?: { provider: ImageProvider; usage: UsageMeter; styles?: UsageMeter; sounds?: { provider: SoundProvider; usage: UsageMeter } }
   operations?: Operations
   /** How long a stop waits for running turns; compose's stop_grace_period must be longer. */
   drainMs?: number
@@ -223,7 +227,10 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
       })
       const styles = options.images?.styles === undefined || limits.uiStylesPerDay === 0 ? undefined
         : reported(createWalletImages(options.images.provider, options.images.styles.forWallet(wallet), limits.uiStylesPerDay, undefined, 'UI style drawings'))
-      const images: WalletImages = { ...reported(walletImages), ...(styles === undefined ? {} : { styles }) }
+      const soundModel = options.images?.sounds
+      const sounds = soundModel === undefined || limits.soundsPerDay === 0 ? undefined
+        : createWalletSounds(soundModel.provider, soundModel.usage.forWallet(wallet), limits.soundsPerDay, (made) => options.operations?.soundGenerated(wallet, made))
+      const images: WalletImages = { ...reported(walletImages), ...(styles === undefined ? {} : { styles }), ...(sounds === undefined ? {} : { sounds }) }
       connection = createConnection({ factory, logger, send, allowTurn: () => allowTurn(wallet, client), memory: memory?.forWallet(wallet), usage, images, operations,
         sessions: sessions?.forWallet(wallet) })
       connections.set(socket, connection)
