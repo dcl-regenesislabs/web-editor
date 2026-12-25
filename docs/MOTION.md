@@ -468,7 +468,15 @@ Spread `...water` into the controller options. Use the frame time for the visibl
 
 ## Verify
 
-Run `npm test -- motion-runtime` from the repository root. The replay checks the same inputs at 30, 60 and 120 Hz and with repeated 92 ms gaps. Separate tests exercise ice, a moving wave, banked slopes, gaps, collisions, camera reversal and cleanup. In Play, also check foot placement, view comfort, release and restart with the actual avatar and level.
+Start with the [scripted trials](#replaying-the-mechanics). For a generated game,
+record the original prompt, time to the first playable build, total generation
+time and any manual fixes. Compare clean runs from Blank with the same model.
+
+In Play, press, hold, reverse and release. Check that the hand and prop meet
+when the action scores, the camera follows through a turn, and exiting restores
+movement. Miss on purpose and replay. Verify that old scores and held inputs
+do not carry into the next round. For multiplayer, join as a second player
+and compare both scores after the same contact.
 
 To catch a stuck action in a running preview, send the automation `playtest`
 tool the actual key and exact hint from your game. This example checks

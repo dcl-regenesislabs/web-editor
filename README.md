@@ -229,28 +229,11 @@ Describe the mood, materials and silhouettes you want, or attach a reference ima
 The first models can share a palette and art direction that carry over to later edits.
 The design can include a physical reference, such as how ribs join the hull of a ship,
 and specify matching finishes and texture scale across the scene.
-For physical actions the assistant plans movement or gestures for your own
-Decentraland avatar, so your wearables can stay visible. Equipment is modeled
-separately. Games with a continuous track can share distances, slopes and
-turns between the road, the players and the camera. [Timed travel](docs/MOTION.md#timed-travel)
-lets scripted objects carry speed through a turn or brake to a stop on cue.
-[Arena controls](docs/MOTION.md#arena-controls)
-support free movement, translating and rotating barriers, group framing and custom physics.
-Moving platforms can carry riders through turns and takeoff. A [disk arena](docs/MOTION.md#fast-pucks-and-paddles)
-handles fast rebounds, passes and impacts against driven paddles.
-[Continuous grips](docs/MOTION.md#continuous-grips) keep one or two hands on
-a moving handle, including when you stop partway or reverse direction.
-Wide slides can include footwork. These poses require renderer support for AvatarMovement.
-A [fixed overview](docs/MOTION.md#fixed-overviews) can fit the playfield and
-an avatar standing outside it to the screen space left by the HUD.
-Courses can have open edges, tapered rails and gaps. A width of zero removes
-both the floor and rails. For stationary countdowns
-and results, `pilot.update(dt, { hold: true })` keeps control of the avatar and camera.
-The shared results screen fits longer score headlines across two lines when needed.
-The assistant is asked to run
-unranked solo controls and opponents locally and verify shared results on the server.
-Run `npm test -- motion-games playable-course timed-travel stroke control.test avatar-animations/bake arena-motion disk-arena` for 20 scripted physics trials
-and checks for moving flippers, bridge edges, jump landings and timed arrivals.
+For physical actions the assistant animates your own Decentraland avatar and
+models equipment separately. The [gameplay runtime](docs/MOTION.md) coordinates
+movement, camera and contact effects. It supports custom physics, courses,
+moving platforms, arena collisions and hands that follow a moving control.
+Unranked practice runs locally. The server validates shared results.
 If the assistant asks you to reload an older tab, reopen the editor before building custom terrain.
 It checks the build and scene in edit mode. Play and phone previews stay under your control.
 Parcel changes load the new preview during the same turn, so it can keep building.
@@ -479,45 +462,18 @@ the palette and camera to the art writers. Set `world.sky.clouds.opacity` to 0
 for a clear sky, or give clouds a color, opacity and drift speed. Choose `world: "interior"` for
 enclosed play. Fitting a new interior hides the surrounding landscape and replaces
 the untouched starter meadow with a flat floor. Use `world: "existing"` to keep authored land.
-Planning stays read-only. Editing a recorded game keeps the world and script assignments.
-Shared dimensions and rules live in `src/scripts/sceneDesign.ts`. Scripts import
-`sceneDesign` and model builders read the same data through `addons.sceneDesign`.
-For repeated objects, store names and positions together in one list. Derive
-the HUD count, placement and interaction targets from its entries.
-The web assistant's `build` refreshes placed generated models when the course
-or a setting they read changes. It records those dependencies in `models/src`,
-which stays out of published scenes. Use `buildModel` for script changes and
-review optimized or independently edited files before replacing them.
-If the file has hand edits the assistant must reconcile them before replacing it.
-Only new or changed poses need new avatar clips. Changing feedback or cancellation
-keeps the clip and checks that the action still defines both.
-For round handles, `LeftGrip` and `RightGrip` in a custom avatar pose place the
-wrist and curl the fingers around the handle. Specify its center in `at`,
-radius in metres and `axis` toward the thumb. [Pose examples](packages/service/skills/game-feel/avatar-motion.md#pose-script)
-also cover open-hand reaches and planted feet.
-For [moving controls](docs/MOTION.md#moving-controls), a stroke in `avatarMotions`
-shares the same path and contact time between the pose and the game script.
-Its grip helper converts from SDK coordinates to the avatar rig. Ordinary
-pose scripts keep their existing axes.
-When a hand target is unreachable, the editor suggests a reachable point for
-each affected wrist key. For stationary interactions the client can use
-`lockTravel()` from `./runtime/playerControls`. Keep its release function for
-cancel, reset and exit. Other active holds stay in force.
-For a separate view, create one `createGameCamera()` from `./runtime/gameCamera`.
-Use `set({ position, rotation, fov })` on entry and `release()` on exit.
-The game plan shares requested `framing` with the environment and controller writers.
-For an operator view, [station.view](docs/MOTION.md#continuous-grips) frames the
-avatar, grips and distant action across the control's range.
-For shoulder aiming, `camera.aimOverShoulder(yaw, pitch)` follows the avatar and
-returns the sight line. [See camera examples](docs/MOTION.md#camera-handoffs).
-The motion controller uses the same 0.4 s entry blend. Set
-`cameraTransitionSeconds: 0` or use `createGameCamera(0)` for a cut.
-Nearby prompts and the inventory toggle ignore repeated updates for the same
-button press. In a custom controller, create `const pressed = createPressReader()`
-once from `./runtime/playerControls`. Call `pressed(InputAction.IA_PRIMARY)`
-on update for a single action. Use `inputSystem.isPressed` for held controls.
-For a held object, use `mountHand(visual, grip)` from `./runtime/hand` to follow
-the avatar's animated wrist. Release it before returning or throwing the object.
+Planning stays read-only. Edits keep the world, script assignments and unchanged
+poses. [Editing a game](docs/MOTION.md#editing-a-game) explains how scripts and
+models share dimensions and rules through `src/scripts/sceneDesign.ts`. Building
+refreshes affected placed models. Review edited or optimized files before
+replacing them. The editor keeps dependency records in `models/src` out of published scenes.
+
+For [custom poses](packages/service/skills/game-feel/avatar-motion.md#pose-script),
+the editor suggests reachable hand targets. Use [continuous grips](docs/MOTION.md#continuous-grips)
+for steering and [timed strokes](docs/MOTION.md#moving-controls) for actions with a
+contact or release point. The [camera guide](docs/MOTION.md#camera-handoffs)
+covers shoulder aiming and returning to the player's view.
+
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.
 After a plan fails schema validation, the assistant can retry just the
@@ -572,23 +528,19 @@ When building a game, each action in `bindings.actions` defaults to an
 animation on the player. Work Station and Resource Node can play bundled
 motions. For other physical actions the editor imports a matching catalog
 clip or [builds a custom pose](docs/EMOTES.md) on the player's rig.
-For controlled travel the writer gets a [motion controller](docs/MOTION.md)
-that coordinates movement on surfaces, a follow camera and contact cues with
-the player's pose. [Wheeled movement](docs/MOTION.md#wheeled-movement)
-adds speed-dependent steering, powerslides and optional skid marks.
-Games with their own physics can use `createMovementClock()`
-from `./runtime/ride` to step with the time reported by the engine.
+Use the [motion controller](docs/MOTION.md) for travel or reuse
+`createMovementClock()` from `./runtime/ride` with a custom solver.
 Use `avatar: "walk"` for standard travel, `"ui"` for menu commands and
 `"world"` for automatic events. Writers receive the clip paths, equipment
 contacts and feedback cues. Edits reuse resolved clips for unchanged action
-IDs. A new clip action requires a full plan with `avatarMotions`.
+IDs. Send `avatarMotions` for new or changed poses.
 Static checks look for playback, permissions and cleanup, including the clip
 assigned to the player and release of `AvatarMovement`. The assistant also
 checks edited scripts for missing or miscapitalized SDK math methods and reads
 of `.name` on SDK `Name` records. Use `namedEntity(label)` from
 `./runtime/sceneNames` for a unique placed object or read the record’s
 `.value`. These checks cannot verify that a controller runs or that
-the avatar touches a moving prop. See [how we evaluate gameplay](docs/GAMEPLAY-QUALITY.md).
+the avatar touches a moving prop. See [how to verify gameplay](docs/MOTION.md#verify).
 On mobile, actions and Work Stations can stop a loop even when Godot
 omits the emote reply. Moving poses still depend on Bevy’s `AvatarMovement`.
 The assistant designs the world before choosing its footprint. Area distances and
