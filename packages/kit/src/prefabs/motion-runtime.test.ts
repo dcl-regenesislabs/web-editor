@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { createArenaSweep } from '../../runtime-modules/pure/arena'
 import { createGroupCamera } from '../../runtime-modules/pure/groupCamera'
 import { createMotionController } from '../../runtime-modules/motion'
+import { createControl } from '../../runtime-modules/control'
 import { createGameCamera, shoulderView } from '../../runtime-modules/gameCamera'
 
 const sdk = vi.hoisted(() => ({
@@ -42,6 +43,36 @@ beforeEach(() => {
   sdk.info = {}
   sdk.systems.clear()
   sdk.next = 21
+})
+
+it('drives a control from actual feet in the rotated station frame and lets go on teleport', () => {
+  const control = createControl({ range: [-1, 1], axis: [1, 0, 0], travel: .8,
+    grips: [{ at: [.22, 1.18, .42], axis: [0, 1, 0], back: [1, 0, 0] }] })
+  const origin = { x: 2, y: 1, z: 3 }
+  sdk.position = { ...origin }
+  expect(control.sample(0, origin).movement).toBeUndefined()
+  for (const dt of [1/30, 1/60, 1/120]) {
+    sdk.info = { stepTime: dt }
+    for (const value of [0, .05, .1, .05, 0, -.05, -.05, 0]) {
+      const f = control.sample(value, origin, 90)
+      const v = f.movement!.velocity
+      sdk.position.z += v.z * dt
+      expect(sdk.position.z).toBeCloseTo(3 - .8 * value)
+      expect(sdk.position.z + f.grips.RightGrip.at[0]).toBeCloseTo(3 - value - .22)
+      expect(f.movement!.orientation).toBe(270)
+    }
+  }
+  sdk.info = { stepTime: 1/120 }
+  const end = control.sample(1, origin)
+  expect(end.playbackTime).toBeGreaterThan(2.4 - 1/30)
+  expect(end.playbackTime).toBeLessThan(2.4)
+  expect(end.movement!.velocity.x).toBeCloseTo(8)
+  expect(control.sample(-1, origin).movement!.velocity.x).toBeCloseTo(-8)
+  sdk.info = { stepTime: .6 }
+  expect(control.sample(0, origin).movement).toBeUndefined()
+  sdk.info = { stepTime: 1/60 }
+  sdk.position.z += 5
+  expect(control.sample(0, origin).movement).toBeUndefined()
 })
 
 it('replays one takeoff and landing at different render rates and emits one matched cue', () => {

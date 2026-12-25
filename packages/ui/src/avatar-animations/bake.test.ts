@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { inspectModel } from '../model-info'
 import { sampleAvatar } from '../three/avatar-motion'
 import { avatarTemplate } from './bake'
-import { makeStroke } from '../../../kit/runtime-modules/pure/stroke'
+import { makeControl, makeStroke } from '../../../kit/runtime-modules/pure/stroke'
 
 const template = readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url))
 
@@ -15,6 +15,67 @@ function bake(code: string, loop = false) {
 }
 
 describe('avatar motion', () => {
+  it('keeps fingers on a sliding handle and a foot grounded through reversals', async () => {
+    const def = { axis: [1, 0, 0], range: [-1.2, 1.2], travel: .85,
+      grips: [{ at: [.22, 1.18, .42], axis: [0, 1, 0], back: [1, 0, 0], radius: .027 }] }
+    const clip = bake('makeControl(' + JSON.stringify(def) + ').poses()')
+    const control = makeControl(def)
+    expect(clip.seconds).toBeCloseTo(control.seconds)
+    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const mixer = new AnimationMixer(scene)
+    mixer.clipAction(animations[0]).setLoop(LoopOnce, 1).play()
+    const joint = (name: string) => scene.getObjectByName('Avatar_' + name)!.getWorldPosition(new Vector3())
+    const ground = joint('RightFoot').y
+    let still = 0
+    let prev: Vector3[] = []
+    for (let i = 0; i < control.frames; i++) {
+      const x = -1.2 + 2.4 * i / control.frames
+      const f = control.at(x)
+      mixer.setTime(f.playbackTime)
+      const fingers = joint('RightHandMiddle2')
+      expect(Math.hypot(f.feet.x - fingers.x - x - .22, fingers.z - .42)).toBeCloseTo(.04, 2)
+      const feet = ['LeftFoot', 'RightFoot'].map(name => joint(name).sub(new Vector3(f.feet.x, 0, 0)))
+      expect(Math.min(...feet.map(p => p.y))).toBeCloseTo(ground, 3)
+      expect(feet[0].x).toBeGreaterThan(feet[1].x)
+      if (prev.some((p, i) => p.distanceTo(feet[i]) < .001)) still++
+      prev = feet
+    }
+    expect(still).toBeGreaterThan(.75 * control.frames)
+  })
+
+  it('keeps both hands on a wheel through a turn, hold and reverse', async () => {
+    const grips = [1, -1].map(side => ({ at: [.21 * side, 1.22, .41], axis: [0, 1, 0], back: [side, 0, 0], radius: .026 }))
+    const def = { axis: [0, 0, 1], pivot: [0, 1.22, .41], range: [-40, 40], grips }
+    const clip = bake('makeControl(' + JSON.stringify(def) + ').poses()')
+    const wheel = makeControl(def)
+    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const mixer = new AnimationMixer(scene)
+    mixer.clipAction(animations[0]).setLoop(LoopOnce, 1).play()
+    const joint = (name: string) => scene.getObjectByName('Avatar_' + name)!.getWorldPosition(new Vector3())
+    mixer.setTime(wheel.at(0).playbackTime)
+    const feet = ['RightFoot', 'LeftFoot'].map(joint)
+    for (const deg of [0, 18, 39, 39, 0, -24, -38, 12]) {
+      const f = wheel.at(deg)
+      mixer.setTime(f.playbackTime)
+      for (const [i, side] of ['Right', 'Left'].entries()) {
+        const { at, axis } = f.grips[side + 'Grip']
+        const fingers = joint(side + 'HandMiddle2')
+        expect(fingers.sub(new Vector3(...at)).cross(new Vector3(...axis)).length()).toBeCloseTo(.04, 2)
+        expect(joint(side + 'Foot').distanceTo(feet[i])).toBeLessThan(.001)
+      }
+    }
+  })
+
+  it('leans toward a deep wheel without moving the grip or overriding an authored posture', () => {
+    const def = { axis: [0, 0, 1], pivot: [0, 1.22, .53], range: [-50, 50],
+      grips: [1, -1].map(side => ({ at: [.34 * side, 1.22, .53], axis: [0, 1, 0], back: [side, 0, 0], radius: .032 })) }
+    const code = 'makeControl(' + JSON.stringify(def) + ').poses'
+    expect(() => bake(code + '(() => ({ Spine: [10,0,0] }))')).toThrow(/out of reach/)
+    expect(bake(code + '()').seconds).toBeCloseTo(2)
+    def.grips[0].at[2] = 2
+    expect(() => bake('makeControl(' + JSON.stringify(def) + ').poses()')).toThrow(/out of reach/)
+  })
+
   it('follows a rotating handle throughout the exported clip', async () => {
     const def = { axis: [1,0,0], pivot: [.26,1.07,.4], keys: [[0,0],[.3,-36],[.5,-36],[.9,0]], contact: .3 }
     const clip = bake(`

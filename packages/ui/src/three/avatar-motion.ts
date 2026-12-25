@@ -1,6 +1,6 @@
 import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three'
 import { AVATAR_FPS, MAX_AVATAR_FRAMES, type RigNode } from './protocol'
-import { makeStroke, type Stroke } from '../../../kit/runtime-modules/pure/stroke'
+import { makeControl, makeStroke, type Control, type Stroke } from '../../../kit/runtime-modules/pure/stroke'
 
 const degrees = Math.PI / 180
 const rotation = (x: number, y: number, z: number) =>
@@ -150,7 +150,36 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
     }
     return { ...stroke, poses }
   }
-  new Function('pose', 'plant', 'makeStroke', code)(pose, plant, poseStroke)
+  let autoStance = false
+  const steps: { left: Vector3; right: Vector3 }[] = []
+  function poseControl(definition: Control) {
+    const control = makeControl(definition)
+    const [min, max] = definition.range
+    function poses(body?: (f: ReturnType<typeof control.at>) => Record<string, unknown>) {
+      if (keys.length) throw Error('Use one control per animation.')
+      autoStance = !body
+      if (!targets.size) plant([.16, 0, 0], [-.16, 0, 0])
+      for (let i = 0; i <= control.frames; i++) {
+        const f = control.at(min + (max - min) * i / control.frames)
+        const { x, z } = f.feet
+        if (definition.travel) {
+          // Index steps by displacement so reversing mid-stride retraces the planted contacts.
+          const span = Math.abs(f.value < 0 ? min : max)
+          const phase = span ? Math.abs(f.value) / span * Math.ceil(span * definition.travel / .27) : 0
+          const u = phase - Math.floor(phase)
+          function foot(first: boolean) {
+            const t = Math.max(0, Math.min(1, 2 * u - (first ? 0 : 1)))
+            const shift = phase ? (t * t * (3 - 2 * t) - u) / phase : 0
+            return new Vector3(-x * shift, .04 * Math.sin(t * Math.PI) ** 2, z * shift)
+          }
+          steps.push({ left: foot(x < 0), right: foot(x >= 0) })
+        }
+        pose(f.playbackTime, { offset: [0, definition.travel ? -.115 : -.05, 0], Spine: [10, 0, 0], ...body?.(f), ...f.grips })
+      }
+    }
+    return { ...control, poses }
+  }
+  new Function('pose', 'plant', 'makeStroke', 'makeControl', code)(pose, plant, poseStroke, poseControl)
   if (keys.length < 2) throw Error('Give at least two timed poses, including the final pose.')
   const seconds = keys[keys.length - 1].time
   const count = Math.round(seconds * AVATAR_FPS) + 1
@@ -229,15 +258,25 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
     return { hip, apply }
   }
 
-  // A single contact between exported frames never reaches full IK weight in the samples.
-  for (const key of keys) {
-    if (!key.reaches.size) continue
-    applyPose(key, key, 0)
-    for (const arm of arms) {
-      const reach = key.reaches.get(arm.side)
-      if (reach) arm.solve(resolve(reach), 1, key.time, reach)
+  // Check keys between frames too. Fit one stance to the whole sweep to avoid popping on reversal.
+  for (let lean = 0; ; lean += 5) {
+    corrections.length = 0
+    for (const key of keys) {
+      if (!key.reaches.size) continue
+      if (lean) {
+        key.turns.set(index('Spine'), rotation(10 + lean, 0, 0))
+        key.offset.y -= .015
+        key.offset.z += .015
+      }
+      applyPose(key, key, 0)
+      for (const arm of arms) {
+        const reach = key.reaches.get(arm.side)
+        if (reach) arm.solve(resolve(reach), 1, key.time, reach)
+      }
     }
+    if (!autoStance || !corrections.length || lean >= 20) break
   }
+  if (autoStance && corrections.length) throw Error('Control grip out of reach. Bring the neutral grip and pivot closer, narrow the range or use more travel on a slide.')
   if (corrections.length) throw Error(corrections.join(' '))
 
   let key = 0
@@ -261,7 +300,9 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
       }
     }
     for (const leg of legs) {
-      leg.solve(leg.target, 1, time)
+      const step = steps[frame]
+      const target = step ? { ...leg.target, at: leg.target.at.clone().add(leg.side === 'Left' ? step.left : step.right) } : leg.target
+      leg.solve(target, 1, time)
       rig[leg.tip].children?.forEach(apply)
     }
     for (const arm of arms) {
