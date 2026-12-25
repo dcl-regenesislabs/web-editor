@@ -17,16 +17,37 @@ judged on **3 to 5 runs of the same prompt**, against the previous release's run
 Add a prompt when a run shows a class of failure the existing ones do not reach. Keep the wording fixed
 once it is in the table: a changed prompt or follow-up starts a new series.
 
+## PR comparison
+
+One of four approved requesters can add the `benchmark` label to an open PR in this repository
+targeting `main`. This requests one paid `rooftop-run` trial per PR head. Duplicate requests are ignored.
+Reviews, pushes and merges never submit prompts. To measure a new head, remove and reapply the label.
+
+The runner pins the current `main` commit. If a clean trial for that commit and the same settings
+(prompt, model, effort, timeout, engine and GPU) is available, only the PR runs. Otherwise both
+commits run once. There are no automatic retries. A clean baseline becomes a 30-day GitHub Actions
+artifact in this repository. Only the trusted **Editor benchmark results** workflow can supply a
+baseline. Updating `main` requires no benchmark branch, generated commit or separate storage service.
+
+Find the timings, model, build status, placement counts and assertions side by side in the PR comment
+and Actions run summary. Check the listed commits before interpreting an older comment. Stale results
+are skipped. A single trial can flag a regression but cannot establish game quality.
+
+Setup requires the `benchmark` label, a signed pull request webhook, an enabled results workflow on
+the default branch (`main`) and a trusted bot credential with Actions read and Contents write for
+dispatch. The runner needs an approved image for each commit it runs, including `main` on a cache miss.
+The workflow uses its own token to update the PR comment.
+
 ## On-demand comparison
 
 Preview a first turn for any case above. The default prints the prompt, model, Git revision and time
-budget offline. The review hooks and CI never submit benchmark prompts.
+budget offline. Local review checks never submit benchmark prompts.
 
 ```sh
 npm run bench:assistant -- --case rooftop-run
 ```
 
-Only `--live` submits a prompt. Each invocation edits the open scene and uses your assistant allowance.
+For the local CLI, only `--live` submits a prompt. Each live invocation edits the open scene and uses your assistant allowance.
 One turn can include many model calls. Use a fresh Blank project in a dedicated headless, muted browser
 on the [local development stack](WEB-EDITOR.md#develop-locally-no-docker) with
 `?editor&editor-features=experimental&editorAutomation`. Give the local CDP endpoint and a URL fragment
