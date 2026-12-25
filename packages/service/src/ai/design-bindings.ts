@@ -34,6 +34,10 @@ export const BINDINGS = Type.Object({
 
 export type Bindings = Static<typeof BINDINGS>
 
+export function physicalActionHint(id: string): string {
+  return id + ' describes physical work. Supply motion, contact, feedback and cancel. Use avatar:clip with avatarMotions or a matching work prefab.'
+}
+
 export function bindingIssue({ targets, starter, actions, race, owner }: Bindings): string | undefined {
   const ids = new Map(actions.map(action => [action.id, action]))
   if (ids.size !== actions.length) return 'Use distinct action IDs.'
@@ -42,7 +46,7 @@ export function bindingIssue({ targets, starter, actions, race, owner }: Binding
     if (owner === 'local' && action.via === 'builtin:wallet') return 'Wallet balances require server ownership.'
     if (!targets.includes(action.target)) return action.id + ' needs target ' + action.target
     if (action.tool && !targets.includes(action.tool)) return action.id + ' needs tool ' + action.tool
-    if (action.tool && (!action.motion || !action.contact)) return action.id + ' needs motion and tool contact.'
+    if (action.tool && (!action.motion || !action.contact)) return physicalActionHint(action.id)
     if ((action.tool || ['chop', 'stir', 'mine'].includes(action.avatar ?? '')) && /^(?:robot|fistpump|dance\d*)$/i.test(action.motion?.trim() ?? '')) return action.id + ' needs a work motion.'
   }
   if (!race) return

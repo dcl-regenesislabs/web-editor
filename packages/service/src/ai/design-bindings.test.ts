@@ -129,6 +129,8 @@ it('rejects unresolved dependencies, a mismatched gesture, persistent upgrade an
   expect(bindingIssue({ ...bindings, targets: bindings.targets.slice(0, 3) })).toContain('Market')
   const replace = (id: string, props: Partial<Bindings['actions'][number]>) =>
     bindingIssue({ ...bindings, actions: bindings.actions.map(a => a.id === id ? { ...a, ...props } : a) })
+  const hint = replace('mine', { avatar: 'walk', motion: undefined, contact: undefined })
+  expect(hint).toMatch(/mine.*motion.*contact.*avatarMotions/)
   expect(replace('mine', { motion: 'robot' })).toContain('work motion')
   expect(replace('buy', { via: 'builtin:shop' })).toContain('persists')
   expect(bindingIssue({ ...bindings, race: { ...race, maxTrips: 9 } })).toContain('cannot reach')

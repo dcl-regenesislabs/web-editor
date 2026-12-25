@@ -1,6 +1,6 @@
 import { Type, type Static } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
-import type { Bindings } from './design-bindings.ts'
+import { physicalActionHint, type Bindings } from './design-bindings.ts'
 import type { BrowserCall } from './types.ts'
 import { makeControl, makeStroke } from '../../../kit/runtime-modules/pure/stroke.ts'
 
@@ -93,7 +93,7 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     if (a.avatar === 'native' && newGame)
       throw Error(a.id + ' needs avatarMotions for player actions. Use walk only for ordinary travel, ui for menus or world for automatic events.')
     if (a.avatar === 'native' || a.avatar === 'walk' || a.avatar === 'ui' || a.avatar === 'world') {
-      if (a.tool || a.motion || a.contact) throw Error(a.id + ' describes physical work. Keep the motion and contact. Use avatar:clip with avatarMotions or a matching work prefab.')
+      if (a.tool || a.motion || a.contact) throw Error(physicalActionHint(a.id))
       if (a.clip && (a.avatar === 'walk' || a.avatar === 'ui')) throw Error(a.id + ' has only a prop clip. Animate the player or separate an automatic world event.')
       continue
     }

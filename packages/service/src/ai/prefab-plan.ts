@@ -5,6 +5,7 @@ import { Type } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_DESCRIPTION, GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
 import { withWorkMotion } from './plan-motion.ts'
+import { physicalActionHint } from './design-bindings.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
@@ -141,7 +142,7 @@ export function planDraft(logger?: { info(message: string): void }, current?: ()
           .filter(a => a.motion || a.tool || a.contact || a.avatar === 'clip').map(a => a.id))
         for (const action of candidate.bindings.actions.filter(object)) {
           if (physical.has(action.id) && ['ui','world','walk'].includes(String(action.avatar))) {
-            throw Error(action.id + ' moves the player or equipment. Keep its motion and contact. Retry with avatar:clip and avatarMotions or a matching work prefab.')
+            throw Error(physicalActionHint(String(action.id)))
           }
         }
       }
