@@ -1,12 +1,15 @@
 ---
 name: game-sounds
-description: "Give every player action and game event its sound, unasked, from the editor's bundled sound library: effects (coin, power-up, win, lose, click, hit, jump, footsteps, splash, laser, doors), an announcer voice, ambience loops (rain, wind, birds, waves, city) and background music loops. Use whenever you build or change a game or an interaction: pickups, scoring, timers, rounds, buttons and menus, doors, levers, hits, power-ups, teleports, win and lose — even when the request never mentions sound — and when a scene needs ambience or music. For radio streams and video, see audio-video."
+description: "Plan effects, ambience and instrumental music when building or changing games and interactions. Use voices only on explicit request. For radio streams and video, see audio-video."
 ---
 
 # Game sounds — every action answers with a sound
 
 Plan sound even when the creator does not mention it. Honor requests for silence.
 Give important actions audible feedback and leave room for quiet phases.
+Use speech only when the creator explicitly requests it. This covers library
+clips, existing recordings and generated speech. Keep on-screen text unvoiced
+by default. An NPC, a timer or a request for sound effects alone needs no casting.
 
 ## The loop
 
@@ -90,7 +93,7 @@ Over a hundred CC0 sounds, free to publish without credit, mp3, short and normal
 - **effect**: pickups, score, rounds, UI (hover, select, toggle, back, notify, typing), footsteps on grass, wood,
   stone, snow and carpet, water (splash, bubble), fights (punch, sword, laser, zap, spell, fireball, cannon,
   monsters), doors, locks, glass, metal, wood, bell, mining, books, cards, dice, thunder, fireworks, applause.
-- **voice**: an announcer saying ready, set, go, three, two, one, fight, final round, hurry up, time over,
+- **voice** (only on request, search with `kind:"voice"`): an announcer saying ready, set, go, three, two, one, fight, final round, hurry up, time over,
   correct, wrong, level up, new highscore, congratulations, you win, you lose, game over.
 - **ambience**: loops that set a place: rain, wind, birds, night crickets, river, waves, city traffic, crowd,
   campfire, fire, machine, rumble, alarm, bubbles, sci-fi city, dungeon, horror.
@@ -193,8 +196,7 @@ play('coin', 0.95 + Math.random() * 0.1) // repeated sounds vary their pitch a l
   on something calm, turn livelier when the round starts and tense in its last seconds; a gallery may want one quiet
   track, or none. One track plays at a time: stop the first before starting the next. Say which you chose in the
   report; the creator may want another.
-- **Voice**: the announcer says what the screen shows (ready, go, you win) and goes with its effect, not
-  instead: `voice-go` and `start` together, `voice-you-win` after `win`.
+- **Round feedback** uses `countdown-tick`, `start` and `win` by default. Add an announcer only if requested.
 - **Volumes**: effects 0.7–1, clicks 0.5, loops 0.3–0.5. The win sound may be the loudest thing in
   the game; a click never is.
 - **Timing**: the sound fires on the frame the event happens. A thing that vanishes waits ~0.1 s so

@@ -396,7 +396,10 @@ wallets) to a Segment source: [operations dashboard and telemetry](../packages/s
 ## Game audio
 
 The game plan separates playback from recording. The planner is instructed to include
-`soundCues` even when all clips already exist. Existing plans can omit the field.
+`soundCues` even when all clips already exist. The default is nonverbal audio.
+The assistant is instructed to add speech only on explicit request. Library searches
+exclude announcer clips unless `findSounds` specifies `kind:"voice"`.
+Existing plans can omit the field.
 `"silent"` rules out new sound orders in that plan. Otherwise each cue identifies a
 library clip by name, an existing path or a new recording by its `sounds` name.
 The cue assigns an owner script, emitter, trigger, volume, playback mode, stop or

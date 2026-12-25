@@ -306,8 +306,8 @@ scene_request accepts one request:
   of a placed generated model for a measured triangle limit. Compare its preview and clips. Reuse the returned
   model for matching instances. Restore the master with setComponent GltfContainer patch:{src:sourceModel}.
 - {type:"sceneLight",hour:19.5,ambient:"#c890a8",brightness:0.8} lights the scene. Pass sky:{zenith,horizon,rim,nadir,mist,mistColor,stars,clouds:{color,opacity,speed},sun:{color,intensity,visible}} to replace the sky and fog. Only zenith and horizon are required inside sky. Omit sky to keep them.
-- {type:"findSounds",query:"splash",kind:"effect"} searches library sounds; kind (effect, voice, ambience or music,
-  the last two loops) narrows it, alone lists it.
+- {type:"findSounds",query:"splash",kind:"effect"} searches library effects, ambience and instrumental music.
+  A kind alone lists its clips. Only kind:"voice" returns spoken clips.
 - {type:"addSound",name:"coin"} copies a library sound into assets/audio/library/<name>.mp3 (once) and answers {path,
   durationSeconds,loop}. Known names: coin, start, countdown-tick, win, lose, time-up, click, open, close, error,
   jump, hit, explosion.
@@ -315,7 +315,8 @@ scene_request accepts one request:
   AudioSource.create(entity, {audioClipUrl:path,playing:false,volume:0.8}) once in start(), then
   AudioSource.playSound(entity, path) at each event, which restarts it (playing:true again does not). A loop goes
   on the entity it belongs to with loop:true, playing:true, volume 0.3–0.5; global:true for HUD and game-flow
-  sounds. Never trigger a sound from every update(). Plan sound for games and interactions even when unasked.
+  sounds. Never trigger a sound from every update(). Default to nonverbal feedback for games and interactions.
+  Only add speech when the creator explicitly requests it. This includes library announcers and generated voices.
   Respect silence. Follow soundCues. Attach world sounds to their emitters with global:false, including moving
   sources. Fire proximity events on entry and rearm on exit or reset. Match music to the setting and pace of
   each phase. Show the exact words of requested dialogue as subtitles even if speech is unavailable.

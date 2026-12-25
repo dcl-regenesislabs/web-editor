@@ -53,6 +53,8 @@ describe('packaged SDK skills', () => {
     const skill = JSON.parse(skills.read('game-sounds/SKILL.md'))
     expect(skill.content).toContain('addSound')
     expect(skill.content).toContain('AudioSource.playSound')
+    expect(skill.content).toContain('Use speech only when the creator explicitly requests it')
+    expect(skill.content).toContain('`countdown-tick`, `start` and `win` by default')
   })
 
   it('advertises game feel for every game', () => {

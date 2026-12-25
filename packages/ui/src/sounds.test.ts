@@ -37,6 +37,14 @@ describe('sound library', () => {
 })
 
 describe('findSounds', () => {
+  it('keeps announcer clips out of general searches and available for explicit voice searches', () => {
+    const wins = findSounds('win').map(s => s.name)
+    expect(wins).toContain('win')
+    expect(wins).not.toContain('voice-you-win')
+    expect(findSounds('').some(s => s.kind === 'voice')).toBe(false)
+    expect(findSounds('win', 'voice').map(s => s.name)).toContain('voice-you-win')
+  })
+
   it('ranks a sound named for the query above one that only mentions it', () => {
     const names = findSounds('door').map((s) => s.name)
     expect(names.slice(0, 3).sort()).toEqual(['door-close', 'door-open', 'door-slide'])

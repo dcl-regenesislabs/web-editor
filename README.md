@@ -341,7 +341,9 @@ For embedded skinned geometry it measures the skeleton in its rest pose. When th
 skin data cannot be measured, height fitting reports the missing bounds.
 Catalog searches include descriptions and labelled thumbnail sheets, so the assistant
 can compare shapes and styles before downloading models into the project.
-The assistant plans when and where sounds play. It can use the [CC0 sound library](packages/ui/src/sounds/CREDITS.md)
+The assistant plans effects, ambience and optional instrumental music by default.
+It adds spoken dialogue, narration or an announcer only when asked.
+It can use the [CC0 sound library](packages/ui/src/sounds/CREDITS.md)
 or existing project files. With [Sound enabled](docs/WEB-ASSISTANT.md#game-audio) it can also create effects,
 ambience, instrumental music and requested dialogue. It remembers the cast across edits and searches the
 full public VoiceCaster catalog for new speakers. If none fits, Simple mode asks before saving a fictional voice privately in the editor service’s

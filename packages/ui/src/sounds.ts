@@ -35,14 +35,14 @@ const words = (text: string): string[] => text.toLowerCase().split(/[^a-z0-9]+/)
 /**
  * The library's sounds that fit a query, best first: each query word found in a sound's name or description
  * counts, a word in the name counts double, and a word matches the start of a longer one ("splash" finds
- * "splashes", "step" finds "steps"). An empty query lists the whole kind.
+ * "splashes", "step" finds "steps"). Voice clips require an explicit voice search.
  */
 export function findSounds(query: string, kind?: SoundKind): Array<{ name: SoundName } & SoundInfo> {
   const wanted = words(query)
   const ranked: Array<{ name: SoundName; score: number }> = []
   for (const name of SOUNDS) {
     const info = library[name]
-    if (kind !== undefined && info.kind !== kind) continue
+    if (kind === undefined ? info.kind === 'voice' : info.kind !== kind) continue
     const nameWords = words(name)
     const textWords = words(info.description)
     let score = 0
