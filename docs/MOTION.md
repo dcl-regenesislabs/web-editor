@@ -85,10 +85,6 @@ third argument for the left shoulder. The method waits for the avatar's
 transform before taking control. Call `camera.release()` on exit.
 Keep the camera clear of the floor and walls when choosing the pitch range.
 
-In Harbor Crane, take the controls, leave and repeat three times. With
-the same target pose and camera samples about 50 ms apart, the largest
-step fell from 5.67 m to 1.05 m and from 13.7° to 2.5°. The camera reached
-the same position in each trial. These are sampled steps, not frame times.
 Run `npm test -- motion-runtime` to check nested views and instant cuts.
 
 ## Stationary actions
@@ -98,20 +94,8 @@ avatar must stay at a launch line, workbench or other fixed location. Store
 `const release = lockTravel()` on entry. Call `release()` when the action ends,
 including cancellation and reset. The function can be called more than once.
 
-On a flat test scene, holding W for 625 ms moved the avatar 3.50 m with walk
-and run disabled. Disabling jog too held it still. The helper covers all three.
-It preserves existing input settings. Pass `{ disableJump: true }` to block jumping
-as well. Physical impacts and scene-directed motion can still move the body.
-
-The same throw in Copper Curling used E for 520 ms, then W for 1.14 s. With
-only walk and run disabled, W moved the avatar 7.15 m and cancelled the throw.
-After switching the generated script to `lockTravel()`, the avatar stayed at
-z = 20 m, the stone settled and the HUD advanced to stone 2 of 5. Space released
-the lock. The next W input moved the avatar 3.44 m.
-
-| Before | After |
-| --- | --- |
-| ![Off the rink during delivery](motion/delivery-before.jpg) | ![Stone in play after the same input](motion/delivery-after.jpg) |
+The lock preserves existing input settings. Pass `{ disableJump: true }` to
+block jumping too. Physics can still move the player.
 
 ## Single presses
 
@@ -121,16 +105,8 @@ Read `this.pressed(InputAction.IA_PRIMARY)` on update. Use
 `inputSystem.isPressed` for held input. Nearby prompts and the inventory
 toggle already handle repeated commands.
 
-In Harbor Crane two updates 16 ms apart saw the same E command. A single
-130 ms press took control and dropped the crate. After switching the test
-controller to the reader, E left the load suspended. Holding D turned the
-boom from −17° to 12.66°. The next E dropped the crate 6 cm from the centre.
 Run `npm test -- interaction-hold player-controls` to replay duplicate and
 successive presses.
-
-| One press before | One press after | Steer and press again |
-| --- | --- | --- |
-| ![Crate landed without aiming](motion/crane-before.jpg) | ![Crate still swinging](motion/crane-aim.jpg) | ![First attempt scored 97%](motion/crane-drop.jpg) |
 
 ## Holding a tool
 
@@ -156,12 +132,7 @@ the projectile at its launch point and let its simulation take over.
 
 For a fixed handle, leave the model on its mount. Use a grip in the avatar
 pose and give the model writer the same handle center, radius and shaft
-direction. The telescope below has two brass handles along +Z. The tube
-turns above them. Only the pose changed between these captures.
-
-| Wrist target | Handle target |
-| --- | --- |
-| ![Flat fingers intersect the handle](motion/grip-before.jpg) | ![Fingers close around the handle](motion/grip-after.jpg) |
+direction.
 
 ```js
 plant()
@@ -181,14 +152,6 @@ When the player can pause partway or reverse direction, use a single
 `avatarMotions` job with `playback: "movement"`, `loop: false` and a `control`.
 Omit `code` to bake a reach automatically. The following slide covers 2.4 m.
 The feet cover 85% of it and the arm covers the rest.
-
-| Left stop | Right stop |
-| --- | --- |
-| ![Right hand drawn in at the left stop](motion/slide-left.jpg) | ![Right hand extended at the right stop](motion/slide-right.jpg) |
-
-These are inspection views from a modified copy of the hockey game.
-The normal play camera shows both goals. The handle reaches back from the
-paddle so the player can stand clear of the table collider.
 
 ```json
 {
@@ -286,14 +249,6 @@ Call `lever.start()` and play the clip on the press. Each tick use
 `f.hit` once for contact. On exit stop the action and apply `lever.reset()`.
 Clip loading and playback are asynchronous. Check the first press in Play.
 
-In Prism Junction, switching from holding to pulling used to drop both arms
-for a frame. These close-ups show the first right pull in Play with the same
-inspection camera. Compatible clips now replace each other directly.
-
-| Before | After |
-| --- | --- |
-| ![Both hands fall below the handles](motion/lever-drop.jpg) | ![Both hands stay on the handles](motion/lever-steady.jpg) |
-
 For throws, put contact inside the swing. The ends of each eased segment
 have zero speed. On `f.hit`, release the hand attachment. Sample
 `const hand = lever.at(lever.contact)`, transform `hand.point(local)` and
@@ -353,12 +308,7 @@ camera.set(fitView(points, width / height, { pitch: 49, fov: 55, margin: 1.16, i
 
 Pitch, yaw and vertical field of view use degrees. Set top, bottom, left and
 right insets as fractions of the screen. The margin applies inside the space
-left over. In the same rooftop game a vertical view hid the
-player's stance. The tilted view keeps the avatar and both goals in frame.
-
-| Original | Fitted to the player and the court |
-| --- | --- |
-| ![Overhead rally](motion/court-before.jpg) | ![Tilted view of the same court](motion/court-after.jpg) |
+left over.
 
 ### Moving floors
 
@@ -406,65 +356,6 @@ Group repeated objectives in one list such as
 for placement and scoring. Read the total from `markers.length` in the HUD.
 To add a marker, send the updated list in full. Other settings stay in place.
 
-In a blank scene, ask for a reef diving game with three pearl hoops, an air
-timer and a return to the surface. In the same chat, ask for a headfirst dive,
-25% larger hoops with matching collection, then six more seconds of air with
-the maximum shown. Check that all three edits coexist. The Astra 6.3 run below
-took 3:58 for the build and 31, 28 and 20 seconds for the edits. The first
-hoop still counted and the HUD opened at 36 seconds.
-
-| First build | After three prompts |
-| --- | --- |
-| ![Small hoops and 30 seconds of air](motion/reef-before.jpg) | ![Larger hoops and a 36 second maximum](motion/reef-after.jpg) |
-
-## Results and replay
-
-Win a round, replay and lose. Check the first frame of the results.
-In the minecart game, the failed shift used to show five deliveries and no
-mistakes for half a second. It should open with zero deliveries and three
-mistakes. Changes while the panel stays open still animate.
-
-In a blank scene ask for a rooftop telescope game. Use E to take control,
-A and D to pan, E to photograph three constellations and F to leave.
-Individually ask for a double-size sight with matching scoring, a fourth
-constellation called Silver Hare and a best streak with replay.
-
-The Astra 6.3 run took 4:53, 0:20, 1:59 and 0:46. A shot 6° off centre
-missed. A shot 4.18° off centre scored inside the wider sight. The original
-left limit was −40°. The edit extended it to −59° to reach the new target at
-−51°. All four photographs counted.
-
-| First photo inside the larger sight | Fourth target beyond the old limit |
-| --- | --- |
-| ![Swan scores near the rim](motion/moon-swan.jpg) | ![Silver Hare in the sight](motion/moon-hare.jpg) |
-
-The Fantasy theme clipped the score off a long headline. Run
-`npm test -- game-screens` to check both layouts. Complete a round and
-check the full streak is visible before pressing Try again.
-After exporting and importing the project, replay cleared the photos and
-kept the session best. A miss cleared the new streak. F returned control
-to the avatar. The first build cut the avatar out when aiming. A separate
-64-second edit restored the shoulder after import.
-
-| Before | With headline fitting |
-| --- | --- |
-| ![Result cuts off before the number](motion/moon-results-before.jpg) | ![Result includes the score](motion/moon-results-after.jpg) |
-
-### Check the first camera view
-
-Start a blank scene and use this prompt once.
-
-> Build a short solo stargazing game on a moonlit observatory roof. Start me at a brass telescope. I press E to take the controls, the camera eases over my shoulder and I aim left and right with A and D. Photograph three glowing constellations by lining up a bright star inside a brass sight ring and pressing E. Let me leave the telescope and play again. Make it feel magical.
-
-Enter Play, press E and pan to both limits. Check that the avatar stays
-beside the brass sight and the center stays clear. Take a picture outside
-the ring, then capture each star and leave. Only the three hits should count.
-
-An earlier run scored all three while cropping the player out. The controller
-rotated around the instrument with zero shoulder offset. Run
-`npm test -- motion-runtime design-bindings module-writer` to check the
-avatar anchor, shared framing and aiming instructions.
-
 ## Editing geometry
 
 Each generated model records the settings it read and whether it used the
@@ -474,16 +365,6 @@ on the first design edit. The build reports the scripts in `rebuiltModels`.
 If the editor detects a changed source or an optimized model, inspect it
 before using `buildModel`. For manual edits outside the assistant, explicitly
 rebuild the affected models from their scripts.
-
-In Frost Span, widen the course from 1.8 to 6 m without editing the model
-script. Run `build`, reload and skate 1.7 m off the centerline. The skater
-should stay on the visible ice. Change an unrelated timer setting and check
-that no models rebuild. On one local run the width edit took 4.48 s and the
-timer edit took 3.87 s, excluding prompt time.
-
-| 6 m of playable ice with the old mesh | Same edit with automatic refresh |
-| --- | --- |
-| ![A narrow strip remains after widening the course](motion/bridge-stale.jpg) | ![Ice covers the wider skating lane](motion/bridge-refreshed.jpg) |
 
 ## Changing a course
 
@@ -588,3 +469,21 @@ Spread `...water` into the controller options. Use the frame time for the visibl
 ## Verify
 
 Run `npm test -- motion-runtime` from the repository root. The replay checks the same inputs at 30, 60 and 120 Hz and with repeated 92 ms gaps. Separate tests exercise ice, a moving wave, banked slopes, gaps, collisions, camera reversal and cleanup. In Play, also check foot placement, view comfort, release and restart with the actual avatar and level.
+
+To catch a stuck action in a running preview, send the automation `playtest`
+tool the actual key and exact hint from your game. This example checks
+that a press retires the start prompt even if a timer keeps updating.
+
+```json
+{
+  "action": "steps",
+  "steps": [
+    { "action": "input", "keys": ["E"], "waitFor": "Press E to start" },
+    { "action": "waitFor", "hud": "Press E to start", "exists": false, "timeoutMs": 3000 },
+    { "action": "waitFor", "hud": "Round 1" }
+  ]
+}
+```
+
+For persistent hints, check a specific result such as a score change with
+`{ "action": "waitFor", "path": "score", "changes": true }` after the press.
