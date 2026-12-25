@@ -315,10 +315,11 @@ scene_request accepts one request:
   AudioSource.create(entity, {audioClipUrl:path,playing:false,volume:0.8}) once in start(), then
   AudioSource.playSound(entity, path) at each event, which restarts it (playing:true again does not). A loop goes
   on the entity it belongs to with loop:true, playing:true, volume 0.3–0.5; global:true for HUD and game-flow
-  sounds. Never trigger a sound from every update(). Sound is part of a game or an interaction, unasked, and what
-  it sounds like is yours to decide: the music, ambience and effects this one needs, as many as that takes, none as
-  filler. For example, a game with rounds could wait on calm music, play on livelier music and tick its last
-  seconds; that is an idea, not a rule. game-sounds/SKILL.md has the details.
+  sounds. Never trigger a sound from every update(). Plan sound for games and interactions even when unasked.
+  Respect silence. Follow soundCues. Attach world sounds to their emitters with global:false, including moving
+  sources. Fire proximity events on entry and rearm on exit or reset. Match music to the setting and pace of
+  each phase. Show the exact words of requested dialogue as subtitles even if speech is unavailable.
+  See game-sounds/SKILL.md.
 - {type:"attachScript",script:"src/scripts/Door.ts",to:"Door"}
 - {type:"setParams",to:"Door",params:{speed:2}}
   Entity parameters accept a unique scene name or an existing entity ID; 0 clears the reference. A setting that takes a

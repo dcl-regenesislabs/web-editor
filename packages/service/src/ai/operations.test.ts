@@ -160,8 +160,11 @@ describe('images and sounds', () => {
     operations.imageGenerated(WALLET_A, true)
     operations.soundGenerated(WALLET_A, { ok: true, kind: 'music', seconds: 45, durationMs: 9000 })
     operations.soundGenerated(WALLET_B, { ok: true, kind: 'effect', seconds: 1.5, durationMs: 7000 })
+    const dialogue = { ok: true, kind: 'voice' as const, seconds: 3, durationMs: 4300, speaker: 'Guide', transcript: 'Watch your step.' }
+    operations.soundGenerated(WALLET_B, dialogue)
+    expect(tracked.at(-1)).toEqual({ action: 'sound_generated', ok: true, kind: 'voice', seconds: 3, duration_ms: 4300 })
     operations.soundGenerated(WALLET_B, { ok: false, kind: 'effect', seconds: 2, durationMs: 300 })
-    expect(operations.snapshot().sinceStart.media).toEqual({ images: 1, failedImages: 0, sounds: 2, failedSounds: 1, soundSeconds: 46.5 })
+    expect(operations.snapshot().sinceStart.media).toEqual({ images: 1, failedImages: 0, sounds: 3, failedSounds: 1, soundSeconds: 49.5 })
     expect(tracked.at(-1)).toEqual({ action: 'sound_generated', ok: false, kind: 'effect', seconds: 2, duration_ms: 300 })
   })
 })

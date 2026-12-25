@@ -915,6 +915,171 @@ it('hands the paths of planned sounds to modules written after the design was re
   expect(turn.moduleBriefs[0]).toContain('assets/audio/generated/bell-2.mp3 (effect): A brass bell struck once')
 })
 
+it('rejects invalid dialogue before starting work and restores the actual saved path and cast on edit', async () => {
+  const voice = { speaker: 'Chef', profile: 'announcer', transcript: 'Last order!' }
+  const sounds = [{ name: 'last-call', kind: 'voice', description: 'Urgent and close.', seconds: 2, voice }]
+  const cue = { source: 'generated', clip: 'last-call', owner: 'src/scripts/Board.ts', emitter: 'Board',
+    trigger: 'enter within 2m', volume: 0.7, playback: 'once', stop: 'rearm beyond 4m', fallback: 'show the line' }
+  const modules = { contract: 'Use Board', files: [{ path: cue.owner, job: 'Cues' }] }
+  const plan = { ...DESIGN, sounds, modules, defer: { models: 'Keep Board' } }
+  const generate = vi.fn(async () => wav(1, tone))
+  const path = 'assets/audio/generated/last-call-2.mp3'
+  const saved = 'assets/audio/generated/last-call-3.mp3'
+  const events: string[] = []
+  const browser = (tool: string, args: Record<string, unknown>) => {
+    const request = object(args.request) ? args.request : {}
+    if (request.type === 'soundPaths') { events.push('reserve'); return JSON.stringify({ paths: [path] }) }
+    if (request.type === 'saveSound') return JSON.stringify({ path: saved })
+    if (tool === 'write_file') return JSON.stringify({ created: true })
+    return answered(tool, args)
+  }
+  const media = { ...createWalletImages(undefined, undefined, 0), sounds: { refusal: async () => null, generate } }
+  const rejected = await gameTurn([...newGame([
+    ['plan_game', { ...plan, soundCues: 'silent' }],
+    ['plan_game', { retry: true, soundCues: [{ ...cue, source: 'library', clip: 'coin' }] }],
+    ['plan_game', { retry: true, soundCues: [{ ...cue, clip: 'unknown' }] }],
+    ['plan_game', { retry: true, soundCues: [{ ...cue, owner: 'src/scripts/Lost.ts' }] }],
+    ['plan_game', { retry: true, soundCues: [cue, cue] }],
+    ['plan_game', { retry: true, soundCues: [{ ...cue, playback: 'loop' }] }]
+  ]), fauxAssistantMessage('Stopped.')], browser, [], undefined, 'Make a voiced game.', undefined, media)
+  expect(rejected.errors).toEqual(['silent', 'trigger', 'unknown', 'owner', 'one owner', 'once'].map(s => expect.stringContaining(s)))
+  expect(rejected.moduleBriefs).toHaveLength(0)
+  expect(generate).not.toHaveBeenCalled()
+  const turn = await gameTurn([...newGame([
+    ['plan_game', { ...plan, soundCues: [cue] }], ['build', {}]
+  ]), fauxAssistantMessage('Done.')], browser, [], undefined, 'Make a cooking game with the chef saying “Last order!”', undefined, media)
+  expect(turn.errors).toEqual([])
+  expect(generate).toHaveBeenCalledOnce()
+  expect(turn.moduleBriefs).toHaveLength(1)
+  const revision = recordedDesign(turn.snapshot)!.revision!
+  const edit = await gameTurn([...asks([
+    ['make_sounds', { intent: 'edit', sounds: [{ ...sounds[0], name: 'call-again', voice: { ...voice, profile: 'shadow' } }] }],
+    ['plan_game', { revise: revision, look: 'Copper' }], ['write_modules', modules], ['build', {}]
+  ]), fauxAssistantMessage('Done.')], browser, turn.snapshot, undefined, 'Change the look.', undefined, media)
+  expect(edit.errors).toEqual([expect.stringContaining('Keep the announcer profile')])
+  expect(edit.moduleBriefs).toHaveLength(1)
+  expect(turn.moduleBriefs[0]).toContain(path)
+  expect(edit.moduleBriefs[0]).not.toContain(path)
+  expect(edit.moduleBriefs[0].split(saved)).toHaveLength(2)
+  for (const brief of [turn.moduleBriefs[0], edit.moduleBriefs[0]]) {
+    for (const word of ['Chef', voice.transcript, cue.trigger, cue.stop, cue.fallback]) expect(brief).toContain(word)
+  }
+  expect(events).toEqual(['reserve'])
+})
+
+it('keeps standalone casting across reconnects and respects a recast after an unrelated design revision', async () => {
+  const profiles: string[] = []
+  const media: WalletImages = { ...createWalletImages(undefined, undefined, 0), sounds: {
+    refusal: async () => null,
+    generate: async request => {
+      if (request.voice) profiles.push(request.voice.profile)
+      return wav(1, tone)
+    }
+  } }
+  const line = (name: string, choice: { profile?: string; recast?: boolean } = {}) => ({
+    name, kind: 'voice', description: 'Urgent.', seconds: 2, voice: { speaker: 'Chef', transcript: 'Last order!', ...choice }
+  })
+  const turn = (steps: Asked[], restore: unknown[] = []) =>
+    gameTurn([...asks([...steps, ['build', {}]]), fauxAssistantMessage('Done.')], (tool, args) => {
+      const request = object(args.request) ? args.request : {}
+      if (request.type === 'soundPaths') return JSON.stringify({ paths: [`assets/audio/generated/line-${profiles.length}.mp3`] })
+      if (request.type === 'saveSound') return JSON.stringify({ path: request.path })
+      return answered(tool, args)
+    }, restore, undefined, 'Add the new line for Chef.', undefined, media)
+
+  const first = await turn([['make_sounds', { sounds: [line('call', { profile: 'announcer' })] }]])
+  expect(first.errors).toEqual([])
+  const second = await turn([
+    ['make_sounds', { sounds: [line('wrong', { profile: 'shadow' })] }],
+    ['plan_game', { ...DESIGN, sounds: [line('repeat')] }],
+    ['make_sounds', { sounds: [line('change', { profile: 'shadow', recast: true })] }],
+    ['plan_game', { revise: designOf(DESIGN)!.revision!, look: 'Copper' }]
+  ], first.snapshot)
+  expect(second.errors).toEqual([expect.stringContaining('Keep the announcer profile')])
+  expect(recordedDesign(second.snapshot)?.audio?.clips[0].voice?.profile).toBe('announcer')
+  const third = await turn([['make_sounds', { sounds: [line('later')] }]], second.snapshot)
+  expect(third.errors).toEqual([])
+  expect(profiles).toEqual(['announcer', 'announcer', 'shadow', 'shadow'])
+})
+
+it('approves a custom voice once in a game plan and reuses it privately after reconnecting', async () => {
+  const id = 'voice_synthetic_saved_123'
+  const saved = new Map<string, string>()
+  const events: string[] = []
+  const createVoice = vi.fn(async () => { events.push('create'); return id })
+  const generate = vi.fn<WalletSounds['generate']>(async () => wav(1, tone))
+  const media: WalletImages = {
+    ...createWalletImages(undefined, undefined, 0),
+    voices: {
+      async save(key, value) { saved.set(key, value) },
+      async read(key) { return saved.get(key) ?? '' }
+    },
+    sounds: { refusal: async () => null, createVoice, generate }
+  }
+  const custom = {
+    closest: 'shadow', reason: 'The stock voice lacks the soft crackle of the kitchen spirit.',
+    description: 'A fictional English-speaking kitchen spirit with a hollow, crackling whisper.',
+    scriptHint: 'When the last of the market lights goes out, I still hear your footsteps moving between the empty tables.'
+  }
+  const voice = { speaker: 'Ember', transcript: 'Last order!', custom }
+  const line = { name: 'last-order', kind: 'voice', seconds: 2, description: 'Quietly.', voice }
+  const browser = vi.fn((tool: string, args: Record<string, unknown>) => {
+    const request = object(args.request) ? args.request : {}
+    if (request.type === 'confirmVoices') { events.push('approve'); return JSON.stringify({ approved: true }) }
+    if (request.type === 'soundPaths') return JSON.stringify({ paths: [`assets/audio/generated/line-${generate.mock.calls.length}.mp3`] })
+    if (request.type === 'saveSound') return JSON.stringify({ path: request.path })
+    return answered(tool, args)
+  })
+  const first = await gameTurn([...newGame([
+    ['plan_game', { ...DESIGN, sounds: [line], defer: { models: 'Keep Board', modules: 'Use kit' } }], ['build', {}]
+  ]), fauxAssistantMessage('Done.')], browser, [], undefined, 'Give Ember a custom voice.', undefined, media)
+  expect(first.errors).toEqual([])
+  const next = { speaker: 'Ember', transcript: 'Closing time!' }
+  const edit = await gameTurn([...asks([
+    ['make_sounds', { sounds: [{ ...line, name: 'closing', voice: next }] }], ['build', {}]
+  ]), fauxAssistantMessage('Done.')], browser, first.snapshot, undefined, 'Add another line for Ember.', undefined, media)
+  expect(edit.errors).toEqual([])
+  expect(events).toEqual(['approve', 'create'])
+  expect(createVoice).toHaveBeenCalledWith({ description: custom.description, scriptHint: custom.scriptHint }, expect.any(AbortSignal))
+  expect(saved.size).toBe(1)
+  expect(generate.mock.calls.map(([request, , savedId]) => [request.voice, savedId])).toEqual([
+    [{ profile: 'custom', transcript: voice.transcript }, id],
+    [{ profile: 'custom', transcript: next.transcript }, id]
+  ])
+  expect(JSON.stringify([first, edit, browser.mock.calls])).not.toContain(id)
+})
+
+it('blocks direct and batched voice approval requests before they reach the browser', async () => {
+  const approval = { type: 'confirmVoices', voices: [{ speaker: 'Ember', description: 'A fictional spirit.' }] }
+  const browser = vi.fn(() => JSON.stringify({ approved: true }))
+  const turn = await gameTurn([...asks([
+    ['scene_request', { request: approval }],
+    ['scene_request', { request: { type: 'batch', requests: [{ type: 'outline' }, approval] } }]
+  ]), fauxAssistantMessage('Done.')], browser)
+  expect(turn.errors).toEqual(Array(2).fill(expect.stringContaining('Only the sound service can request voice approval.')))
+  expect(browser).not.toHaveBeenCalled()
+})
+
+it('shares library and existing cues without a generator and can revise them to silence', async () => {
+  const cue = { source: 'library', clip: 'coin', owner: 'src/scripts/Board.ts', emitter: 'global',
+    trigger: 'order served', volume: 0.4, playback: 'once', stop: 'rearm on next order', fallback: 'animate score' }
+  const soundCues = [cue, { ...cue, source: 'existing', clip: 'assets/audio/market.ogg', trigger: 'start shift', playback: 'loop' }]
+  const plan = { ...DESIGN, soundCues }
+  const planned = await gameTurn([...planning([['plan_game', plan]]), fauxAssistantMessage('Planned.')])
+  expect(planned.errors).toEqual([])
+  const previous = recordedDesign(planned.snapshot)!
+  expect(previous.text).toContain('assets/audio/market.ogg')
+  expect(previous.text).toContain('order served')
+  const edit = await gameTurn([...asks([
+    ['plan_game', { revise: previous.revision!, soundCues: 'silent' }]
+  ]), fauxAssistantMessage('Revised.')], answered, planned.snapshot)
+  expect(edit.errors).toEqual([])
+  const updated = recordedDesign(edit.snapshot)!
+  expect(updated.revision).not.toBe(previous.revision)
+  expect(updated.text).toContain('Keep the game silent')
+  expect(updated.text).not.toContain('market.ogg')
+})
+
 it('resolves a catalog action before script writing', async () => {
   const path = 'animations/Chop_emote.glb'
   const job = { action: 'chop', name: 'Slice', playback: 'emote', loop: true, ref: 'editor:chop' }

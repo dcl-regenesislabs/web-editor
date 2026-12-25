@@ -19,6 +19,7 @@ import { createCodeReview, DEFAULT_CODE_REVIEW_MODE, type CodeReviewMode } from 
 import { systemPrompt } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
 import { backgroundSounds } from './make-sounds.ts'
+import { checkSoundCues, plannedSounds, recordedVoices, type PlannedSound } from './sound-plan.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { uiStyleTool } from './ui-style.ts'
 import { backgroundModules, includesOperation, MODULE_PROMPT, moduleTool } from './module-writer.ts'
@@ -206,8 +207,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       const descriptions: Record<BrowserToolName, string> = EDITOR_TOOL_DESCRIPTIONS
       const review = gameReview()
       let design = recordedDesign(restore ?? [])
-      // the paths of the game's planned sounds, for its writers: every plan and revision writes the design's text anew
-      let playable = ''
+      const restoredClips: PlannedSound[] = []
       // the creator's message of the turn, for the log of what creatorScope quotes
       let request = ''
       let intent = turnIntent()
@@ -229,6 +229,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         const message = entry.message
         // whatever shape its answer was saved in: an earlier service put the plan's checks and model lists there
         if (message.role === 'toolResult' && message.toolName === 'plan_game' && message.isError !== true) review.plan()
+        restoredClips.push(...recordedVoices(message))
         if (message.role === 'toolResult' && (message.toolName === 'build_models' || message.toolName === 'plan_game') && !message.isError && object(message.details)) {
           if (message.toolName === 'plan_game' && typeof message.details.world === 'string') applyDistrict(message.details.world)
           colors.palette = readPalette(message.details.palette) ?? colors.palette
@@ -246,6 +247,10 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         }
       }
       const observedCall: typeof call = async (name, args, signal, options) => {
+        if (name === 'scene_request') {
+          const request: unknown = typeof args.request === 'string' ? JSON.parse(args.request) : args.request
+          if (includesOperation(request, 'confirmVoices')) throw Error('Only the sound service can request voice approval.')
+        }
         let text = ''
         let refused = false
         let failure: string | undefined
@@ -281,7 +286,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         call: observedCall, slot: builds.slot, charge: builds.charge, logger,
         write: sessionWriter(runtime, model, () => current, MODULE_PROMPT)
       }))
-      const sounds = backgroundSounds(call, images?.sounds)
+      const sounds = backgroundSounds(call, images?.sounds, restoredClips, images?.voices)
       const tools: ToolDefinition[] = (Object.keys(schema) as (keyof typeof schema)[]).map((name) => ({
         name, label: name, description: name === 'view' ? 'Inspect the editor camera, an entity or a chosen position in edit mode.' : descriptions[name], parameters: schema[name],
         execute: async (_id, args, signal) => {
@@ -356,6 +361,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const jobs = args.revise ? undefined : args.modules
           const models = !args.revise && Array.isArray(args.models) ? args.models : undefined
           const audio = args.revise || sounds.tool === undefined ? undefined : args.sounds
+          const previous = args.revise ? design?.audio : undefined
+          const clips = previous?.clips ?? plannedSounds(audio)
           const newGame = intent.needsPlan()
           const building = !args.revise && (newGame || jobs !== undefined || models !== undefined)
           const grow = object(args.footprint) ? args.footprint.fit : undefined
@@ -370,7 +377,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
               if (model.referenceImage > imageCount) throw Error(`referenceImage ${model.referenceImage} is absent from the current creator message.`)
             }
             if (jobs !== undefined) modules.check(jobs)
-            if (audio !== undefined) sounds.check(audio)
+            if (audio !== undefined) await sounds.check(audio, signal)
+            checkSoundCues(args, clips, building)
             world = gameWorld(args, planned, building)
             resolvedPlan = checkMotions(args, newGame, design?.source?.avatarClips)
           } catch (error) {
@@ -427,8 +435,8 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const resolved = resolvedPlan === args ? planned : designOf(resolvedPlan)!
           review.plan()
           intent.accept()
-          if (newGame) playable = ''
-          design = { ...resolved, text: resolved.text + matches + playable }
+          const carry = args.soundCues === 'silent' ? undefined : previous
+          design = { ...resolved, audio: carry, text: resolved.text + matches + (carry?.playable ?? '') }
           const palette = readPalette(args.palette)
           const direction = readDirection(args.direction)
           if (palette) colors.palette = palette
@@ -438,8 +446,15 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (audio !== undefined) {
             const started = await sounds.plan(audio, signal)
             next += '\n' + started.text
-            playable += started.playable
-            design = { ...design, text: design.text + started.playable }
+            const binding = { clips: started.clips, playable: started.playable }
+            design = { ...design, audio: binding, text: design.text + binding.playable }
+            // Writers start with reserved paths. Later edits must see what the browser actually saved.
+            void started.saved?.then(playable => {
+              if (design?.audio === binding && design.text.endsWith(binding.playable)) {
+                design.text = design.text.slice(0, -binding.playable.length) + playable
+              }
+              binding.playable = playable
+            })
           }
           if (jobs !== undefined) {
             const started = await modules.tool.execute(id, jobs, signal, update, context)
@@ -463,6 +478,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             }
           }
           const details = {
+            ...(design.audio ? { audio: design.audio } : {}),
             ...(palette ? { palette } : {}), ...(direction ? { direction } : {}),
             ...(args.retry === true || args.revise || resolvedPlan !== args ? { resolvedPlan } : {}),
             ...(environment ? { world: environment.data, sites: [...(district?.sites?.used ?? [])] } : {})
@@ -490,6 +506,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
       })
       tools.push(thumbnailTool(call, images ?? createWalletImages(undefined, undefined, 0)))
       if (images?.styles !== undefined) tools.push(uiStyleTool(call, images.styles))
+      if (sounds.find) tools.push(sounds.find)
       if (sounds.tool !== undefined) tools.push(sounds.tool)
       const reviewer = sessionWriter(runtime, model, () => current, CODE_REVIEW_PROMPT)
       let checklist: Promise<Checklist> | undefined

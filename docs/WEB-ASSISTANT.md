@@ -281,19 +281,19 @@ components; see the [service README](../packages/service/README.md).
   and those pieces stay the kit's own. Each drawing
   counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 30 per wallet, 0 turns the tool off), apart from
   thumbnails.
-- `make_sounds` (runs on the service, where the image sign-in may use ChatGPT's Sound tool): effects, ambience
-  loops or instrumental tracks, as many as the scene needs, for what the library lacks or when the creator asks for sounds of their own.
-  It answers with their paths at once (`scene_request soundPaths`) and makes them in the background, six at a time, while
+- `make_sounds` uses ChatGPT's Sound tool through the image sign-in for original effects, ambience
+  loops, instrumental tracks and requested dialogue. See [Game audio](#game-audio) for the fields.
+  After any new voice approvals and saves it reserves paths (`scene_request soundPaths`) and makes clips in the background, six at a time, while
   the assistant writes the code. `build`, `playtest` and `mobile_check` wait for the files. What was saved or failed comes
   with a later tool's answer; an assistant that has stopped is sent back only for a sound that failed or changed its path.
   A game's sounds go in `sounds` of `plan_game` and start with its models and modules, whose writers get the paths.
   The tool and its rule in the prompt (`MAKE_SOUNDS_RULE`) say it *is* the Sound plugin: without that, GPT-6.3 Astra answers
   that it lacks one and never calls it. Try a change to that wording on a GPT model as well as on Claude.
   The service calls the tool on ChatGPT's MCP server for apps (`src/ai/sounds.ts`; it is not in OpenAI's API), then
-  cuts the silence, closes the loops, levels each to the library's loudness and encodes it as mp3
-  (`src/ai/sound-file.ts`; effects and ambience mono, music stereo). The browser saves it as
+  trims non-speech recordings, closes the loops, levels each to the library's loudness and encodes it as MP3
+  (`src/ai/sound-file.ts`). Music is stereo and other clips are mono. The browser saves it as
   `assets/audio/generated/<name>.mp3`, or `<name>-2.mp3` when that is taken, so code playing the old one still works.
-  At most 10 s for an effect, 30 s for ambience and 60 s for music. The assistant never hears the result and asks
+  At most 10 s for an effect, 30 s for ambience or speech and 60 s for music. The assistant never hears the result and asks
   the creator to listen. Each sound counts against `ASSISTANT_SOUNDS_PER_DAY` (default 30 per wallet, 0 turns the
   tool off) and sends a `sound_generated` event; `/admin/` shows how many were made, the minutes of audio, and what
   the ChatGPT plan's week went to by model (ChatGPT brings that up to date about once a day).
@@ -392,6 +392,79 @@ Compaction calls count toward usage; completed conversation memory is saved even
 disconnects while usage is being recorded. Operators see live sessions and turns on the service's
 `/admin/` dashboard, and can send turn outcomes and token counts (never prompts, replies, files or
 wallets) to a Segment source: [operations dashboard and telemetry](../packages/service/README.md#operations-dashboard-and-telemetry).
+
+## Game audio
+
+The game plan separates playback from recording. The planner is instructed to include
+`soundCues` even when all clips already exist. Existing plans can omit the field.
+`"silent"` rules out new sound orders in that plan. Otherwise each cue identifies a
+library clip by name, an existing path or a new recording by its `sounds` name.
+The cue assigns an owner script, emitter, trigger, volume, playback mode, stop or
+rearm condition and fallback. The service validates the plan before starting jobs.
+The module writers implement those rules in scene code.
+
+For example, the following fields belong in a plan whose modules include
+`src/scripts/Ward.ts`.
+
+```json
+{
+  "sounds": [{
+    "name": "nurse-warning", "kind": "voice", "seconds": 2.5,
+    "description": "Hushed, close, with a pause before the last word.",
+    "voice": { "speaker": "Nurse", "profile": "guide", "transcript": "Take the stairs." }
+  }],
+  "soundCues": [{
+    "source": "generated", "clip": "nurse-warning", "owner": "src/scripts/Ward.ts",
+    "emitter": "Nurse", "trigger": "pick up the ward key", "volume": 0.8,
+    "playback": "once", "stop": "rearm on restart", "fallback": "subtitle only"
+  }]
+}
+```
+
+Speech uses `sound.extend_audio`. Before casting new speakers the assistant calls
+`find_voices` with up to ten roles at a time. It ranks the full public VoiceCaster
+catalog by each role's description and returns five matches per page. Use the
+same query and `nextOffset` to browse further. The service requests only
+`source: "voicecaster"`, shares one lookup across concurrent calls and caches
+a complete result for one hour. Searches use no recording quota.
+
+The [casting guide](../packages/service/skills/game-sounds/SKILL.md) describes
+ten familiar shortcuts within the catalog. Other voices have stable profile keys
+derived from the provider ID so changes in catalog order preserve casting. The
+service verifies these keys against the catalog before recording. If `voice.profile`
+is omitted, the service reuses the speaker's voice or picks an unused match.
+Explicit choices take priority. Two speakers cannot claim the same profile.
+
+For a required voice outside the cast, put `voice.custom` on one line per speaker
+in place of `profile`. Include a `closest` profile from that speaker's search,
+`reason`, a fictional voice `description`
+and a separate 8–12 second `scriptHint` in the target language. Simple mode shows
+the proposed batch before submitting it. Approval allows one `sound.create_voice`
+call per design. A save attempt and each line each use one daily sound allowance.
+Save attempts report zero seconds. A declined or failed design leaves subtitles
+for that speaker and other recordings can proceed.
+
+Sound saves the voice privately in the service's workspace. The editor cannot
+delete it. Only an opaque reference goes in the conversation. The service looks
+up the provider ID in `sound-voices/` beside the image session, scoped to the
+authenticated wallet and project. Starting a new chat clears cast context and
+does not remove saved voices. A missing reference never triggers a new save.
+
+The conversation remembers speaker names and profiles across reconnects for
+both `plan_game` and `make_sounds`. To change a speaker's voice on request,
+set `voice.recast` to `true` and order the affected lines together. Omit the
+profile to let the service choose a different one. The change applies to new
+recordings. Update scene references after the new files are saved.
+
+Each line takes an exact transcript of up to 500 characters. Put delivery directions
+in the description. Spoken lines play once. The writer receives the speaker and
+transcript for subtitles even when the order is refused. If a recording fails
+later, the assistant gets a report to remove the missing reference and retain the text.
+
+Music uses `sound.generate_audio`. Add a `music` object with `genre`, `pulse`
+(energy and tempo or free time) and `instruments` (one to five names). Describe
+the mood, opening, variation and loop in `description`. The same rules apply to
+recordings added later through `make_sounds`.
 
 ## Validation
 

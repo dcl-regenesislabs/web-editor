@@ -1,5 +1,6 @@
 import { avatarMotions, withWorkMotion } from './plan-motion.ts'
 import { GAME_WORLD } from './game-world.ts'
+import { SOUND_CUES, plannedSounds, type PlannedSound } from './sound-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette } from './scene-palette.ts'
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
@@ -76,6 +77,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   world: Type.Optional(GAME_WORLD),
   place: section('How the environment transforms play from the opening view to the payoff. Include camera and scale.'),
   screen: section(SECTIONS.screen),
+  soundCues: Type.Optional(SOUND_CUES),
   bindings: BINDINGS,
   avatarMotions,
   assumptions: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
@@ -117,6 +119,7 @@ Use "game" to create or substantially redesign a playable experience, including 
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
 Use "plan" for advice or design only. Keep the project read-only.
+For every new game include soundCues even when unasked. Start with what gives the setting its character and what changes as you approach a hazard or moving object. Then cover action and reset. Give each cue one client owner, emitter, trigger and exit or rearm rule. Find library names with findSounds. When implementing, copy each with addSound after planning and before build. For deliberate silence set soundCues to "silent" and omit all sound jobs.
 For a new visual theme set palette and direction here so parallel writers share exact colors, proportions, finish and a recurring motif. Vary the silhouettes and the way that motif appears across pieces. Put the most detail where the player acts. When the creator attaches references, set referenceImage on each relevant model.
 Design the whole setting in world in the same plan as gameplay, look, models and modules. Every fresh outdoor game, including a one-area game, needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}. Use #rrggbb colors from the same palette as the figures and props. Choose the air, light, landforms and weather for the requested mood. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Use mistColor for colored air, sky.clouds for cloud tint and motion (opacity:0 clears them), sky.rim for a horizon glow, stars at night and sun:{color,intensity,visible} to tint or soften direct light. Let exploration include hidden destinations.
 Put spawn:[x,z] within the first area. Set face:[x,z] to a point that frames the opening view. ${VEHICLE_CAMERA_RULE} Supply paths between named areas for forks and loops. Use winding:true for curves. Use site:"trees" for tall silhouettes and one site:"cover" for small, place-specific traces along the route. Echo what happened here with different variants for the first few areas. Leave deliberate empty spaces. Put exact story beats at coordinates with surroundings:true. Choose weather (petals, motes, embers, leaves, rain, snow, blowing dust or rising bubbles) with weatherColor and weatherIntensity (.1 sparse, .5 ordinary, 1 storm) to match the air and motion. Use clear for still air. Set wear:0 for clean graphics. The editor builds this world and places site models automatically. Never order another ground, sky, district or sceneLight for it.
@@ -127,6 +130,7 @@ Only start work for a build request. For a planning request omit jobs and stop a
 interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
 
 export interface RecordedDesign {
+  audio?: { clips: PlannedSound[]; playable: string }
   source?: Record<string, unknown>
   revision?: string
   origins?: AreaOrigin[]
@@ -186,6 +190,8 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   if (Array.isArray(plan.assumptions)) sections.push('ASSUMPTIONS. ' + JSON.stringify(plan.assumptions))
   if (object(plan.playthrough)) sections.push('PLAYTHROUGH. Implement the change and payoff. Show the cue before the player commits. ' + JSON.stringify(plan.playthrough))
   if (object(plan.bindings)) sections.push('SHARED BINDINGS. Use these names and values for scripts and HUD. ' + JSON.stringify(plan.bindings))
+  if (plan.soundCues === 'silent') sections.push('SOUND. Keep the game silent.')
+  if (Array.isArray(plan.soundCues)) sections.push('SOUND CUES. Only the owner plays each cue. ' + JSON.stringify(plan.soundCues))
   if (Array.isArray(plan.avatarClips)) {
     sections.push('PLAYER AVATAR. Use the exact paths for these actions. ' + JSON.stringify(plan.avatarClips))
     if (plan.avatarClips.some(c => object(c) && c.playback === 'movement')) {
@@ -264,7 +270,14 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
     } else if (message.role === 'toolResult' && message.toolName === 'plan_game' && message.isError !== true && typeof message.toolCallId === 'string') {
       const call = asked.get(message.toolCallId)
       const plan = object(message.details) && object(message.details.resolvedPlan) ? message.details.resolvedPlan : call
-      recorded = designOf(plan) ?? recorded
+      const design = designOf(plan)
+      if (!design) continue
+      const audio = object(message.details) && message.details.audio
+      if (object(audio) && typeof audio.playable === 'string' && design.source?.soundCues !== 'silent') {
+        design.audio = { clips: plannedSounds(audio.clips), playable: audio.playable }
+        design.text += audio.playable
+      }
+      recorded = design
     }
   }
   return recorded

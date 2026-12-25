@@ -83,6 +83,21 @@ different one from a win. Take common sounds from the library, and where a sound
 model is available make the ones that give this game its character. As many as
 the game needs, none as filler.
 
+Include `soundCues` in the game plan. Use `"silent"` for intentional silence.
+Otherwise assign each cue to one client module and specify its clip, emitter,
+trigger, volume, playback, stop or rearm condition and fallback. Walk the route
+in both directions. Decide what happens on entry, while standing still, on exit
+and on return. A moving source carries its own sound.
+
+Use `sounds` for new recordings and match them to cues by name. For music pick
+the genre, energy, tempo and instruments for that phase of play. For requested
+dialogue reuse returning speakers. Search the full public catalog with `find_voices`
+for all new roles together before ordering their lines in `plan_game`.
+Propose a custom voice only for a genuine gap in the cast or an explicit request
+for a new identity. See game-sounds for casting. Keep names and voices consistent
+across scenes and edits. Plan the same words as
+subtitles, including a text-only version if speech is unavailable.
+
 ## People
 
 For human characters (dancers, vendors, guards, a crowd, an audience) it
