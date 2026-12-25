@@ -584,8 +584,10 @@ contacts and feedback cues. Edits reuse resolved clips for unchanged action
 IDs. A new clip action requires a full plan with `avatarMotions`.
 Static checks look for playback, permissions and cleanup, including the clip
 assigned to the player and release of `AvatarMovement`. The assistant also
-checks edited scripts for incorrectly capitalized calls on common named
-SDK math imports. These checks cannot verify that a controller runs or that
+checks edited scripts for incorrectly capitalized SDK math calls and reads
+of `.name` on SDK `Name` records. Use `namedEntity(label)` from
+`./runtime/sceneNames` for a unique placed object or read the record’s
+`.value`. These checks cannot verify that a controller runs or that
 the avatar touches a moving prop. See [how we evaluate gameplay](docs/GAMEPLAY-QUALITY.md).
 On mobile, actions and Work Stations can stop a loop even when Godot
 omits the emote reply. Moving poses still depend on Bevy’s `AvatarMovement`.

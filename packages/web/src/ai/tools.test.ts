@@ -43,6 +43,33 @@ const note = "Q.Slerp(start, end, t)"`))
     expect(JSON.parse(await run('build', { reviewMotion: true, written: [] })).sdkErrors).toBeUndefined()
   })
 
+  it('catches an idle controller reading the wrong Name field, including SDK aliases', async () => {
+    const { run, files, encoder } = setup()
+    const file = 'src/scripts/Freight.ts'
+    const check = async (field: string) => {
+      files.set(file, encoder.encode(`import { Name as Label, Transform, engine as scene } from '@dcl/sdk/ecs'
+for (const [id, tr, tag] of scene.getEntitiesWith(Transform, Label)) {
+  if (tag.${field} === "Slide") bind(id)
+}
+const label = Label.getOrNull(receiver)
+if (label?.${field} === "Receiver") start()
+const ready = Label.get(balloon).${field} === "Balloon"
+function other(scene, Label) {
+  for (const [id, tag] of scene.getEntitiesWith(Label)) use(tag.name)
+}
+function show(tag) { return tag.name }
+const player = { name: "Alex" }
+use(player.name)`))
+      return JSON.parse(await run('build', { reviewMotion: true, written: [file] })).sdkErrors
+    }
+    expect(await check('name')).toEqual([
+      expect.stringMatching(/Freight.ts:3.*value/),
+      expect.stringMatching(/Freight.ts:6.*value/),
+      expect.stringMatching(/Freight.ts:7.*value/)
+    ])
+    expect(await check('value')).toBeUndefined()
+  })
+
   it('identifies aimed primary actions that need a near-player check in Play', async () => {
     const { run, files, encoder } = setup()
     const build = async () => JSON.parse(await run('build', { reviewMotion: true }))

@@ -6,6 +6,8 @@ import { backgroundModules, MODULE_PROMPT, moduleTool } from './module-writer.ts
 
 it('defaults both the coordinator and script writer to native interaction feedback', () => {
   for (const prompt of [WEB_ASSISTANT_PROMPT, MODULE_PROMPT]) {
+    expect(prompt).toContain('namedEntity')
+    expect(prompt).toContain('./runtime/sceneNames')
     expect(prompt).toContain('pointerEventsSystem.onPointerDown')
     expect(prompt).toContain('showHighlight:true')
     expect(prompt).toContain('addInteractions')

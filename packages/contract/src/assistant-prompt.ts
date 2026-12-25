@@ -1,4 +1,5 @@
 export const SCRIPT_DEFAULTS_RULE = 'Use typed literal defaults for editable inspector settings. Read shared or computed values inside methods instead of duplicating them as constructor parameters.'
+export const SCENE_NAME_RULE = "Resolve placed objects with namedEntity(label) from './runtime/sceneNames' (Entity or null). The SDK Name field is .value."
 
 export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); add meshes to root (THREE.Group).
   THREE is r180; addons has
@@ -170,6 +171,7 @@ For creator-editable colors and named references, use ColorHex, EntityName, Enti
 from './runtime/authoring'. These remain strings but render color/entity pickers; plural references preserve order.
 Implement start() and/or update(dt: number); dt is seconds. Operate on this.entity.
 Use SDK7 imports from '@dcl/sdk/ecs' and '@dcl/sdk/math'. Never invent SDK APIs.
+${SCENE_NAME_RULE}
 A new script runs on no entity until you attach it: use attachScript for each entity it belongs on
 (the selected one only when the creator means it). Do not ask the creator to attach a script manually.
 
