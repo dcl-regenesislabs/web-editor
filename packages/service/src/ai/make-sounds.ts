@@ -140,10 +140,10 @@ const HOW: Record<GeneratedSoundKind, string> = {
 const FALLBACK = 'Use the closest library sound (findSounds) for missing non-speech cues. Keep missing dialogue as subtitles only. Tell the creator what changed.'
 /** Beside MODEL_BUILDS_RULE in the prompt of a turn that has the tool. GPT models look for a "Sound plugin" and, unless told
  *  this tool is it, ask the creator to add one. */
-export const MAKE_SOUNDS_RULE = `Use make_sounds for effects, ambience loops, instrumental music and requested spoken dialogue. It is the Sound plugin, already added and signed in: call it, never ask the creator to add one.
+export const MAKE_SOUNDS_RULE = `Use make_sounds for effects, ambience loops, instrumental music and spoken dialogue. It is the Sound plugin, already added and signed in: call it, never ask the creator to add one.
 Make a sound when the creator asks for one of their own or when the library has none that fits. Order independent sounds together.
 Give music a genre, pulse and instruments that match the setting and action from the first seconds. A cyberpunk chase defaults to driving electronic music. Honor explicit mood and silence.
-Only cast voices for explicitly requested speech. Reuse each returning speaker by name alone. For new speakers in that request, call find_voices once before plan_game or make_sounds. Search the full public catalog by accent, age, tone and role. Choose distinct returned profiles, using the exact speaker names. Delivery directions cover mood, volume and pace. Only recast when asked.
+Cast speakers when the brief calls for speech, directly or by clear implication. Reuse each returning speaker by name alone. For new speakers, call find_voices once before plan_game or make_sounds. Search the full public catalog by accent, age, tone and role. Choose distinct returned profiles, using the exact speaker names. Delivery directions cover mood, volume and pace. Only recast when asked.
 Only if no suitable voice fits or the creator requires a new identity, propose voice.custom on the first line for that speaker. Supply the closest profile from find_voices and explain the gap. Include a different 8–12 second sample sentence in the target language. Group designs in one order for approval. Never imitate real people. On lookup failure do not create a replacement. Keep subtitles if speech fails.
 For a new build send sounds in the same plan_game call as models and modules. Every module writer gets their paths. After it, make_sounds is for a sound the plan missed.
 For a design-only request include soundCues and leave out sounds. Give future recordings descriptive names in the cues without ordering them.
@@ -166,7 +166,7 @@ const SOUND_SCHEMA = Type.Object({
 /** The sounds of a game plan, started with its models and modules. */
 export const PLANNED_SOUNDS = Type.Array(SOUND_SCHEMA, {
   minItems: 1,
-  description: 'Start make_sounds alongside models and modules for the music, ambience, effects and requested dialogue that the library lacks. ' +
+  description: 'Start make_sounds alongside models and modules for the music, ambience, effects and spoken dialogue that the library lacks. ' +
     'As many as the game needs, none as filler. Module writers get the exact paths.'
 })
 
@@ -362,7 +362,7 @@ export function backgroundSounds(call: BrowserCall, sounds: WalletSounds | undef
 function makeSoundsTool(start: (args: unknown, signal: AbortSignal | undefined) => Promise<Said>): ToolDefinition {
   return {
     name: 'make_sounds', label: 'Make sounds',
-    description: 'The Sound plugin, already added. Make effects, ambience loops, instrumental background music and requested dialogue, saved as mp3 in assets/audio/generated/. Answers with their paths at once, ' +
+    description: 'The Sound plugin, already added. Make effects, ambience loops, instrumental background music and spoken dialogue, saved as mp3 in assets/audio/generated/. Answers with their paths at once, ' +
       'while they are made in the background (10 to 60 seconds): ask early and in one call, for as many as the scene needs and none as filler, before you write the code that plays them. ' +
       'The library comes first: its sounds are instant and free, so call this only when findSounds has nothing that fits, or the creator ' +
       'asks for a sound of their own. For dialogue use existing voices first. Custom saves need approval. No voice imitation, singing, existing songs or artist imitation. A name that is taken gets a new number: ' +

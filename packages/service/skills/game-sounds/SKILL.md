@@ -1,15 +1,16 @@
 ---
 name: game-sounds
-description: "Plan effects, ambience and instrumental music when building or changing games and interactions. Use voices only on explicit request. For radio streams and video, see audio-video."
+description: "Plan effects, ambience and instrumental music when building or changing games and interactions. Use voices when the brief calls for speech, directly or by clear implication. For radio streams and video, see audio-video."
 ---
 
 # Game sounds — every action answers with a sound
 
 Plan sound even when the creator does not mention it. Honor requests for silence.
 Give important actions audible feedback and leave room for quiet phases.
-Use speech only when the creator explicitly requests it. This covers library
-clips, existing recordings and generated speech. Keep on-screen text unvoiced
-by default. An NPC, a timer or a request for sound effects alone needs no casting.
+Use voices when the creator asks for them or the brief clearly implies speech.
+A detective interrogating suspects can hear their answers. A racing game
+can start with a beep. A character or a timer alone needs no casting.
+Respect silence and text-only dialogue across library, existing and generated clips.
 
 ## The loop
 
@@ -51,7 +52,7 @@ For a library cue, copy the clip with `addSound` before the build.
   A cyberpunk chase might use driving industrial electronics, while a quiet
   investigation in the same city might use sparse, slow pulses. Describe how
   the music opens, varies and returns to the loop. Stop it when the phase ends.
-- **Speech** is for requested dialogue or narration. Send one `kind: "voice"`
+- **Speech** covers dialogue, narration and announcements. Send one `kind: "voice"`
   recording per line. Keep `voice.speaker` stable across scenes. Omit the profile
   to reuse a returning speaker's voice. Put only the exact words in `voice.transcript`. Keep
   delivery directions in `description`. Allow natural pauses within 30 seconds.
@@ -93,7 +94,7 @@ Over a hundred CC0 sounds, free to publish without credit, mp3, short and normal
 - **effect**: pickups, score, rounds, UI (hover, select, toggle, back, notify, typing), footsteps on grass, wood,
   stone, snow and carpet, water (splash, bubble), fights (punch, sword, laser, zap, spell, fireball, cannon,
   monsters), doors, locks, glass, metal, wood, bell, mining, books, cards, dice, thunder, fireworks, applause.
-- **voice** (only on request, search with `kind:"voice"`): an announcer saying ready, set, go, three, two, one, fight, final round, hurry up, time over,
+- **voice** (search with `kind:"voice"`): an announcer saying ready, set, go, three, two, one, fight, final round, hurry up, time over,
   correct, wrong, level up, new highscore, congratulations, you win, you lose, game over.
 - **ambience**: loops that set a place: rain, wind, birds, night crickets, river, waves, city traffic, crowd,
   campfire, fire, machine, rumble, alarm, bubbles, sci-fi city, dungeon, horror.
@@ -196,7 +197,7 @@ play('coin', 0.95 + Math.random() * 0.1) // repeated sounds vary their pitch a l
   on something calm, turn livelier when the round starts and tense in its last seconds; a gallery may want one quiet
   track, or none. One track plays at a time: stop the first before starting the next. Say which you chose in the
   report; the creator may want another.
-- **Round feedback** uses `countdown-tick`, `start` and `win` by default. Add an announcer only if requested.
+- **Round feedback** uses `countdown-tick`, `start` and `win` by default. Use an announcer when the brief calls for commentary.
 - **Volumes**: effects 0.7–1, clicks 0.5, loops 0.3–0.5. The win sound may be the loudest thing in
   the game; a click never is.
 - **Timing**: the sound fires on the frame the event happens. A thing that vanishes waits ~0.1 s so

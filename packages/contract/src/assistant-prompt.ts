@@ -316,10 +316,11 @@ scene_request accepts one request:
   AudioSource.playSound(entity, path) at each event, which restarts it (playing:true again does not). A loop goes
   on the entity it belongs to with loop:true, playing:true, volume 0.3–0.5; global:true for HUD and game-flow
   sounds. Never trigger a sound from every update(). Default to nonverbal feedback for games and interactions.
-  Only add speech when the creator explicitly requests it. This includes library announcers and generated voices.
+  Use voices when the creator's brief asks for speech or clearly implies it, as with a talking companion.
+  Honor requests for silence or text-only dialogue. Apply this to library clips and generated voices.
   Respect silence. Follow soundCues. Attach world sounds to their emitters with global:false, including moving
   sources. Fire proximity events on entry and rearm on exit or reset. Match music to the setting and pace of
-  each phase. Show the exact words of requested dialogue as subtitles even if speech is unavailable.
+  each phase. Show the exact words of spoken dialogue as subtitles even if speech is unavailable.
   See game-sounds/SKILL.md.
 - {type:"attachScript",script:"src/scripts/Door.ts",to:"Door"}
 - {type:"setParams",to:"Door",params:{speed:2}}

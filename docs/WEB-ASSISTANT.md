@@ -282,7 +282,7 @@ components; see the [service README](../packages/service/README.md).
   counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 30 per wallet, 0 turns the tool off), apart from
   thumbnails.
 - `make_sounds` uses ChatGPT's Sound tool through the image sign-in for original effects, ambience
-  loops, instrumental tracks and requested dialogue. See [Game audio](#game-audio) for the fields.
+  loops, instrumental tracks and spoken dialogue. See [Game audio](#game-audio) for the fields.
   After any new voice approvals and saves it reserves paths (`scene_request soundPaths`) and makes clips in the background, six at a time, while
   the assistant writes the code. `build`, `playtest` and `mobile_check` wait for the files. What was saved or failed comes
   with a later tool's answer; an assistant that has stopped is sent back only for a sound that failed or changed its path.
@@ -397,7 +397,9 @@ wallets) to a Segment source: [operations dashboard and telemetry](../packages/s
 
 The game plan separates playback from recording. The planner is instructed to include
 `soundCues` even when all clips already exist. The default is nonverbal audio.
-The assistant is instructed to add speech only on explicit request. Library searches
+The assistant can use speech when the creator asks for it or the brief clearly
+implies it, such as listening for whispered clues. Silence and text-only
+instructions take priority. Library searches
 exclude announcer clips unless `findSounds` specifies `kind:"voice"`.
 Existing plans can omit the field.
 `"silent"` rules out new sound orders in that plan. Otherwise each cue identifies a

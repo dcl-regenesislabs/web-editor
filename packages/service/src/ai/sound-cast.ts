@@ -18,7 +18,7 @@ export const speech = Type.Object({
   custom: Type.Optional(customVoice),
   recast: Type.Optional(Type.Boolean({ description: 'Only when the creator asks to change this character’s voice. Applies to new recordings.' })),
   transcript: Type.String({ minLength: 1, maxLength: 500, description: 'Exact words to speak and display. Put delivery directions in description.' })
-}, { additionalProperties: false, description: 'Required only for requested speech. One speaker and one short line per recording.' })
+}, { additionalProperties: false, description: 'Required for voice recordings. One speaker and one short line per recording.' })
 
 export type Speech = Static<typeof speech>
 export const speakerKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
