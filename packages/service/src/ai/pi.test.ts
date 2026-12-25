@@ -6,7 +6,7 @@ import { ModelRuntime, SettingsManager } from '@earendil-works/pi-coding-agent'
 import type { FileEntry } from '@earendil-works/pi-coding-agent'
 import { createAssistantMessageEventStream, fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall, getCurrentTools } from '@earendil-works/pi-ai'
 import type { FauxResponseFactory, FauxResponseStep, Provider } from '@earendil-works/pi-ai'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { object, type AssistantServerMessage } from '../../../contract/src/assistant.ts'
 import { readSceneDesign } from '../../../contract/src/scene-design.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
@@ -810,7 +810,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
   } finally { agent.dispose() }
 }
 
-it('goes on writing while its sounds are made, builds once they are saved, and is sent back only for one that failed', async () => {
+describe('background sounds', () => {
   const turn = async (generate: WalletSounds['generate'], messages: Array<Array<'make' | 'write' | 'build'>>) => {
     const faux = registerTestModel()
     const bell = { name: 'bell', kind: 'effect', description: 'A brass bell struck once', seconds: 1 }
@@ -841,22 +841,27 @@ it('goes on writing while its sounds are made, builds once they are saved, and i
   const later = () => new Promise((resolve) => setTimeout(resolve, 150))
   const bell = async () => { await later(); return wav(1, tone) }
   const order = (events: string[]) => events.filter((event) => ['soundPaths', 'write_file', 'saveSound', 'build'].includes(event))
-  const made = await turn(bell, [['make'], ['write'], ['build']])
-  expect(order(made.events)).toEqual(['soundPaths', 'write_file', 'saveSound', 'build'])
-  expect(made.waits['build:sounds']).toBeGreaterThan(0)
-  expect(made.sent.some((text) => text.includes('ound'))).toBe(false)
+  it('continues writing but waits for sound files before building', async () => {
+    const made = await turn(bell, [['make'], ['write'], ['build']])
+    expect(order(made.events)).toEqual(['soundPaths', 'write_file', 'saveSound', 'build'])
+    expect(made.waits['build:sounds']).toBeGreaterThan(0)
+    expect(made.sent.some((text) => text.includes('ound'))).toBe(false)
+  })
 
-  // the calls of one message run side by side: the build waits there too, whichever is written first
-  for (const message of [['make', 'build'], ['build', 'make']] as const)
-    expect(order((await turn(bell, [[...message]])).events)).toEqual(['soundPaths', 'saveSound', 'build'])
+  it.each([['make', 'build'], ['build', 'make']] as const)('waits when one message asks for %s and %s', async (first, second) => {
+    const made = await turn(bell, [[first, second]])
+    expect(order(made.events)).toEqual(['soundPaths', 'saveSound', 'build'])
+  })
 
-  const failed = await turn(async () => { await later(); throw new Error('The sound model did not make it: blocked') }, [['make'], ['write']])
-  expect(failed.events).not.toContain('saveSound')
-  expect(failed.sent[0]).toContain('Sounds NOT made')
-  expect(failed.sent[0]).toContain('assets/audio/generated/bell.mp3: The sound model did not make it: blocked')
+  it('reports a failed sound without saving it', async () => {
+    const failed = await turn(async () => { await later(); throw new Error('The sound model did not make it: blocked') }, [['make'], ['write']])
+    expect(failed.events).not.toContain('saveSound')
+    expect(failed.sent[0]).toContain('Sounds NOT made')
+    expect(failed.sent[0]).toContain('assets/audio/generated/bell.mp3: The sound model did not make it: blocked')
+  })
 })
 
-it('starts the sounds of a game plan with its modules, whose writers read their paths, and builds once they are saved', async () => {
+describe('game plan sounds', () => {
   const bell = { name: 'bell', kind: 'effect', description: 'A brass bell struck once', seconds: 1 }
   const modules = { contract: 'Use Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
   const plan = { ...DESIGN, modules, defer: { models: 'Use existing art' } }
@@ -878,24 +883,29 @@ it('starts the sounds of a game plan with its modules, whose writers read their 
       ...generate === undefined ? {} : { sounds: { refusal: async () => null, generate } } })
     return { ...turn, told, sounds: events.filter(event => ['soundPaths', 'saveSound', 'build'].includes(event)) }
   }
-  const made = await play(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); return wav(1, tone) })
-  expect(made.errors).toEqual([expect.stringContaining('Each sound needs a name of its own')])
-  expect(made.sounds).toEqual(['soundPaths', 'saveSound', 'build'])
-  expect(made.moduleBriefs).toEqual([expect.stringContaining('assets/audio/generated/bell-2.mp3 (effect): A brass bell struck once')])
-  expect(made.told).toContain('Start make_sounds alongside models and modules')
-  expect(made.told).toContain('It is the Sound plugin, already added')
-  expect(made.told).toContain('include world, modules, models and sounds together')
+  it('rejects duplicate names, then gives module writers the saved paths', async () => {
+    const made = await play(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); return wav(1, tone) })
+    expect(made.errors).toEqual([expect.stringContaining('Each sound needs a name of its own')])
+    expect(made.sounds).toEqual(['soundPaths', 'saveSound', 'build'])
+    expect(made.moduleBriefs).toEqual([expect.stringContaining('assets/audio/generated/bell-2.mp3 (effect): A brass bell struck once')])
+    expect(made.told).toContain('Start make_sounds alongside models and modules')
+    expect(made.told).toContain('It is the Sound plugin, already added')
+    expect(made.told).toContain('include world, modules, models and sounds together')
+  })
 
-  const failed = await play(async () => { throw new Error('blocked') })
-  expect(failed.moduleBriefs).toHaveLength(1)
-  // the build that waited for it answers with what was not made
-  expect(JSON.stringify(failed.snapshot)).toContain('assets/audio/generated/bell-2.mp3: blocked')
+  it('keeps writing modules and reports the missing sound when generation fails', async () => {
+    const failed = await play(async () => { throw new Error('blocked') })
+    expect(failed.moduleBriefs).toHaveLength(1)
+    expect(JSON.stringify(failed.snapshot)).toContain('assets/audio/generated/bell-2.mp3: blocked')
+  })
 
-  const without = await play()
-  expect(without.told).not.toContain('make_sounds')
-  expect(without.told).toContain('use the closest and say so')
-  expect(without.told).toContain('include world, modules and models together')
-  expect(without.sounds).toEqual(['build'])
+  it('builds without ordering sounds when the provider is unavailable', async () => {
+    const without = await play()
+    expect(without.told).not.toContain('make_sounds')
+    expect(without.told).toContain('use the closest and say so')
+    expect(without.told).toContain('include world, modules and models together')
+    expect(without.sounds).toEqual(['build'])
+  })
 })
 
 it('hands the paths of planned sounds to modules written after the design was revised', async () => {
