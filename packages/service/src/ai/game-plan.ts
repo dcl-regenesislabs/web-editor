@@ -89,7 +89,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   palette: Type.Optional(paletteSchema),
   direction: Type.Optional(directionSchema),
   world: Type.Optional(GAME_WORLD),
-  place: section('How the environment transforms play from the opening view to the payoff. Include scale.'),
+  place: section('How the setting affects the avatar, objects and atmosphere from arrival through recovery. Include scale.'),
   screen: section(SECTIONS.screen),
   bindings: BINDINGS,
   settings: Type.Optional(Type.Record(Type.String(), Type.Union([setting, Type.Array(Type.Record(Type.String(), setting))]), {
@@ -139,6 +139,7 @@ export const PLAYER_RULE = `Use the player's own Decentraland avatar with wearab
 export const GAME_PLAN_RULE = `Interpret each request in its language with the conversation, images and project. Set intent on the first tool call, including a read. Keep it through retries.
 Use "game" to create or redesign any playable experience, including exploration and free play without a win condition. Call plan_game before changes. Plan the experience and world together. Put camera requests in framing.
 Share dimensions, pacing and targets via settings and routes with tapers or gaps via course. Revise this design for changes to values, actions or poses. Preserve unrelated systems.
+For custom gravity set settings.worldGravity (downward m/s²). For travel on foot include settings.jumpSpeed (m/s) and one avatar:walk action naming its controller.
 ${PLAYER_RULE}
 Read game-feel/avatar-motion.md for physical actions, including implied ones. Use avatarMotions[].control for continuous grips and .stroke for timed contact. Share contact points, axes, radii and origins. Model moving parts separately.
 Give each controller one client owner. Read the relevant ./runtime API. Use playerControls for input, gameCamera for aim, motion for travel, pure/arena for contacts, pure/groupCamera for groups and pure/travel for timed paths. Write custom mechanics as needed.

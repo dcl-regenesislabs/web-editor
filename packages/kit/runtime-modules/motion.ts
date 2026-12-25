@@ -15,6 +15,7 @@ export { mountGear } from './ride'
 interface Cue {
   burst?: BurstName
   color?: Color4
+  worldGravity?: number
   sound?: string
 }
 export interface ControllerOptions extends MotionOptions {
@@ -48,7 +49,7 @@ export function createMotionController(options: ControllerOptions = {}) {
   function cue(event: Contact) {
     const fx = options.onContact?.(event)
     if (!fx) return
-    if (fx.burst) burst(event.point, fx.burst, { color: fx.color, amount: 0.3 + 1.7 * event.strength })
+    if (fx.burst) burst(event.point, fx.burst, { color: fx.color, worldGravity: fx.worldGravity, amount: 0.3 + 1.7 * event.strength })
     if (!fx.sound) return
     const i = sound++ % 4
     const source = sounds[i] ?? (sounds[i] = engine.addEntity())

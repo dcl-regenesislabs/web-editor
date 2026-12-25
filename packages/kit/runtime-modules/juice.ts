@@ -3,7 +3,7 @@
 // after the isServer() branch returned, from local input or from a shared state change or broadcast every client
 // hears. They decide nothing, are never synced, and every client plays its own.
 //
-//   burst(at, name, { color?, amount? }): a one-shot particle burst at a scene position. name is one of
+//   burst(at, name, { color?, amount?, worldGravity? }): use downward m/s² to override gravity. Pick a preset:
 //     'hit' (a hit, a shove landing), 'sparkle' (a pickup, a point), 'confetti' (a win), 'explosion',
 //     'dust' (a landing, a placed block) or 'smoke' (a player is out, something vanishes). color tints it;
 //     amount (0.25–3) scales the count. At most 6 bursts live at once: the oldest goes first.
@@ -37,10 +37,14 @@ function tick(dt: number): void {
       live.splice(i, 1)
     }
   }
-  if (live.length === 0) {
-    engine.removeSystem(tick)
-    ticking = false
-  }
+  if (punches.size || timers.length) animate(dt)
+}
+
+// The SDK iterates a live array. Removing this system inside tick skips the next one.
+function keepAnimating(): void {
+  if (ticking) return
+  engine.addSystem(tick)
+  ticking = true
 }
 
 function tinted(preset: BurstPreset, color: Color4 | undefined): BurstPreset {
@@ -49,7 +53,9 @@ function tinted(preset: BurstPreset, color: Color4 | undefined): BurstPreset {
   return { ...preset, color: { start: color, end: color }, fade: { start: color, end: clear } }
 }
 
-export function burst(at: Vector3, name: BurstName, options: { color?: Color4; amount?: number } = {}): void {
+interface BurstOptions { color?: Color4; amount?: number; worldGravity?: number }
+
+export function burst(at: Vector3, name: BurstName, options: BurstOptions = {}): void {
   const preset = tinted(scaledBurst(BURSTS[name], options.amount), options.color)
   if (live.length >= MAX_LIVE_BURSTS) {
     const oldest = live.shift()
@@ -64,7 +70,8 @@ export function burst(at: Vector3, name: BurstName, options: { color?: Color4; a
     rate: 0,
     maxParticles: preset.count,
     lifetime: preset.lifetime,
-    gravity: preset.gravity,
+    gravity: options.worldGravity === undefined ? preset.gravity : 0,
+    additionalForce: options.worldGravity === undefined ? undefined : Vector3.create(0, -options.worldGravity, 0),
     bursts: { values: [{ time: 0, count: preset.count, cycles: 1 }] },
     shape: preset.shape.kind === 'sphere'
       ? ParticleSystem.Shape.Sphere({ radius: preset.shape.radius })
@@ -78,13 +85,10 @@ export function burst(at: Vector3, name: BurstName, options: { color?: Color4; a
     blendMode: preset.additive ? PBParticleSystem_BlendMode.PSB_ADD : PBParticleSystem_BlendMode.PSB_ALPHA
   })
   live.push({ entity, left: burstSeconds(preset) })
-  if (!ticking) {
-    engine.addSystem(tick)
-    ticking = true
-  }
+  keepAnimating()
 }
 
-export function burstOn(entity: Entity, name: BurstName, options: { color?: Color4; amount?: number; up?: number } = {}): void {
+export function burstOn(entity: Entity, name: BurstName, options: BurstOptions & { up?: number } = {}): void {
   const transform = Transform.getOrNull(entity)
   if (transform === null) return
   burst(Vector3.add(transform.position, Vector3.create(0, options.up ?? 0, 0)), name, options)
@@ -95,10 +99,7 @@ interface Punch { entity: Entity; base: Vector3; size: number; t: number }
 const punches = new Map<Entity, Punch>()
 interface Later { left: number; run: () => void }
 const timers: Later[] = []
-let animating = false
 
-// One module-level system for every punch and timer. The editor's engine stops a scene that registers a system it
-// created inside a frame (a closure passed to engine.addSystem from update or a callback), so nothing here does.
 function animate(dt: number): void {
   for (const punch of [...punches.values()]) {
     punch.t += dt
@@ -118,16 +119,6 @@ function animate(dt: number): void {
     const [due] = timers.splice(i, 1)
     due.run()
   }
-  if (punches.size === 0 && timers.length === 0) {
-    engine.removeSystem(animate)
-    animating = false
-  }
-}
-
-function keepAnimating(): void {
-  if (animating) return
-  animating = true
-  engine.addSystem(animate)
 }
 
 export function punch(entity: Entity, size = 1.15): void {

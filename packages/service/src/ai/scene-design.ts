@@ -43,6 +43,8 @@ export function designBrief(plan?: Record<string, unknown>, model = false) {
   const target = model ? 'addons.sceneDesign' : 'sceneDesign'
   let text = model ? '' : '\nImport { sceneDesign } from "./sceneDesign" for shared values. Never copy constants.'
   if (plan.settings) text += '\nRead relevant ' + target + '.settings fields directly. Current values: ' + JSON.stringify(plan.settings)
+  if (!model && object(plan.settings) && typeof plan.settings.worldGravity === 'number')
+    text += '\nShare the active worldGravity across avatarGravity on foot, vehicle tune.gravity, falling props and burst options for debris. Keep it active after a crash or dismount and during free exploration.'
   if (object(plan.settings) && Object.values(plan.settings).some(v => Array.isArray(v) && object(v[0])))
     text += '\nIterate records directly. Derive counts, labels and positions from the same list.'
   if (object(plan.course)) {
@@ -62,6 +64,8 @@ export function runtimeBrief(name: string, plan?: Record<string, unknown>): stri
     return 'Use heldBy and stationActivity to show current work. Register a GLB with setKindLook before equipItemDisplay(kind,scale). For held props use createItemDisplay(kindOrEntity,parent,position,scale) on the client. Reuse the returned {root,remove} and remove it on replacement or reset.'
   if (name === 'playerControls.ts')
     return 'Keep one pressed=createPressReader() for discrete actions. For holds use inputSystem.isPressed. While stationary keep release=lockTravel() and release() on every exit.'
+  if (name === 'avatarGravity.ts')
+    return 'Create walk=createAvatarGravity({jumpSpeed:sceneDesign.settings.jumpSpeed}) once on the client. On foot call walk.update(dt,worldGravity) every frame. It returns true in the air and owns AvatarMovement then. Call walk.stop() before boarding, teleporting or leaving the world.'
   if (name === 'gameCamera.ts')
     return 'Keep one camera=createGameCamera(). For aiming call view=camera.aimOverShoulder(yaw,pitch) each tick in degrees, negative up. If defined use view.pointAt(distance) and aim from view.position along view.forward. Call camera.release() on exit.'
   if (name === 'pure/cameraRig.ts')

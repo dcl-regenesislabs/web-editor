@@ -51,6 +51,14 @@ function runtimeJobs(design: RecordedDesign, files: Part[]) {
   const actions = bindings.actions.filter(object)
   const via = new Map(actions.map(a => [a.id, a.via]))
   const controllers = new Set<string>()
+  const settings = design.source?.settings
+  if (object(settings) && typeof settings.worldGravity === 'number') {
+    const walk = actions.find(a => a.avatar === 'walk')
+    if (walk || typeof settings.jumpSpeed === 'number') {
+      controllers.add('avatarGravity.ts')
+      if (typeof walk?.via === 'string') owners.get(walk.via)?.add('avatarGravity.ts')
+    }
+  }
   const clips = design.source?.avatarClips
   if (Array.isArray(clips)) for (const clip of clips.filter(object)) {
     let name: string
@@ -68,7 +76,7 @@ function runtimeJobs(design: RecordedDesign, files: Part[]) {
     if (typeof via !== 'string' || !via.startsWith('runtime:')) continue
     const name = via.slice('runtime:'.length) + '.ts'
     if (!runtimeFile.test(name)) continue
-    if (['control.ts', 'motion.ts', 'avatarAction.ts'].includes(name)) controllers.add(name)
+    if (['control.ts', 'motion.ts', 'avatarAction.ts', 'avatarGravity.ts'].includes(name)) controllers.add(name)
     else shared.add(name)
   }
   const fallback = jobs.find(job => job.file.path.endsWith('.ts')) ?? jobs[0]

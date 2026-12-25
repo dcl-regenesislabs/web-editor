@@ -5,6 +5,7 @@ import { localPlayerPosition } from './playerPositions'
 
 const previous = new Map<Entity, number | undefined>()
 const retiring = new Map<Entity, number>()
+let retiringInstalled = false
 
 function owner() {
   return MainCamera.getOrNull(engine.CameraEntity)?.virtualCameraEntity
@@ -12,6 +13,7 @@ function owner() {
 
 // Bevy still samples the outgoing camera during the blend.
 function retireCameras(dt: number) {
+  if (!retiring.size) return
   for (const [camera, seconds] of retiring) {
     if (seconds > dt) retiring.set(camera, seconds - dt)
     else if (owner() !== camera) {
@@ -19,7 +21,6 @@ function retireCameras(dt: number) {
       engine.removeEntity(camera)
     }
   }
-  if (!retiring.size) engine.removeSystem(retireCameras)
 }
 
 /** One per local view. The engine blends on acquisition, not on subsequent pose updates. */
@@ -69,7 +70,10 @@ export function createGameCamera(transitionSeconds = 0.4) {
       if (target === camera) previous.set(id, restore)
     }
     previous.delete(camera)
-    if (!retiring.size) engine.addSystem(retireCameras)
+    if (!retiringInstalled) {
+      engine.addSystem(retireCameras)
+      retiringInstalled = true
+    }
     retiring.set(camera, 1)
     camera = undefined
   }

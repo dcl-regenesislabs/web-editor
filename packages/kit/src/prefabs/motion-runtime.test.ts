@@ -44,7 +44,6 @@ beforeEach(() => {
   sdk.position = { x: 0, y: 0, z: 0 }
   sdk.camera = { virtualCameraEntity: 8 }
   sdk.info = {}
-  sdk.systems.clear()
   sdk.next = 21
 })
 
@@ -261,7 +260,7 @@ it('keeps a short tap between ticks, resynchronizes over a pause and respects la
   expect(sdk.camera.virtualCameraEntity).toBe(31)
   for (const delayed of sdk.systems) delayed(1.1)
   expect(sdk.remove).toHaveBeenCalledWith(22)
-  expect(sdk.systems.size).toBe(0)
+  expect(sdk.systems.size).toBe(1)
 })
 
 it('anchors an aiming camera to the live avatar and places the reticle on its scoring ray', () => {
@@ -309,7 +308,8 @@ it('updates the same camera while moving and skips a released view when leaving 
   expect(sdk.camera.virtualCameraEntity).toBe(8)
   for (const delayed of sdk.systems) delayed(1.1)
   expect(sdk.remove).toHaveBeenCalledTimes(2)
-  expect(sdk.systems.size).toBe(0)
+  for (const delayed of sdk.systems) delayed(1.1)
+  expect(sdk.remove).toHaveBeenCalledTimes(2)
 })
 
 it('allows an instant start and restores the active motion view on leaving a temporary shot', () => {

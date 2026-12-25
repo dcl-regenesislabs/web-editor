@@ -47,6 +47,41 @@ the transition. This clears momentum and buffered jumps while keeping the camera
 Reserve `stop()` for returning to ordinary movement. To test, cross the finish while
 holding forward, check the avatar stays on the platform, then retry and accelerate.
 
+## Gravity on foot
+
+For a world with different gravity, give the walk action one local owner.
+Use `sceneDesign.settings.worldGravity` in downward m/s² for falling objects,
+the vehicle's `tune.gravity` and debris from impacts. Use a separate takeoff
+speed in m/s so a lighter world gives the same push more airtime.
+
+```ts
+import { createAvatarGravity } from './runtime/avatarGravity'
+import { burst } from './runtime/juice'
+import { sceneDesign } from './sceneDesign'
+
+const { jumpSpeed, worldGravity } = sceneDesign.settings
+const walk = createAvatarGravity({ jumpSpeed })
+let airborne = false
+
+export function onFoot(dt: number, feet: { x: number; y: number; z: number }) {
+  const flying = walk.update(dt, worldGravity)
+  if (airborne && !flying) burst(feet, 'dust', { worldGravity })
+  airborne = flying
+}
+```
+
+Run this during free exploration too. Call `walk.stop()` and clear `airborne`
+before a vehicle takes over, a teleport or departure. Keep the normal camera
+and ground controls. Try a jump and a walk off a raised platform after a crash.
+
+In a Moon landing game, the original script applied gravity only after a
+successful landing. Compare [before](game-quality/lunar-gravity-before.jpg)
+and [after](game-quality/lunar-gravity-after.jpg) 1.7 seconds after pressing
+Space following a crash. Both runs used the same 1.6 m test platform. Walking
+off it gave about 10.2 m/s² before and 1.63 m/s² with the controller set to
+1.62. Run `npm test -- avatar-gravity motion-runtime` to check falls, landing,
+control handoff and movement while effects expire.
+
 ## Camera handoffs
 
 Use one client camera for a new view. Keep it for the whole interaction.

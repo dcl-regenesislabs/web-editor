@@ -24,6 +24,12 @@ endings. Share rewards, prices and victory rules across scripts and HUD.
 
 ## World
 
+Trace one environmental rule through the whole experience. How does it change
+walking, falling off a ledge, riding, loose objects and the signs players see
+or hear? Match light, weather and contact effects to the same setting. Check
+what the player feels after dismounting, losing and exploring between rounds.
+Keep equipment-specific rules on the equipment.
+
 For travel, sketch the route in profile before sizing land. Vary elevation,
 scale and how players cross between areas. Give each destination a distinct
 silhouette and a playable approach with its own geometry job. Reuse parts

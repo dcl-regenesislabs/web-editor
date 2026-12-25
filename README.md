@@ -233,6 +233,8 @@ For physical actions the assistant animates your own Decentraland avatar and
 models equipment separately. The [gameplay runtime](docs/MOTION.md) coordinates
 movement, camera and contact effects. It supports custom physics, courses,
 moving platforms, arena collisions and hands that follow a moving control.
+For worlds with different gravity, the on-foot controller can use the same
+acceleration as vehicles and props for both jumps and falls from ledges.
 Unranked practice runs locally. The server validates shared results.
 If the assistant asks you to reload an older tab, reopen the editor before building custom terrain.
 It checks the build and scene in edit mode. Play and phone previews stay under your control.

@@ -67,6 +67,26 @@ it('shares references, obeys writer concurrency, accounts for usage and keeps ex
   expect(builds.takeUsage()).toMatchObject({ output: 300, calls: 3 })
 })
 
+it('gives the on-foot controller the gravity runtime, even when a separate job flies the craft', async () => {
+  const refs = new Map<string, string[]>()
+  const source = {
+    settings: { worldGravity: 1.62, jumpSpeed: 2.7 },
+    bindings: { actions: [{ via: 'Rules', avatar: 'world' }, { via: 'Pilot', avatar: 'walk' }] }
+  }
+  const { run } = setup(async turns => {
+    const job = JSON.parse(turns[0].text)
+    refs.set(job.writeOnly, job.runtime.map((item: { name: string }) => item.name))
+    return { text: 'export function update() {}', usage }
+  }, () => ({ ...design(), source }))
+  await run([files[0], { path: 'src/scripts/Pilot.ts', job: 'Player' }, files[2]])
+  expect(refs.get('src/scripts/Pilot.ts')).toEqual(['avatarGravity.ts'])
+  expect(refs.get(files[0].path)).toEqual(['game.ts'])
+  expect(refs.get(files[2].path)).toEqual(['game.ts'])
+  source.bindings.actions.pop()
+  await run([{ path: 'src/scripts/Explore.ts', job: 'Free play' }])
+  expect(refs.get('src/scripts/Explore.ts')).toEqual(['avatarGravity.ts'])
+})
+
 it('refuses invalid or conflicting paths before writing', async () => {
   const { call, run } = setup(async () => ({ text: '', usage }))
   for (const patch of [{ path: 'src/scripts/Rules.tsx' }, { path: '../x.ts' }, { runtime: ['../file.ts'] }, { path: 'src/scripts/runtime/Other.ts' }]) {
