@@ -4,8 +4,7 @@ import { ASSISTANT_MAX_FILE_BYTES, isCatalogSearch, object, type BrowserToolCall
 import { withActiveViewport } from '@ui/engine/viewport-activity'
 import { attachablePath } from '@ui/script/template'
 import { sceneInspection } from './scene-inspection'
-import { motionEvidence } from './motion-evidence'
-import { sdkCallErrors } from './sdk-calls'
+import { reviewScripts } from './motion-evidence'
 import { runtimeMaster, runtimeMasterPath } from '@ui/prefabs/runtime-masters'
 import { viewRequest, type ViewRequest } from '@ui/ai/view-request'
 
@@ -100,11 +99,9 @@ export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
       const result = await project.build(signal, args)
       if ((args.reviewMotion === true || args.reviewArt === true) && object(result) && result.ok === true) {
         const snapshot = project.files()
-        const sdkErrors = sdkCallErrors(snapshot, args.written)
         return JSON.stringify({
           ...result,
-          ...(sdkErrors.length ? { sdkErrors } : {}),
-          ...(args.reviewMotion === true ? { avatarMotion: motionEvidence(snapshot, args.plannedActions, args.plannedAvatarClips, args.modelBuilds) } : {}),
+          ...reviewScripts(snapshot, args),
           ...(args.reviewArt === true ? { art: sceneInspection(snapshot) } : {})
         })
       }

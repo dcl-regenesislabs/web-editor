@@ -38,11 +38,10 @@ Q.optionalExtension?.()
 const note = "Q.Slerp(start, end, t)"`))
       return JSON.parse(await run('build', { reviewMotion: true, written: [file] })).sdkErrors
     }
-    expect(await check('Slerp')).toEqual([expect.stringContaining('Follow.ts:2')])
-    expect(await check('Slerp')).toEqual([expect.stringContaining('Q.slerp')])
+    expect(await check('Slerp')).toEqual([expect.stringMatching(/Follow\.ts:2.*Q\.slerp/)])
+    expect(JSON.parse(await run('build', { reviewMotion: true, written: [] })).sdkErrors).toBeUndefined()
     expect(await check('inverse')).toEqual([expect.stringContaining('Q.inverse')])
     expect(await check('slerp')).toBeUndefined()
-    expect(JSON.parse(await run('build', { reviewMotion: true, written: [] })).sdkErrors).toBeUndefined()
   })
 
   it('catches an idle controller reading the wrong Name field, including SDK aliases', async () => {

@@ -1,6 +1,5 @@
 import { Color3, Color4, Matrix, Quaternion, Vector2, Vector3 } from '@dcl/sdk/math'
 import ts from 'typescript'
-import { localSymbols } from './movement-bindings'
 
 const math = new Map<string, object>(Object.entries({ Color3, Color4, Matrix, Quaternion, Vector2, Vector3 }))
 
@@ -37,20 +36,7 @@ function isNameRecord(checker: ts.TypeChecker, node: ts.Expression): boolean {
 }
 
 // A build can load without ever calling an input handler or camera update.
-export function sdkCallErrors(files: ReadonlyMap<string, Uint8Array>, written: unknown): string[] {
-  if (!Array.isArray(written)) return []
-  const sources = new Map<string, ts.SourceFile>()
-  const decoder = new TextDecoder()
-  for (const path of written) {
-    if (typeof path !== 'string' || !/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
-    const bytes = files.get(path)
-    if (!bytes) continue
-    const text = decoder.decode(bytes)
-    if (text.includes('@dcl/sdk/math') || (text.includes('@dcl/sdk/ecs') && text.includes('Name')))
-      sources.set(path, ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true))
-  }
-  if (!sources.size) return []
-  const checker = localSymbols(sources)
+export function sdkCallErrors(sources: ts.SourceFile[], checker: ts.TypeChecker): string[] {
   const errors: string[] = []
   function check(call: ts.CallExpression) {
     const fn = call.expression
@@ -74,6 +60,6 @@ export function sdkCallErrors(files: ReadonlyMap<string, Uint8Array>, written: u
     }
     ts.forEachChild(node, visit)
   }
-  for (const file of sources.values()) visit(file)
+  for (const file of sources) visit(file)
   return errors
 }

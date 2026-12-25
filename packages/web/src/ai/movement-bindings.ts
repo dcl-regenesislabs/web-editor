@@ -15,13 +15,13 @@ export function localSymbols(files: Map<string, ts.SourceFile>) {
   }).getTypeChecker()
 }
 
-export function movementBindings(files: Map<string, ts.SourceFile>) {
+export function movementBindings(files: Map<string, ts.SourceFile>, symbols?: ts.TypeChecker) {
   const paths = new Set<string>()
   const sampled = new Set<string>()
   let assigned = false
   let released = false
   if (![...files.values()].some(file => file.text.includes('AvatarMovement'))) return { paths, sampled, assigned, released }
-  const checker = localSymbols(files)
+  const checker = symbols ?? localSymbols(files)
   const writes = new Map<ts.Symbol, ts.Expression[]>()
   const calls: ts.CallExpression[] = []
   const mutations: ts.BinaryExpression[] = []

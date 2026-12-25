@@ -1,6 +1,7 @@
 import ts from 'typescript'
 import { actionChecks } from './action-checks'
-import { movementBindings } from './movement-bindings'
+import { localSymbols, movementBindings } from './movement-bindings'
+import { sdkCallErrors } from './sdk-calls'
 import { object } from '@dcl-editor/contract'
 import { inspectModel } from '@ui/model-info'
 import { PLAY_EMOTE_PERMISSION } from '@ui/avatar-animations'
@@ -84,7 +85,11 @@ function collectMotion(file: ts.SourceFile, { starts, stops, paths, identifiers 
 }
 
 // Static signals only. Neither an imported clip nor a call proves the hands meet the target in Play.
-export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedActions?: unknown, plannedClips?: unknown, modelBuilds?: unknown) {
+export function reviewScripts(files: ReadonlyMap<string, Uint8Array>, args: Record<string, unknown>) {
+  const { plannedActions, plannedAvatarClips: plannedClips, modelBuilds } = args
+  const reviewMotion = args.reviewMotion === true
+  const changed = new Set(Array.isArray(args.written) ? args.written : [])
+  const sdkFiles: ts.SourceFile[] = []
   const decode = new TextDecoder()
   let permission: boolean | null = null
   let canTurn = false
@@ -114,25 +119,35 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
   const identifiers = new Set<string>()
   const moving = clips.some(c => c.playback === 'movement' && bound.some(a => a.id === c.action))
   for (const [path, bytes] of files) {
+    if (!reviewMotion && !changed.has(path)) continue
     if (/^custom\/.+_emote\.glb$/i.test(path)) bundled++
     if (/^animations\/.+_emote\.glb$/i.test(path)) imported++
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     const source = decode.decode(bytes)
-    if (clips.length || source.includes('AvatarMovement') || source.includes('InputModifier') || (bound.length && source.includes('avatarAction')) ||
-        (plannedActions && source.includes('AMT_HIDE_AVATARS'))) {
-      const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
-      scripts.set(path, file)
-      const { hides, jog } = collectMotion(file, { starts, stops, paths, identifiers })
-      if (jog && source.includes('InputModifier'))
-        issues.push(path + ' still allows jogging. For stationary actions use lockTravel from ./runtime/playerControls or set disableJog too.')
-      if (moving && hides) blockers.push(path + ' sets AMT_HIDE_AVATARS without exclusions. Remove it or exclude the player ID.')
+    if (reviewMotion) {
+      if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
+          !/\b(?:addInteractions|inputSystem\.(?:isTriggered|isPressed))\s*\(/.test(source)) aimedActions.push(path)
+      directPlayback ||= /\btrigger(?:Scene)?Emote\s*\(/.test(source)
+      stop ||= /\bstopEmote\s*\(/.test(source)
     }
-    if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
-        !/\b(?:addInteractions|inputSystem\.(?:isTriggered|isPressed))\s*\(/.test(source)) aimedActions.push(path)
-    directPlayback ||= /\btrigger(?:Scene)?Emote\s*\(/.test(source)
-    stop ||= /\bstopEmote\s*\(/.test(source)
+    const checkSdk = changed.has(path) && (source.includes('@dcl/sdk/math') || (source.includes('@dcl/sdk/ecs') && source.includes('Name')))
+    const checkMotion = reviewMotion && (clips.length || source.includes('AvatarMovement') || source.includes('InputModifier') ||
+      (bound.length && source.includes('avatarAction')) || (plannedActions && source.includes('AMT_HIDE_AVATARS')))
+    if (!checkSdk && !checkMotion) continue
+    const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
+    scripts.set(path, file)
+    if (checkSdk) sdkFiles.push(file)
+    if (!checkMotion) continue
+    const { hides, jog } = collectMotion(file, { starts, stops, paths, identifiers })
+    if (jog && source.includes('InputModifier'))
+      issues.push(path + ' still allows jogging. For stationary actions use lockTravel from ./runtime/playerControls or set disableJog too.')
+    if (moving && hides) blockers.push(path + ' sets AMT_HIDE_AVATARS without exclusions. Remove it or exclude the player ID.')
   }
-  const { assigned: movement, paths: movementPaths, sampled, released } = movementBindings(scripts)
+  const symbols = sdkFiles.length ? localSymbols(scripts) : undefined
+  const errors = symbols && sdkCallErrors(sdkFiles, symbols)
+  const sdkErrors = errors?.length ? errors : undefined
+  if (!reviewMotion) return { sdkErrors }
+  const { assigned: movement, paths: movementPaths, sampled, released } = movementBindings(scripts, symbols)
   if (!released && moving) {
     blockers.push('Release movement with AvatarMovement.deleteFrom(engine.PlayerEntity) on exit and reset.')
   }
@@ -187,5 +202,5 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
       : !directPlayback && bundled === 0
         ? 'No direct playback found. Check how manual actions move the avatar.'
         : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
-  return { blockers, issues, aimedActions, actions, permission, bundled, imported, directPlayback, movement, stop, review }
+  return { sdkErrors, avatarMotion: { blockers, issues, aimedActions, actions, permission, bundled, imported, directPlayback, movement, stop, review } }
 }

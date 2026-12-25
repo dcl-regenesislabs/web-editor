@@ -3,7 +3,11 @@ import { expect, it } from 'vitest'
 import { avatarTemplate } from '@ui/avatar-animations/bake'
 import { sampleAvatar } from '@ui/three/avatar-motion'
 import { actionChecks } from './action-checks'
-import { motionEvidence } from './motion-evidence'
+import { reviewScripts } from './motion-evidence'
+
+function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedActions?: unknown, plannedAvatarClips?: unknown, modelBuilds?: unknown) {
+  return reviewScripts(files, { reviewMotion: true, plannedActions, plannedAvatarClips, modelBuilds }).avatarMotion!
+}
 
 it('flags stationary input that still lets the player jog through a throw', () => {
   const check = (options: string) => motionEvidence(new Map([['src/scripts/Delivery.ts', new TextEncoder().encode(
