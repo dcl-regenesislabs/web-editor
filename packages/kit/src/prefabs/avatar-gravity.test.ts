@@ -11,6 +11,7 @@ type ShoveHit = { attacker: string; x: number; z: number }
 const listeners = vi.hoisted(() => new Map<string, (hit: ShoveHit) => void>())
 vi.mock('../../runtime-modules/game', () => ({ game: { onBroadcast: listeners.set.bind(listeners) } }))
 vi.mock('@dcl/sdk/network', () => ({ isServer: () => false }))
+vi.mock('../../runtime-modules/timeSync', () => ({ isTimeSyncReady: () => false }))
 vi.mock('../../runtime-modules/award', () => ({}))
 vi.mock('~system/RestrictedActions', () => ({}))
 

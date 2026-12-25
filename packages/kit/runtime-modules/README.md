@@ -127,7 +127,8 @@ Rules for modules in this folder:
 | `pure/interactPick` | nearest candidate within range, prompt text per device, and where a kind goes in a verb |
 | `juice` | client-side game feel: one-shot particle bursts by name (`burst`, `burstOn`), a scale `punch`, and `celebrate(winners)` (confetti, the winner's emote, a banner naming them) |
 | `pure/juicePresets` | the bursts as data: hit, sparkle, confetti, explosion, dust, smoke, sized for the phone's and Unity's particle budgets |
-| `shove` | one player knocks another back: the server picks the victim in front from trusted positions, the victim's client applies the impulse and a short stun; `startShove`, `shove`, `onShoved`, `onShoveLanded` |
+| `contactHistory` | Server positions at the time of a synchronized press and at receipt, for short-range interactions |
+| `shove` | The server picks a player in reach at press time. The victim's client applies the impulse and a short stun. See `startShove`, `shove`, `onShoved` and `onShoveLanded`. |
 | `pure/shoveRules` | who a shove hits (range, cone, height), the push direction, the cooldown |
 | `playerMarkers` | a coloured badge over any player's head (team, role, rank) that phones draw too, unlike AvatarNametag; client only |
 

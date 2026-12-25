@@ -24,22 +24,27 @@ export function facing(x: unknown, z: unknown): { x: number; z: number } | null 
   return length < 1e-3 ? null : { x: fx / length, z: fz / length }
 }
 
+export function shoveContact(from: Point, direction: { x: number; z: number }, to: Point, rules: ShoveRules) {
+  const dx = to.x - from.x
+  const dz = to.z - from.z
+  const distance = Math.hypot(dx, dz)
+  if (distance > rules.range || Math.abs(to.y - from.y) > rules.height) return null
+  if (distance < 0.05) return { distance, push: direction }
+  const push = { x: dx / distance, z: dz / distance }
+  if (push.x * direction.x + push.z * direction.z < rules.cone) return null
+  return { distance, push }
+}
+
 /** The nearest candidate in front of the attacker within range, or null. */
 export function pickShoveTarget<T extends string>(attacker: Point, direction: { x: number; z: number },
   candidates: Array<{ player: T; position: Point }>, rules: ShoveRules = DEFAULT_SHOVE_RULES,
   eligible?: (player: T, position: Point) => boolean): { player: T; push: { x: number; z: number } } | null {
   let best: { player: T; push: { x: number; z: number }; distance: number } | null = null
   for (const candidate of candidates) {
-    const dx = candidate.position.x - attacker.x
-    const dz = candidate.position.z - attacker.z
-    const distance = Math.hypot(dx, dz)
-    if (distance > rules.range || Math.abs(candidate.position.y - attacker.y) > rules.height) continue
-    // standing on top of each other: push the way the attacker faces
-    const push = distance < 0.05 ? direction : { x: dx / distance, z: dz / distance }
-    if (distance >= 0.05 && push.x * direction.x + push.z * direction.z < rules.cone) continue
-    if (best && distance >= best.distance) continue
+    const contact = shoveContact(attacker, direction, candidate.position, rules)
+    if (!contact || (best && contact.distance >= best.distance)) continue
     if (eligible && !eligible(candidate.player, candidate.position)) continue
-    best = { player: candidate.player, push, distance }
+    best = { player: candidate.player, ...contact }
   }
   return best === null ? null : { player: best.player, push: best.push }
 }

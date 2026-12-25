@@ -322,6 +322,10 @@ Use the actual canvas aspect on resize. Pass either play-area corners or live ac
 
 `pilot.impulse` adds velocity once. For a multiplayer push, use `startShove` from `./runtime/shove` on both sides. Filter teammates or players out of play with `allow`, and line of sight with `clear(from,to)` on the server. Score from server positions. [Player physics](https://docs.decentraland.org/creator/scenes-sdk7/interactivity/player-physics) applies forces on the local player. The controller already consumes the reported impulse. Applying it again would double the push.
 
+For a delayed shove the server checks range, facing and height in one recorded frame near the press. It chooses the nearest eligible opponent and checks cover at both the recorded and current positions. Keep `clear` free of side effects. If that opponent was out of reach on the player’s screen, the shove misses. The client sends no coordinates and cannot redirect the hit. Effects land at the victim’s current feet and cooldown starts on receipt.
+
+The server accepts presses up to 350 ms old for this check. Until the clocks sync, and for older presses, it uses live positions. A modified client can backdate a press within the window. Reduce `rewindMs` for a tighter window or set it to `0` to disable sampling. Give immediate feedback on input and wait for the server to confirm a hit.
+
 An unranked solo round can read the local avatar's `Transform` and run its opponents on the same clock. Keep shared results and records on the server. If inputs work but `game.positionOf(player)` stays null, check the runtime log for `SceneListenerIpLimitExceeded`. Pulse can limit scene servers across one IP. Close unused preview tabs, including editors with an in-tab server, and allow time for reconnection. Never substitute a client-reported position for a server check.
 
 For pucks and bots, advance `createSurfaceMotion` instances together with `createFixedClock` from `./runtime/pure/fixedClock`. Call `collideDisks({body,radius,mass}, other, bounce)` once per overlapping pair in the same plane per step. Pairs use discrete contact. Use swept barriers for fast projectiles crossing a thin obstacle.

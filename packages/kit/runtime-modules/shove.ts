@@ -9,6 +9,7 @@
 //     height 1.5 m, cooldownSeconds 0.8, force 12 (impulse strength), lift 0.3 (upward share of the push),
 //     stunSeconds 0.5 (the victim cannot walk or run for that long; 0 for none). A game that changes the
 //     player's InputModifier during a stun keeps its change: the stun only undoes its own.
+//     rewindMs 350: maximum age of a server frame for a delayed press. Set to 0 for live positions only.
 //     Server-only hooks: allow(attacker, victim) returns false to refuse a shove (same team, lobby, already out);
 //     onShove(attacker, victim) runs after a shove lands (drop the flag the victim carries, give a point).
 //   shove(): client. Asks the server to shove whoever is in front of this player. Resolves
@@ -23,13 +24,17 @@ import { engine, Physics, Transform } from '@dcl/sdk/ecs'
 import { lockTravel } from './playerControls'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { isServer } from '@dcl/sdk/network'
+import { createContactHistory } from './contactHistory'
 import { game } from './game'
-import { DEFAULT_SHOVE_RULES, facing, pickShoveTarget, shoveReady, type Point, type ShoveRules } from './pure/shoveRules'
+import { playerPositions } from './playerPositions'
+import { isTimeSyncReady } from './timeSync'
+import { DEFAULT_SHOVE_RULES, facing, pickShoveTarget, shoveContact, shoveReady, type Point, type ShoveRules } from './pure/shoveRules'
 
 export interface ShoveOptions extends Partial<ShoveRules> {
   force?: number
   lift?: number
   stunSeconds?: number
+  rewindMs?: number
   allow?: (attacker: string, victim: string) => boolean
   clear?: (from: Point, to: Point) => boolean
   onShove?: (attacker: string, victim: string) => void
@@ -41,6 +46,7 @@ const REQUEST = 'kit.shove'
 const SHOVED = 'kit.shoved'
 const LANDED = 'kit.shoveLanded'
 
+interface ShoveRequest { fx: number; fz: number; pressedAt?: number; inReach?: string[] }
 interface ShovedMessage { attacker: string; x: number; z: number }
 interface LandedMessage { attacker: string; victim: string; x: number; y: number; z: number }
 
@@ -79,39 +85,49 @@ export function startShove(opts: ShoveOptions = {}): void {
 }
 
 function startServer(): void {
-  const present = new Set<string>()
+  const readContact = createContactHistory(options.rewindMs)
   const last = new Map<string, number>()
-  game.onPlayerJoin((player) => { present.add(player) })
-  game.onPlayerLeave((player) => { present.delete(player); last.delete(player) })
-  game.onRequest<{ fx?: number; fz?: number }>(REQUEST, (data, attacker): ShoveResult => {
+  game.onPlayerLeave(player => { last.delete(player) })
+  game.onRequest<ShoveRequest>(REQUEST, (data, attacker): ShoveResult => {
     const now = game.now()
     if (!shoveReady(last.get(attacker), now, options)) return { ok: false, reason: 'cooldown' }
-    const from = game.positionOf(attacker)
     const direction = facing(data?.fx, data?.fz)
-    if (from === null || direction === null) return { ok: false, reason: 'nobody' }
-    // a miss or a refused shove costs the cooldown too, so a held button cannot flood the server
+    if (!direction) return { ok: false, reason: 'nobody' }
+    const inReach = Array.isArray(data.inReach) ? data.inReach : undefined
+    const { current, atPress } = readContact(inReach ? data.pressedAt : undefined)
+    const from = atPress.get(attacker)
+    const here = current.get(attacker)
+    if (!here) return { ok: false, reason: 'nobody' }
     last.set(attacker, now)
+    if (!from || movedTooFar(from, here)) return { ok: false, reason: 'nobody' }
     const candidates: Array<{ player: string; position: Point }> = []
-    for (const player of present) {
-      if (player === attacker) continue
-      const position = game.positionOf(player)
-      if (position !== null) candidates.push({ player, position })
+    for (const [player, position] of atPress) {
+      if (player !== attacker) candidates.push({ player, position })
     }
     let refused = false
     const target = pickShoveTarget(from, direction, candidates, options, (player, position) => {
-      if (options.allow?.(attacker, player) === false || options.clear?.(from, position) === false) {
+      const there = current.get(player)
+      if (!there || movedTooFar(position, there)) return false
+      if (options.allow?.(attacker, player) === false || options.clear?.(from, position) === false ||
+          (atPress !== current && options.clear?.(here, there) === false)) {
         refused = true
         return false
       }
       return true
     })
     if (target === null) return { ok: false, reason: refused ? 'refused' : 'nobody' }
+    // Check after selection so a client can veto a hit but cannot redirect it past a nearer opponent.
+    const at = current.get(target.player)
+    if (!at || (inReach && !inReach.includes(target.player))) return { ok: false, reason: 'nobody' }
     game.broadcast(SHOVED, { attacker, x: target.push.x, z: target.push.z } satisfies ShovedMessage, target.player)
-    const at = candidates.find((c) => c.player === target.player)?.position ?? from
     game.broadcast(LANDED, { attacker, victim: target.player, x: at.x, y: at.y, z: at.z } satisfies LandedMessage)
     options.onShove?.(attacker, target.player)
     return { ok: true, victim: target.player }
   })
+}
+
+function movedTooFar(then: Point, now: Point): boolean {
+  return Math.hypot(then.x - now.x, then.y - now.y, then.z - now.z) > options.range
 }
 
 function beShoved(message: ShovedMessage): void {
@@ -127,7 +143,17 @@ function beShoved(message: ShovedMessage): void {
 export async function shove(): Promise<ShoveResult> {
   const rotation = Transform.getOrNull(engine.PlayerEntity)?.rotation ?? Quaternion.Identity()
   const forward = Vector3.rotate(Vector3.Forward(), rotation)
-  return game.request<ShoveResult>(REQUEST, { fx: forward.x, fz: forward.z })
+  const request: ShoveRequest = { fx: forward.x, fz: forward.z }
+  if (options.rewindMs !== 0 && isTimeSyncReady()) {
+    const players = playerPositions()
+    const from = players.find(p => p.local)?.position
+    const direction = facing(forward.x, forward.z)
+    if (from && direction) {
+      request.pressedAt = game.now()
+      request.inReach = players.filter(p => !p.local && shoveContact(from, direction, p.position, options)).map(p => p.address)
+    }
+  }
+  return game.request<ShoveResult>(REQUEST, request)
 }
 
 export function onShoved(fn: (attacker: string) => void): () => void {
