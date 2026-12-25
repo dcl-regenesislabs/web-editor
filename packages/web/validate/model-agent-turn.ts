@@ -4,6 +4,7 @@ import { json } from 'node:stream/consumers'
 import { connectDevtoolsCli } from './devtools-cli.ts'
 import { connectPreview, type PreviewConnection } from './preview-cdp.mjs'
 import { createPiFactory } from '../../service/src/ai/pi.ts'
+import { codexRuntime } from '../../../scripts/benchmark-codex.mjs'
 import { createSkillsComponent } from '../../service/src/adapters/skills.ts'
 import { ASSISTANT_EFFORT, ASSISTANT_MAX_IMAGE_BYTES, ASSISTANT_MODEL, isCatalogSearch } from '../../contract/src/assistant.ts'
 import type { BrowserToolName } from '../../contract/src/assistant.ts'
@@ -12,13 +13,18 @@ import { createToolQueue } from '../../contract/src/assistant-queue.ts'
 const [configPath] = process.argv.slice(2)
 const config = (configPath === '-' ? await json(process.stdin) : JSON.parse(await fs.readFile(configPath, 'utf8'))) as {
   model?: string; runtime?: string
-  auth: string; cdp?: string; url?: string; out: string; prompt: string; variant: string; source?: string; referenceJpeg?: string; timeoutMs: number; frame?: string; kind?: 'model' | 'game'; devtools?: { cli: string; pageId: string; canvasUid: string }
+  auth?: string; relay?: unknown; cdp?: string; url?: string; out: string; prompt: string; variant: string; source?: string; referenceJpeg?: string; timeoutMs: number; frame?: string; kind?: 'model' | 'game'; devtools?: { cli: string; pageId: string; canvasUid: string }
 }
 if (!config.devtools && (!config.cdp || !(config.frame ?? config.url))) throw new Error('Set devtools or cdp and frame/url for the open benchmark scene.')
 const skills = await createSkillsComponent()
+const relayed = config.relay !== undefined
+if (relayed && (configPath !== '-' || config.auth !== undefined)) throw new Error('Relay trials must use stdin and cannot accept an auth path.')
+const login = relayed ? await codexRuntime(config.model, config.relay) : config.auth
+if (!login) throw new Error('Missing benchmark login')
 const model = config.model ?? ASSISTANT_MODEL
-const factory = await createPiFactory(config.auth, model, undefined, skills, { info: (message) => console.log(message) }, undefined, { codeReview: { mode: 'off' } })
+const factory = await createPiFactory(login, model, undefined, skills, { info: (message) => console.log(message) }, undefined, { codeReview: { mode: 'off' } })
 const choice = (await factory.models?.options())?.find(option => option.id === model && option.signedIn)
+if (relayed && choice?.provider !== 'codex') throw new Error('Expected a Codex trial')
 if (!choice) throw new Error(`Sign in to the editor service for ${model} before running the benchmark.`)
 const frame: PreviewConnection = config.devtools ? connectDevtoolsCli(config.devtools) : await connectPreview(config.cdp!, (config.frame ?? config.url)!)
 const tools: Array<{ name: string; args: unknown; startedMs: number; durationMs?: number; error?: string; result?: unknown }> = []

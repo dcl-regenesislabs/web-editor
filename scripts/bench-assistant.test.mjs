@@ -16,6 +16,15 @@ it('previews the fixed prompt without needing a browser or a session', () => {
   })
 })
 
+it('keeps the local session and automated Codex relay paths mutually exclusive', () => {
+  const conflict = run('--relay', '--live', '--auth', 'fake-session', '--model', 'gpt-6-astra')
+  expect(conflict.status).toBe(1)
+  expect(conflict.stderr).toContain('cannot accept --auth')
+  const missingModel = run('--relay', '--live')
+  expect(missingModel.status).toBe(1)
+  expect(missingModel.stderr).toContain('supported Codex model')
+})
+
 it('keeps a failed trial and missing cost visible when comparing the same prompt', () => {
   const dir = mkdtempSync(join(tmpdir(), 'assistant-bench-'))
   const save = (variant, turn) => {

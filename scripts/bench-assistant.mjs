@@ -4,11 +4,12 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { ASSISTANT_EFFORT, ASSISTANT_MODEL } from '../packages/contract/src/assistant.ts'
 import { summarize } from '../packages/web/validate/game-report.mjs'
+import { codexModel, readRelay } from './benchmark-input.mjs'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   case: { type: 'string' }, model: { type: 'string' }, runtime: { type: 'string' },
   timeout: { type: 'string' }, cdp: { type: 'string' }, frame: { type: 'string' }, auth: { type: 'string' },
-  live: { type: 'boolean' }, compare: { type: 'boolean' }, help: { type: 'boolean' }
+  live: { type: 'boolean' }, relay: { type: 'boolean' }, compare: { type: 'boolean' }, help: { type: 'boolean' }
 } })
 const docs = readFileSync(new URL('../docs/ASSISTANT-BENCHMARK.md', import.meta.url), 'utf8')
 const prompts = new Map([...docs.matchAll(/^\| ([\w-]+) \| `([^`]+)` \|/gm)].map(([, name, prompt]) => [name, prompt]))
@@ -70,10 +71,12 @@ function trial() {
   const timeoutMs = Number(values.timeout ?? 1200) * 1000
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1000 || timeoutMs > 3600000) throw new Error('Use a timeout of 1 to 3600 seconds.')
   const variant = execFileSync('git', ['describe', '--always', '--abbrev=12', '--dirty', '--exclude=*'], { encoding: 'utf8' }).trim()
-  const model = values.model ?? ASSISTANT_MODEL
+  if (values.relay && (!values.live || values.auth !== undefined)) throw new Error('Relay trials require --live and cannot accept --auth.')
+  const model = values.relay ? codexModel(values.model) : values.model ?? ASSISTANT_MODEL
   const plan = { kind: 'game', variant, prompt, model, effort: ASSISTANT_EFFORT, runtime: values.runtime, timeoutMs }
   if (!values.live) return print({ dryRun: true, modelCalls: 0, ...plan })
-  if (!values.auth || !values.cdp || !values.frame || !values.runtime) throw new Error('Live runs require --auth, --cdp, --frame and --runtime.')
+  if ((!values.auth && !values.relay) || !values.cdp || !values.frame || !values.runtime) throw new Error('Live runs require a session or relay, --cdp, --frame and --runtime.')
+  const login = values.relay ? { relay: readRelay(readFileSync(0, 'utf8')) } : { auth: values.auth }
   const endpoint = new URL(values.cdp)
   if (endpoint.protocol !== 'http:' || !['127.0.0.1', '[::1]', 'localhost'].includes(endpoint.hostname)) throw new Error('Use a local HTTP browser CDP endpoint.')
   const root = path.join('.data', 'bench')
@@ -82,7 +85,7 @@ function trial() {
   const log = openSync(path.join(out, 'runner.log'), 'wx', 0o600)
   console.error(`Running one live assistant turn. Private output in ${out}`)
   const run = spawnSync(process.execPath, ['packages/web/validate/model-agent-turn.ts', '-'], {
-    input: JSON.stringify({ ...plan, auth: values.auth, cdp: values.cdp, frame: values.frame, out }),
+    input: JSON.stringify({ ...plan, ...login, cdp: values.cdp, frame: values.frame, out }),
     stdio: ['pipe', log, log], timeout: timeoutMs + 90000
   })
   closeSync(log)

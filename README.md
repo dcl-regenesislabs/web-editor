@@ -602,7 +602,8 @@ bevy-explorer engine). To build from source or contribute:
 
 - Run `npm run review` on a clean branch for the [shared PR checks](REVIEW.md#shared-checks).
   Preview a prompt offline with `npm run bench:assistant`. Approved contributors can apply the
-  [`benchmark` label](docs/ASSISTANT-BENCHMARK.md#pr-comparison) to compare the PR with `main`.
+  [`benchmark` label](docs/ASSISTANT-BENCHMARK.md#pr-comparison) to compare the PR with `main`
+  using the same Codex model on both commits.
 - [Browser scene generation](docs/SCENE-GENERATION.md) — model creation, editable districts and gameplay checks
 - [`docs/SETUP.md`](./docs/SETUP.md) — clone-to-running runbook
 - [`CONTRIBUTING.md`](./CONTRIBUTING.md) — dev loop, conventions, docs index

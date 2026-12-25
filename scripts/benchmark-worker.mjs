@@ -1,27 +1,13 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { codexModel, readRelay } from './benchmark-input.mjs'
 
 const port = '9322'
 const benchmark = ['scripts/bench-assistant.mjs', '--case', 'rooftop-run', '--timeout', '180']
 const software = /software|swiftshader|llvmpipe|lavapipe|warp/i
-
-function trialWithSession(tmp, auth, invoke) {
-  if (!auth) throw new Error('Trial needs a session path')
-  // Pi locks a sibling path even on reads and may refresh the session.
-  const dir = mkdtempSync(join(tmp, 'benchmark-session-'))
-  try {
-    chmodSync(dir, 0o700)
-    const session = join(dir, '.auth.json')
-    copyFileSync(auth, session)
-    chmodSync(session, 0o600)
-    return invoke('--live', '--frame', '/app.html', '--cdp', `http://127.0.0.1:${port}`, '--auth', session)
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-}
 
 function verifyGpu(report) {
   const { hardware, vendor, architecture, mode, pixel, isFallbackAdapter } = report
@@ -44,11 +30,12 @@ function metrics(report, revision) {
   return { model, revision, seconds, clean: !failed && lastBuildLoadedClean === true, generated, catalog, assertions }
 }
 
-export function runWorker(args, { tmp = '/tmp', warm = '/warm/dcl-one', spawn = spawnSync } = {}) {
-  const [role, revision, suppliedRuntime, auth] = args
+export function runWorker(args, { tmp = '/tmp', warm = '/warm/dcl-one', spawn = spawnSync, stdin = () => readFileSync(0, 'utf8') } = {}) {
+  const [role, revision] = args
+  const live = role === 'trial'
   const ready = join(tmp, 'benchmark-ready.json')
   if (role === 'browser') rmSync(ready, { force: true })
-  if (!['profile', 'browser', 'trial'].includes(role) || args.length !== (role === 'trial' ? 4 : 2)) {
+  if (!['profile', 'browser', 'trial'].includes(role) || args.length !== (live ? 4 : 3)) {
     throw new Error('Invalid worker arguments')
   }
   function run(command, argv, timeout = 15_000, env = process.env) {
@@ -60,16 +47,18 @@ export function runWorker(args, { tmp = '/tmp', warm = '/warm/dcl-one', spawn = 
     || run('git', ['status', '--porcelain']).stdout) {
     throw new Error('Expected a clean checkout at the approved revision')
   }
-  const runtime = suppliedRuntime ?? readFileSync(join(warm, '.engine-version'), 'utf8').trim()
+  const selected = codexModel(args.at(-1))
+  const runtime = live ? args[2] : readFileSync(join(warm, '.engine-version'), 'utf8').trim()
   if (!/^[A-Za-z0-9][A-Za-z0-9.+_-]{0,127}$/.test(runtime)) throw new Error('Invalid runtime version')
-  const live = role === 'trial'
-  const invoke = (...options) => spawn(process.execPath, [...benchmark, '--runtime', runtime, ...options], {
-    encoding: 'utf8', timeout: live ? 300_000 : 15_000, killSignal: 'SIGKILL'
+  const options = live ? ['--live', '--relay', '--frame', '/app.html', '--cdp', `http://127.0.0.1:${port}`] : []
+  const result = spawn(process.execPath, [...benchmark, '--model', selected, '--runtime', runtime, ...options], {
+    encoding: 'utf8', timeout: live ? 300_000 : 15_000, killSignal: 'SIGKILL',
+    input: live ? JSON.stringify(readRelay(stdin())) : undefined
   })
-  const result = live ? trialWithSession(tmp, auth, invoke) : invoke()
   // A failed turn can still yield a complete measurement. Never forward the private child output.
   const report = JSON.parse(result.stdout)
   if (result.error || (result.status !== 0 && !(live && result.status === 1 && report.failed === true))
+    || report.model !== selected || (live && report.provider !== 'codex')
     || report.runtime !== runtime || typeof report.variant !== 'string'
     || report.variant.length < 12 || !revision.startsWith(report.variant)) {
     throw new Error('Unexpected benchmark result')
@@ -82,7 +71,7 @@ export function runWorker(args, { tmp = '/tmp', warm = '/warm/dcl-one', spawn = 
     throw new Error('Missing benchmark settings')
   }
   const profile = createHash('sha256').update(JSON.stringify({
-    methodology: 1, prompt, model, effort, timeoutMs, runtime, gpu
+    methodology: 2, provider: 'openai-codex', prompt, model, effort, timeoutMs, runtime, gpu
   })).digest('hex')
   if (role === 'profile') return profile
 

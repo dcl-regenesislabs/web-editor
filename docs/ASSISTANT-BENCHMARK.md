@@ -23,8 +23,9 @@ One of four approved requesters can add the `benchmark` label to an open PR in t
 targeting `main`. This requests one paid `rooftop-run` trial per PR head. Duplicate requests are ignored.
 Reviews, pushes and merges never submit prompts. To measure a new head, remove and reapply the label.
 
-The runner pins the current `main` commit. If a clean trial for that commit and the same settings
-(prompt, model, effort, timeout, engine and GPU) is available, only the PR runs. Otherwise both
+The runner pins the current `main` commit and an explicit Codex model from Pi's catalog. If a clean
+trial for that commit and the same settings (method, prompt, provider, model, effort, timeout, engine
+and GPU) is available, only the PR runs. Otherwise both
 commits run once. There are no automatic retries. A clean baseline becomes a 30-day GitHub Actions
 artifact in this repository. Only the trusted **Editor benchmark results** workflow can supply a
 baseline. Updating `main` requires no benchmark branch, generated commit or separate storage service.
@@ -37,6 +38,12 @@ Setup requires the `benchmark` label, a signed pull request webhook, an enabled 
 the default branch (`main`) and a trusted bot credential with Actions read and Contents write for
 dispatch. The runner needs an approved image for each commit it runs, including `main` on a cache miss.
 The workflow uses its own token to update the PR comment.
+
+The trusted runner keeps Codex OAuth outside both checkouts. It gives the trial a short-lived ticket
+for a local relay over stdin. The relay is responsible for enforcing the chosen model and request
+limits, authenticating upstream requests and keeping refreshed credentials. No editor session or
+OAuth token goes in a PR, an image or GitHub Actions. Each assistant turn has a 180-second timeout.
+An unavailable model stops the comparison. The hosted dashboard's model selection does not apply.
 
 ## On-demand comparison
 
@@ -60,7 +67,7 @@ npm run bench:assistant -- --case rooftop-run --live --auth /path/to/session.aut
 ```
 
 Use `--model ID` to select a supported model on a signed-in provider, e.g. `--model gpt-6-astra` for
-Codex. The default is the checkout's assistant model. Missing access fails the run without switching
+Codex. The local CLI defaults to the checkout's assistant model. Missing access fails the run without switching
 models. `--timeout SECONDS` sets the turn deadline (default 1200, maximum 3600). No follow-up
 or automatic rerun is submitted. The direct browser-tool runner bypasses chat transport and turns off
 the code reviewer. Its private logs, images and `turn.json` stay under the ignored `.data/bench/`.
