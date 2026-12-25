@@ -12,10 +12,10 @@ function courseBrief(course: unknown, model = false): string {
   const api = model ? 'addons.makeCourse' : 'makeCourse'
   const usage = model
     ? 'Build the surface, edges and scenery from these samples, subtracting this model’s placement from world positions. Keep vehicles and riders in their own local frame, facing +Z.'
-    : 'Import { makeCourse } from "./runtime/pure/course". Share one course across simulation, traffic, chase camera and HUD. ' +
-      'For coasting integrate 9.81*grade against rolling resistance, drag proportional to speed squared (lower in a tuck) and braking. ' +
-      'Use speed squared times bend for outward drift. Reward skilled lines. Match board pitch and wheel contact to the surface, ' +
-      'show rider weight transfer, slip and recovery. Give hard impacts a distinct consequence and safe re-entry.'
+    : 'Import { makeCourse } from "./runtime/pure/course". Share track with physics, geometry, traffic and HUD. ' +
+      'For surface travel import { courseSurface } from "./runtime/pure/courseSurface". const road = courseSurface(track,' + course.width + '). ' +
+      'Spread ...road into createMotionController for banked heights, gravity and rails. road.locate(x,z) gives distance and signed right in metres. ' +
+      'For open edges use surface:road.deck without rails. Use the same width function as the mesh, including tapers, in courseSurface(track,distance=>widthInMetres). Zero removes the floor and rails. Choose overpasses by progress. Recover from falls at a safe checkpoint.'
   return '\nShared course in world metres, full width ' + course.width + '. ' +
     'Build once with const track=' + api + '(' + JSON.stringify(course.points) + '). ' +
     'track.length in metres. track.at(distanceMetres, rightMetres=0) returns {x,y,z,heading,downhill,bank,grade,bend}. ' +
@@ -132,7 +132,7 @@ const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look an
   'Resolve avatarMotion.blockers after build. Check clip paths, permissions and action bindings in code. ' +
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
-export const PLAYER_RULE = 'The player is always their own Decentraland avatar with wearables. Never park, hide or replace them with a model. For follow cameras use the same motion sample as the avatar, damp the view and reset smoothing on teleport. Restore camera and input on exit, reset or failure.'
+export const PLAYER_RULE = 'The player is always their own Decentraland avatar with wearables. Never park, hide or replace them with a model. Run unranked solo play and CPU rivals locally from the avatar transform, without waiting for a server position. Keep shared results, records and rewards server-authoritative. Keep ordinary locomotion for walking. For controlled travel give one client writer createMotionController from ./runtime/motion, avatar clips, camera and contact cues. Drive these from the same motion sample and reset smoothing on teleport. Choose drive for steering, target for guided velocity or move for free momentum. Request pure/arena.ts for swept obstacles or disk contacts and pure/groupCamera.ts for shared framing when useful. Invent missing mechanics with force, surface, sweep or a custom integrate step. Restore camera and input on exit, reset or failure.'
 
 export const GAME_PLAN_RULE = `Interpret the whole creator request in its language, with the conversation, images and project. Set intent once on the first tool call of each creator message, including a read. Keep it through retries and follow-ups.
 Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design.
@@ -211,18 +211,17 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   if (Array.isArray(plan.avatarClips)) {
     sections.push('PLAYER AVATAR. Use the exact paths for these actions. ' + JSON.stringify(plan.avatarClips))
     if (plan.avatarClips.some(c => object(c) && c.playback === 'movement')) {
-      sections.push('For custom movement use createMovementClock(), rideFrame and optional mountGear from ./runtime/ride. ' +
-        'Create one clock per local controller. Once per update call const frame = clock.advance(dt, simulate) with dt in seconds. ' +
-        'Step physics only in simulate(seconds), queue edge inputs until consumed and emit contacts with position and strength once. ' +
-        'For free motion sample position + velocity * frame.remainder between steps. Respect contact limits. Drive pose, camera, sound and effects from the same sample and contacts. ' +
-        'On frame.discontinuity resync to the player. Reset the clock and camera on restart. ' +
-        'Once per update write AvatarMovement.createOrReplace(engine.PlayerEntity, ' +
-        '{velocity, ...rideFrame(heading, downhill, bank), groundDirection:{x:0,y:-1,z:0}, animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) ' +
-        'Align on entry. Limit velocity corrections and respect collisions. Supply gravity. Heading = atan2(vx,vz) in degrees (+X right), ' +
-        'retain facing at rest. Positive downhill pitches the nose down and positive bank leans right. ' +
-        'For rigid gear underfoot call mountGear(visual, localOffset) once on entry. Match the support surface to ' +
-        'the planted soles. Never move or rotate the gear separately. Call the returned cleanup on dismount. ' +
-        'Release with AvatarMovement.deleteFrom(engine.PlayerEntity).')
+      sections.push('One local movement owner. Align the player to the starting surface. Import { createMotionController } from "./runtime/motion". Create pilot once. ' +
+        'Per update const f=pilot.update(dt,input) in seconds. If absent wait. Choose drive and turn (-1..1) for steering, target:{x,z} for guided m/s, or move:{x,z} for free acceleration. A neutral move keeps sideways momentum. Optional brake 0..1, slide, tuck, jump. pilot.impulse({x,y,z}) adds m/s once. ' +
+        'For wheels tune.turnRadius is metres at full lean, slideAngle degrees below 90. Match footHeight to sole clearance and skidMarks:{track,rear,width} to wheel geometry. ' +
+        'Use surface(x,z,seconds) for {height,dx,dz,rise,grip,material} or undefined over gaps. Tune airControl, jumpGrace and jumpBuffer (last two in seconds). Add force(body,input) acceleration. ' +
+        'For posts or rails use sweep:createArenaSweep(radius,barriers) from ./runtime/pure/arena. For moving barriers supply seconds=>[{a,b,velocity,spin}] from the same poses as the visuals. Spin is rad/s around a, +X toward +Z. For new physics write integrate(body,input,dt,emit), replacing the default solver. Mutate position, velocity, heading (degrees right of +Z) and grounded. Time advances automatically. ' +
+        'Use camera.offset(f) for damped side/up/back. To frame a group use camera:createGroupCamera({targets:()=>liveFeet,aspect:()=>width/height}) from ./runtime/pure/groupCamera. For independent views set camera:false. ' +
+        'Use onContact({kind,point,normal,material,strength,time}) once per jump, land, slide or impact. Return {burst,sound} for feedback. ' +
+        'Use f.grounded, sliding, speed, lean and slip to choose the exact stance path. Write AvatarMovement.createOrReplace(engine.PlayerEntity, ' +
+        '{...f.movement,animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) once. The helper owns the clock and follow camera. ' +
+        'Use mountGear(visual, localOffset) from ./runtime/motion for rigid gear at the soles. Keep writing movement from pilot.update(dt,{hold:true}) during stationary countdowns and results. Call pilot.reset(heading) after placement. On exit call pilot.stop(), ' +
+        'AvatarMovement.deleteFrom(engine.PlayerEntity) and the gear cleanup. Keep shared rewards server-authoritative.')
     }
     if (plan.avatarClips.some(c => object(c) && c.playback === 'emote')) {
       sections.push('Import playAction and stopAction from ./runtime/avatarAction. For each local action call ' +

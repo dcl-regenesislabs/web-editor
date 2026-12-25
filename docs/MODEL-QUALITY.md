@@ -39,9 +39,9 @@ before the assistant reviews the generated GLB, so the review can catch lost det
 |---|---|
 | 8,000 triangles / six materials / four custom maps per model | Warn; a close-up asset can justify more |
 | Scene texture recommendation | Warn and measure the assembled scene |
-| Per-model delivery target | Optional for a measured constraint or creator limit. The browser reduces a copy after export and reports the actual count |
+| Per-model delivery target | Optional when the creator requests one. The browser reduces a copy after export and reports the actual count |
 | Custom texture resolution | Deliver up to 1024 px per side in both modes. High detail accepts source canvases up to 4096 px per side. Keep originals of resized images in `models/src/`. |
-| Browser safeguards | Standard models keep 100,000 triangles, 16 materials, 16 custom maps and 20 MiB per GLB. See the [high-detail option](WEB-ASSISTANT.md#tools-and-lifecycle) for close-up work. |
+| Browser safeguards | Both modes preserve the authored mesh. Standard models allow 16 materials, 16 custom maps and 20 MiB per GLB. See the [high-detail option](WEB-ASSISTANT.md#tools-and-lifecycle) for close-up work. |
 | Runaway scripts and resource access | Keep the worker timeout, vertex guard, sandbox and checked external-resource list |
 | Deployment size, scene boundaries and client format support | Keep; handle publishing and runtime compatibility separately |
 

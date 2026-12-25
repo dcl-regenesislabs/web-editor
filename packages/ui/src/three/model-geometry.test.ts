@@ -163,6 +163,11 @@ describe('the default tree after the production geometry passes', () => {
     expect(meshes).toBe(2)
   })
 
+  it('honors explicit foliage above the default triangle recommendation', () => {
+    const root = tree({ branches: 16, leaves: 1500, trunkMaterial: new THREE.MeshStandardMaterial(), leafMaterial: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }) })
+    expect(root.children.length).toBeGreaterThan(16)
+  })
+
   it.each([3, 12, 16])('budgets default foliage when branch count changes to %s', (branches) => {
     const root = tree({ branches, trunkMaterial: new THREE.MeshStandardMaterial(), leafMaterial: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }) })
     singleSided(root)

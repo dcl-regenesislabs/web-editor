@@ -196,38 +196,22 @@ describe('optimizeModel', () => {
       materials: [{ name: 'Stone' }], images: [{ uri: image }]
     }, bin)
   }
-  it('tries a local reduction before asking for a new static model and keeps the rejection if it cannot fit', async () => {
-    const signal = new AbortController().signal
-    const info = await vi.importActual<{ inspectModel: typeof inspectModel }>('../model-info')
-    const source = glb(139546), fit = glb(99998)
-    vi.mocked(inspectModel).mockImplementation(info.inspectModel)
-    vi.mocked(optimizeCodeModel).mockResolvedValueOnce(fit).mockResolvedValueOnce(glb(120000))
-    onTestFinished(() => {
-      vi.mocked(inspectModel).mockReset()
-      vi.mocked(optimizeCodeModel).mockReset()
-    })
-    expect((await prepareModelExport(source, undefined, signal)).info.triangles).toBe(99998)
-    expect((await prepareModelExport(source, undefined, signal)).bytes).toBe(source)
-    expect((await prepareModelExport(source, 'high', signal)).bytes).toBe(source)
-    expect(optimizeCodeModel).toHaveBeenCalledTimes(2)
-  })
-
-  it('fits a rigid animation locally only if the result retains its moving clips', async () => {
-    const source = glb(4), fit = glb(3)
+  it('preserves the original GLB above both former triangle caps without running the optimizer', async () => {
+    const sources = [glb(139_546), glb(420_000)]
     const { inspectModel: inspect } = await vi.importActual<{ inspectModel: typeof inspectModel }>('../model-info')
-    const motion = { name: 'Wind', changing: true, durationSeconds: 1, keyframes: 2, tracks: 1 }
-    const animated = { ...inspect(source, 'generated'), triangles: 145444, animations: ['Wind'], clipDetails: [motion] }
-    const output = { ...inspect(fit, 'generated'), animations: ['Wind'], clipDetails: [motion] }
-    vi.mocked(inspectModel).mockReturnValueOnce(animated).mockReturnValueOnce(output)
-      .mockReturnValueOnce(animated).mockReturnValueOnce({ ...output, clipDetails: [{ ...motion, changing: false }] })
-    vi.mocked(optimizeCodeModel).mockResolvedValue(fit)
+    vi.mocked(inspectModel).mockImplementation(inspect)
     onTestFinished(() => {
       vi.mocked(inspectModel).mockReset()
       vi.mocked(optimizeCodeModel).mockReset()
     })
-    const signal = new AbortController().signal
-    expect((await prepareModelExport(source, undefined, signal)).bytes).toBe(fit)
-    expect((await prepareModelExport(source, undefined, signal)).bytes).toBe(source)
+    for (const source of sources) {
+      for (const detail of [undefined, 'high'] as const) {
+        const result = await prepareModelExport(source, detail, new AbortController().signal)
+        expect(result.bytes).toBe(source)
+        expect(result.info.triangles).toBe(inspect(source).triangles)
+      }
+    }
+    expect(optimizeCodeModel).not.toHaveBeenCalled()
   })
 
   it('keeps the full-size source image when fitting a default export', async () => {
@@ -255,6 +239,15 @@ describe('optimizeModel', () => {
     expect(result.bytes).toBe(fit.bytes)
     expect(result.sourceTextures).toEqual([source.image])
     expect(result.info.largestImage).toBe(1024)
+
+    const motion = { name: 'Wind', changing: true, durationSeconds: 1, keyframes: 2, tracks: 1 }
+    const animated = { ...info.inspectModel(source.bytes, 'generated'), animations: ['Wind'], clipDetails: [motion] }
+    const output = { ...result.info, animations: ['Wind'], clipDetails: [motion] }
+    for (const changed of [{ ...output, triangles: 49 }, { ...output, clipDetails: [{ ...motion, changing: false }] }]) {
+      vi.mocked(inspectModel).mockReturnValueOnce(animated).mockReturnValueOnce(changed)
+      vi.mocked(optimizeCodeModel).mockResolvedValueOnce(fit.bytes)
+      expect((await prepareModelExport(source.bytes, undefined, new AbortController().signal)).bytes).toBe(source.bytes)
+    }
   })
 
   async function placed(master = glb(100)) {
@@ -345,13 +338,13 @@ describe('optimizeModel', () => {
     expect(dataLayerSaveFileBytes).toHaveBeenCalledTimes(1)
   })
 
-  it('accepts a delivery target above the standard triangle ceiling', async () => {
+  it('still optimizes large models when given an explicit delivery target', async () => {
     const { run } = await placed(glb(150_000))
     vi.mocked(optimizeCodeModel).mockResolvedValue(glb(120_000))
     await expect(run({ triangles: 120_000 })).resolves.toMatchObject({ stats: { triangles: 120_000 } })
     const call = vi.mocked(optimizeCodeModel).mock.calls[0]
     expect(call?.[1]).toBe(0.8)
-    expect(call?.[3]).toBe('high')
+    expect(call?.[3]).toBeUndefined()
   })
 
   it('moves the also targets that show the master onto the derivative with it', async () => {
@@ -978,12 +971,12 @@ describe('assistant scene requests', () => {
     await expect(build(true)).rejects.toThrow('detail')
     const budget = await sceneBudget()
     buildOnce(budget)
-    await expect(build('high')).resolves.toMatchObject({ limits: { triangles: 400000, largestTexture: 1024 } })
+    await expect(build('high')).resolves.toMatchObject({ limits: { materials: 32, largestTexture: 1024 } })
     expect(buildCodeModel).toHaveBeenLastCalledWith('root', 'Boat', signal, undefined, 'high')
     expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
     expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], 'high')
     buildOnce(budget)
-    await expect(build(undefined)).resolves.toMatchObject({ limits: { triangles: 100000, largestTexture: 1024 } })
+    await expect(build(undefined)).resolves.toMatchObject({ limits: { materials: 16, largestTexture: 1024 } })
     expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
     expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], undefined)
   })

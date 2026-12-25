@@ -1,10 +1,10 @@
 import * as T from 'three'
 import { expect, it } from 'vitest'
 import { planDistrict } from '@dcl-editor/contract'
-import { scatteredTree, type TreeKind } from './model-nature'
+import { tree, type TreeKind } from './model-nature'
 import { terrain, type TerrainMaterials } from './model-terrain'
 import { mergeStatic, singleSided, toSceneAxes } from './build-passes'
-import { MODEL_LIMITS } from './protocol'
+import { modelVertexLimit } from './protocol'
 import { districtOptions } from './district'
 
 function grove(kind: TreeKind) {
@@ -19,8 +19,8 @@ function grove(kind: TreeKind) {
     lava: bark,
     haze: bark,
     foam: bark,
-    tree: (part, triangles) => {
-      const variant = scatteredTree({ ...part, kind, trunkMaterial: bark, leafMaterial: leaves }, triangles)
+    tree: (part) => {
+      const variant = tree({ ...part, kind, trunkMaterial: bark, leafMaterial: leaves })
       mergeStatic(variant, [], 2)
       return variant
     }
@@ -48,15 +48,17 @@ it.each(['broadleaf', 'conifer', 'bare', 'palm', 'cactus'] as const)(
     toSceneAxes(group, [])
     singleSided(group)
     mergeStatic(group, [])
-    let triangles = 0
+    let vertices = 0, triangles = 0
     group.traverse((c) => {
       if (c instanceof T.Mesh) {
+        vertices += c.geometry.attributes.position.count
         triangles += (c.geometry.index?.count ?? c.geometry.attributes.position.count) / 3
         c.geometry.computeBoundingBox()
         expect(Number.isFinite(c.geometry.boundingBox.max.y)).toBe(true)
       }
     })
-    expect(triangles).toBeLessThanOrEqual(MODEL_LIMITS.triangles)
+    if (kind === 'palm') expect(triangles).toBeGreaterThan(96 * 1900)
+    expect(vertices).toBeLessThan(modelVertexLimit())
   }
 )
 

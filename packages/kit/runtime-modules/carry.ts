@@ -40,8 +40,8 @@
 //                               A Resource Node sets it for what it gives; without either, the kind shows as a box.
 //   equipItemDisplay(kind, scale?, avatarId?) → right-hand display for registered equipment, or null.
 //     Client only. Call remove() before replacing it. Inventory and ownership stay with the game.
-//   createItemDisplay(kind, parent, position, scale?) → {root, remove()} or null. Client only, after Pickup Item
-//                               registration. Reuse an authored item GLB for a preview, trophy or custom action.
+//   createItemDisplay(kindOrEntity, parent, position, scale?) → {root, remove()} or null. Client only.
+//                               Reuse a registered item or copy a placed entity's GLB at the requested scale.
 // Server only (inside if (isServer()); each returns false/null when it cannot):
 //   giveItem(player, kind)    → boolean — a new item in an empty hand. In a scene with no Pickup Item or Work
 //                               Station, call ensureCarry() on both sides first, or no client draws what it gives.
@@ -811,13 +811,27 @@ function copyLook(h: CarryHub, kind: string, parent: Entity | undefined, positio
   return { sig: '', root, entities, flying: null }
 }
 
-export function createItemDisplay(kind: string, parent: Entity, position: Vec3, scale = 1) {
-  if (isServer() || !Number.isFinite(scale) || scale <= 0) return null
+function displayVisual(kind: string | Entity, parent: Entity, position: Vec3, scale: number): Visual | null {
+  if (typeof kind === 'number') {
+    const src = GltfContainer.getOrNull(kind)?.src
+    if (!src?.trim()) return null
+    const root = engine.addEntity()
+    Transform.create(root, { parent, position, scale: Vector3.create(scale, scale, scale) })
+    GltfContainer.create(root, { src, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    return { sig: '', root, entities: [root], flying: null }
+  }
+  if (typeof kind !== 'string' || !kind.trim()) return null
   const h = hub()
   const source = template(h, kind)
   if (source?.supply === 'endless') return null
   if (source ? !GltfContainer.getOrNull(source.entity)?.src : !h.looks?.has(key(kind))) return null
-  const visual = copyLook(h, kind, parent, position, scale, source)
+  return copyLook(h, kind, parent, position, scale, source)
+}
+
+export function createItemDisplay(kindOrEntity: string | Entity, parent: Entity, position: Vec3, scale = 1) {
+  if (isServer() || !Number.isFinite(scale) || scale <= 0) return null
+  const visual = displayVisual(kindOrEntity, parent, position, scale)
+  if (!visual) return null
   return {
     root: visual.root,
     remove() {

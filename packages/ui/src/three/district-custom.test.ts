@@ -299,6 +299,14 @@ it.each([
   expect(sand.metalness).toBe(0)
 })
 
+it('scatters dense variants without an implicit triangle cutoff and honors a supplied target', () => {
+  const flower = new T.Mesh(new T.SphereGeometry(0.12, 32, 16), paint())
+  const spread = (triangles?: number) => strew(new T.Group(), [flower], { seed: 7, custom }, { count: 100, triangles })
+  expect(spread()).toBe(100)
+  expect(spread(96_000)).toBe(100)
+  expect(spread(9600)).toBe(10)
+})
+
 it('merges strewn pieces into one mesh per material on open ground within the triangle limit', () => {
   const input = { seed: 7, custom: { ...custom, land: 'hills' } }
   const plan = planDistrict(input)

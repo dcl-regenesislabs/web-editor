@@ -1,0 +1,94 @@
+import { expect, it } from 'vitest'
+import { createArenaSweep } from '../runtime-modules/pure/arena'
+import { makeCourse } from '../runtime-modules/pure/course'
+import { courseSurface } from '../runtime-modules/pure/courseSurface'
+import { createSurfaceMotion } from '../runtime-modules/pure/motion'
+
+const point = (x: number, z: number, y = 0) => ({ x, y, z })
+
+it('ends a banked deck at both ends and both edges, including at an angle', () => {
+  const track = makeCourse([[0, 8, 0, 18], [8, 3, 8, -10], [14, 0, 14, -10]])
+  const { deck } = courseSurface(track, 4)
+  for (const s of [0, track.length * 0.4, track.length]) {
+    for (const u of [-2.05, -1.95, 1.95, 2.05]) {
+      const p = track.at(s, u)
+      if (Math.abs(u) < 2) expect(deck(p.x, p.z)?.height).toBeCloseTo(p.y, 2)
+      else expect(deck(p.x, p.z)).toBeUndefined()
+    }
+  }
+  expect(deck(-0.1, -0.1)).toBeUndefined()
+  expect(deck(14.1, 14.1)).toBeUndefined()
+})
+
+it('requires a real takeoff before a gap and drops a rider who misses the bridge', () => {
+  const width = (s: number) => s > 4 && s < 8 ? 0 : s >= 8 ? 2 : 6
+  const road = courseSurface(makeCourse([[0, 5, 0], [0, 5, 20]]), width)
+  const ride = (jump: boolean, x = 0) => {
+    const sim = createSurfaceMotion({ surface: road.deck, tune: { friction: 0, drag: 0 } })
+    sim.reset(point(x, 0, 5), 0, point(0, 6))
+    for (let i = 0; i < 240; i++) sim.step(1 / 120, { jump: i === 66 && jump })
+    return sim.sample()
+  }
+  expect(ride(false).position.y).toBeLessThan(0)
+  expect(ride(true, 1.25).position.y).toBeLessThan(4)
+  expect(ride(true).contacts.map(c => c.kind)).toEqual(['jump', 'land'])
+})
+
+it('deflects straight travel off either taper and leaves the opening between railed sections empty', () => {
+  const track = makeCourse([[0, 5, 0], [0, 5, 20]])
+  const width = (s: number) => s >= 10 && s < 14 ? 0 : Math.max(2, 8 - s)
+  const road = courseSurface(track, width)
+  for (const side of [-1, 1]) {
+    const sim = createSurfaceMotion({ ...road, tune: { friction: 0, drag: 0 } })
+    sim.reset(point(2.5 * side, 0, 5), 0, point(0, 6))
+    for (let i = 0; i < 180; i++) {
+      sim.step(1 / 120, { move: point(0, 0) })
+      const { x, z } = sim.body.position
+      expect(road.deck(x, z)).toBeDefined()
+    }
+    const frame = sim.sample()
+    expect(frame.position.z).toBeGreaterThan(6)
+    expect(frame.contacts[0]).toMatchObject({ kind: 'impact', material: 'rail' })
+    expect(frame.contacts[0].normal.z).toBeLessThan(0)
+    expect(frame.contacts[0].normal.x * side).toBeLessThan(0)
+  }
+  const sim = createSurfaceMotion(road)
+  sim.reset(point(0, 9, 5), 0, point(0, 6))
+  for (let i = 0; i < 60; i++) sim.step(1 / 120, {})
+  expect(sim.body.grounded).toBe(false)
+  expect(sim.body.position.y).toBeLessThan(5)
+})
+
+it('a pivot sweeps a resting player even if neither endpoint pose overlaps', () => {
+  const sweep = createArenaSweep(0.22, [{ a: point(0, 0), b: point(3, 0), spin: Math.PI / 2, radius: 0.08 }])
+  const p = point(1, 1)
+  const hit = sweep(p, p, 1, 1)
+  expect(hit?.fraction).toBeCloseTo(0.5 - Math.asin(0.3 / Math.SQRT2) * 2 / Math.PI, 4)
+  expect(hit?.velocity?.z).toBeGreaterThan(1)
+  expect(hit?.normal.z).toBeGreaterThan(0.7)
+})
+
+it('catches a disk near the pivot of a long moving sweeper', () => {
+  const sweep = createArenaSweep(0.15, [{
+    a: point(0, 0), b: point(12, 0), velocity: point(3, 0), spin: 12, radius: 0.05
+  }])
+  const hit = sweep(point(0.4, 0.22), point(0.425, 0.22), 1 / 120, 1 / 120)
+  expect(hit?.fraction).toBeCloseTo(0.4935, 2)
+  expect(hit?.velocity?.x).toBeLessThan(3)
+  expect(hit?.velocity?.z).toBeGreaterThan(4.8)
+})
+
+it('a flipper tip launches harder than the hinge, and the return stroke lets go', () => {
+  function launch(x: number, spin: number) {
+    const sweep = createArenaSweep(0.32, [{ a: point(0, 0), b: point(2.6, 0), radius: 0.1, spin, bounce: 0.45 }])
+    const sim = createSurfaceMotion({ sweep })
+    sim.reset(point(x, 0.43))
+    sim.step(1 / 120, { move: point(0, 0) })
+    return sim.sample()
+  }
+  const outer = launch(2.4, 8), inner = launch(0.65, 8)
+  expect(outer.velocity.z).toBeGreaterThan(24)
+  expect(outer.velocity.z).toBeGreaterThan(3 * inner.velocity.z)
+  expect(outer.contacts).toHaveLength(1)
+  expect(launch(1, -8).contacts).toHaveLength(0)
+})

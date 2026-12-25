@@ -19,7 +19,15 @@ Choose the finish from the brief and gameplay camera. Aim for polished game art:
 construction details and restrained surface variation. Match an attached reference
 and the scene's style; an explicit cartoon or low-poly request takes precedence.
 Catalog assets are also judged on silhouette and style, not just their triangle count.
-Do not replace a recognizable shape with a textured box or a tree with stacked cones.
+For a curved body shape the full outline first. The fifth argument to
+`loft(parent, material, sections, sides, profile)` controls the cross-section.
+Use 2 for oval and 3–5 for broad surfaces with rolled edges. Vary the centerline,
+width and thickness together. On the returned mesh, `body.surface(u,v,offset)`
+samples a local point on the actual triangles. Use 0–1 around the ring and
+0–1 along the sections, with an optional outward offset in metres. Parent
+the seam or trim to the body. For small repeats, `smallParts().loft` halves
+the default sides and steps between sections. Match height, color and edge detail where
+separate surfaces meet. Check the closest gameplay view in motion.
 
 ## Set the art direction
 
@@ -33,9 +41,8 @@ For parallel `build_models`, give each worker the dimensions, player viewing ang
 distinctive outline, visible construction and shared finishes. A worker receives the brief, shared game design
 and geometry helpers. Select a design image from the current message with `referenceImage` when the creator
 wants its features. For a same-turn correction of a saved script, `usePreview:true` shows its latest export.
-Describe where the piece sits and what it touches in the assembled scene. Omit `triangles` on the first pass for focal and
-playable assets. Give a numeric allocation when the creator sets one or a measured cost or distant
-repeated prop justifies it. Set that delivery target on the tool. Use the writer brief to describe
+Describe where the piece sits and what it touches in the assembled scene. Omit `triangles` unless
+the creator requests a delivery target. Scene and model triangle counts are advisory. Use the writer brief to describe
 the visible construction, viewing distance and movement. Preserve the delivery target on refinements.
 
 For an accepted model over its delivery target, `build_models` runs the browser mesh optimizer and keeps the
@@ -125,7 +132,7 @@ closest view. The export reports the combined cost of the geometry.
 
 | Helper | Returns | Use |
 |---|---|---|
-| `addons.tree({height:5,width:3.4,seed:1,kind})` | Group | `kind`: `broadleaf` (default), `palm`, `conifer`, `bare` or `cactus`. The broadleaf has roots, tapered curved branches and leaves attached along twigs. Defaults to 9 branches and 1,200 leaves. Height and maximum crown width are fitted to the requested dimensions; base is y=0. Optional `branches` (3–16), `leaves`, `trunkMaterial` and `leafMaterial`. Leave `leaves` unset to fit foliage automatically within the triangle budget for the chosen branch count. |
+| `addons.tree({height:5,width:3.4,seed:1,kind})` | Group | `kind`: `broadleaf` (default), `palm`, `conifer`, `bare` or `cactus`. The broadleaf has roots, tapered curved branches and leaves attached along twigs. Defaults to 9 branches and 1,200 leaves. Height and maximum crown width are fitted to the requested dimensions; base is y=0. Optional `branches` (3–16), `leaves`, `trunkMaterial` and `leafMaterial`. The default leaf count adapts to the branch count. Specify up to 1,500 leaves for denser foliage. |
 | `addons.rock({size:[1.4,0.9,1.1],seed:1,detail:3,roughness:0.18})` | BufferGeometry | Irregular coherent rock, grounded at y=0. `size` is its exact bounding size. Geometry roughness 0–0.45; detail 1–5. |
 | `addons.tube({points:[[0,0,0],[0.1,1,0],[0.4,2,0]],radii:[0.15,0.1,0.02],segments:16,sides:10,capped:true,metresPerTile:1})` | BufferGeometry | Curved branch, handle or pipe. Give one positive radius for a uniform cross-section or one per point for a taper. Use 2–128 points with distinct neighbors, 2–128 segments and 3–32 sides. Grain follows the length. |
 | `addons.lathe([[0,0],[0.3,0],[0.34,0.04],[0.28,0.1],[0.2,0.5],[0.18,0.55]],32)` | BufferGeometry | Revolve a radius/height profile: pottery, lamps, pedestals, bottles and turned furniture. Include interior profile points for an open vessel. |

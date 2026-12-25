@@ -166,6 +166,19 @@ beforeEach(() => {
 })
 
 describe('decorative copies of item models', () => {
+  it('carries a placed GLB by entity without requiring a registered item kind', () => {
+    place(BOARD, 3, 1, 'Dog')
+    expect(createItemDisplay(BOARD, COUNTER, ONE)).toBeNull()
+    host.models.create(BOARD, { src: 'models/dog.glb', visibleMeshesCollisionMask: 3 })
+    const held = createItemDisplay(BOARD, COUNTER, ONE, 0.6)!
+    expect(host.models.get(held.root)).toEqual({ src: 'models/dog.glb', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    expect(host.transform.get(held.root)).toMatchObject({ parent: COUNTER, position: ONE, scale: { x: 0.6, y: 0.6, z: 0.6 } })
+    expect(host.transform.get(BOARD)).toMatchObject({ position: { x: 3, y: 0, z: 1 } })
+    held.remove()
+    held.remove()
+    expect(host.remove.mock.calls).toEqual([[held.root]])
+  })
+
   it('can show a custom result without copying a dispenser or adding gameplay', () => {
     place(CRATE, 0, -6, 'Supply')
     host.models.create(CRATE, { src: 'models/crate.glb' })

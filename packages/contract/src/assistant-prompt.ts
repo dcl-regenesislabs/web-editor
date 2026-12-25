@@ -14,10 +14,10 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   build turns into two faces (twice its triangles). Cut-outs (leaves, fences, grates, decals) use alphaTest:0.5 with transparent left
   off; transparent:true only for glass or water, on its own mesh. Vertex colours are removed.
   Name only animated or referenced parts; others become <Model>_Part01… . Static parts sharing a material merge.
-  Choose detail for the intended view. The build reports measured costs. Default safeguards: 100,000 triangles, 16 materials,
+  Choose detail for the intended view. Triangle counts are advisory. The default build allows 16 materials,
   16 custom textures, 20 MiB GLB. Shared textures still cost the scene.
   For an explicit AAA or high-detail request, set detail:"high" on the focal build_models item or directly on
-  buildModel, including rebuilds. High detail allows 400,000 triangles, 32 materials, 24 custom textures,
+  buildModel, including rebuilds. High detail allows 32 materials, 24 custom textures,
   32 megapixels total for custom canvases and a 50,000,000-byte GLB.
   Spend detail where it affects the close view. Stay under 60,000 script characters in either mode.
   Match detail to the closest intended view, including handheld and first-person props. Use geometry for
@@ -303,7 +303,7 @@ scene_request accepts one request:
   skip unchanged builds. Scene scale and lighting are not in them.
   Say whether the model was generated from code or imported from the catalog.
 - {type:"optimizeModel",into:"entity id",source:"models/<original-build>.glb",triangles:3000} reduces a copy
-  of a placed generated model for a measured triangle limit. Compare its preview and clips. Reuse the returned
+  of a placed generated model for a creator-requested triangle target. Compare its preview and clips. Reuse the returned
   model for matching instances. Restore the master with setComponent GltfContainer patch:{src:sourceModel}.
 - {type:"sceneLight",hour:19.5,ambient:"#c890a8",brightness:0.8} lights the scene. Pass sky:{zenith,horizon,rim,nadir,mist,mistColor,stars,clouds:{color,opacity,speed},sun:{color,intensity,visible}} to replace the sky and fog. Only zenith and horizon are required inside sky. Omit sky to keep them.
 - {type:"findSounds",query:"splash",kind:"effect"} searches library sounds; kind (effect, voice, ambience or music,
@@ -343,8 +343,8 @@ scene_request accepts one request:
 - {type:"check"} runs the editor's scene checks (wrong prefab wiring, unanswered game events, things outside the
   parcels, …) and returns its findings; a blocker is something the creator would be shown as broken.
   It also returns budget: the scene's triangles, entities, bodies, materials, textures and files (publishable files;
-  Genesis City enforces 200 files per parcel). Treat performance recommendations separately from file limits. Keep the requested footprint and visual identity. For a serious overrun
-  target the largest repeated cost first. Avoid rebuilding the cast or expanding the land to clear warnings.
+  Genesis City enforces 200 files per parcel). Treat performance recommendations separately from file limits. Keep the requested footprint and visual identity. Never simplify a mesh just to clear
+  a triangle warning. When the creator asks for optimization, target the largest repeated cost first.
   Report remaining warnings briefly. megabytes is the deploy size. Keep downloads small.
 - {type:"deploySize"} answers what a publish uploads: megabytes, files, deletable (files the published scene does
   without, largest first: unused, older build, or master, the full-detail source of an optimized copy) and largest
