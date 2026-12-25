@@ -9,6 +9,40 @@ missing evidence: blocks), `P2` (worth noting) or `Pre-existing` (not this diff)
 file and line and say what to do instead. No style nits. A review that finds nothing says so in
 one line. A review is of one commit: say which.
 
+## Shared checks
+
+Fetch the base and check out the PR branch. On a clean checkout with dependencies
+installed, run `npm run review`. It scans for secrets, checks new JS/TS lines since
+the merge base with `origin/main`, and runs the full validation suite. For another
+base add `-- --base origin/branch-name`. GitHub runs the same checks on the proposed
+merge against its first parent. Empty tests, self-comparisons, identical branches
+and redundant rethrows appear as advisory line annotations. Secrets and failed
+validation block the check.
+
+Authors and reviewers also apply [test-audit](.claude/skills/test-audit/SKILL.md)
+and [code-simplifier](.claude/skills/code-simplifier/SKILL.md). Check what could
+regress and which code could be simpler without losing behavior. Resolve blocking
+findings before opening the PR. To record the review, run the checks once with
+both notes. For example, for a change to undo history, an author might run
+
+```sh
+npm run review -- --test-audit "Undo restores both transforms after a group move" \
+  --code-simplifier "The move and resize paths already share one undo record"
+```
+
+Open this repository as the agent project. In Codex, review and trust the project
+hook in `/hooks`. In Claude Code, accept project trust and check `/hooks`. The
+`PreToolUse` hooks check direct `gh pr create` and GitHub MCP `create_pull_request`
+calls against the current branch. They require both notes and a passing run for
+the current commit and local base revision. A rerun replaces the previous result.
+The notes stay in the worktree's Git directory. They record the author's judgment.
+CI independently runs the mechanical checks without calling a model.
+
+Manual PRs, shell wrappers and sessions opened outside the repository can skip
+the local hook. Keep the GitHub `validate` check required for merge. For changes
+to generation, run the [on-demand benchmark](docs/ASSISTANT-BENCHMARK.md#on-demand-comparison)
+only when requested.
+
 ## Every pull request
 
 - The body says what was run and what was not. A claim with no observed evidence (command

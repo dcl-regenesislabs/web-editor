@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|PowerShell|mcp__.*__create_pull_request)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$(git rev-parse --show-toplevel)/scripts/review-hook.mjs\"",
+            "commandWindows": "node (Join-Path (git rev-parse --show-toplevel) \"scripts/review-hook.mjs\")",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

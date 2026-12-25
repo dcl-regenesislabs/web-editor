@@ -25,6 +25,16 @@ maintenance: no feature or change is being asked for it.
 
 ---
 
+## Review guidelines
+
+Before opening a PR and when reviewing one, follow [REVIEW.md](REVIEW.md#shared-checks).
+Apply the repository's [test-audit](.claude/skills/test-audit/SKILL.md) and
+[code-simplifier](.claude/skills/code-simplifier/SKILL.md) to the diff. Flag tests
+that repeat the implementation and complexity that can change behavior. Cite the
+file, line and concrete risk. Authors resolve blockers and record both reviews with
+`npm run review` on the final commit. Reviewers report findings without editing.
+Never run a live assistant benchmark as part of routine validation or review.
+
 ## The loop
 
 ```

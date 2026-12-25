@@ -600,6 +600,9 @@ This repo is an npm-workspaces monorepo (React UI + the web target the explorer
 loads + an SDK7 scene that implements the editor gizmos, on top of an unmodified prebuilt
 bevy-explorer engine). To build from source or contribute:
 
+- Run `npm run review` on a clean branch for the [shared PR checks](REVIEW.md#shared-checks).
+  The [assistant benchmark](docs/ASSISTANT-BENCHMARK.md#on-demand-comparison) is separate.
+  `npm run bench:assistant` previews a prompt offline.
 - [Browser scene generation](docs/SCENE-GENERATION.md) — model creation, editable districts and gameplay checks
 - [`docs/SETUP.md`](./docs/SETUP.md) — clone-to-running runbook
 - [`CONTRIBUTING.md`](./CONTRIBUTING.md) — dev loop, conventions, docs index

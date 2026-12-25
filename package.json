@@ -26,6 +26,7 @@
     "test:watch": "vitest",
     "dev": "node scripts/dev-web.mjs",
     "validate": "node scripts/validate.mjs",
+    "review": "node scripts/review.mjs",
     "bench:assistant": "node scripts/bench-assistant.mjs",
     "lint": "eslint ."
   },
