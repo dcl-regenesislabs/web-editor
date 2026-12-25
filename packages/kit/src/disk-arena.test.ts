@@ -65,6 +65,38 @@ it('shares the closing speed of two opposing paddles without a runaway rebound',
   expect(free.body.position.x).toBeCloseTo(-.955)
 })
 
+it('finishes a separate rebound even when another puck exhausts its collision budget', () => {
+  const rails = [-.051, .051, -.93].map(x => ({ a: { x, z: -1 }, b: { x, z: 1 } }))
+  const free = disk(-1, 3)
+  const arena = createDiskArena([disk(0, 10), free], rails, 1)
+  arena.step(1 / 120)
+  expect(free.body.velocity.x).toBeCloseTo(-3)
+  expect(free.body.position.x).toBeCloseTo(-.985)
+})
+
+it('keeps the rest of the arena moving when a paddle pins two pucks against a rail', () => {
+  const driver = { ...disk(.6, 1), kinematic: true }
+  const pucks = [disk(.78, 0), disk(.9, 0)]
+  const free = disk(-10, 6)
+  const rail = { a: { x: 1, z: -1 }, b: { x: 1, z: 1 } }
+  const arena = createDiskArena([driver, ...pucks, free], [rail])
+  for (let i = 0; i < 120; i++) arena.step(1 / 120)
+  expect(free.body.position.x).toBeCloseTo(-4)
+  expect(driver.body.position.x).toBeCloseTo(1.6)
+  expect(pucks[0].body.position.x).toBeCloseTo(.85)
+  expect(pucks[1].body.position.x).toBeCloseTo(.95)
+  expect(arena.step(1 / 120)).toEqual([])
+})
+
+it('counts a simultaneous push through a row of touching pucks once per contact', () => {
+  const pucks = Array.from({ length: 6 }, (_, i) => disk(.95 - i * .1, 0))
+  const driver = { ...disk(.2, 2), kinematic: true }
+  const arena = createDiskArena([...pucks, driver], [{ a: { x: 1, z: -1 }, b: { x: 1, z: 1 } }])
+  const hits = Array.from({ length: 15 }, () => arena.step(1 / 120)).flat()
+  expect(hits).toHaveLength(pucks.length + 1)
+  pucks.forEach((p, i) => expect(p.body.position.x).toBeCloseTo(.95 - i * .1))
+})
+
 it.each([.95, .949, .94, .9])('keeps a pinned puck at %s from scoring repeatedly or freezing other players', x => {
   const driver = { ...disk(.75, 2), kinematic: true }
   const puck = disk(x, 0)

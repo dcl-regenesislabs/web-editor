@@ -181,13 +181,50 @@ function meet(a: Disk, b: Disk, clearance = 0) {
 }
 
 /** Advance free disks and driven paddles on one plane. Each hit changes subsequent trajectories. */
-export function createDiskArena(disks: readonly Disk[], layout: Layout = [], bounce = .5) {
+export function createDiskArena(team: readonly Disk[], layout: Layout = [], bounce = .5) {
   if (!Number.isFinite(bounce)) throw Error('Expected finite arena bounce.')
-  const sweeps = disks.map(d => createArenaSweep(d.radius, layout))
+  const sweeps = team.map(d => createArenaSweep(d.radius, layout))
   const pinned = new Set<number>()
+  const impacts = new Uint8Array(team.length)
+  const timeEpsilon = 1e-10
   let time = 0
+
+  // Follow touching pucks back from the rail to the paddle that's compressing them.
+  function pinAgainstRail(index: number, n: Point, remaining: number, contacts: DiskContact[]) {
+    if (!team.some(d => d.kinematic)) return false
+    const towardsWall = new Map([[index, -1]])
+    const velocity = team[index].body.velocity
+    for (const a of towardsWall.keys()) {
+      const disk = team[a], position = disk.body.position
+      for (let b = 0; b < team.length; b++) {
+        if (towardsWall.has(b)) continue
+        const other = team[b]
+        const dx = other.body.position.x - position.x, dz = other.body.position.z - position.z
+        if (dx * n.x + dz * n.z <= 0) continue
+        const touching = Math.hypot(dx, dz) <= disk.radius + other.radius + .001
+        if (!other.kinematic) {
+          if (touching) towardsWall.set(b, a)
+          continue
+        }
+        if (!touching && !contacts.some(h => h.a === a && h.b === b)) continue
+        if (meet({ ...disk, body: { position, velocity } }, other) > remaining + timeEpsilon) continue
+        pinned.add(a * team.length + b)
+        for (let k = a; k !== -1; k = towardsWall.get(k)!) {
+          const v = team[k].body.velocity
+          const change = (velocity.x - v.x) * n.x + (velocity.z - v.z) * n.z
+          v.x += change * n.x
+          v.z += change * n.z
+        }
+        return true
+      }
+    }
+    return false
+  }
+
   function step(dt: number) {
     if (!Number.isFinite(dt) || dt < 0) throw Error('Expected nonnegative arena seconds.')
+    const disks = team.slice()
+    impacts.fill(0)
     const contacts: DiskContact[] = []
     for (const pair of pinned) {
       const a = disks[Math.floor(pair / disks.length)], b = disks[pair % disks.length]
@@ -195,7 +232,7 @@ export function createDiskArena(disks: readonly Disk[], layout: Layout = [], bou
       if (Math.hypot(q.x - p.x, q.z - p.z) > a.radius + b.radius + 1e-8) pinned.delete(pair)
     }
     let remaining = dt
-    while (remaining > 1e-10) {
+    while (remaining > timeEpsilon) {
       let first = Infinity, i = -1, j = -1, wall: SweepHit | undefined
       for (let a = 0; a < disks.length; a++) {
         const disk = disks[a]
@@ -203,7 +240,7 @@ export function createDiskArena(disks: readonly Disk[], layout: Layout = [], bou
         const { position: p, velocity: v } = disk.body
         const to = { x: p.x + v.x * remaining, y: 0, z: p.z + v.z * remaining }
         const hit = sweeps[a]({ ...p, y: 0 }, to, time + dt, remaining)
-        if (hit && hit.fraction !== undefined && hit.fraction * remaining < first) {
+        if (hit && hit.fraction !== undefined && hit.fraction * remaining <= first + timeEpsilon) {
           first = hit.fraction * remaining
           i = a
           j = -1
@@ -213,7 +250,9 @@ export function createDiskArena(disks: readonly Disk[], layout: Layout = [], bou
           if (b <= a && !disks[b].kinematic) continue
           if (pinned.has(a * disks.length + b)) continue
           const t = meet(disk, disks[b])
-          if (t <= remaining && t < first) {
+          if (t > remaining) continue
+          const simultaneous = Math.abs(t - first) <= timeEpsilon
+          if (simultaneous ? j >= 0 && impacts[a] < impacts[i] : t < first) {
             first = t
             i = a
             j = b
@@ -238,15 +277,7 @@ export function createDiskArena(disks: readonly Disk[], layout: Layout = [], bou
         v.z += speed * n.z
         p.x = wall.point.x
         p.z = wall.point.z
-        // A paddle closing the remaining gap traps the puck. Keep its tangential speed until separation.
-        const trapped = contacts.some(h => {
-          if (h.a !== i || h.b === undefined || !disks[h.b].kinematic) return false
-          const driver = disks[h.b], q = driver.body.position
-          if ((q.x - p.x) * n.x + (q.z - p.z) * n.z <= 0 || meet(disk, driver) > remaining + 1e-10) return false
-          pinned.add(i * disks.length + h.b)
-          return true
-        })
-        if (!trapped) {
+        if (!pinAgainstRail(i, n, remaining, contacts)) {
           const rebound = Math.max(wall.kick ?? 0, speed * Math.max(0, Math.min(1, wall.bounce ?? bounce)))
           v.x += rebound * n.x
           v.z += rebound * n.z
@@ -255,11 +286,11 @@ export function createDiskArena(disks: readonly Disk[], layout: Layout = [], bou
         contacts.push({ a: i, time: at, speed, point, material: wall.material })
       } else {
         const other = disks[j]
-        const opposite = other.kinematic && contacts.find(h => {
-          if (h.a !== i || h.b === undefined || h.b === j || !disks[h.b].kinematic) return false
+        const opposite = team[j].kinematic && contacts.find(h => {
+          if (h.a !== i || h.b === undefined || h.b === j || !team[h.b].kinematic) return false
           const left = disks[h.b].body.position, right = other.body.position
           const opposed = (left.x - p.x) * (right.x - p.x) + (left.z - p.z) * (right.z - p.z) < 0
-          return opposed && meet(disks[h.b], other, 2 * disk.radius) <= remaining + 1e-10
+          return opposed && meet(disks[h.b], other, 2 * disk.radius) <= remaining + timeEpsilon
         })
         const speed = resolveDisks(disk, other, opposite ? 0 : bounce, 1e-8)
         if (opposite && opposite.b !== undefined) {
@@ -273,11 +304,17 @@ export function createDiskArena(disks: readonly Disk[], layout: Layout = [], bou
           pinned.add(i * disks.length + opposite.b)
           pinned.add(i * disks.length + j)
         }
-        const q = other.body.position, k = disk.radius / (disk.radius + other.radius)
-        const point = { x: p.x + (q.x - p.x) * k, z: p.z + (q.z - p.z) * k }
-        contacts.push({ a: i, b: j, time: at, speed, point })
+        // Resolving a pile can revisit the same pair several times at one instant.
+        if (!contacts.some(h => h.a === i && h.b === j && at - h.time < 1e-8)) {
+          const q = other.body.position, k = disk.radius / (disk.radius + other.radius)
+          const point = { x: p.x + (q.x - p.x) * k, z: p.z + (q.z - p.z) * k }
+          contacts.push({ a: i, b: j, time: at, speed, point })
+        }
       }
-      if (contacts.length >= 16 + 8 * disks.length) break
+      // An exhausted disk stays solid until the next tick. The others finish their sweeps.
+      if (++impacts[i] >= 24) {
+        disks[i] = { ...disk, kinematic: true, body: { position: p, velocity: { x: 0, z: 0 } } }
+      }
     }
     time += dt
     return contacts

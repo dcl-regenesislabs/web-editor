@@ -381,6 +381,12 @@ Constrain paddles to leave room for the puck. Keep game rules on the server
 for shared matches. Restore positions and velocities, then reset the clock
 and arena for replay. Run `npm test -- disk-arena arena-motion stroke`.
 
+Compare the same editor scene [before](game-quality/arena-before.jpg) and
+[after](game-quality/arena-after.jpg). On the left, the ball represents a player
+approaching a four-metre ledge without jumping. On the right, a paddle pins two pucks to a
+rail while a third puck travels at 6 m/s for one second. It should cover all
+six metres even while the others are trapped.
+
 ## Replaying the mechanics
 
 Run `npm test -- motion-games playable-course arena motion-runtime shove-runtime`. Each of the [24 trials](../packages/kit/fixtures/motion-lab/games.ts) has a scripted input, a rule for winning and a no-input control. The suite compares outcome, contact count, position and finish tick at 30, 60, 120 and 144 Hz and with 92 ms stalls. It exercises gameplay logic. It does not measure model generation time, visual quality or network latency.
