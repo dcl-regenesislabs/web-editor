@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { checkMotions, bakeMotions } from './plan-motion.ts'
 import { designOf, gamePlanReceipt, modelAssignment } from './game-plan.ts'
+import { runtimeBrief } from './scene-design.ts'
 import { expandLayout } from './prefab-plan.ts'
 import { encodeSceneDesign, readSceneDesign } from '../../../contract/src/scene-design.ts'
 
@@ -131,10 +132,11 @@ it('shares a reversible control across the generated clip, prop, script and late
   const edited = checkMotions({ ...script, revise: 'later' }, false, baked.avatarClips, { prior: script.bindings })
   expect(encodeSceneDesign(edited)).toBe(encodeSceneDesign(plan))
   const design = designOf(baked)
-  expect(design?.text).toContain('station.sample(value')
-  expect(design?.text).toContain('f.applyTo(movingEntity)')
-  expect(design?.text).toContain('station.view(neutralFeet,headingDegrees,field')
-  expect(design?.text).not.toContain('pilot.update')
+  const controller = runtimeBrief('control.ts', design?.source)
+  expect(controller).toContain('station.sample(value')
+  expect(controller).toContain('f.applyTo(movingEntity)')
+  expect(controller).toContain('station.view(neutralFeet,headingDegrees,field')
+  expect(design?.text).not.toContain(JSON.stringify(control))
   expect(modelAssignment({ into: 'Board', brief: 'Equipment' }, design).brief).toContain(JSON.stringify(control))
   expect(modelAssignment({ into: 'Counter', brief: 'Furniture' }, design).brief).not.toContain(JSON.stringify(control))
   for (const bad of [{ ref: 'editor:chop' }, { playback: 'emote' }, { loop: true }, { stroke: {} }]) {
@@ -157,7 +159,8 @@ it('shares a stroke from the pose job through baking, controller generation and 
   expect(readSceneDesign(encodeSceneDesign(plan))).toEqual({ strokes: { slice: stroke } })
   const edited = checkMotions({ ...script, revise: 'later' }, false, baked.avatarClips, { prior: script.bindings })
   expect(encodeSceneDesign(edited)).toBe(encodeSceneDesign(plan))
-  expect(designOf(baked)?.text).toContain('lever.advance(dt)')
+  expect(runtimeBrief('avatarAction.ts', baked)).toContain('lever.advance(dt)')
+  expect(designOf(baked)?.text).not.toContain(JSON.stringify(stroke))
   const model = (into: string) => modelAssignment({ into, brief: 'Equipment' }, designOf(baked)).brief
   expect(model('Board')).toContain(JSON.stringify(stroke))
   expect(model('Counter')).not.toContain(JSON.stringify(stroke))
@@ -175,7 +178,10 @@ it('imports an exact catalog match before writing the controller and rejects unt
   expect(call).toHaveBeenCalledWith('asset_request', expect.objectContaining({ action: 'import_animation', ref: 'editor:chop' }), undefined)
   expect(resolved).toMatchObject({ avatarClips: [{ action: 'slice', path, upperBody: true, seconds: 0.6 }] })
   expect(resolved).not.toHaveProperty('avatarMotions')
-  expect(designOf(resolved)?.text).toContain('playAction')
+  const usage = runtimeBrief('avatarAction.ts', resolved)
+  expect(usage).toContain('playAction')
+  expect(usage).toContain('AvatarMask.AM_UPPER_BODY')
+  expect(usage).not.toContain('makeStroke')
   call.mockResolvedValue(JSON.stringify({ path: 'animations/../Fake_emote.glb', seconds: 0.6 }))
   await expect(bakeMotions(plan, call)).rejects.toThrow('Missing avatar clip')
 })

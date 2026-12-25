@@ -27,28 +27,12 @@ it('keeps control hints tied to the device and the current input window', () => 
   }
 })
 
-it('shares the player and camera timing rule between planning and implementation', () => {
+it('keeps avatar and authority rules shared, with API details out of unrelated jobs', () => {
   for (const prompt of [GAME_PLAN_RULE, MODULE_PROMPT]) {
-    expect(prompt).toContain('own Decentraland avatar with wearables')
-    expect(prompt).toContain('unranked solo play and CPU rivals locally')
-    expect(prompt).toContain('shared results, records and rewards server-authoritative')
-    expect(prompt).toContain('createMotionController')
-    expect(prompt).toContain('camera.aimOverShoulder(yaw,pitch)')
-    expect(prompt).toContain('view.pointAt')
-    expect(prompt).toContain('aim from view.position along view.forward')
-    expect(prompt).toContain('fitView(points,width/height,{insets})')
-    expect(prompt).toContain('same motion sample')
-    expect(prompt).toContain('pure/arena.ts')
-    expect(prompt).toContain('pure/groupCamera.ts')
-    expect(prompt).toContain('./runtime/pure/travel')
-    expect(prompt).toContain('makeTravel')
-    expect(prompt).toContain('carry:{x,z}')
-    expect(prompt).toContain('createDiskArena')
-    expect(prompt).toContain('overflow')
-    expect(prompt).toContain('custom integrate step')
-    expect(prompt).toContain('reset smoothing on teleport')
-    expect(prompt).toContain('Restore camera and input')
-    expect(prompt).not.toContain('outside the full course')
+    expect(prompt).toContain('own Decentraland avatar')
+    expect(prompt).toContain('Never gate practice on a server position')
+    expect(prompt).toContain('server-authoritative')
+    expect(prompt).not.toMatch(/pilot\.update|aimOverShoulder|createDiskArena|makeTravel|carry:\{x,z\}/)
   }
 })
 
@@ -198,19 +182,28 @@ it('keeps a writer running when an optional runtime reference does not exist', a
   expect(project.get(files[0].path)).toContain('start')
 })
 
-it('only sends the control helper to the module responsible for a continuous grip', async () => {
-  const source = { bindings: { actions: [{ id: 'turn', via: 'Effects' }] },
-    avatarClips: [{ action: 'turn', playback: 'movement', control: {} }] }
-  const prompts = new Map<string, string[]>()
+it('gives each controller its own instructions while sharing the same design with the HUD', async () => {
+  const source = {
+    bindings: { actions: [{ id: 'turn', via: 'Rules' }, { id: 'jump', via: 'Effects' }] },
+    avatarClips: [
+      { action: 'turn', playback: 'movement', control: {} },
+      { action: 'jump', playback: 'movement' }
+    ]
+  }
+  const prompts = new Map<string, { design: string; runtime: { name: string; usage?: string }[] }>()
   const { run } = setup(async turns => {
-    const input = JSON.parse(turns[0].text) as { writeOnly: string; runtime: { name: string }[] }
-    prompts.set(input.writeOnly, input.runtime.map(r => r.name))
+    const input = JSON.parse(turns[0].text)
+    prompts.set(input.writeOnly, input)
     return { text: 'export function go() {}', usage }
   }, () => ({ ...design(), source }))
-  await run([files[0], { ...files[1], runtime: [] }, files[2]])
-  expect(prompts.get(files[0].path)).toEqual(['game.ts'])
-  expect(prompts.get(files[1].path)).toEqual(['control.ts'])
-  expect(prompts.get(files[2].path)).toEqual(['game.ts'])
+  await run(files)
+  const [turn, jump, hud] = files.map(file => prompts.get(file.path)!)
+  expect(turn.runtime.map(r => r.name)).toEqual(['game.ts', 'control.ts'])
+  for (const job of [turn, jump, hud]) expect(job.design).toEqual(design().text)
+  expect(turn.runtime[1].usage).toContain('station.sample')
+  expect(jump.runtime.find(r => r.name === 'motion.ts')?.usage).toContain('pilot.update')
+  expect(hud.runtime[0].usage).toBeUndefined()
+  expect(hud.runtime.map(r => r.name)).toEqual(['game.ts'])
 })
 
 it('routes the controller and its input types to the movement owner without burdening unrelated files', async () => {

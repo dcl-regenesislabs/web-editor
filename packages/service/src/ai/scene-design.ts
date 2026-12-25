@@ -39,14 +39,6 @@ export function designBrief(plan?: Record<string, unknown>, model = false) {
   const target = model ? 'addons.sceneDesign' : 'sceneDesign'
   let text = model ? '' : '\nImport { sceneDesign } from "./sceneDesign" for shared values. Never copy constants.'
   if (plan.settings) text += '\nRead relevant ' + target + '.settings fields directly. Current values: ' + JSON.stringify(plan.settings)
-  if (controls && !model) text += '\nFor continuous controls create const station=createControl(sceneDesign.controls[actionId]) once from ./runtime/control. ' +
-    'To see hands and distant action together, call camera.set(station.view(neutralFeet,headingDegrees,field,{insets,obstacles})) on entry or resize. Use world Vector3[] field points spanning the full action, fractional HUD insets {top,bottom,left,right} and optional {center:Vector3,radius:number}[] for blocking scenery. ' +
-    'Enter at neutralFeet facing headingDegrees. After physics sample const f=station.sample(value,neutralFeet,headingDegrees) from the actual equipment value. ' +
-    'Call f.applyTo(movingEntity) every update, including while idle at zero. Use a scene-root prop placed in its neutral pose. Never overwrite its transform or move its origin to the feet. When f.movement exists write AvatarMovement.createOrReplace(engine.PlayerEntity,{...f.movement,animation:{src:"exact clip path",playbackTime:f.playbackTime,speed:0,loop:false,idle:false,transitionSeconds:0.06,sounds:[]}}). ' +
-    'Keep the player path free of colliders. Keep gameplay working without movement info. AvatarMovement.deleteFrom(engine.PlayerEntity) on lost movement, release, reset and exit. No second clock or motion controller while gripping.'
-  if (strokes && !model) text += '\nFor each timed stroke create const lever=makeStroke(sceneDesign.strokes[actionId]) once from ./runtime/pure/stroke. ' +
-    'Call lever.start() with playAction. Each update const f=lever.advance(dt). Apply f.position and f.rotation to the moving child in avatar space, with geometry authored from the feet. ' +
-    'Use f.hit once for contact or release, f.done for recovery. For throws release the hand attachment on f.hit. Launch from lever.at(lever.contact) using point(local) and velocityAt(local) in the same space, advancing f.afterContact seconds. Reset with lever.reset() on cancel, exit and replay.'
   if (object(plan.settings) && Object.values(plan.settings).some(v => Array.isArray(v) && object(v[0])))
     text += '\nIterate records directly. Derive counts, labels and positions from the same list.'
   if (object(plan.course)) {
@@ -59,6 +51,28 @@ export function designBrief(plan?: Record<string, unknown>, model = false) {
         'For open edges use surface:road.deck without rails. road.locate(x,z) gives distance and signed right. Choose overpasses by progress. Recover at a safe checkpoint.')
   }
   return text
+}
+
+export function runtimeBrief(name: string, plan?: Record<string, unknown>): string | undefined {
+  if (name === 'carry.ts')
+    return 'Use heldBy and stationActivity to show current work. Register a GLB with setKindLook before equipItemDisplay(kind,scale). For held props use createItemDisplay(kindOrEntity,parent,position,scale) on the client. Reuse the returned {root,remove} and remove it on replacement or reset.'
+  if (name === 'playerControls.ts')
+    return 'Keep one pressed=createPressReader() for discrete actions. For holds use inputSystem.isPressed. While stationary keep release=lockTravel() and release() on every exit.'
+  if (name === 'gameCamera.ts')
+    return 'Keep one camera=createGameCamera(). For aiming call view=camera.aimOverShoulder(yaw,pitch) each tick in degrees, negative up. If defined use view.pointAt(distance) and aim from view.position along view.forward. Call camera.release() on exit.'
+  if (name === 'pure/cameraRig.ts')
+    return 'Use fitView(points,width/height,{insets}) for field corners, avatar feet and head with fractional HUD insets.'
+  if (name === 'motion.ts')
+    return 'Create one pilot with createMotionController. After placement call pilot.reset(heading). Each tick use const f=pilot.update(dt,input) in seconds, waiting if absent. Use drive and turn to steer, target:{x,z} for guided m/s or move:{x,z} for free acceleration. For moving surfaces return {height,carry:{x,z},rise} in metres and m/s. A custom integrate(body,input,dt,emit) replaces the solver including carry.' + ' ' +
+      'Use camera:false for an independent view. Use f for stance and onContact for impacts. Write AvatarMovement.createOrReplace(engine.PlayerEntity,{...f.movement,animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) even during pilot.update(dt,{hold:true}). For rigid gear use mountGear(visual, localOffset). On exit call pilot.stop(), AvatarMovement.deleteFrom(engine.PlayerEntity) and gear cleanup.'
+  if (name === 'control.ts' && actionControls(plan))
+    return 'Create station=createControl(sceneDesign.controls[actionId]) once. Frame with camera.set(station.view(neutralFeet,headingDegrees,field,{insets,obstacles})) on entry and resize. Supply world field points, fractional HUD insets and blocking spheres. Keep the path clear.' + ' ' +
+      'After physics use f=station.sample(value,neutralFeet,headingDegrees). Call f.applyTo(movingEntity) even at rest on a scene-root prop in its neutral pose. When f.movement exists write AvatarMovement.createOrReplace(engine.PlayerEntity,{...f.movement,animation:{src,playbackTime:f.playbackTime,speed:0,loop:false,idle:false,transitionSeconds:.06,sounds:[]}}). Delete AvatarMovement on lost movement, release, reset or exit.'
+  if (name === 'avatarAction.ts') {
+    const emote = 'Use playAction("action ID","exact path",loop,upperBody) with literals. It handles triggerSceneEmote and AvatarMask.AM_UPPER_BODY. Stop with stopAction("action ID") on completion, interruption and reset. For an interrupted loop pass true as the fifth argument once on re-entry. Use release=mountHand(visual,{hand:"right",position,rotation}) from ./runtime/hand. Release on drop or cancel.'
+    if (!actionStrokes(plan)) return emote
+    return emote + ' Create lever=makeStroke(sceneDesign.strokes[actionId]) once from ./runtime/pure/stroke. Pair lever.start() with playAction. Apply position and rotation from f=lever.advance(dt) in avatar space. On f.hit release once from lever.at(lever.contact) using point(local) and velocityAt(local). Simulate f.afterContact seconds. Recover on f.done and reset with lever.reset().'
+  }
 }
 
 export function revisionReceipt(revision: string | undefined, plan: Record<string, unknown>, changedPoses: boolean) {
