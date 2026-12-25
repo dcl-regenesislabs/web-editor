@@ -500,6 +500,8 @@ describe('a playtest run as steps', () => {
       { steps: [{ action: 'stop' }, { action: 'wait' }] },
       { steps: [{ action: 'waitFor', path: 'score' }] },
       { steps: [{ action: 'waitFor', path: 'score', equals: 1, exists: true }] },
+      { steps: [{ action: 'waitFor', hud: 'Start', exists: 'false' }] },
+      { steps: [{ action: 'waitFor', hud: 'Start', changes: true }] },
       { steps: [{ action: 'walk', entity: 'Nowhere' }] },
       { steps: [{ action: 'status' }] }
     ]
@@ -509,6 +511,25 @@ describe('a playtest run as steps', () => {
     await expect(playtest({ action: 'steps', steps: [{ action: 'wait' }] }, new AbortController().signal)).rejects.toThrow('make start the first step')
     expect(mock.command).not.toHaveBeenCalled()
     expect(mock.probe).not.toHaveBeenCalled()
+  })
+
+  it('catches a dead start button even when the clock updates after a press', async () => {
+    vi.useFakeTimers()
+    const original = mock.snapshot.getMockImplementation()!
+    onTestFinished(() => { mock.snapshot.mockImplementation(original) })
+    mock.game = kitchen(null, 0)
+    let hint = 'Press E to start'
+    let tick = 0
+    mock.snapshot.mockImplementation(async () => ({
+      '512': { UiText: { value: hint } }, '513': { UiText: { value: String(++tick) } }
+    }))
+    const press = () => run({ steps: [
+      { action: 'input', keys: ['E'], waitFor: 'Press E to start' },
+      { action: 'waitFor', hud: 'Press E to start', exists: false, timeoutMs: 500 }
+    ] })
+    expect(await press()).toMatchObject({ ok: false, failedStep: 2, error: expect.stringContaining('Press E to start') })
+    document.querySelector('canvas')!.addEventListener('keydown', () => { hint = 'Round 1' }, { once: true })
+    expect(await press()).toMatchObject({ ok: true })
   })
 
   it('allows a complete uppercase kit label but never broadens partial HUD matches', async () => {

@@ -213,12 +213,12 @@ function hudTexts(snapshot: Record<string, Record<string, unknown>>): string[] {
 }
 
 // a press that must land inside a short window (a bite, a prompt): it waits for the text itself
-async function untilText(text: string, signal: AbortSignal, ms = WAIT_FOR_TEXT_MS, kitLabel = false): Promise<void> {
+async function untilText(text: string, signal: AbortSignal, ms = WAIT_FOR_TEXT_MS, { kitLabel = false, exists = true } = {}): Promise<void> {
   const until = Date.now() + ms
   // DclButton draws its whole label in capitals: only a complete label matches that way, never part of one
   const drawn = kitLabel ? text.toUpperCase() : text
-  while (!hudTexts(await cmd.crdtSnapshot()).some((value) => value.includes(text) || value === drawn)) {
-    if (Date.now() > until) throw new Error(`"${text}" did not appear on the HUD within ${ms / 1000} s.`)
+  while (hudTexts(await cmd.crdtSnapshot()).some((value) => value.includes(text) || value === drawn) !== exists) {
+    if (Date.now() >= until) throw new Error(`"${text}" did not ${exists ? 'appear on' : 'disappear from'} the HUD within ${ms / 1000} s.`)
     await wait(30, signal)
   }
 }
@@ -528,13 +528,16 @@ function waitForStep(raw: Record<string, unknown>, observe: boolean, signal: Abo
   if (hud !== undefined) {
     if (typeof hud !== 'string' || hud.trim() === '') throw new Error('waitFor hud is the HUD text to wait for.')
     if (path !== undefined) throw new Error('waitFor takes hud or path, not both.')
+    const { exists = true } = raw
+    if (typeof exists !== 'boolean' || raw.changes !== undefined || raw.equals !== undefined)
+      throw new Error('waitFor hud accepts only exists: true or false as its condition.')
     return {
       action: 'waitFor', observe,
       run: async (steps) => {
         needPlay()
         const started = Date.now()
-        await untilText(hud, signal, Math.min(timeout, steps.deadline - started), true)
-        return { hud, waitedMs: Date.now() - started }
+        await untilText(hud, signal, Math.min(timeout, steps.deadline - started), { kitLabel: true, exists })
+        return { hud, exists, waitedMs: Date.now() - started }
       }
     }
   }
