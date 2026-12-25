@@ -1,11 +1,15 @@
 import { expect, it, vi } from 'vitest'
 import {
-  AvatarLocomotionSettings, AvatarMovement, AvatarMovementInfo, engine, InputAction, inputSystem, PointerEventType,
-  Raycast, RaycastResult, Transform
+  AvatarLocomotionSettings, AvatarMovement, AvatarMovementInfo, engine, InputAction, InputModifier, inputSystem,
+  Physics, PointerEventType, Raycast, RaycastResult, Transform
 } from '@dcl/sdk/ecs'
 import { createAvatarGravity } from '../../runtime-modules/avatarGravity'
 import { punch } from '../../runtime-modules/juice'
+import { startShove } from '../../runtime-modules/shove'
 
+type ShoveHit = { attacker: string; x: number; z: number }
+const listeners = vi.hoisted(() => new Map<string, (hit: ShoveHit) => void>())
+vi.mock('../../runtime-modules/game', () => ({ game: { onBroadcast: listeners.set.bind(listeners) } }))
 vi.mock('@dcl/sdk/network', () => ({ isServer: () => false }))
 vi.mock('../../runtime-modules/award', () => ({}))
 vi.mock('~system/RestrictedActions', () => ({}))
@@ -20,6 +24,23 @@ it('keeps the next movement tick when an effect ends', async () => {
   expect(move).toHaveBeenCalledOnce()
   engine.removeSystem(move)
   engine.removeEntity(prop)
+})
+
+it('restores travel without dropping a movement tick when a shove wears off', async () => {
+  const impulse = vi.spyOn(Physics, 'applyImpulseToPlayer').mockImplementation(() => {})
+  startShove({ stunSeconds: 0.1 })
+  const move = vi.fn()
+  try {
+    listeners.get('kit.shoved')?.({ attacker: 'opponent', x: 0, z: 1 })
+    expect(InputModifier.get(engine.PlayerEntity).mode?.standard?.disableWalk).toBe(true)
+    engine.addSystem(move)
+    await engine.update(0.12)
+    expect(InputModifier.has(engine.PlayerEntity)).toBe(false)
+    expect(move).toHaveBeenCalledOnce()
+  } finally {
+    engine.removeSystem(move)
+    impulse.mockRestore()
+  }
 })
 
 it('uses the selected gravity when walking off a ledge and releases control on landing or boarding', () => {

@@ -47,12 +47,10 @@ interface LandedMessage { attacker: string; victim: string; x: number; y: number
 let started = false
 let stun: { left: number; release: () => void } | null = null
 
-// module-level: the editor's engine stops a scene that registers a system it created inside a frame
 function recover(dt: number): void {
   if (stun === null) return
   stun.left -= dt
   if (stun.left > 0) return
-  engine.removeSystem(recover)
   stun.release()
   stun = null
 }
@@ -71,6 +69,8 @@ export function startShove(opts: ShoveOptions = {}): void {
     startServer()
     return
   }
+  // Removing a system during the SDK's update skips the next one.
+  if (options.stunSeconds > 0) engine.addSystem(recover)
   game.onBroadcast<ShovedMessage>(SHOVED, (message) => beShoved(message))
   game.onBroadcast<LandedMessage>(LANDED, (message) => {
     const at = Vector3.create(Number(message.x), Number(message.y), Number(message.z))
@@ -120,7 +120,6 @@ function beShoved(message: ShovedMessage): void {
   Physics.applyImpulseToPlayer(Vector3.create(direction.x, options.lift, direction.z), options.force)
   if (options.stunSeconds > 0 && stun === null) {
     stun = { left: options.stunSeconds, release: lockTravel() }
-    engine.addSystem(recover)
   }
   for (const fn of shovedListeners) fn(message.attacker)
 }
