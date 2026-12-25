@@ -26,6 +26,10 @@ export function gameViewIn(snapshot: Snapshot): HeldView[] {
   for (const { entity, name } of GAME_VIEW) {
     const value = snapshot[entity]?.[name]
     if (value === undefined || value === null) continue
+    // Restoring Bevy's empty camera after unfreeze can erase the game's first camera.
+    if (name === 'MainCamera') {
+      if (typeof value !== 'object' || !('virtualCameraEntity' in value) || value.virtualCameraEntity == null) continue
+    }
     held.push({ entity, name, json: JSON.stringify(value) })
   }
   return held
