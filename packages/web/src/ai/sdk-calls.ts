@@ -58,10 +58,11 @@ export function sdkCallErrors(files: ReadonlyMap<string, Uint8Array>, written: u
     const api = math.get(sdkImport(checker, fn.expression, '@dcl/sdk/math') ?? '')
     if (!api || fn.name.text in api) return
     const exact = Object.keys(api).find(k => k.toLowerCase() === fn.name.text.toLowerCase())
-    if (!exact) return
     const file = call.getSourceFile()
     const { line } = file.getLineAndCharacterOfPosition(fn.name.getStart())
-    errors.push(file.fileName + ':' + (line + 1) + ' use ' + fn.expression.text + '.' + exact + ' instead of ' + fn.getText())
+    const issue = exact ? 'use ' + fn.expression.text + '.' + exact + ' instead of ' + fn.getText()
+      : fn.getText() + ' is unavailable in @dcl/sdk/math.'
+    errors.push(file.fileName + ':' + (line + 1) + ' ' + issue)
   }
   function visit(node: ts.Node): void {
     if (errors.length >= 8) return

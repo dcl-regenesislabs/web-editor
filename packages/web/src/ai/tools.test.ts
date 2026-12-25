@@ -33,12 +33,14 @@ describe('assistant browser tools', () => {
     const check = async (name: string) => {
       files.set(file, encoder.encode(`import { Quaternion as Q } from '@dcl/sdk/math'
 function follow() { if (moving) Q.${name}(start, end, t) }
-function local(Q) { Q.Slerp() }
+function local(Q) { Q.Slerp(); Q.inverse(rotation) }
+Q.optionalExtension?.()
 const note = "Q.Slerp(start, end, t)"`))
       return JSON.parse(await run('build', { reviewMotion: true, written: [file] })).sdkErrors
     }
     expect(await check('Slerp')).toEqual([expect.stringContaining('Follow.ts:2')])
     expect(await check('Slerp')).toEqual([expect.stringContaining('Q.slerp')])
+    expect(await check('inverse')).toEqual([expect.stringContaining('Q.inverse')])
     expect(await check('slerp')).toBeUndefined()
     expect(JSON.parse(await run('build', { reviewMotion: true, written: [] })).sdkErrors).toBeUndefined()
   })

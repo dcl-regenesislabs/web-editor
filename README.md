@@ -584,7 +584,7 @@ contacts and feedback cues. Edits reuse resolved clips for unchanged action
 IDs. A new clip action requires a full plan with `avatarMotions`.
 Static checks look for playback, permissions and cleanup, including the clip
 assigned to the player and release of `AvatarMovement`. The assistant also
-checks edited scripts for incorrectly capitalized SDK math calls and reads
+checks edited scripts for missing or miscapitalized SDK math methods and reads
 of `.name` on SDK `Name` records. Use `namedEntity(label)` from
 `./runtime/sceneNames` for a unique placed object or read the record’s
 `.value`. These checks cannot verify that a controller runs or that
@@ -596,7 +596,8 @@ shortcut estimates guide the design. With ready jobs the editor fits
 the land before dispatch for new games. Set `footprint.fit` explicitly
 to request growth or keep existing land. Fitting preserves the base and every
 existing parcel. Planning alone does not change the land.
-Rules and HUD share action names and values. A `runtime:` binding shares the named
+Script writers share the same design and action names. Controller instructions
+travel with the relevant runtime files. A `runtime:` binding shares the named
 helper with script writers. Balance races also receive `pure/roundTrade` for round-local
 inventory, sales and upgrades.
 
