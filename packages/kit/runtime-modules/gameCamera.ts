@@ -22,17 +22,6 @@ function retireCameras(dt: number) {
   if (!retiring.size) engine.removeSystem(retireCameras)
 }
 
-/** SDK angles in degrees. Positive pitch looks down. Aim from position along forward. */
-export function shoulderView(
-  feet: Vector3, yaw: number, pitch = 0,
-  { side = 1.1, up = 0.95, back = 2.8, height = 1.45 } = {}
-) {
-  const rotation = Quaternion.fromEulerDegrees(pitch, yaw, 0)
-  const offset = Vector3.rotate(Vector3.create(side, up, -back), rotation)
-  const position = Vector3.create(feet.x + offset.x, feet.y + height + offset.y, feet.z + offset.z)
-  return { position, rotation, forward: Vector3.rotate(Vector3.Forward(), rotation) }
-}
-
 /** One per local view. The engine blends on acquisition, not on subsequent pose updates. */
 export function createGameCamera(transitionSeconds = 0.4) {
   let camera: Entity | undefined
@@ -57,15 +46,18 @@ export function createGameCamera(transitionSeconds = 0.4) {
     if (current === undefined) MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: camera })
   }
 
-  /** Follow the avatar each tick. Use pointAt(metres) for a sight on the same ray as the shot. */
+  /** SDK angles in degrees, positive pitch down. Aim from position along forward. */
   function aimOverShoulder(yaw: number, pitch = 0, side: 'left' | 'right' = 'right') {
     const feet = localPlayerPosition()
     if (!feet) return
-    const view = shoulderView(feet, yaw, pitch, { side: side === 'left' ? -1.1 : 1.1 })
-    set(view)
+    const rotation = Quaternion.fromEulerDegrees(pitch, yaw, 0)
+    const offset = Vector3.rotate(Vector3.create(side === 'left' ? -1.1 : 1.1, .95, -2.8), rotation)
+    const position = Vector3.create(feet.x + offset.x, feet.y + 1.45 + offset.y, feet.z + offset.z)
+    const forward = Vector3.rotate(Vector3.Forward(), rotation)
+    set({ position, rotation })
     return {
-      ...view,
-      pointAt: (distance: number) => Vector3.add(view.position, Vector3.scale(view.forward, distance))
+      position, rotation, forward,
+      pointAt: (distance: number) => Vector3.add(position, Vector3.scale(forward, distance))
     }
   }
 

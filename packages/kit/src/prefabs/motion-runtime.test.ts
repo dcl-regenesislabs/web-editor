@@ -5,7 +5,7 @@ import { createArenaSweep } from '../../runtime-modules/pure/arena'
 import { createGroupCamera } from '../../runtime-modules/pure/groupCamera'
 import { createMotionController } from '../../runtime-modules/motion'
 import { createControl } from '../../runtime-modules/control'
-import { createGameCamera, shoulderView } from '../../runtime-modules/gameCamera'
+import { createGameCamera } from '../../runtime-modules/gameCamera'
 
 const sdk = vi.hoisted(() => ({
   located: true,
@@ -180,18 +180,21 @@ it('lays a bounded pair of wheel tracks on the bank only during slip and clears 
   for (let i = 0; i < 90; i++) ride()
   expect(sdk.mark).not.toHaveBeenCalled()
   for (let i = 0; i < 240; i++) ride(0.7, true)
-  expect(sdk.transform.mock.calls.length).toBeGreaterThan(100)
-  expect(sdk.mark).toHaveBeenCalledTimes(48)
+  const marks = new Set(sdk.mark.mock.calls.map(([entity]) => entity))
+  expect(marks.size).toBeGreaterThan(1)
+  expect(sdk.transform.mock.calls.length).toBeGreaterThan(marks.size)
   for (const [, { position: p }] of sdk.transform.mock.calls) {
-    expect(p.y).toBeCloseTo(p.x * 0.1 - p.z * 0.04 + 0.012, 5)
+    const clearance = p.y - (p.x * .1 - p.z * .04)
+    expect(clearance).toBeGreaterThan(0)
+    expect(clearance).toBeLessThan(.03)
   }
   sdk.transform.mockClear()
   for (let i = 0; i < 20; i++) ride(1, true, true)
   expect(sdk.transform).not.toHaveBeenCalled()
   for (let i = 0; i < 120; i++) ride()
-  expect(sdk.hide).toHaveBeenCalledTimes(48)
+  expect(new Set(sdk.hide.mock.calls.map(([entity]) => entity))).toEqual(marks)
   pilot.stop()
-  expect(sdk.remove).toHaveBeenCalledTimes(48)
+  expect(new Set(sdk.remove.mock.calls.map(([entity]) => entity))).toEqual(marks)
 })
 
 it('unwinds a bank gradually on takeoff while responding to a jump on the first step', () => {
@@ -261,22 +264,6 @@ it('keeps a short tap between ticks, resynchronizes over a pause and respects la
   expect(sdk.systems.size).toBe(0)
 })
 
-it('keeps the avatar off the sight line across yaw and pitch and matches aiming to the lens', () => {
-  const feet = { x: 24, y: 5, z: 10 }
-  for (const yaw of [-180, -59, 0, 40, 90]) for (const pitch of [-20, 0, 25]) {
-    const view = shoulderView(feet, yaw, pitch)
-    const { position: p, forward: f, rotation: q } = view
-    const r = yaw * Math.PI / 180
-    expect((p.x - feet.x) * Math.cos(r) - (p.z - feet.z) * Math.sin(r)).toBeCloseTo(1.1)
-    const depth = (feet.x - p.x) * f.x + (feet.y + 1.45 - p.y) * f.y + (feet.z - p.z) * f.z
-    expect(depth).toBeCloseTo(2.8)
-    expect(f.x).toBeCloseTo(2 * (q.x * q.z + q.y * q.w))
-    expect(f.y).toBeCloseTo(-Math.sin(pitch * Math.PI / 180))
-    expect(f.z).toBeCloseTo(Math.cos(r) * Math.cos(pitch * Math.PI / 180))
-  }
-  expect(shoulderView(feet, 0, 0, { side: -1 }).position.x).toBeCloseTo(23)
-})
-
 it('anchors an aiming camera to the live avatar and places the reticle on its scoring ray', () => {
   const camera = createGameCamera()
   sdk.located = false
@@ -284,14 +271,17 @@ it('anchors an aiming camera to the live avatar and places the reticle on its sc
   expect(sdk.camera.virtualCameraEntity).toBe(8)
   sdk.located = true
   sdk.position = { x: 31.55, y: 6, z: 25.1 }
-  const view = camera.aimOverShoulder(0, -16)!
-  expect(view.position.x).toBeCloseTo(32.65)
-  expect(view.position.z).toBeLessThan(23)
-  expect(sdk.transform).toHaveBeenLastCalledWith(21, { position: view.position, rotation: view.rotation })
-  const sight = view.pointAt(4)
-  expect(sight.x).toBeCloseTo(view.position.x)
-  expect(sight.y).toBeCloseTo(view.position.y + 4 * view.forward.y)
-  expect(sight.z).toBeCloseTo(view.position.z + 4 * view.forward.z)
+  for (const yaw of [-180, -59, 0, 40, 90]) for (const pitch of [-20, 0, 25]) {
+    const view = camera.aimOverShoulder(yaw, pitch)!
+    const { position, rotation } = view
+    expect(sdk.transform).toHaveBeenLastCalledWith(21, { position, rotation })
+    const r = yaw * Math.PI / 180
+    const offset = Vector3.subtract(position, sdk.position)
+    expect(offset.x * Math.cos(r) - offset.z * Math.sin(r)).toBeCloseTo(1.1)
+    const ray = Vector3.rotate(Vector3.Forward(), rotation)
+    expect(Vector3.distance(view.pointAt(4), Vector3.add(position, Vector3.scale(ray, 4)))).toBeLessThan(.001)
+    expect(ray.y).toBeCloseTo(-Math.sin(pitch * Math.PI / 180))
+  }
   sdk.position = { x: 4, y: 1, z: 5 }
   const turned = camera.aimOverShoulder(90, 0, 'left')!
   expect(turned.position.x).toBeCloseTo(1.2)

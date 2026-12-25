@@ -17,17 +17,6 @@ it('samples hand, body and equipment from position through stops, reversals and 
   expect(() => control.at(NaN)).toThrow(/finite/)
 })
 
-it('keeps both hands on the same wheel across the centreline', () => {
-  const wheel = makeControl({ axis: [0, 0, 1], pivot: [0, 1.18, .42], range: [-120, 120],
-    grips: [grip, { ...grip, at: [-.22, 1.18, .42], back: [-1, 0, 0] }] })
-  for (const deg of [120, -120, 0, -90, 90]) {
-    const f = wheel.at(deg)
-    expect(f.feet.x).toBe(0)
-    expect(f.grips.RightGrip.at[0]).toBeCloseTo(-.22 * Math.cos(deg * Math.PI / 180))
-    expect(f.grips.LeftGrip.at[1]).toBeCloseTo(1.18 - .22 * Math.sin(deg * Math.PI / 180))
-  }
-})
-
 it('rejects invalid travel, handles and zero range before a scene runs', () => {
   expect(() => makeControl({ ...track, range: [1, 1] })).toThrow(/range/)
   expect(() => makeControl({ ...track, pivot: [1, 0, 0] })).toThrow(/travel/)

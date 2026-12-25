@@ -65,7 +65,7 @@ describe('vendoring the script runtime in the hosted editor', () => {
     const replacement = Uint8Array.of(1, 2, 3)
     files.set(glow, replacement)
     expect((await ensureScriptRuntime()).vendored).toEqual([])
-    expect(files.get(glow)).toBe(replacement)
+    expect(files.get(glow)).toEqual(replacement)
   })
 
   it('copies a module a script imports, and its icons, through the project store the shell provides', async () => {

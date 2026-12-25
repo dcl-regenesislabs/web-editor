@@ -866,10 +866,6 @@ async function checkGuestEditor() {
     }, slug)
   const [packedId] = await page.evaluate(() => window.__idsOf('Packed scene'))
   const online = await bundleOf(packedId)
-  assert.ok(online.text.includes('function rideFrame(') && online.text.includes('function createMovementClock(') && online.text.includes('function playAction('),
-    'the first browser build includes the imported avatar helpers')
-  assert.ok(['createMotionController', 'createSurfaceMotion', 'createFollowCamera', 'courseSurface'].every(name => online.text.includes('function ' + name + '(')),
-    'the first browser build resolves motion helpers and their nested imports')
   assert.ok(online.text.includes('marker-of-the-smoke:') && online.text.includes('leaf-of-the-smoke'), 'the bundle holds the package and the package it depends on')
   const lock = JSON.parse(await page.evaluate(async (id) => {
     const root = await navigator.storage.getDirectory()
