@@ -1,3 +1,5 @@
+import type { Entity } from '@dcl/sdk/ecs'
+import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createArenaSweep } from '../../runtime-modules/pure/arena'
 import { createGroupCamera } from '../../runtime-modules/pure/groupCamera'
@@ -14,6 +16,7 @@ const sdk = vi.hoisted(() => ({
   lens: { fov: 60 },
   next: 21,
   systems: new Set<(dt: number) => void>(),
+  getProp: vi.fn(),
   transform: vi.fn(),
   mark: vi.fn(),
   hide: vi.fn(),
@@ -25,7 +28,7 @@ vi.mock('../../runtime-modules/juice', () => ({ burst: sdk.burst }))
 vi.mock('@dcl/sdk/ecs', () => ({
   engine: { PlayerEntity: 1, CameraEntity: 2, addEntity: () => sdk.next++, removeEntity: sdk.remove,
     addSystem: (f: (dt: number) => void) => sdk.systems.add(f), removeSystem: (f: (dt: number) => void) => sdk.systems.delete(f) },
-  Transform: { getOrNull: () => sdk.located ? { position: sdk.position } : null, createOrReplace: sdk.transform, deleteFrom: sdk.hide },
+  Transform: { getMutableOrNull: sdk.getProp, getOrNull: () => sdk.located ? { position: sdk.position } : null, createOrReplace: sdk.transform, deleteFrom: sdk.hide },
   MeshRenderer: { setBox: sdk.mark },
   Material: { setPbrMaterial: vi.fn() },
   AvatarMovementInfo: { getOrNull: () => ({ ...sdk.info, previousStepTime: sdk.time }) },
@@ -43,6 +46,26 @@ beforeEach(() => {
   sdk.info = {}
   sdk.systems.clear()
   sdk.next = 21
+})
+
+it('turns a placed wheel around the hub and preserves an off-centre model through repeated reversals', () => {
+  const wheel = createControl({ axis: [0, 0, 1], range: [-90, 90], pivot: [0, 1.22, .4],
+    grips: [{ at: [.34, 1.22, .4], axis: [0, 1, 0], back: [1, 0, 0] }] })
+  const feet = Vector3.create(32, 9, 14)
+  const hub = Vector3.create(32.4, 10.22, 14)
+  const heading = Quaternion.fromEulerDegrees(0, 90, 0)
+  const prop = { position: { ...hub }, rotation: heading }
+  const rim = { position: { ...hub, z: 13.66 }, rotation: heading }
+  sdk.getProp.mockImplementation((e: number) => e === 3 ? prop : rim)
+  for (const angle of [90, -90, 0, 90, 0]) {
+    const f = wheel.sample(angle, feet, 90)
+    f.applyTo(3 as Entity)
+    f.applyTo(4 as Entity)
+    expect(Vector3.distance(prop.position, hub)).toBeLessThan(.0001)
+    expect(rim.position.y).toBeCloseTo(hub.y + Math.sign(angle) * .34)
+    expect(rim.position.z).toBeCloseTo(angle ? 14 : 13.66)
+    expect(Vector3.rotate(Vector3.Right(), prop.rotation).y).toBeCloseTo(Math.sign(angle))
+  }
 })
 
 it('drives a control from actual feet in the rotated station frame and lets go on teleport', () => {

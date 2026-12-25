@@ -205,17 +205,17 @@ the turn. The default pose tries a forward lean if the handle would
 otherwise fall out of reach. For custom body language, supply `code` such as
 `control.poses(f => ({ Spine: [9, 0, -5 * f.value] }))`.
 
-Import `createControl` from `./runtime/control`. Make the movable model a
-child of a fixed parent at the neutral stance and yaw. Leave room for the
+Import `createControl` from `./runtime/control`. Place the moving model at the
+scene root in its neutral pose. The first call to `applyTo` records the model’s
+position and orientation. A wheel centered at its hub and a part with an
+off-center origin can use the same sample. Leave room for the
 avatar collider across the full range. Disable collisions on the handle.
 
 ```ts
 const station = createControl(sceneDesign.controls.slide)
 // After each physics update, including while the handle is stationary
 const f = station.sample(displacement, neutralFeet, headingDegrees)
-const prop = Transform.getMutable(handle)
-prop.position = f.position
-prop.rotation = f.rotation
+f.applyTo(handle)
 if (f.movement) AvatarMovement.createOrReplace(engine.PlayerEntity, {
   ...f.movement,
   animation: { src: 'animations/slide_emote.glb', speed: 0, playbackTime: f.playbackTime,

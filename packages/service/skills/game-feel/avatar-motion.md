@@ -21,8 +21,9 @@ For hands that follow a variable control, even when held or reversed, replace
 Use SDK metres from the neutral feet (+X right, +Z forward). For a wheel use
 `axis:[0,0,1],pivot:[0,1.22,.41],range:[-40,40]` in degrees with two grips
 at X ±.21, Y 1.22, Z .41 and outward backs. Omit travel for fixed feet.
-Build handles at these coordinates. Clear a player-width strip along the entire
-stance path. Drive the prop and animation from the resulting position or angle.
+Place a moving prop at the scene root in its neutral pose (e.g. a wheel centered
+on its hub). Clear a player-width strip along the stance path. Use the same
+sample for `f.applyTo(prop)` and `animation.playbackTime`.
 For individual clips call `scene_request` with `{type:"buildModel", avatar:true, name:"Lookout", loop:true, code:"..."}`.
 This creates an animation for the player's existing body and wearables. No entity or model search.
 Use a separate call per clip. Save the returned path before writing playback code.

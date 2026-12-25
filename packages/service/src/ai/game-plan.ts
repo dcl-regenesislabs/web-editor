@@ -42,9 +42,10 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
   const tool = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a =>
     a.id === c.action && (a.tool === spec.into || a.tool === target || a.id === upgradedWork)))
   const equipment = tool ? '\nModel the equipment alone without a body. Match the player avatar’s contact points.' : ''
-  const moving = use.some(a => a.stroke || a.control) ? '\nAuthor the moving part separately in the SDK frame (+X right, +Z forward, origin at the feet). The controller drives it. Match neutral grips and leave clearance through the whole range.' : ''
-  const grips = use.some(a => a.control) ? '\nRead pivot and grip geometry from addons.sceneDesign.controls[actionId] using the action ID below. Keep the entire player path clear of colliders.' : ''
-  const brief = spec.brief + equipment + moving + grips + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
+  const moving = use.some(a => a.control)
+    ? '\nBuild the controlled part separately at its planned neutral placement. Read pivot and grip geometry from addons.sceneDesign.controls[actionId]. These coordinates are relative to the player’s feet (+X right, +Z forward). Subtract the model origin once. Leave the player path clear of colliders.'
+    : use.some(a => a.stroke) ? '\nAuthor the moving part separately in the SDK frame (+X right, +Z forward, origin at the feet). The controller drives it. Leave clearance for the full stroke.' : ''
+  const brief = spec.brief + equipment + moving + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
   return {
     ...spec, brief, ...(placement ? { placePrefab: placement } : {}),
     ...(clips.length ? { autoplay: false, requiredClips: [...new Set([...(spec.requiredClips ?? []), ...clips])] } : {})
