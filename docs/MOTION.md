@@ -204,8 +204,8 @@ const view = station.view(neutralFeet, headingDegrees, [leftTarget, rightTarget]
 camera.set(view)
 ```
 
-The view samples the grip path, head and shoulders. It favors angles with
-clear sight lines past the head and supplied spheres. It cannot detect
+On entry and resize, the view samples the grip path. It favors angles that
+keep the grip clear of the head, torso and supplied spheres. It cannot detect
 other geometry or guarantee a clear shot in an enclosed space. For an
 overhead view use `fitView`. Release the camera on exit.
 

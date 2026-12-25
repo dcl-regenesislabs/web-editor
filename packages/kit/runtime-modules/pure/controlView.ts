@@ -34,19 +34,20 @@ export function controlView(definition: Control, origin: Vec3, heading: number, 
   const blockers = obstacles.map(({ center, radius }) => ({ center: local(center), radius }))
   const control = makeControl(definition)
   const [lo, hi] = definition.range
-  const hands: { point: Vec3; head: Vec3 }[] = []
+  const hands: { point: Vec3; head: Vec3; chest: Vec3 }[] = []
   const body: Vec3[] = []
   const samples = definition.pivot ? Math.min(48, Math.ceil((hi - lo) / 10)) : 8
   for (let i = 0; i <= samples; i++) {
     const frame = control.at(lo + (hi - lo) * i / samples)
     const head = { x: frame.feet.x, y: 1.66, z: frame.feet.z + .08 }
+    const chest = { ...frame.feet, y: 1.32 }
     if (i === 0 || (i === samples && definition.travel)) {
       body.push({ ...head, y: 1.93 }, { ...head, y: 1.78, z: frame.feet.z - .13 })
       for (const side of [-1, 1]) body.push({ x: head.x + .23 * side, y: 1.15, z: frame.feet.z - .19 })
     }
     for (const grip of definition.grips) {
       const [x, y, z] = frame.point(grip.at)
-      hands.push({ point: { x, y, z }, head })
+      hands.push({ point: { x, y, z }, head, chest })
     }
   }
   const points = [...field, ...body, ...hands.map(h => h.point)]
@@ -56,7 +57,10 @@ export function controlView(definition: Control, origin: Vec3, heading: number, 
     for (const x of [0, .75, -.75, 1.2, -1.2, 1.6, -1.6, 2.1, -2.1]) {
       const eye = { x, y, z }
       let obstruction = 0
-      for (const { point, head } of hands) obstruction = Math.max(obstruction, .27 - clearance(eye, point, head))
+      for (const { point, head, chest } of hands) {
+        const gap = Math.min(clearance(eye, point, head), clearance(eye, point, chest))
+        obstruction = Math.max(obstruction, .27 - gap)
+      }
       for (const obstacle of blockers) {
         let overlap = 0
         for (const point of points) overlap = Math.max(overlap, obstacle.radius - clearance(eye, point, obstacle.center))

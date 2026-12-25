@@ -63,6 +63,24 @@ it('keeps a wide sliding grip framed as the player steps', () => {
     grips: [{ at: [.22, 1.18, .42], axis: [0, 1, 0], back: [1, 0, 0] }] }, 16 / 9)
 })
 
+it('keeps a low handle visible past the torso for either hand', () => {
+  for (const side of [-1, 1]) {
+    const x = .22 * side
+    const grip = { at: [x, 1.18, .45], axis: [0, 1, 0], back: [side, 0, 0] }
+    const rail = { axis: [1, 0, 0], range: [-.84, .84], travel: .86, grips: [grip] }
+    const field = [-1, 1].flatMap(dx => [0, 4].map(z => ({ x: feet.x + x + dx, y: feet.y + 1, z: feet.z + z })))
+    const eye = controlView(rail, feet, 0, field).position
+    const control = makeControl(rail)
+    for (const value of [0, ...rail.range]) {
+      const frame = control.at(value)
+      const [dx, y, z] = frame.point(grip.at)
+      const hand = { x: feet.x + dx, y: feet.y + y, z: feet.z + z }
+      const chest = { ...feet, x: feet.x + frame.feet.x, y: feet.y + 1.32 }
+      expect(clearance(eye, hand, chest)).toBeGreaterThan(.245)
+    }
+  }
+})
+
 it('moves the camera when scenery intersects its sight line', () => {
   const first = controlView(wheel, feet, 0, targets).position
   const point = targets[1]
