@@ -7,7 +7,7 @@
 // read() runs every frame; leave a field out (or null) and its piece is not drawn:
 //   mountCompactHud(() => ({ timer: secondsLeft, score: myScore, objective: 'Deliver the soup', status: holding }))
 // - timer: seconds, as m:ss at the top centre; under `warnBelow` seconds (default 10) it turns red;
-// - objective: one line under the timer, what to do now (short: about 30 characters fit on a phone);
+// - objective: a short goal under the timer. A separate hint can follow a newline.
 // - score: the player's score in the right column, `scoreLabel` beside it (default 'Score') and optional `scoreIcon` image;
 // - status: one short line in the left column (what you hold, lives, round 2/3), tinted by `tone`.
 // The pieces, to place yourself with addHudItem:
@@ -20,8 +20,8 @@
 //   <HudBoard title="Top scores" kind="High scores" rows={[{ rank: 1, name: 'Ana', score: '120', me: true }]} id="board" />
 //   (a compact leaderboard for a side column: 3 rows on a phone, 10 on desktop unless `most` says otherwise; the
 //   full one, in a window, is LeaderboardScreen from ./gameScreens)
-// Each has a fixed height from uiSizes('hud') (./uiComponents), so a whole compact HUD covers under 5% of a phone
-// screen. HudIconButton is for rare actions (menu, mute, language): put it in the right column or the top corners,
+// Measure wrapped objectives and status with hudLineHeight(text, width).
+// HudIconButton is for rare actions (menu, mute, language): put it in the right column or the top corners,
 // never under the right thumb, where the phone's own action buttons are. `id` becomes the uiTransform elementId of
 // the text (and `<id>-label` of a chip's label), so the editor's mobile check measures it.
 // The pieces move on their own (./uiMotion): a chip's value kicks when it changes and a whole number counts up
@@ -139,19 +139,17 @@ export function hudTimerHeight(theme: UiTheme = sceneUiTheme()): number {
   return theme.art?.hud === true ? artTimerHeight() : hudChipHeight()
 }
 
-const LINE_COUNT = 2
-
-// a line of words in a chip: a second line when it needs one, centred between even margins
 function lineLayout(theme: UiTheme, text: string, width: number) {
   const size = uiSizes('hud')
   const font = theme.art?.fonts.body
   const pad = sidePad(theme.art, 'chip', width, size.pad * 1.5)
   const room = width - 2 * pad
-  const { text: drawn, lines } = fitText(text, room - LABEL_SIDES, size.small * fontWidth(font), LINE_COUNT)
+  const maxLines = text.includes('\n') ? 4 : 2
+  const { text: drawn, lines } = fitText(text, room - LABEL_SIDES, size.small * fontWidth(font), maxLines)
   return { size: size.small, font, room, drawn, height: labelHeight(Math.max(1, lines), size.small, BODY_LINE) + size.pad }
 }
 
-/** The height a HudObjective or a HudStatus takes for this text: one line, or two when it needs them. */
+/** A HUD line wraps to two rows. An explicit line break allows up to four for a separate hint. */
 export function hudLineHeight(text: string, width: number, theme: UiTheme = sceneUiTheme()): number {
   return lineLayout(theme, text, width).height
 }

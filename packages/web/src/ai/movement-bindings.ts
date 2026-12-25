@@ -1,7 +1,7 @@
 import ts from 'typescript'
 
 // Bind names within the in-memory project only, without loading SDK declarations or running a script.
-function localSymbols(files: Map<string, ts.SourceFile>) {
+export function localSymbols(files: Map<string, ts.SourceFile>) {
   return ts.createProgram([...files.keys()], { noLib: true, types: [], moduleResolution: ts.ModuleResolutionKind.Bundler }, {
     getSourceFile: path => files.get(path),
     getDefaultLibFileName: () => '',
@@ -15,12 +15,13 @@ function localSymbols(files: Map<string, ts.SourceFile>) {
   }).getTypeChecker()
 }
 
-export function movementBindings(files: Map<string, ts.SourceFile>) {
+export function movementBindings(files: Map<string, ts.SourceFile>, symbols?: ts.TypeChecker) {
   const paths = new Set<string>()
+  const sampled = new Set<string>()
   let assigned = false
   let released = false
-  if (![...files.values()].some(file => file.text.includes('AvatarMovement'))) return { paths, assigned, released }
-  const checker = localSymbols(files)
+  if (![...files.values()].some(file => file.text.includes('AvatarMovement'))) return { paths, sampled, assigned, released }
+  const checker = symbols ?? localSymbols(files)
   const writes = new Map<ts.Symbol, ts.Expression[]>()
   const calls: ts.CallExpression[] = []
   const mutations: ts.BinaryExpression[] = []
@@ -103,10 +104,27 @@ export function movementBindings(files: Map<string, ts.SourceFile>) {
     return fields
   }
 
+  function strings(expression: ts.Expression) {
+    return values(expression).filter(ts.isStringLiteralLike).map(value => value.text)
+  }
+
   function animation(expression: ts.Expression) {
-    for (const src of field(expression, 'src')) {
-      assigned = true
-      for (const value of values(src)) if (ts.isStringLiteralLike(value)) paths.add(value.text)
+    for (const clip of values(expression)) {
+      const seek = field(clip, 'playbackTime').flatMap(t => values(t)).some(v =>
+        ts.isPropertyAccessExpression(v) || ts.isElementAccessExpression(v) || ts.isCallExpression(v) || ts.isBinaryExpression(v))
+      const record = (path: string) => {
+        paths.add(path)
+        if (seek) sampled.add(path)
+      }
+      for (const src of field(clip, 'src')) {
+        assigned = true
+        for (const value of values(src)) {
+          if (ts.isStringLiteralLike(value)) record(value.text)
+          if (!ts.isElementAccessExpression(value)) continue
+          const entries = strings(value.argumentExpression).flatMap(key => field(value.expression, key))
+          for (const path of entries.flatMap(strings)) record(path)
+        }
+      }
     }
   }
 
@@ -124,5 +142,5 @@ export function movementBindings(files: Map<string, ts.SourceFile>) {
   for (const { left, right } of mutations) {
     if (ts.isPropertyAccessExpression(left) && values(left.expression).some(v => mutable.has(v))) animation(right)
   }
-  return { paths, assigned, released }
+  return { paths, sampled, assigned, released }
 }

@@ -13,7 +13,7 @@
 //   { sample })), or the last view shown.
 //   <ResultsScreen id ...the same view /> is the window itself, to place with mountWindow (./uiWindow).
 //   kicker is a small tag above the headline; headline the one big value; stats up to three tiles, a whole number
-//   counting up as the window opens; note a line under the title; actions up to three (the last is the primary).
+//   animating when it changes while open; note a line under the title; actions up to three (the last is the primary).
 //
 // A reward the player has just earned:
 //   showReward({ amount: 50, label: 'Coins', icon: 'assets/images/coin.png', title: 'Daily reward', onClaim })
@@ -46,7 +46,6 @@ import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
-import { leastText } from './dclText'
 import { fitLabel } from './pure/textFit'
 import { DclModal, DclTag, DclText, dclKitPalette, dclTextWidth, dclModalSize, dclTagSize, type DclAction, type DclModalProps, type DclModalSize } from './dclKit'
 import { RankMedal } from './hudArt'
@@ -55,7 +54,7 @@ import { titleInk } from './styleFace'
 import { sceneUiShape } from './uiTheme'
 import { mountWindow } from './uiWindow'
 import { addHudItem } from './hudLayout'
-import { countedValue, changedFor, motionNow, shownFor } from './uiMotion'
+import { countedValue, changedFor, motionNow, resetCount, shownFor } from './uiMotion'
 import { SLAM, countUp, kickScale, slam } from './pure/uiMotion'
 import { GAME_SCREEN_SIZES, MAX_STATS, boardRows, countdownStep, dialogLine, resultsContentHeight, rewardContentHeight, slammedHeight, statTileHeight,
   type GameScreenSizes } from './pure/gameScreens'
@@ -118,9 +117,11 @@ export function ResultsScreen(props: ResultsView & { id: string }) {
   const { sizes, stats, kicker, gap, modal, inner } = resultsLayout(props)
   const headline = props.headline ?? ''
   const art = sceneUiShape().art
-  // the headline lands just after the window has unfolded, when its peak size still fits across the window
-  const landing = dclTextWidth(headline, sizes.headline * SLAM.from, art?.fonts.title) <= inner ? slam(shownFor(`${props.id}-headline`), 0.35) : { scale: 1, opacity: 1 }
   const headlineHeight = slammedHeight(sizes.headline)
+  const face = { font: art?.fonts.title }
+  const fitted = fitLabel(headline, sizes.headline, inner, headlineHeight, sizes.statLabel, face)
+  const landing = fitted.size === sizes.headline && dclTextWidth(headline, sizes.headline * SLAM.from, face.font) <= inner
+    ? slam(shownFor(`${props.id}-headline`), 0.35) : { scale: 1, opacity: 1 }
   const tile = stats.length === 0 ? 0 : Math.floor((inner - (stats.length - 1) * gap) / stats.length)
   return <DclModal {...modal}>
     {kicker > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-kicker-box`, width: inner, height: kicker, flexShrink: 0, justifyContent: 'center', pointerFilter: 'none' }}>
@@ -128,7 +129,7 @@ export function ResultsScreen(props: ResultsView & { id: string }) {
     </UiEntity>}
     {headline !== '' && <UiEntity uiTransform={{ elementId: `${props.id}-headline-box`, width: inner, height: headlineHeight, flexShrink: 0,
       margin: { top: kicker > 0 ? gap : 0 }, opacity: landing.opacity, pointerFilter: 'none' }}>
-      <DclText id={`${props.id}-headline`} value={headline} size={sizes.headline * landing.scale} width={inner} height={headlineHeight}
+      <DclText id={`${props.id}-headline`} value={fitted.text} size={fitted.size * landing.scale} width={inner} height={headlineHeight}
         font={art?.fonts.title} {...titleInk(art, palette.surface, palette.title)} />
     </UiEntity>}
     {stats.length > 0 && <UiEntity uiTransform={{ elementId: `${props.id}-stats`, width: inner, height: statTileHeight(sizes), flexShrink: 0, flexDirection: 'row',
@@ -144,13 +145,18 @@ export function ResultsScreen(props: ResultsView & { id: string }) {
 /** Shows a results screen while read() answers a view; returns its removal. */
 export function mountResults(read: () => ResultsView | null, options: { id?: string; sample?: ResultsView } = {}): () => void {
   const id = options.id ?? 'results'
-  let view = read()
+  let view: ResultsView | null = null
   // what the window draws when the phone check opens it with no round over
-  let shown = view ?? options.sample ?? null
+  let shown = options.sample ?? null
   const refresh = () => {
-    view = read()
+    const next = read()
+    if (next !== null && view === null) {
+      for (let i = 0; i < MAX_STATS; i++) resetCount(`${id}-stat-${i}`)
+    }
+    view = next
     if (view !== null) shown = view
   }
+  refresh()
   engine.addSystem(refresh)
   const removeWindow = mountWindow({
     open: () => view !== null,
@@ -198,7 +204,7 @@ export function RewardScreen(props: RewardView & { id: string; onDone(): void })
   // a long prize puts its name under the amount rather than lose digits
   const fitted = fitLabel(whole, sizes.amount, textWidth, icon > 0 ? icon : sizes.amount * 2.9, sizes.amount * 0.5, { font: art?.fonts.title })
   const { size } = fitted
-  const shown = fitted.text.includes('\n') ? text.replace(' ', '\n') : text
+  const shown = fitted.text.includes('\n') ? fitted.text.replace(`+${props.amount}`, `+${amount}`) : text
   return <DclModal {...modal}>
     <UiEntity uiTransform={{ elementId: `${props.id}-prize`, width: inner, height, flexShrink: 0, flexDirection: 'row', alignItems: 'center',
       justifyContent: 'center', pointerFilter: 'none' }}>

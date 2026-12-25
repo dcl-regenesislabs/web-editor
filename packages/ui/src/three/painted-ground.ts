@@ -1,13 +1,10 @@
 import * as T from 'three'
-import { seededRandom } from './model-geometry'
+import { seededRandom, type Point3 } from './model-geometry'
 import type { terrainField } from './model-terrain'
 
 type Field = ReturnType<typeof terrainField>
 
-function noise(seed: number) {
-  const random = seededRandom(seed)
-  const values = Float32Array.from({ length: 256 * 256 }, () => 2 * random() - 1)
-  const at = (x: number, z: number) => values[(z & 255) * 256 + (x & 255)]
+function smooth(at: (x: number, z: number) => number) {
   return (x: number, z: number) => {
     const i = Math.floor(x), j = Math.floor(z)
     const u = x - i, v = z - j
@@ -15,11 +12,40 @@ function noise(seed: number) {
   }
 }
 
+function noise(seed: number) {
+  const random = seededRandom(seed)
+  const values = Float32Array.from({ length: 256 * 256 }, () => 2 * random() - 1)
+  return smooth((x, z) => values[(z & 255) * 256 + (x & 255)])
+}
+
+function relief(field: Field, trees: Point3[]) {
+  const { nx, nz, vertex, step } = field
+  const slope = new Float32Array((nx + 1) * (nz + 1))
+  const shade = new Float32Array(slope.length)
+  const height = (i: number, j: number) => vertex(Math.min(nx, Math.max(0, i)), Math.min(nz, Math.max(0, j))).h
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+    const k = j * (nx + 1) + i
+    const l = height(i - 1, j), r = height(i + 1, j), b = height(i, j - 1), f = height(i, j + 1)
+    slope[k] = Math.hypot(l - r, b - f) / (2 * step)
+    const hollow = (l + r + b + f - 4 * height(i, j)) / step
+    shade[k] = T.MathUtils.clamp(hollow * 0.24, -0.12, 0.24)
+    for (const [x, , z] of trees) {
+      const d2 = (i * step - x) ** 2 + (j * step - z) ** 2
+      if (d2 < 12) shade[k] += 0.34 * (1 - d2 / 12) ** 2
+    }
+  }
+  const sample = (grid: Float32Array) => smooth((x, z) => grid[z * (nx + 1) + x])
+  return { slope: sample(slope), shade: sample(shade) }
+}
+
 const size = (metres: number) => Math.min(1024, T.MathUtils.ceilPowerOfTwo(metres * 16))
 const rgb = (hex: string) => [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16))
 
-export function paintGround(field: Field, seed: number, ground: string, path: string, wear: number) {
-  const { W, D, pathAt } = field
+export function paintGround(field: Field, seed: number, colors: { ground: string; path: string; rock?: string }, wear: number, trees: Point3[]) {
+  const { W, D, pathAt, step } = field
+  const { slope, shade } = relief(field, trees)
+  const { ground, path, rock } = colors
+  const stone = rgb(rock ?? ground)
   const w = size(W), h = size(D)
   const canvas = new OffscreenCanvas(w, h)
   const ctx = canvas.getContext('2d')
@@ -36,9 +62,15 @@ export function paintGround(field: Field, seed: number, ground: string, path: st
       const edge = pathAt(x, z) + wear * (0.38 * patch + 0.27 * brush + 0.16 * fleck)
       const mix = T.MathUtils.smoothstep(edge, -0.27, 0.27)
       const verge = Math.max(0, 1 - Math.abs(edge) / 0.95)
-      const tone = 1 + wear * (0.16 * patch + 0.085 * brush + 0.045 * fleck - 0.15 * verge)
+      const grade = slope(x / step, z / step)
+      const exposure = wear * T.MathUtils.smoothstep(grade * (1 + patch * 0.45 + brush * 0.32), 0.16, 0.92)
+      const depth = shade(x / step, z / step) * (1 + 0.35 * brush)
+      const tone = 1 + wear * (0.16 * patch + 0.085 * brush + 0.045 * fleck - 0.15 * verge - depth * (1 - mix))
       const offset = (j * w + i) * 4
-      for (let c = 0; c < 3; c++) image.data[offset + c] = (soil[c] + (trail[c] - soil[c]) * mix) * tone
+      for (let c = 0; c < 3; c++) {
+        const base = soil[c] + (stone[c] - soil[c]) * exposure
+        image.data[offset + c] = (base + (trail[c] - base) * mix) * tone
+      }
       image.data[offset + 3] = 255
     }
   }

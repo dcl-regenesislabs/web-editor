@@ -6,6 +6,10 @@ the photograph; a dark tint multiplies it and can hide detail. Their normal map
 adds relief; it does not change the silhouette. Put geometry into the visible
 outline, openings, rims and joints, and surface detail into textures.
 
+For stylized masonry, use the same `mat('#976f58', 'stone', '#d8ba96')` on
+neighbouring `box` blocks. Each block samples a different patch at one tile per
+metre. Choose a nearby accent for subtle mineral veins.
+
 A colored enamel band and a painted motif can use one material when their surface finish matches.
 Create `const paint = addons.palette(['#b34834', '#28695f'], { roughness: 0.55, metalness: 0 })`.
 Build each part with `new THREE.Mesh(paint.swatch(geometry, index), paint.material)`.
@@ -38,7 +42,9 @@ call `addons.keepUVs(geometry)` before adding it; preserve only meaningful UVs.
 This keeps wood grain following the part instead of switching direction across faces.
 `tube` and `lathe` map V (texture y) along their length and U around the circumference.
 Draw custom grain vertically. Horizontal lines wrap around a leg like rings.
-For straight boards, `grainUVs(geometry,'x',1)` follows their local x direction;
+For procedural wood, `craft.box` runs the grain along the long edge at one tile per metre.
+Use the same wood material for separate boards. Their positions vary the grain.
+For other straight boards, `grainUVs(geometry,'x',1)` follows their local x direction;
 rotate the finished mesh into position. End faces keep a noncollapsed projection;
 use a separate end-grain map when the close-up needs growth rings on a cut end.
 
@@ -80,8 +86,9 @@ slots in use would lose a gameplay cue without improving the reported count. For
 start with hidden faces and subdivisions the gameplay camera cannot resolve. Check the affected
 metric in the revised export and include repeated objects when estimating scene cost.
 
-The default browser build accepts 100,000 triangles, 16 materials, 16 custom textures,
-1024 px per side and a 20 MiB GLB. Explicit high detail accepts 400,000 triangles,
+Triangle counts are advisory. Keep the authored mesh unless the creator requests a reduction.
+The default browser build accepts 16 materials, 16 custom textures,
+1024 px per side and a 20 MiB GLB. Explicit high detail accepts
 32 materials, 24 custom textures and a 50,000,000-byte GLB.
 
 Use power-of-two textures up to 1024 px per side in both modes. Reserve larger high-detail

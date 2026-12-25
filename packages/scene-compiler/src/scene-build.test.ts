@@ -1,8 +1,21 @@
-import { expect, it, vi } from 'vitest'
-import { context } from 'esbuild-wasm'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { context, initialize, stop } from 'esbuild-wasm/lib/browser.js'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { SceneBuildSession } from './scene-build'
 import type { SdkSnapshot } from './snapshot'
+
+// The compiler worker uses a virtual POSIX filesystem, even on Windows.
+beforeAll(async () => {
+  vi.stubGlobal('self', { crypto, performance, Uint8Array, TextEncoder, TextDecoder, console })
+  const wasm = createRequire(import.meta.url).resolve('esbuild-wasm/esbuild.wasm')
+  await initialize({ wasmModule: await WebAssembly.compile(readFileSync(wasm)), worker: false })
+})
+
+afterAll(() => {
+  stop()
+  vi.unstubAllGlobals()
+})
 
 vi.mock('./composite', () => ({
   isEditorScene: (files: Map<string, Uint8Array>) => files.has('assets/scene/main.composite'),

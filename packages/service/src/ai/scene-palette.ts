@@ -26,7 +26,8 @@ export function readPalette(value: unknown): ScenePalette | undefined {
 }
 
 const facets = {
-  materials: 'Shared surface finishes and library names',
+  reference: 'A physical observation shared by the kit. Describe how real examples are built, grow or age at this scale.',
+  materials: 'Recurring finishes with exact palette hex and material name. Give tile size in metres for repeated patterns.',
   forms: 'Shape language and proportions in metres',
   lighting: 'Key direction, ambient color, weather and time',
   surfaces: 'Texture scale and detail at player distance',

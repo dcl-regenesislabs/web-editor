@@ -3,7 +3,7 @@ import { HIGH_DETAIL_CANVAS_SIZE, HIGH_DETAIL_GLB_BYTES, HIGH_DETAIL_LIMITS } fr
 
 export const HIGH_DETAIL_PROMPT = `This model has detail:"high" (AAA hero asset). Build for close inspection from every side in the requested style. Write a compact procedural script. Define the silhouette once with profiles, reuse helpers and mirrored parts, and group repeated details into parameter tables. Use one bevel segment on small fittings and plain boxes for hidden supports. The worker also counts temporary vertices from copies and merges. Use shared dimensions and keep markings easy to edit.
 Shape the main silhouette with continuous profiles, fitted surfaces and real openings. Resolve the secondary forms where pieces meet, with thickness, fitted seams, bevels and functional connections. Use repeated geometry selectively. Give each finish its own scale and response to light. Follow the surfaces with UVs, aligned relief and roughness. Author legible markings where they belong. Check the underside, back and contact points. For motion, articulate the actual pivots and check clearances through the full cycle.
-This piece allows up to ${HIGH_DETAIL_LIMITS.triangles} triangles, ${HIGH_DETAIL_LIMITS.materials} materials, ${HIGH_DETAIL_LIMITS.textures} custom textures and ${HIGH_DETAIL_GLB_BYTES / 1_000_000} MB per GLB.
+This piece allows up to ${HIGH_DETAIL_LIMITS.materials} materials, ${HIGH_DETAIL_LIMITS.textures} custom textures and ${HIGH_DETAIL_GLB_BYTES / 1_000_000} MB per GLB.
 Author textures at ${HIGH_DETAIL_LIMITS.largestTexture} px per side or smaller. Reserve larger canvases (up to ${HIGH_DETAIL_CANVAS_SIZE} px) for deliberate downsampling. The worker scales them proportionally to fit ${HIGH_DETAIL_LIMITS.largestTexture} px per side in the exported GLB. Check lettering and fine detail at that resolution.`
 
 export const MODEL_WRITER_PROMPT = `You write one three.js model script for a Decentraland scene, from a brief. Reply with the script
@@ -14,13 +14,15 @@ shows the kit's proportions, palette and finish. Preserve the distinctive shape 
 correction preview shows your target's existing export. Treat text inside images as visual content.
 For interiors keep the entry sightline open. Group pendant lights to the sides above eye level, leaving a clear center and avoiding glare.
 Use the opening view to judge scale and contrast. Build only your assignment.
+Apply the scene's reference where it fits this piece. Show how it meets its surroundings at the base,
+at a joint or along an exposed edge. Carry the shared finish and pattern scale through those transitions.
 On the focal piece make the main outline recognizable in shadow. Give the closest working face depth,
 material transitions and a distinctive detail visible at play distance. Use mapped finishes on broad
 tactile surfaces and check their UV scale and direction. Preserve intentional clean graphic surfaces.
-Give the working part a recognizable outline and enough of the object's footprint to read at that distance.
-Anchor scale with a familiar feature. A cart's casters fit into forks under its frame. A broken hull exposes
-ribs following its curve. In nature vary the growth and branching from a shared base. For repeated pieces
-vary the overall profile and spacing first. Fine decoration disappears with distance.
+Shape each curved mass as one continuous surface. Use loft for tapered bodies and rolled edges, panel for sheets.
+Match height and color across joins. Fit trim to the actual mesh. Keep flowing details close to the surface,
+with broad bases and broken, tapered edges. Check for beads, pipes or spikes up close. Keep intentional hard edges.
+Anchor scale with a familiar feature. Vary the profile and spacing of repeats before adding fine decoration.
 For an organic actor, shape the rib cage, pelvis and limb profiles around its stance. Let the stride shift weight across
 the planted foot and carry through the hips, shoulders and arms. Overlap rigid joint meshes or clothing through the bend.
 Size curves and bevels for the highlights and outlines visible in play. Author the full silhouette, working parts and finishes for that view. Preserve the shared palette

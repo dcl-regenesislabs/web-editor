@@ -38,11 +38,12 @@ import { announceBuiltModel } from '../features/ai/built-models'
 import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET } from './code-model'
 import { modelLimits } from '../three/protocol'
 import { modelStats, optimizePlacedModel } from './optimize-model'
-import { generatedModelPath } from './generated-model-path'
+import { earlierCopies, refreshDesignModels } from './model-targets'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
 import { fitModelHeight, fitNewDisplay, hasPlacementScale, modelCollisions, replacementPose, staleAnimator, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
 import { ignoreModelScripts, modelSource } from './model-source'
+import { clearModelBinding, modelBinding } from './model-design'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
@@ -559,19 +560,6 @@ function checkModelTarget(request: Record<string, unknown>): void {
   }
 }
 
-// The other entities on the file an earlier build of this model put on `into`: its copies, which follow a rebuild.
-// Those with into's collisions then follow a change of them too.
-function earlierCopies(into: string | undefined, slug: string, rel: string, collisions: unknown): Array<{ id: string; sameCollisions: boolean }> {
-  const previous = into === undefined ? undefined : state.snapshot[into]?.GltfContainer
-  if (!object(previous) || typeof previous.src !== 'string' || generatedModelPath(previous.src)?.slug !== slug) return []
-  const masks = (gltf: Record<string, unknown>): string => `${gltf.visibleMeshesCollisionMask}/${gltf.invisibleMeshesCollisionMask}`
-  const baseline = provenanceBaseline()
-  const copies = Object.entries(state.snapshot).flatMap(([id, { GltfContainer: gltf }]) => id !== into && !isReservedEntity(id) &&
-    !isRuntimeEntity(id, baseline) && object(gltf) && gltf.src === previous.src ? [{ id, sameCollisions: masks(gltf) === masks(previous) }] : [])
-  // the same file again changes only the collisions of the copies that share into's
-  return previous.src !== rel ? copies : copies.filter((copy) => copy.sameCollisions && collisions !== undefined)
-}
-
 // The entities the model builds in flight will place their files on. The service tells targets apart only by the text
 // it was given, so a name and an id of one entity reach here as two: a second build that would place a different
 // file on one of them at the same time is refused here instead.
@@ -622,6 +610,10 @@ async function placeOn(id: string, rel: string, collision: Record<string, number
   return replacingPrimitive
 }
 
+export function refreshPlacedModels(files: ReadonlyMap<string, Uint8Array>, signal: AbortSignal, edited: boolean) {
+  return refreshDesignModels(files, signal, edited, request => buildModel(request, signal, undefined, false))
+}
+
 export async function buildModel(request: Record<string, unknown>, signal: AbortSignal, settings?: SceneSettingsEditor, withPreview = true): Promise<Record<string, unknown>> {
   if (typeof request.into === 'string' && !request.position && !request.scale && !request.rotation && !request.reviewOf) {
     const surface = stationSurface(state.snapshot, entity(request.into))
@@ -649,15 +641,14 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     : target === undefined ? '' : entityName(state.snapshot, target) ?? String(request.into)
   const slug = modelSlug(name)
   if (slug === '' || slug.length > 60) throw new Error('buildModel needs name (or into): 1–60 letters or digits.')
-  const { code, script } = await modelSource(request)
+  const { code, script, sceneDesign } = await modelSource(request)
   const scriptPath = script ?? `models/src/${slug}.js`
   const detail = request.detail
   if (detail !== undefined && detail !== 'high') throw new Error('buildModel detail must be "high" or omitted.')
   const buildStarted = performance.now()
-  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail)
-  const { bytes, info, sourceTextures, reducedFrom } = await prepareModelExport(raw, detail, signal)
+  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces, designInputs } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail, sceneDesign)
+  const { bytes, info, sourceTextures } = await prepareModelExport(raw, detail, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
-  if (reducedFrom) notes.push(`Reduced the mesh from ${reducedFrom} to ${info.triangles} triangles. The source script is unchanged.`)
   if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')
   checkExport(info.clipDetails ?? [], warnings)
   // the only files a built model may point at are the shared materials written beside it
@@ -687,11 +678,18 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const { saveMs, mapMs, placeStarted, mapped } = await saveModelFiles({
     rel, bytes, sourceTextures, scriptPath, source: request.script === undefined ? source : undefined, images: info.sharedImages, allowed
   })
+  if (sceneDesign) {
+    const binding = await modelBinding(rel, name, scriptPath, sourceHash, detail, sceneDesign, designInputs)
+    await dataLayerSaveFileBytes(binding.path, binding.bytes)
+  } else {
+    // A different script can produce identical bytes and reuse the bound path.
+    await clearModelBinding(rel)
+  }
   if (!mapped) {
     warnings.push('The model or its shared textures will appear after the next scene build.')
   }
   // before the scene is read: a running game's entities are not the ones the model goes on
-  await takeScene(signal)
+  await needEditMode(signal)
   const into = request.into === undefined ? undefined : entity(request.into)
   const collisions = request.collisions ?? (atmosphere ? 'none' : undefined)
   const earlier = earlierCopies(into, slug, rel, collisions)
@@ -710,8 +708,11 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
     signal.throwIfAborted()
   }
   const displayScale = display?.scale?.x
-  // a build takes seconds to minutes: placed after Play started, the model would be runtime-only and gone on Stop
-  if (!state.frozen) throw new Error(`Play started while ${name} was building. Its files are saved; stop Play, then build it again from its script.`)
+  await needEditMode(signal)
+  if (object(request.reviewOf)) {
+    const current = state.snapshot[entity(request.into)]?.GltfContainer
+    if (!object(current) || current.src !== request.reviewOf.model) throw Error('Model changed during review. Inspect it again.')
+  }
   const placed = await placeGltf({ ...request, collisions, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds)
   const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, collisions, held, info.bounds)
   if (info.animations?.length && request.autoplay !== false) {

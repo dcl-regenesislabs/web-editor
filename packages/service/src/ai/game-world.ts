@@ -1,6 +1,6 @@
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
-import { DEFAULT_SEA_LEVEL, districtSpec, DISTRICT_WEATHER, LAND_EDGES, LANDMARK_SHAPES, SEA_CLEARANCE } from '../../../contract/src/district.ts'
+import { DEFAULT_SEA_LEVEL, districtSpec, DISTRICT_WEATHER, LAND_EDGES, LANDMARK_SHAPES, SEA_CLEARANCE, SKYLINES } from '../../../contract/src/district.ts'
 import type { RecordedDesign } from './game-plan.ts'
 import type { BrowserCall } from './types.ts'
 
@@ -34,6 +34,9 @@ export const GAME_WORLD = Type.Union([
     relief: Type.Optional(Type.Number({ minimum: 0, maximum: 4 })),
     wear: Type.Optional(Type.Number({ minimum: 0, maximum: 1, description: 'Painted ground variation and worn trail edges. Default 0.8, use 0 for clean graphic surfaces.' })),
     rim: Type.Optional(Type.Number({ minimum: 0, maximum: 14 })),
+    skyline: Type.Optional(Type.Union(SKYLINES.map(v => Type.Literal(v)), {
+      description: 'Distant silhouettes beyond play. Sea defaults to coast. Use none for a clear horizon. Open exits and drops always stay clear.'
+    })),
     edge: Type.Optional(Type.Union(LAND_EDGES.map(v => Type.Literal(v)), {
       description: `Sea puts water at y=${DEFAULT_SEA_LEVEL} m. Set every area height to at least ${DEFAULT_SEA_LEVEL + SEA_CLEARANCE} m and place models relative to their area. Use open only for intentional exits onto surrounding land. For flat edges with a play boundary set rim to 0 and omit edge.`
     })),
@@ -68,6 +71,7 @@ export function gameWorld(plan: Record<string, unknown>, design: RecordedDesign,
   }
   if (!object(world)) return
   const { seed, canopy, weather, weatherColor, weatherIntensity, spawn, face, paths, features, winding, edge, ...custom } = world
+  if (edge === 'sea' && custom.skyline === undefined) custom.skyline = 'coast'
   const trees = sites.filter(m => m.site === 'trees').length
   const count = canopy ?? (trees ? 16 : 0)
   if (building && typeof count === 'number' && ((count > 0 && !trees) || count < trees))

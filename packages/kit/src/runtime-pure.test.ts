@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { makeCourse } from '../runtime-modules/pure/course'
 import { createRng, rngRange, rngInt, rngPick } from '../runtime-modules/pure/rng'
 import { ntpSample, combineSamples } from '../runtime-modules/pure/time-math'
 import {
@@ -36,6 +37,7 @@ import {
   cameraRotation,
   claimCamera,
   fitDistance,
+  fitView,
   framingDistance,
   marginFor,
   pitchFor,
@@ -117,6 +119,39 @@ import {
 } from '../runtime-modules/pure/walletRules'
 import fs from 'node:fs'
 import path from 'node:path'
+
+describe('sample a course for both geometry and motion', () => {
+  it('measures distance down a banked slope, keeping the wheels perpendicular to travel', () => {
+    const road = makeCourse([[0, 6, 1, 30], [0, 0, 9, 30]])
+    expect(road.length).toBeCloseTo(10)
+    const p = road.at(5), q = road.at(5, 2)
+    expect(p.y).toBeCloseTo(3)
+    expect(p.grade).toBeCloseTo(0.6)
+    expect(q.x).toBeCloseTo(Math.sqrt(3))
+    expect(q.y).toBeCloseTo(2.2)
+    expect(q.z).toBeCloseTo(4.4)
+    expect(road.at(-4).z).toBe(1)
+    expect(road.at(12).z).toBe(9)
+  })
+
+  it('distinguishes a crest and a right turn without a heading jump through south', () => {
+    const road = makeCourse([[0, 1, 0], [4, 6, -20], [0, 1, -40]])
+    const p = road.at(road.length / 2)
+    expect(p.heading).toBeCloseTo(180)
+    expect(p.bend).toBeGreaterThan(0)
+    expect(p.grade).toBeCloseTo(0)
+    expect(road.at(5).grade).toBeLessThan(0)
+    expect(road.at(road.length - 5).grade).toBeGreaterThan(0)
+    expect(road.at(road.length / 2 + 0.1).heading).toBeGreaterThan(180)
+    expect(road.at(road.length / 2, 2).x).toBeCloseTo(2)
+  })
+
+  it('refuses a collapsed course before returning invalid positions', () => {
+    expect(() => makeCourse([[1, 0, 1]])).toThrow(/two/)
+    expect(() => makeCourse([[1, 0, 1], [1, 3, 1]])).toThrow(/separation/)
+    expect(() => makeCourse([[1, 0, 1], [2, 2, 3], [1, 0, 1]])).toThrow(/turn/)
+  })
+})
 
 describe('_runtime rng', () => {
   it('is deterministic per seed', () => {
@@ -483,14 +518,14 @@ describe('_runtime camera rig framing', () => {
   const DEG = Math.PI / 180
 
   // Project a world point into the camera's normalized screen: |x|, |y| <= 1 is on screen.
-  function project(pose: { position: Vec3; rotation: Quat }, point: Vec3, aspect: number): { x: number; y: number; depth: number } {
+  function project(pose: { position: Vec3; rotation: Quat; fov?: number }, point: Vec3, aspect: number): { x: number; y: number; depth: number } {
     const inverse = { x: -pose.rotation.x, y: -pose.rotation.y, z: -pose.rotation.z, w: pose.rotation.w }
     const local = rotateVec(inverse, {
       x: point.x - pose.position.x,
       y: point.y - pose.position.y,
       z: point.z - pose.position.z
     })
-    const tanV = Math.tan((CAMERA_FOV_DEG * DEG) / 2)
+    const tanV = Math.tan(((pose.fov ?? CAMERA_FOV_DEG) * DEG) / 2)
     return { x: local.x / (local.z * tanV * aspect), y: local.y / (local.z * tanV), depth: local.z }
   }
 
@@ -522,6 +557,45 @@ describe('_runtime camera rig framing', () => {
     }
     return worst
   }
+
+  it.each([DESKTOP_ASPECT, PHONE_ASPECT, 9 / 16])('frames the arena and a player outside it at aspect %s', aspect => {
+    for (const yaw of [0, 37, -108]) {
+      const court = corners({ x: 32, y: 1, z: 32 }, 0, { width: 8.5, height: .2, depth: 12.6 })
+      const points = [...court, { x: 30, y: 0, z: 24.8 }, { x: 30, y: 2.15, z: 24.8 }]
+      const pose = fitView(points, aspect, { yaw, pitch: 49, fov: 55, margin: 1.16 })
+      const screen = points.map(p => project(pose, p, aspect))
+      expect(Math.min(...screen.map(p => p.depth))).toBeGreaterThan(0)
+      const x = screen.map(p => p.x), y = screen.map(p => p.y)
+      const limit = 1 / 1.16
+      for (const p of screen) expect(Math.max(Math.abs(p.x), Math.abs(p.y))).toBeLessThanOrEqual(limit + 1e-7)
+      const span = (a: number[]) => Math.max(...a) - Math.min(...a)
+      expect(Math.max(span(x), span(y))).toBeCloseTo(2 * limit, 6)
+    }
+  })
+
+  it.each([PHONE_ASPECT, 9 / 16])('keeps the far goal below the objective and clear of the controls at aspect %s', aspect => {
+    const points = [...corners({ x: 32, y: 1, z: 32 }, 0, { width: 8.5, height: .2, depth: 12.6 }),
+      { x: 30, y: 0, z: 24.8 }, { x: 30, y: 2.15, z: 24.8 }]
+    const insets = { top: .2, bottom: .06, left: .15, right: .08 }
+    const view = fitView(points, aspect, { pitch: 49, fov: 55, margin: 1, insets })
+    for (const point of points) {
+      const p = project(view, point, aspect)
+      expect((1 - p.y) / 2).toBeGreaterThanOrEqual(insets.top - 1e-6)
+      expect((1 + p.y) / 2).toBeGreaterThanOrEqual(insets.bottom - 1e-6)
+      expect((1 + p.x) / 2).toBeGreaterThanOrEqual(insets.left - 1e-6)
+      expect((1 - p.x) / 2).toBeGreaterThanOrEqual(insets.right - 1e-6)
+    }
+  })
+
+  it('keeps one fixed view when targets are reordered and rejects missing targets', () => {
+    const targets = [{ x: -7, y: 3, z: 6 }, { x: 2, y: 4, z: 8 }, { x: 9, y: 2, z: -5 }]
+    const view = fitView(targets, 0)
+    const reversed = fitView(targets.reverse(), DESKTOP_ASPECT)
+    for (const axis of ['x', 'y', 'z'] as const) expect(reversed.position[axis]).toBeCloseTo(view.position[axis], 7)
+    expect(() => fitView([], 1)).toThrow(/target/)
+    expect(() => fitView([{ x: NaN, y: 2, z: 3 }], 1)).toThrow(/finite/)
+    expect(() => fitView(targets, 1, { insets: { top: .6, bottom: .4 } })).toThrow(/insets/)
+  })
 
   it('looks straight-ish down for top-down and clamps the creator angle otherwise', () => {
     expect(pitchFor('top-down', 30)).toBe(TOP_DOWN_PITCH_DEG)

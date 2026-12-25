@@ -4,7 +4,7 @@ import { ASSISTANT_MAX_FILE_BYTES, isCatalogSearch, object, type BrowserToolCall
 import { withActiveViewport } from '@ui/engine/viewport-activity'
 import { attachablePath } from '@ui/script/template'
 import { sceneInspection } from './scene-inspection'
-import { motionEvidence } from './motion-evidence'
+import { reviewScripts } from './motion-evidence'
 import { runtimeMaster, runtimeMasterPath } from '@ui/prefabs/runtime-masters'
 import { viewRequest, type ViewRequest } from '@ui/ai/view-request'
 
@@ -101,7 +101,7 @@ export function createBrowserTools(project: BrowserProject, reads?: FileReads) {
         const snapshot = project.files()
         return JSON.stringify({
           ...result,
-          ...(args.reviewMotion === true ? { avatarMotion: motionEvidence(snapshot, args.plannedActions, args.plannedAvatarClips, args.modelBuilds) } : {}),
+          ...reviewScripts(snapshot, args),
           ...(args.reviewArt === true ? { art: sceneInspection(snapshot) } : {})
         })
       }

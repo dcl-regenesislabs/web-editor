@@ -14,8 +14,6 @@
 // when the gathering started, since a script cannot see another avatar's emote.
 import {
   AudioSource,
-  AvatarAnchorPointType,
-  AvatarAttach,
   ColliderLayer,
   GltfContainer,
   ParticleSystem,
@@ -27,6 +25,7 @@ import {
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { movePlayerTo, stopEmote, triggerSceneEmote } from '~system/RestrictedActions'
 import { pickSwing } from './pure/harvestRules'
+import { handAnchor } from './hand'
 
 export interface FeelSpec {
   /** Model held in the right hand while gathering. */
@@ -47,8 +46,6 @@ export interface FeelSpec {
 
 const SWING_MS = 1033
 const IMPACT_MS = 550
-// The tool hangs off an anchor: the renderer drives the Transform of anything carrying AvatarAttach, so the
-// offset lives on a child.
 const TOOL_POSITION = Vector3.create(0.05, 0.1, 0)
 const TOOL_ROTATION = Quaternion.fromEulerDegrees(0.15, 80, 75)
 // An emote fired while the avatar still moves is cut by the walk and never comes back; the swing waits for the
@@ -93,8 +90,7 @@ function warn(what: string): (error: unknown) => void {
 
 function holdTool(player: string, local: boolean, src: string): void {
   if (src === '' || held.has(player)) return
-  const anchor = engine.addEntity()
-  AvatarAttach.create(anchor, { avatarId: local ? undefined : player, anchorPointId: AvatarAnchorPointType.AAPT_RIGHT_HAND })
+  const anchor = handAnchor({ avatarId: local ? undefined : player })
   const model = engine.addEntity()
   Transform.create(model, { parent: anchor, position: TOOL_POSITION, rotation: TOOL_ROTATION })
   GltfContainer.create(model, { src, visibleMeshesCollisionMask: ColliderLayer.CL_NONE, invisibleMeshesCollisionMask: ColliderLayer.CL_NONE })
