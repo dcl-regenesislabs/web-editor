@@ -1410,3 +1410,35 @@ three pairs where the assistant had written the draft itself. One observatory pa
 without it the turn was cut at the 480 s limit of the test, at $3.36.
 
 Not measured: whole games, a person's judgement, and the medium review of a simple prop on its own.
+
+## 2026-12-24: people as avatars instead of coded models (#264)
+
+Asked for "¿Y si sos vos?", a silent party with six human dancers "con siluetas y colores distintos", the assistant
+built each dancer as a coded model. Nothing in its prompt said a person can be an `AvatarShape`. #264 suggests it, on
+purpose without "never" or "only".
+
+Plan-only runs of that request, each stopped at its first `plan_game`: real `pi.ts` on the editor, Opus 5.5 at medium
+effort, a Blank scene in Simple mode.
+
+| Prompt | Plans with the six dancers as avatars |
+| --- | --- |
+| main (4cafbc8f) | 0 of 3 |
+| A "People" section in game-design: avatars for people, models for "a body or style the creator describes that wearables do not give" | 0 of 3 |
+| The same section also says avatars suit people who must look different, and the plan's `models` field repeats the hint | 2 of 3 |
+
+The first wording failed although one of its runs had read `npcs/SKILL.md`: all three planned "stylized" dancers with
+their own silhouettes, which its exception allowed. The run that still built models under the second wording had read the
+same guide and planned "toy-like stylized humans".
+
+One full turn each way, second wording:
+
+| Arm | Dancers in the scene | Time | Cost |
+| --- | --- | --- | --- |
+| main | 6 GLB models | 601 s | $6.77 |
+| #264 | 6 `AvatarShape` with four baked dances | 741 s | $5.43 |
+
+The game on #264 baked whole cycles with a tail, kept one replay clock per dancer with each dance's own period, and put
+the clicks on separate entities at body height, as the recipe in `game-feel/avatar-motion.md` says.
+
+Three runs per row show the wording can work, not how often. Not measured: a round played to the end in either game,
+other requests with people, and a request for robots or creatures, which should keep its models.

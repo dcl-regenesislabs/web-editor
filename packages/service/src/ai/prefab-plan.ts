@@ -4,13 +4,17 @@ import { validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { Type } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_DESCRIPTION, GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
+import { PLANNED_SOUNDS } from './make-sounds.ts'
 import { withWorkMotion } from './plan-motion.ts'
 import { physicalActionHint } from './design-bindings.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
-export const PART_PLAN_DESCRIPTION = GAME_PLAN_DESCRIPTION +
-  ' For a new build include world, modules and models together. Explain missing jobs in defer. Omit jobs for planning. On edits only new or changed poses need jobs.'
+const planDescription = (jobs: string, missing: string) => GAME_PLAN_DESCRIPTION +
+  ` For a new build include ${jobs} together. Explain missing ${missing} in defer. Omit jobs for planning. On edits only new or changed poses need jobs.`
+export const PART_PLAN_DESCRIPTION = planDescription('world, modules and models', 'jobs')
+export const SOUND_PLAN_DESCRIPTION = planDescription('world, modules, models and sounds', 'modules or models') +
+  ' Leave sounds out only when the library has every sound the game needs.'
 
 export const MAX_MODEL_BUILDS = 16
 export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))
@@ -62,13 +66,16 @@ export const PART_PLAN_SCHEMA = Type.Object({
     collisions: Type.Optional(COLLISIONS), detail: modelDetail, referenceImage: modelReference, ...modelMotion
   }, { additionalProperties: false }), {
     minItems: 1, maxItems: MAX_MODEL_BUILDS,
-    description: 'Start build_models alongside modules for ready NEW visuals, including the setting visible behind the action. Use exact target names, positions and briefs with dimensions, silhouette, surface finish and moving parts. Writers share look, place and firstTenSeconds. Use placePrefab for new behaviors with known params. Give distinct playable structures their own geometry. Reserve also for identical copies. Use further batches as needed. At most 200 new targets in all, copies included. Omit for edits.'
+    description: 'Start build_models alongside modules for ready NEW visuals, including the setting visible behind the action. Use exact target names, positions and briefs with dimensions, silhouette, surface finish and moving parts. Writers share look, place and firstTenSeconds. Use placePrefab for new behaviors with known params. For people it probably makes sense to use AvatarShape from a module, with their looks in modules.contract, instead of a model here. Give distinct playable structures their own geometry. Reserve also for identical copies. Use further batches as needed. At most 200 new targets in all, copies included. Omit for edits.'
   })),
   parts: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), {
     minItems: 1, maxItems: 24,
     description: 'Search terms for individual behaviors and visual parts. Use short words. The plan returns matching prefab refs in one lookup.'
   }))
 })
+
+/** The plan of a turn that can make sounds. */
+export const SOUND_PLAN_SCHEMA = Type.Object({ ...PART_PLAN_SCHEMA.properties, sounds: Type.Optional(PLANNED_SOUNDS) })
 
 export function checkAssignments(plan: Record<string, unknown>): void {
   for (const key of ['modules', 'models']) {
@@ -114,8 +121,9 @@ function updateFields(base: Record<string, unknown>, edits: Record<string, unkno
   return result
 }
 
-export function planDraft(logger?: { info(message: string): void }, current?: () => RecordedDesign | undefined) {
-  const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters: PART_PLAN_SCHEMA }
+export function planDraft(logger?: { info(message: string): void }, current?: () => RecordedDesign | undefined,
+  parameters: typeof PART_PLAN_SCHEMA | typeof SOUND_PLAN_SCHEMA = PART_PLAN_SCHEMA) {
+  const tool = { name: 'plan_game', description: PART_PLAN_DESCRIPTION, parameters }
   let failed: Record<string, unknown> | undefined
   return {
     reset() { failed = undefined },
@@ -131,7 +139,7 @@ export function planDraft(logger?: { info(message: string): void }, current?: ()
       if (input.revise !== undefined && (!base?.source || input.revise !== base.revision)) {
         throw Error('Stale design. Check the latest revision before editing.')
       }
-      if (input.revise && (input.models || input.modules || input.retry)) throw Error('Send design edits without jobs or retry.')
+      if (input.revise && (input.models || input.modules || input.sounds || input.retry)) throw Error('Send design edits without jobs or retry.')
       const candidate: Record<string, unknown> = input.revise ? updateFields(base?.source ?? {}, input)
         : input.modelRows !== undefined ? patchModels(failed, input)
         : input.retry === true ? updateFields(failed ?? {}, input) : input
@@ -156,7 +164,7 @@ export function planDraft(logger?: { info(message: string): void }, current?: ()
         const reason = error.message.split('\n\nReceived arguments:')[0]
         const fields = new Set<string>()
         for (const [, field] of reason.matchAll(/^  - (\w+)[.:]/gm)) {
-          if (Object.hasOwn(PART_PLAN_SCHEMA.properties, field)) fields.add(field)
+          if (Object.hasOwn(parameters.properties, field)) fields.add(field)
         }
         const rows = Array.isArray(candidate.models) ? candidate.models.length : 0
         logger?.info('assistant rejected plan fields=' + [...fields].join(',') + ' models=' + rows)

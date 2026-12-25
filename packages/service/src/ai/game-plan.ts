@@ -201,7 +201,7 @@ const HEADINGS = Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>
 /** A brief an earlier service took is no design: its style sentence was that conversation's first style, not a look to keep. */
 export function designOf(plan: unknown): RecordedDesign | undefined {
   if (!object(plan) || typeof plan.look !== 'string' || typeof plan.place !== 'string') return undefined
-  const { intent: _intent, avatarMotions: _motions, modules: _jobs, defer: _defer, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
+  const { intent: _intent, avatarMotions: _motions, modules: _jobs, sounds: _sounds, defer: _defer, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
   if (object(_jobs) && typeof _jobs.contract === 'string') source.implementation = { contract: _jobs.contract, files: _jobs.files }
   const revision = createHash('sha256').update(JSON.stringify(source)).digest('hex').slice(0, 12)
   const sections = ['Design revision ' + revision]

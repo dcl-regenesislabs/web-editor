@@ -9,8 +9,8 @@ Researched 2026-11-03 from bevy-explorer's source and docs.decentraland.org.
 |---|---|---|
 | `triggerEmote({ predefinedEmote })` | a base emote by name (`wave`, `clap`, `openChest`, `lever`, `sittingChair1`…) | bevy passes the string through as an emote URN (`crates/dcl/src/js/restricted_actions.rs`), so a marketplace `urn:` probably works too; untested, undocumented |
 | `triggerSceneEmote({ src, loop })` | a `*_emote.glb` from the scene's own files | walking can interrupt full-body playback. In Bevy, pass `mask: AvatarMask.AM_UPPER_BODY` to keep walking during a gesture; **no sound** (`crates/avatar/src/animate.rs`), so pair an AudioSource |
-| AvatarShape `expressionTriggerId` (NPCs) | a base name, a scene file or a marketplace URN | always full-body and not looping (`crates/avatar/src/lib.rs`) |
-| `AvatarAttach` | an entity on any of 26 anchor points | local player, other players or NPCs (`crates/avatar/src/attach.rs`); the Pickup Item already uses it |
+| AvatarShape `expressionTriggerId` (NPCs) | a base name, a scene file or a marketplace URN | always full-body and not looping (`crates/avatar/src/lib.rs`). [Avatar motion](../packages/service/skills/game-feel/avatar-motion.md#on-an-npc) has the way to sustain a clip |
+| `AvatarAttach` | an entity on any of 26 anchor points | local player, other players or NPCs (`crates/avatar/src/attach.rs`). On mobile not to NPCs: it finds avatars by wallet address (godot-explorer `dcl_avatar_attach.rs`); the Pickup Item already uses it |
 
 A scene emote file: the Decentraland rig (`Armature`, bones `Avatar_*`, 62 of them), one clip named
 `<Name>_Avatar`, at most 300 frames at 30 fps, at most 3 MB. A prop emote adds an `Armature_Prop`

@@ -49,7 +49,11 @@ export type AssistantOperation =
   } & AssistantTurnUsageProps)
   | { action: 'turn_rejected'; reason: AssistantRejection }
   | { action: 'image_generated'; ok: boolean }
+  /** seconds: of audio asked for; duration_ms: how long the sound model took */
+  | { action: 'sound_generated'; ok: boolean; kind: 'effect' | 'ambience' | 'music'; seconds: number; duration_ms: number }
   | {
     action: 'capacity_snapshot'; sessions: number; running_turns: number
     quota_state: AssistantQuotaState; quota_five_hour_percent: number | null; quota_seven_day_percent: number | null
+    /** Of the week of the ChatGPT plan images and sounds run on; null without one or before its first reading */
+    media_quota_week_percent: number | null
   }
