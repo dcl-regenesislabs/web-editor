@@ -1,8 +1,11 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { runInNewContext } from 'node:vm'
 import { expect, it, onTestFinished } from 'vitest'
+import { decodePreviewId } from '../packages/scene-compiler/src/preview-ids.ts'
 import { runWorker } from './benchmark-worker.mjs'
+import { localRealm } from './capture/local-realm.mjs'
 
 const selected = 'gpt-6-astra'
 const descriptor = { endpoint: 'http://192.168.40.1:7801/responses', ticket: 'a'.repeat(64) }
@@ -40,7 +43,7 @@ function fixture() {
       expect(args).toEqual(['start-headless'])
       expect(env.FLEET_CHROME_PORT).toBe('9322')
     } else if (args[0] === 'scripts/capture/capture.mjs') {
-      expect(args.slice(4)).toEqual(['--keep', '--cdp', '9322', '--chrome', '/bin/false', '--bevy', join(tmp, 'ext', 'dcl-one')])
+      expect(args.slice(4)).toEqual(['--keep', '--local-realm', '--cdp', '9322', '--chrome', '/bin/false', '--bevy', join(tmp, 'ext', 'dcl-one')])
       expect(existsSync(state.ready)).toBe(false)
       writeFileSync(join(args[3], 'ready.png'), 'render')
       stderr = '[capture] WebGPU adapter: ' + state.adapter
@@ -69,6 +72,33 @@ it('reuses a profile across revisions only for the same prompt, model, engine an
   f.gpu = 'NVIDIA A10, 590.1'
   expect(f.run('profile', f.head, selected)).not.toBe(profile)
   expect(f.calls.flat()).not.toContain('--live')
+})
+
+it('boots a throwaway guest on a playable local parcel without contacting the main realm', async () => {
+  const { url, entries } = localRealm('http://localhost:5173/?editor&editorAutomation')
+  const params = new URL(url).searchParams
+  expect(params.has('editor')).toBe(true)
+  expect(params.has('editorAutomation')).toBe(true)
+  expect(params.get('guest')).toBe('1')
+  const realm = new URL(params.get('realm'))
+  expect(realm.origin).toBe('http://localhost:5173')
+  const cache = new Map(entries.map(e => [e.url, atob(e.body)]))
+  const { entity } = JSON.parse(cache.get(realm.href + '__manifest'))
+  const { projectId } = decodePreviewId(entity.id)
+  expect(realm.pathname).toBe(`/preview/${projectId}/`)
+  expect(entity.pointers).toContain(entity.metadata.scene.base)
+  const { hash } = entity.content.find(c => c.file === entity.metadata.main)
+  expect(decodePreviewId(hash)).toMatchObject({ projectId, file: entity.metadata.main })
+  const scene = {}
+  let sent = false
+  const engine = { crdtSendToRenderer: () => { sent = true } }
+  runInNewContext(cache.get(realm.href + 'content/contents/' + hash), {
+    module: { exports: scene }, require: name => name === '~system/EngineApi' ? engine : undefined
+  }, { timeout: 1000 })
+  await scene.onStart()
+  await scene.onUpdate(0)
+  expect(sent).toBe(true)
+  expect(() => localRealm('https://example.org/?editor')).toThrow(/loopback/)
 })
 
 it('replaces stale readiness only after a verified headless render and a blank editor capture', () => {

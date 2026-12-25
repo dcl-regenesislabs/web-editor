@@ -71,7 +71,7 @@ export function runWorker(args, { tmp = '/tmp', warm = '/warm/dcl-one', spawn = 
     throw new Error('Missing benchmark settings')
   }
   const profile = createHash('sha256').update(JSON.stringify({
-    methodology: 2, provider: 'openai-codex', prompt, model, effort, timeoutMs, runtime, gpu
+    methodology: 3, provider: 'openai-codex', prompt, model, effort, timeoutMs, runtime, gpu
   })).digest('hex')
   if (role === 'profile') return profile
 
@@ -85,7 +85,7 @@ export function runWorker(args, { tmp = '/tmp', warm = '/warm/dcl-one', spawn = 
   const scenario = join(dir, 'blank.json')
   writeFileSync(scenario, JSON.stringify({ steps: [{ shot: 'ready' }] }))
   const { stderr } = run(process.execPath, ['scripts/capture/capture.mjs', scenario, '--out', dir,
-    '--keep', '--cdp', port, '--chrome', '/bin/false', '--bevy', engine], 360_000)
+    '--keep', '--local-realm', '--cdp', port, '--chrome', '/bin/false', '--bevy', engine], 360_000)
   const adapters = stderr.split('\n').filter(line => line.startsWith('[capture] WebGPU adapter:'))
   if (!adapters.length || adapters.some(line => !/adapter: nvidia\b/i.test(line) || software.test(line))
     || !statSync(join(dir, 'ready.png')).size) {

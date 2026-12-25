@@ -39,6 +39,9 @@ the default branch (`main`) and a trusted bot credential with Actions read and C
 dispatch. The runner needs an approved image for each commit it runs, including `main` on a cache miss.
 The workflow uses its own token to update the PR comment.
 
+The benchmark opens a guest on a local preview parcel with `--local-realm`. This lets the
+browser start without signing in to the main realm. Ordinary captures keep their usual sign-in.
+
 The trusted runner keeps Codex OAuth outside both checkouts. It gives the trial a short-lived ticket
 for a local relay over stdin. The relay is responsible for enforcing the chosen model and request
 limits, authenticating upstream requests and keeping refreshed credentials. No editor session or
