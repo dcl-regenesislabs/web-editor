@@ -129,3 +129,37 @@ and turn state. Keep equipment aligned to the player. On exit and reset stop wri
 and call AvatarMovement.deleteFrom(engine.PlayerEntity). Keep ordinary movement available
 for clients without this support. Check bindings in code. Generating a clip alone cannot
 establish hand contact, game playback or cross-client support.
+
+## On an NPC
+
+The same clip plays on an `AvatarShape`. Bake it with `buildModel` and `avatar:true`
+(`plan_game.avatarMotions` is for the player's actions), set its path as
+`expressionTriggerId` and raise `expressionTriggerTimestamp` to play it again. See npcs/SKILL.md for looks.
+
+A generated clip plays once on an NPC, even with loop:true. Built-in dances such as `dance`
+loop by themselves. To sustain your own, write whole cycles plus about 0.6 s of the next one,
+with loop:false, and play it again when the whole cycles end. The pose matches there, so no
+cut shows. Waiting for the last frame can leave the NPC standing still on phones.
+
+```ts
+// cycle: the seconds of whole cycles in that clip, e.g. 4.8 of a clip that lasts 5.4
+const dancers = new Map<Entity, { src: string; cycle: number; since: number }>()
+function dance(npc: Entity, src: string, cycle: number, since = 0) {
+  dancers.set(npc, { src, cycle, since })
+  const shape = AvatarShape.getMutable(npc)
+  shape.expressionTriggerId = src
+  shape.expressionTriggerTimestamp = (shape.expressionTriggerTimestamp ?? 0) + 1
+}
+// in update(dt)
+for (const [npc, d] of dancers) {
+  if (!AvatarShape.has(npc)) { dancers.delete(npc); continue } // the NPC was removed
+  d.since += dt
+  if (d.since >= d.cycle) dance(npc, d.src, d.cycle, d.since - d.cycle)
+}
+```
+
+Start each NPC's first dance at a different moment so a group is not in step. To change dance
+call it with the other path and that clip's own cycle. For clicks see npcs/SKILL.md, Option A.
+An accessory worn as a wearable shows on web and phones. One held by AvatarAttach with the
+NPC's avatarId shows on web, not yet on phones. Play emotes on people who stand: one who
+walks loses the emote on desktop.

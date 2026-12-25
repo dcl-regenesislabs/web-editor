@@ -9,12 +9,12 @@ export interface PhaseSpend { calls: number; ms: number; output: number; cacheRe
 export interface ToolCallShape { name: string; arguments: unknown }
 
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-const WRITES = new Set(['write_file', 'edit_file', 'build_models', 'write_modules'])
+const WRITES = new Set(['write_file', 'edit_file', 'build_models', 'write_modules', 'make_sounds'])
 function writes(call: ToolCallShape): boolean {
   const args = record(call.arguments) ? call.arguments : {}
   if (WRITES.has(call.name)) return true
-  // a plan alone writes nothing; one that starts modules or models does
-  if (call.name === 'plan_game') return args.modules !== undefined || args.models !== undefined
+  // a plan alone writes nothing; one that starts modules, models or sounds does
+  if (call.name === 'plan_game') return args.modules !== undefined || args.models !== undefined || args.sounds !== undefined
   if (call.name === 'asset_request') return args.action === 'import_prefab' || args.action === 'import_animation'
   return call.name === 'scene_request' && changesScene(args.request)
 }
@@ -46,8 +46,8 @@ export interface TurnTiming {
   coordinator: CoordinatorTally
   /** The coordinator's share until the first clean build. */
   beforeCleanBuild?: CoordinatorTally
-  /** ms a tool stood waiting before it ran: `<tool>:art` on model builds, `<tool>:modules` on game modules;
-   *  `reply` is the wait for both before the assistant was sent back or the turn could end. */
+  /** ms a tool stood waiting before it ran: `<tool>:art` on model builds, `<tool>:modules` on game modules,
+   *  `<tool>:sounds` on made sounds; `reply` is the wait for all of them before the assistant was sent back or the turn could end. */
   waits: Record<string, number>
   /** How often each check ran and for how long: the art and module waits excluded, the editor's tool queue included, a
    *  failed or timed-out call counted. Calls of one message run in parallel, so the sum can exceed the turn's `ms`. The
@@ -167,7 +167,7 @@ export function timingLine(timing: TurnTiming): string {
   const waited = (suffix: string) => Object.entries(timing.waits).reduce((sum, [key, ms]) => key.endsWith(suffix) ? sum + ms : sum, 0)
   const checked = Object.values(timing.checks).reduce((sum, check) => sum + check.ms, 0)
   return `first_clean_build_ms=${timing.firstCleanBuildMs ?? 'none'} wait_art_ms=${waited(':art')} wait_modules_ms=${waited(':modules')} ` +
-    `wait_reply_ms=${timing.waits.reply ?? 0} checks_ms=${checked} coordinator_calls=${timing.coordinator.calls} ` +
+    `wait_sounds_ms=${waited(':sounds')} wait_reply_ms=${timing.waits.reply ?? 0} checks_ms=${checked} coordinator_calls=${timing.coordinator.calls} ` +
     `coordinator_cache_read=${timing.coordinator.cacheRead} follow_ups=${timing.followUps} sent_back=${timing.sentBack}` +
     ` phases=${Object.entries(timing.phases).map(([phase, spend]) => `${phase}:${spend.calls}/${spend.ms}ms`).join(',') || 'none'}`
 }

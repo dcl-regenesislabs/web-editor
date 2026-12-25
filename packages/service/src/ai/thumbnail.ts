@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { Type } from 'typebox'
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { object } from '../../../contract/src/assistant.ts'
+import type { WalletSounds } from './make-sounds.ts'
 import type { ImageProvider, ImageRequest, PictureData } from './images.ts'
 import type { WalletUsage } from './usage.ts'
 import type { BrowserCall } from './types.ts'
@@ -18,6 +19,8 @@ export interface WalletImages {
   avatar(signal?: AbortSignal): Promise<PictureData | null>
   /** Drawn UI styles, on a day count of their own; absent where the service has them off */
   styles?: Pick<WalletImages, 'refusal' | 'generate'>
+  /** The sound model of the same sign-in, on a day count of its own; absent where the service has it off */
+  sounds?: WalletSounds
 }
 
 // a line-up of Decentraland avatars, so people on the poster look like avatars rather than film characters

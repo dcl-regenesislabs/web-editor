@@ -388,6 +388,21 @@ function render(status) {
     ['Refused', count(r.invalid + r.busy + r.limited + r.allowance + r.unavailable)]
   ])
 
+  const media = status.sinceStart.media
+  const plan = status.mediaPlan
+  const minutes = media.soundSeconds / 60
+  list('media', [
+    ['Images', `${count(media.images)}${media.failedImages > 0 ? ` (${count(media.failedImages)} failed)` : ''}`],
+    ['Sounds', `${count(media.sounds)}${media.failedSounds > 0 ? ` (${count(media.failedSounds)} failed)` : ''}`],
+    ['Audio made', `${minutes.toFixed(1)} min`],
+    ['ChatGPT plan, this week', plan.weeklyPercent === null ? '—' : `${plan.weeklyPercent.toFixed(2)}%`],
+    ['Plan counted up to', time(plan.asOf)], ['Plan resets', time(plan.resetsAt)],
+    ...plan.models.map((row) => [row.model, `${row.percent.toFixed(2)}%`])
+  ])
+  $('media-note').textContent = plan.checkedAt === null
+    ? 'The ChatGPT plan (AI_IMAGE_AUTH_PATH) has not been read.'
+    : 'The plan is the whole ChatGPT account\'s, by the model it went to; anything else signed in to it counts too. ChatGPT updates it about once a day.'
+
   const tel = status.telemetry
   list('service', [
     ['Service started', time(status.startedAt)], ['Version', status.version ?? '—'], ['Last update', time(status.now)],

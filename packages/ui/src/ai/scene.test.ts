@@ -27,6 +27,7 @@ import { uiSaveOverPrefab } from '../actions/drift'
 import { runRequestText } from './requests'
 import { flushPendingSave } from '../core/autosave'
 import { uiSetSpawnedOnly } from '../actions/spawned-only'
+import { stopPlay } from './playtest'
 import { uiAddEntities, uiAddEntity } from '../actions/entities'
 import { worldTransformOf } from '@scene/world-pos'
 import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS } from '@dcl-editor/contract'
@@ -1063,6 +1064,20 @@ describe('assistant scene requests', () => {
     expect(dataLayerSaveFileBytes).toHaveBeenCalledTimes(1)
     expect(dataLayerSaveFileBytes).toHaveBeenCalledWith(path, mp3)
     await expect(browserSceneRequest({ type: 'addSound', name: 'banjo' }, new AbortController().signal)).rejects.toThrow('findSounds lists them')
+  })
+
+  it('saves a sound made in the background without stopping the game the creator is playing', async () => {
+    const signal = new AbortController().signal
+    const path = 'assets/audio/generated/bell.mp3'
+    vi.mocked(dataLayerListFiles).mockResolvedValue([])
+    vi.mocked(stopPlay).mockClear()
+    vi.mocked(dataLayerSaveFileBytes).mockClear()
+    state.frozen = false
+    onTestFinished(() => { state.frozen = true })
+    expect(await browserSceneRequest({ type: 'soundPaths', names: ['bell'] }, signal)).toEqual({ paths: [path] })
+    expect(await browserSceneRequest({ type: 'saveSound', path, audio: btoa('\xff\xfb\x90\x00') }, signal)).toMatchObject({ path })
+    expect(dataLayerSaveFileBytes).toHaveBeenCalledWith(path, expect.any(Uint8Array))
+    expect(stopPlay).not.toHaveBeenCalled()
   })
 
   it('says when the running scene cannot play a sound yet, instead of waiting for it', async () => {
