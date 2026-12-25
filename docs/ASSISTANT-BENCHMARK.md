@@ -17,6 +17,63 @@ judged on **3 to 5 runs of the same prompt**, against the previous release's run
 Add a prompt when a run shows a class of failure the existing ones do not reach. Keep the wording fixed
 once it is in the table: a changed prompt or follow-up starts a new series.
 
+## On-demand comparison
+
+Preview a first turn for any case above. The default prints the prompt, model, Git revision and time
+budget offline. The review hooks and CI never submit benchmark prompts.
+
+```sh
+npm run bench:assistant -- --case rooftop-run
+```
+
+Only `--live` submits a prompt. Each invocation edits the open scene and uses your assistant allowance.
+One turn can include many model calls. Use a fresh Blank project in a dedicated headless, muted browser
+on the [local development stack](WEB-EDITOR.md#develop-locally-no-docker) with
+`?editor&editor-features=experimental&editorAutomation`. Give the local CDP endpoint and a URL fragment
+unique to the editor frame (normally `/app.html`).
+Use the path to an existing signed-in service OAuth session and label the engine build you loaded.
+
+```sh
+npm run bench:assistant -- --case rooftop-run --live --auth /path/to/session.auth.json \
+  --cdp http://127.0.0.1:9222 --frame /app.html --runtime engine-build-id
+```
+
+Use `--model ID` to select a supported model on a signed-in provider, e.g. `--model gpt-6-astra` for
+Codex. The default is the checkout's assistant model. Missing access fails the run without switching
+models. `--timeout SECONDS` sets the turn deadline (default 1200, maximum 3600). No follow-up
+or automatic rerun is submitted. The direct browser-tool runner bypasses chat transport and turns off
+the code reviewer. Its private logs, images and `turn.json` stay under the ignored `.data/bench/`.
+
+Run the same case on a clean baseline and candidate checkout, rebuilding and reloading each editor.
+Keep failed runs. Optionally have two people score each game using the [rubric](#rubric), then add
+`scores.json` beside each `turn.json`. Enter each person's three integer subtotals and count distinct
+hard failures once per run.
+
+```json
+{
+  "reviewers": [
+    { "playability": 12, "looks": 6, "feel": 4 },
+    { "playability": 15, "looks": 7, "feel": 5 }
+  ],
+  "hardFailures": 0
+}
+```
+
+Pass the two printed folders in order to compare offline. The report averages each pair of scores
+and shows score deltas only when both runs were scored. A hard failure still blocks acceptance.
+
+```sh
+npm run bench:assistant -- --compare /path/to/baseline-run /path/to/candidate-run
+```
+
+`variant` identifies the runner checkout. A dirty checkout or a stale editor bundle makes attribution
+unreliable. Different prompts are rejected. Check `changedSettings` before attributing a delta to code.
+Vary only the model for a model comparison. Deltas are candidate minus baseline for recorded numbers
+only. Estimated USD comes from Pi's token pricing and is omitted from deltas when usage is incomplete.
+Generated and catalog counts track placement results and may include revisions of the same model.
+A clean last build, passing layout checks and state assertions are evidence to inspect. Use the rubric
+below to judge whether the game actually plays well.
+
 ## Running it
 
 1. Use a development deployment with `ASSISTANT_SESSION_LOG=1` (`packages/service/README.md`, "Recorded

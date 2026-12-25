@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { json } from 'node:stream/consumers'
 import { connectDevtoolsCli } from './devtools-cli.ts'
 import { connectPreview, type PreviewConnection } from './preview-cdp.mjs'
 import { createPiFactory } from '../../service/src/ai/pi.ts'
@@ -9,15 +10,17 @@ import type { BrowserToolName } from '../../contract/src/assistant.ts'
 import { createToolQueue } from '../../contract/src/assistant-queue.ts'
 
 const [configPath] = process.argv.slice(2)
-const config = JSON.parse(await fs.readFile(configPath, 'utf8')) as {
+const config = (configPath === '-' ? await json(process.stdin) : JSON.parse(await fs.readFile(configPath, 'utf8'))) as {
+  model?: string; runtime?: string
   auth: string; cdp?: string; url?: string; out: string; prompt: string; variant: string; source?: string; referenceJpeg?: string; timeoutMs: number; frame?: string; kind?: 'model' | 'game'; devtools?: { cli: string; pageId: string; canvasUid: string }
 }
 if (!config.devtools && (!config.cdp || !(config.frame ?? config.url))) throw new Error('Set devtools or cdp and frame/url for the open benchmark scene.')
-const frame: PreviewConnection = config.devtools ? connectDevtoolsCli(config.devtools) : await connectPreview(config.cdp!, (config.frame ?? config.url)!)
 const skills = await createSkillsComponent()
-const factory = await createPiFactory(config.auth, ASSISTANT_MODEL, undefined, skills, { info: (message) => console.log(message) }, undefined, { codeReview: { mode: 'off' } })
-const providers = await factory.providers()
-if (!providers.some((provider) => provider.id === 'claude' && provider.available)) throw new Error('Sign in to the editor service before running the model benchmark.')
+const model = config.model ?? ASSISTANT_MODEL
+const factory = await createPiFactory(config.auth, model, undefined, skills, { info: (message) => console.log(message) }, undefined, { codeReview: { mode: 'off' } })
+const choice = (await factory.models?.options())?.find(option => option.id === model && option.signedIn)
+if (!choice) throw new Error(`Sign in to the editor service for ${model} before running the benchmark.`)
+const frame: PreviewConnection = config.devtools ? connectDevtoolsCli(config.devtools) : await connectPreview(config.cdp!, (config.frame ?? config.url)!)
 const tools: Array<{ name: string; args: unknown; startedMs: number; durationMs?: number; error?: string; result?: unknown }> = []
 const placements: Array<{ source: 'generated' | 'catalog'; model: string; id: string; elapsedMs: number }> = []
 let answer = ''
@@ -46,7 +49,7 @@ async function readReference(file: string) {
   return { name, dataUrl: `data:image/jpeg;base64,${jpeg.toString('base64')}` }
 }
 const images = config.referenceJpeg === undefined ? undefined : [await readReference(config.referenceJpeg)]
-const params = { provider: 'claude' as const, model: ASSISTANT_MODEL, text: config.prompt, context, images }
+const params = { provider: choice.provider, model, text: config.prompt, context, images }
 const runBrowser = async (name: BrowserToolName, args: Record<string, unknown>, signal?: AbortSignal): Promise<string> => {
   const call: typeof tools[number] = { name, args, startedMs: performance.now() - started }
   tools.push(call)
@@ -97,13 +100,16 @@ const runBrowser = async (name: BrowserToolName, args: Record<string, unknown>, 
 // Match the service connection: searches may overlap, but project edits run in order.
 const browserCalls = createToolQueue()
 const agent = await factory.create(params, (name, args, signal) => browserCalls.run(isCatalogSearch(name, args), () => runBrowser(name, args, signal)), (event) => { answer += event.text })
-const timer = setTimeout(() => { void agent.abort() }, config.timeoutMs)
 let failure: string | undefined
+const timer = setTimeout(() => {
+  failure = 'The benchmark turn timed out.'
+  void agent.abort()
+}, Math.max(1, config.timeoutMs - (performance.now() - started)))
 try {
   await agent.prompt(params)
   if (config.kind !== 'game' && firstModelMs === undefined) failure = 'The assistant finished without placing a model.'
 } catch (error) {
-  failure = error instanceof Error ? error.message : String(error)
+  failure ??= error instanceof Error ? error.message : String(error)
 } finally {
   clearTimeout(timer)
   await fs.mkdir(config.out, { recursive: true })
@@ -123,6 +129,7 @@ try {
     return Object.fromEntries(await Promise.all(Object.entries(record).map(async ([key, item]) => [key, await stripImages(item)])))
   }
   const report = { kind: config.kind ?? 'model', variant: config.variant, source: config.source ?? 'code', model: agent.model, effort: ASSISTANT_EFFORT,
+    provider: choice.provider, runtime: config.runtime,
     toolOrdering: 'serial-except-catalog-search', reference: images?.[0].name, prompt: config.prompt, startedAt, timeoutMs: config.timeoutMs, totalMs, firstModelMs, placements, failure,
     usage: agent.takeUsage(), answer, tools: await stripImages(tools) }
   await fs.writeFile(path.join(config.out, 'turn.json'), JSON.stringify(report, null, 2))
