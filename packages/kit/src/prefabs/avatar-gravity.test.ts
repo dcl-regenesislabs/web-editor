@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import {
-  AvatarLocomotionSettings, AvatarMovement, engine, InputAction, inputSystem, PointerEventType, Raycast, RaycastResult, Transform
+  AvatarLocomotionSettings, AvatarMovement, AvatarMovementInfo, engine, InputAction, inputSystem, PointerEventType,
+  Raycast, RaycastResult, Transform
 } from '@dcl/sdk/ecs'
 import { createAvatarGravity } from '../../runtime-modules/avatarGravity'
 import { punch } from '../../runtime-modules/juice'
@@ -49,4 +50,34 @@ it('uses the selected gravity when walking off a ledge and releases control on l
   expect(AvatarMovement.get(player).orientation).toBe(90)
   expect(AvatarLocomotionSettings.get(player)).toMatchObject({ jogSpeed: 3, jumpHeight: 1.2 })
   expect(Raycast.has(probe)).toBe(false)
+  vi.restoreAllMocks()
+  AvatarMovement.deleteFrom(player)
+  AvatarLocomotionSettings.deleteFrom(player)
+})
+
+it('does not turn a step up a ramp into a jump when ground contact ends', () => {
+  const player = engine.PlayerEntity
+  const feet = Transform.createOrReplace(player, { position: { x: 0, y: 12, z: 0 } })
+  const walk = createAvatarGravity({ jumpSpeed: 3.9 })
+  const dt = 1 / 60
+  const velocity = { x: 0, y: 2.5, z: 3.4 }
+  AvatarMovementInfo.createOrReplace(player, {
+    stepTime: dt, previousStepTime: dt, requestedVelocity: velocity, actualVelocity: velocity,
+    externalVelocity: undefined, activeInputModifier: undefined, activeAvatarLocomotionSettings: undefined
+  })
+  walk.update(dt, 3.27)
+  const [[probe]] = [...engine.getEntitiesWith(Raycast)]
+  const hit = { position: undefined, globalOrigin: undefined, direction: undefined, length: 0.3 }
+  const result = RaycastResult.create(probe, { globalOrigin: undefined, direction: undefined, tickNumber: 1, hits: [
+    { ...hit, length: 0, normalHit: { x: 1, y: 0, z: 0 } },
+    { ...hit, normalHit: { x: 0, y: 0.8, z: -0.6 } }
+  ] })
+  expect(walk.update(dt, 3.27)).toBe(false)
+  feet.position.y += velocity.y * dt
+  result.hits = []
+  expect(walk.update(dt, 3.27)).toBe(true)
+  expect(AvatarMovement.get(player).velocity?.y).toBeCloseTo(-3.27 * dt)
+  expect(AvatarMovement.get(player).velocity?.z).toBeCloseTo(velocity.z)
+  walk.stop()
+  AvatarMovementInfo.deleteFrom(player)
 })

@@ -33,9 +33,10 @@ Keep equipment-specific rules on the equipment.
 For travel, sketch the route in profile before sizing land. Vary elevation,
 scale and how players cross between areas. Give each destination a distinct
 silhouette and a playable approach with its own geometry job. Reuse parts
-across landmarks. Trace shortcuts at 10 m/s with 11 m jumps and 30–40 m
-glides (game-feel/movement.md). Fit land to the journey and horizon unless
-the creator fixed it.
+across landmarks. Check gaps and shortcuts with the planned speed, gravity
+and abilities. See game-feel/movement.md for defaults. Give paths and ramps
+simple colliders and place small details separately with collisions disabled.
+Fit land to the journey and horizon unless the creator fixed it.
 
 For a continuous race or ride use `course` for the width and world points [x,y,z,bankDegrees].
 Use unevenly spaced bends, a dip and a crest when the terrain calls for them.

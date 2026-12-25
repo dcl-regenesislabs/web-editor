@@ -82,6 +82,12 @@ off it gave about 10.2 m/s² before and 1.63 m/s² with the controller set to
 1.62. Run `npm test -- avatar-gravity motion-runtime` to check falls, landing,
 control handoff and movement while effects expire.
 
+Keep the collision surface clear of decorative geometry. In a floating-island
+game, walking over a raised detail released the avatar with uphill speed
+[before](game-quality/cloud-step-before.jpg). With the [same inputs](game-quality/cloud-step-after.jpg)
+the avatar now walks without launching. A wall beside a ramp can be the first
+hit, so the foot probe checks all nearby contacts for support.
+
 ## Camera handoffs
 
 Use one client camera for a new view. Keep it for the whole interaction.

@@ -16,6 +16,7 @@ export function createAvatarGravity({ jumpSpeed, airSpeed = 4.5 }: { jumpSpeed: 
   let previous: PBAvatarLocomotionSettings | null
   let settings: PBAvatarLocomotionSettings | undefined
   let owned: PBAvatarMovement | undefined
+  let walking = false
   let gravity = 0
   const pilot = createMotionController({
     camera: false, surface: () => undefined, tune: { gravity: 0, drag: 0, turnRate: 360 },
@@ -27,6 +28,7 @@ export function createAvatarGravity({ jumpSpeed, airSpeed = 4.5 }: { jumpSpeed: 
   })
 
   function release() {
+    walking = false
     if (!owned) return
     if (AvatarMovement.getMutableOrNull(engine.PlayerEntity) === owned) AvatarMovement.deleteFrom(engine.PlayerEntity)
     owned = undefined
@@ -62,7 +64,7 @@ export function createAvatarGravity({ jumpSpeed, airSpeed = 4.5 }: { jumpSpeed: 
       Transform.create(probe, { parent: player, position: { x: 0, y: 0.3, z: 0 } })
       Raycast.create(probe, {
         direction: { $case: 'globalDirection', globalDirection: { x: 0, y: -1, z: 0 } },
-        shape: RaycastShape.RS_AVATAR, queryType: RaycastQueryType.RQT_HIT_FIRST,
+        shape: RaycastShape.RS_AVATAR, queryType: RaycastQueryType.RQT_QUERY_ALL,
         collisionMask: ColliderLayer.CL_PHYSICS, maxDistance: 0.35, continuous: true, includeWorld: true
       })
     }
@@ -78,13 +80,18 @@ export function createAvatarGravity({ jumpSpeed, airSpeed = 4.5 }: { jumpSpeed: 
     const limits = InputModifier.getOrNull(player)?.mode?.standard
     if (grounded && (!owned || (owned.velocity?.y ?? 0) <= 0)) {
       release()
+      walking = true
       if (!jump || limits?.disableAll || limits?.disableJump || jumpSpeed <= 0) return false
     } else if (!owned && !hit) return false
 
     gravity = worldGravity
     if (!owned) {
       pilot.reset(yawOf(feet.rotation) * 180 / Math.PI)
-      pilot.impulse({ x: actual?.x ?? 0, y: grounded ? jumpSpeed : actual?.y ?? 0, z: actual?.z ?? 0 })
+      // Uphill walking reports a positive vertical speed. Only carry it when taking over in midair.
+      const vy = actual?.y ?? 0
+      const y = grounded ? jumpSpeed : walking ? Math.min(0, vy) : vy
+      pilot.impulse({ x: actual?.x ?? 0, y, z: actual?.z ?? 0 })
+      walking = false
     }
     const axis = (positive: InputAction, negative: InputAction) =>
       Number(inputSystem.isPressed(positive)) - Number(inputSystem.isPressed(negative))
