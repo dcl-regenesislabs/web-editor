@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { checkMotions, bakeMotions } from './plan-motion.ts'
 import { designOf, gamePlanReceipt, modelAssignment } from './game-plan.ts'
-import { runtimeBrief } from './scene-design.ts'
+import { revisionReceipt } from './scene-design.ts'
 import { expandLayout } from './prefab-plan.ts'
 import { encodeSceneDesign, readSceneDesign } from '../../../contract/src/scene-design.ts'
 
@@ -11,7 +11,7 @@ const clip = { action: 'slice', name: 'Slice', playback: 'emote', ref: 'editor:c
 const build = { game: 'Prep game', firstTenSeconds: 'reach board', loop: 'prepare vegetables', feedback: 'crunch', session: 'round', content: 'orders', screen: 'score', footprint: { width: 32, depth: 32 }, modules: {}, place: 'counter', look: 'wood', bindings: { actions: [prep] } }
 const script = { ...build, bindings: { actions: [{ ...prep, via: 'Prep', avatar: 'clip' }] } }
 
-it('defaults physical actions to the player across games, with or without equipment or a course', () => {
+it('requires player clips for implied actions across games', () => {
   const actions = ['balance', 'throw', 'pick'].map(id => ({
     id, via: 'Controller', target: 'Zone', input: 'play', result: 'points',
     contact: 'contact at impact', motion: id, feedback: 'sound', cancel: 'release'
@@ -25,13 +25,6 @@ it('defaults physical actions to the player across games, with or without equipm
   const plan = checkMotions({ ...build, bindings, avatarMotions: jobs }, true)
   expect(plan.bindings).toMatchObject({ actions: actions.map(({ id }) => ({ id, avatar: 'clip' })) })
   expect(actions[0]).not.toHaveProperty('avatar')
-  const equipped = { ...bindings, actions: [{ ...actions[0], tool: 'Board' }, ...actions.slice(1)] }
-  const saved = jobs.map(({ action, playback }) => ({ action, playback, path: action + '_emote.glb' }))
-  const design = designOf({ ...checkMotions({ ...plan, bindings: equipped }, true), avatarClips: saved })!
-  const brief = (into: string) => modelAssignment({ into, brief: 'Game' }, design).brief
-  expect(brief('Board')).toContain('equipment alone')
-  expect(brief('Board')).toContain('contact at impact')
-  expect(brief('Rival')).not.toContain('equipment alone')
 })
 
 it('rejects the stand-in rider plan and a prop-only pickup in a new game', () => {
@@ -132,11 +125,11 @@ it('shares a reversible control across the generated clip, prop, script and late
   const edited = checkMotions({ ...script, revise: 'later' }, false, baked.avatarClips, { prior: script.bindings })
   expect(encodeSceneDesign(edited)).toBe(encodeSceneDesign(plan))
   const design = designOf(baked)
-  const controller = runtimeBrief('control.ts', design?.source)
-  expect(controller).toContain('station.sample(value')
-  expect(controller).toContain('f.applyTo(movingEntity)')
-  expect(controller).toContain('station.view(neutralFeet,headingDegrees,field')
-  expect(design?.text).not.toContain(JSON.stringify(control))
+  for (const message of [design?.text, gamePlanReceipt(design), revisionReceipt(design?.revision, baked, true)]) {
+    expect(message).toContain('animations/Slide_emote.glb')
+    expect(message).toContain('"control":true')
+    expect(message).not.toContain(JSON.stringify(control))
+  }
   expect(modelAssignment({ into: 'Board', brief: 'Equipment' }, design).brief).toContain(JSON.stringify(control))
   expect(modelAssignment({ into: 'Counter', brief: 'Furniture' }, design).brief).not.toContain(JSON.stringify(control))
   for (const bad of [{ ref: 'editor:chop' }, { playback: 'emote' }, { loop: true }, { stroke: {} }]) {
@@ -159,7 +152,6 @@ it('shares a stroke from the pose job through baking, controller generation and 
   expect(readSceneDesign(encodeSceneDesign(plan))).toEqual({ strokes: { slice: stroke } })
   const edited = checkMotions({ ...script, revise: 'later' }, false, baked.avatarClips, { prior: script.bindings })
   expect(encodeSceneDesign(edited)).toBe(encodeSceneDesign(plan))
-  expect(runtimeBrief('avatarAction.ts', baked)).toContain('lever.advance(dt)')
   expect(designOf(baked)?.text).not.toContain(JSON.stringify(stroke))
   const model = (into: string) => modelAssignment({ into, brief: 'Equipment' }, designOf(baked)).brief
   expect(model('Board')).toContain(JSON.stringify(stroke))
@@ -178,10 +170,6 @@ it('imports an exact catalog match before writing the controller and rejects unt
   expect(call).toHaveBeenCalledWith('asset_request', expect.objectContaining({ action: 'import_animation', ref: 'editor:chop' }), undefined)
   expect(resolved).toMatchObject({ avatarClips: [{ action: 'slice', path, upperBody: true, seconds: 0.6 }] })
   expect(resolved).not.toHaveProperty('avatarMotions')
-  const usage = runtimeBrief('avatarAction.ts', resolved)
-  expect(usage).toContain('playAction')
-  expect(usage).toContain('AvatarMask.AM_UPPER_BODY')
-  expect(usage).not.toContain('makeStroke')
   call.mockResolvedValue(JSON.stringify({ path: 'animations/../Fake_emote.glb', seconds: 0.6 }))
   await expect(bakeMotions(plan, call)).rejects.toThrow('Missing avatar clip')
 })

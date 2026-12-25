@@ -1,5 +1,5 @@
 import { object } from '../../../contract/src/assistant.ts'
-import { SCENE_DESIGN_PATH as path, actionControls, actionStrokes, encodeSceneDesign } from '../../../contract/src/scene-design.ts'
+import { SCENE_DESIGN_PATH as path, encodeSceneDesign, sharedDesign } from '../../../contract/src/scene-design.ts'
 import type { BrowserCall } from './types.ts'
 
 export function checkSettingNames(value: unknown): void {
@@ -13,9 +13,8 @@ export function checkSettingNames(value: unknown): void {
 }
 
 export async function prepareSceneDesign(plan: Record<string, unknown>, previous: Record<string, unknown> | undefined, call: BrowserCall, signal?: AbortSignal) {
-  if (!plan.settings && !plan.course && !actionStrokes(plan) && !actionStrokes(previous) &&
-      !actionControls(plan) && !actionControls(previous) &&
-      !(plan.revise && previous && (previous.settings || previous.course))) return
+  const last = sharedDesign(previous)
+  if (!sharedDesign(plan) && !(plan.revise && last) && !last?.strokes && !last?.controls) return
   const content = encodeSceneDesign(plan)
   const prior = encodeSceneDesign(previous ?? {})
   const current: unknown = JSON.parse(await call('read_file', { path }, signal))
@@ -32,10 +31,15 @@ export async function prepareSceneDesign(plan: Record<string, unknown>, previous
   }
 }
 
+export function clipSummary(plan?: Record<string, unknown>): Record<string, unknown>[] | undefined {
+  if (!Array.isArray(plan?.avatarClips)) return
+  return plan.avatarClips.filter(object).map(({ control, stroke, ...clip }) => ({
+    ...clip, control: control ? true : undefined, stroke: stroke ? true : undefined
+  }))
+}
+
 export function designBrief(plan?: Record<string, unknown>, model = false) {
-  const strokes = actionStrokes(plan)
-  const controls = actionControls(plan)
-  if (!plan || (!plan.settings && !plan.course && !strokes && !controls)) return ''
+  if (!plan || !sharedDesign(plan)) return ''
   const target = model ? 'addons.sceneDesign' : 'sceneDesign'
   let text = model ? '' : '\nImport { sceneDesign } from "./sceneDesign" for shared values. Never copy constants.'
   if (plan.settings) text += '\nRead relevant ' + target + '.settings fields directly. Current values: ' + JSON.stringify(plan.settings)
@@ -65,18 +69,19 @@ export function runtimeBrief(name: string, plan?: Record<string, unknown>): stri
   if (name === 'motion.ts')
     return 'Create one pilot with createMotionController. After placement call pilot.reset(heading). Each tick use const f=pilot.update(dt,input) in seconds, waiting if absent. Use drive and turn to steer, target:{x,z} for guided m/s or move:{x,z} for free acceleration. For moving surfaces return {height,carry:{x,z},rise} in metres and m/s. A custom integrate(body,input,dt,emit) replaces the solver including carry.' + ' ' +
       'Use camera:false for an independent view. Use f for stance and onContact for impacts. Write AvatarMovement.createOrReplace(engine.PlayerEntity,{...f.movement,animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) even during pilot.update(dt,{hold:true}). For rigid gear use mountGear(visual, localOffset). On exit call pilot.stop(), AvatarMovement.deleteFrom(engine.PlayerEntity) and gear cleanup.'
-  if (name === 'control.ts' && actionControls(plan))
+  if (name === 'control.ts' && sharedDesign(plan)?.controls)
     return 'Create station=createControl(sceneDesign.controls[actionId]) once. Frame with camera.set(station.view(neutralFeet,headingDegrees,field,{insets,obstacles})) on entry and resize. Supply world field points, fractional HUD insets and blocking spheres. Keep the path clear.' + ' ' +
       'After physics use f=station.sample(value,neutralFeet,headingDegrees). Call f.applyTo(movingEntity) even at rest on a scene-root prop in its neutral pose. When f.movement exists write AvatarMovement.createOrReplace(engine.PlayerEntity,{...f.movement,animation:{src,playbackTime:f.playbackTime,speed:0,loop:false,idle:false,transitionSeconds:.06,sounds:[]}}). Delete AvatarMovement on lost movement, release, reset or exit.'
   if (name === 'avatarAction.ts') {
     const emote = 'Use playAction("action ID","exact path",loop,upperBody) with literals. It handles triggerSceneEmote and AvatarMask.AM_UPPER_BODY. Stop with stopAction("action ID") on completion, interruption and reset. For an interrupted loop pass true as the fifth argument once on re-entry. Use release=mountHand(visual,{hand:"right",position,rotation}) from ./runtime/hand. Release on drop or cancel.'
-    if (!actionStrokes(plan)) return emote
+    if (!sharedDesign(plan)?.strokes) return emote
     return emote + ' Create lever=makeStroke(sceneDesign.strokes[actionId]) once from ./runtime/pure/stroke. Pair lever.start() with playAction. Apply position and rotation from f=lever.advance(dt) in avatar space. On f.hit release once from lever.at(lever.contact) using point(local) and velocityAt(local). Simulate f.afterContact seconds. Recover on f.done and reset with lever.reset().'
   }
 }
 
 export function revisionReceipt(revision: string | undefined, plan: Record<string, unknown>, changedPoses: boolean) {
-  const clips = changedPoses && Array.isArray(plan.avatarClips) ? '\nWire avatar clips: ' + JSON.stringify(plan.avatarClips) : ''
-  return 'Design revision ' + revision + '. Update only affected bindings. Preserve manual changes.' + clips +
-    (plan.course || plan.settings || actionControls(plan) || actionStrokes(plan) ? ' Run build to refresh placed models that read changed values. Use buildModel only for new or changed artwork.' : '')
+  const clips = changedPoses && clipSummary(plan)
+  return 'Design revision ' + revision + '. Update only affected bindings. Preserve manual changes.' +
+    (clips ? '\nWire avatar clips: ' + JSON.stringify(clips) : '') +
+    (sharedDesign(plan) ? ' Run build to refresh placed models that read changed values. Use buildModel only for new or changed artwork.' : '')
 }

@@ -4,10 +4,10 @@ import { artBrief, directionSchema, paletteSchema, readDirection, readPalette } 
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
 import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
-import { actionControls, actionStrokes } from '../../../contract/src/scene-design.ts'
+import { sharedDesign } from '../../../contract/src/scene-design.ts'
 import { createHash } from 'node:crypto'
 import { BINDINGS, bindingIssue, balanceNote, type Bindings } from './design-bindings.ts'
-import { checkSettingNames, designBrief } from './scene-design.ts'
+import { checkSettingNames, clipSummary, designBrief } from './scene-design.ts'
 import { makeCourse, type CourseDesign } from '../../../kit/runtime-modules/pure/course.ts'
 
 export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
@@ -30,8 +30,7 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
     (upgradedWork !== undefined && upgradedWork === a.id))
   if (!actions.length) return spec
   const clips = actions.flatMap(a => (a.target === target || a.target === spec.into) && typeof a.clip === 'string' ? [a.clip] : [])
-  const controls = actionControls(design?.source)
-  const strokes = actionStrokes(design?.source)
+  const { controls, strokes } = sharedDesign(design?.source) ?? {}
   const use = actions.map(({ id, target, tool, avatar, motion, contact, feedback, clip }) =>
     ({ id, target, tool: id === upgradedWork ? spec.into : tool, avatar, motion, contact, feedback, clip,
       control: typeof id === 'string' && controls && Object.hasOwn(controls, id) ? controls[id] : undefined,
@@ -137,12 +136,12 @@ const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look an
 
 export const PLAYER_RULE = `Use the player's own Decentraland avatar with wearables. Keep ordinary walking native. Run unranked solo play and CPU rivals locally from the avatar transform, even in a multiplayer game. Never gate practice on a server position. Keep shared results, records and rewards server-authoritative. Reconcile rejected actions without repeating effects. Drive camera, pose and contact from the same motion sample. Reset smoothing on teleport. Restore camera and input on exit, reset or failure.`
 
-export const GAME_PLAN_RULE = `Interpret the whole creator request in its language, with the conversation, images and project. Set intent once on the first tool call of each creator message, including a read. Keep it through retries and follow-ups.
-Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design. Put requested camera angles in framing.
-Use settings for dimensions, pacing and targets that must agree across files. Put a route including tapers and gaps in course. Revise the same design before changing these values, actions or poses. Keep other systems intact. Use custom code for mechanics the helpers don't cover.
+export const GAME_PLAN_RULE = `Interpret each request in its language with the conversation, images and project. Set intent on the first tool call, including a read. Keep it through retries.
+Use "game" to create or redesign any playable experience, including exploration and free play without a win condition. Call plan_game before changes. Plan the experience and world together. Put camera requests in framing.
+Share dimensions, pacing and targets via settings and routes with tapers or gaps via course. Revise this design for changes to values, actions or poses. Preserve unrelated systems.
 ${PLAYER_RULE}
 Read game-feel/avatar-motion.md for physical actions, including implied ones. Use avatarMotions[].control for continuous grips and .stroke for timed contact. Share contact points, axes, radii and origins. Model moving parts separately.
-Assign one client owner per controller. In ./runtime use playerControls.ts for presses and travel locks, gameCamera.ts for framing and aim, motion.ts for physical travel, pure/arena.ts for contacts, pure/groupCamera.ts for shared views and pure/travel.ts for timed paths. Read the chosen API before writing custom code.
+Give each controller one client owner. Read the relevant ./runtime API. Use playerControls for input, gameCamera for aim, motion for travel, pure/arena for contacts, pure/groupCamera for groups and pure/travel for timed paths. Write custom mechanics as needed.
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
 Use "plan" for advice or design only. Keep the project read-only.
@@ -150,7 +149,7 @@ Share one palette and direction across model jobs. Use direction.reference for a
 Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}, even for one area. Choose the light, weather and terrain for the requested mood. Use #rrggbb. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Tune mistColor, clouds, rim, stars and sun for the atmosphere. Use wear:0 for clean graphics.
 If the camera can see the map edge, choose world.skyline for the setting. Use coast for headlands even on flat water, ridges for hills or city for rooftops.
 Put spawn:[x,z] inside the first area. Aim face:[x,z] for the opening view. Use winding:true for curves. The editor builds the world and places site models automatically. Never order another ground, sky, district or sceneLight for it. The blank card meadow is fresh land.
-Only start work for a build request. For a planning request omit jobs and stop after presenting the design.`
+Omit jobs for planning requests.`
 
 interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
 
@@ -170,12 +169,12 @@ const AREAS_RECORDED = '\nUse the same area names, positions and heights for art
 export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = false): string {
   const course = designBrief(design?.source)
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
-  const clips = design?.source?.avatarClips
-  const motion = course + (Array.isArray(clips) ? '\nPlayer avatar clips supplied to writers: ' + JSON.stringify(clips) : '')
+  const clips = clipSummary(design?.source)
+  const motion = course + (clips ? '\nPlayer avatar clips supplied to writers: ' + JSON.stringify(clips) : '')
   const bindings = design?.source?.bindings
   const prefab = object(bindings) && Array.isArray(bindings.actions) && bindings.actions.some(a =>
     object(a) && ['chop', 'stir', 'mine'].includes(String(a.avatar)))
-  const emote = Array.isArray(clips) && clips.some(c => object(c) && c.playback === 'emote')
+  const emote = clips?.some(c => c.playback === 'emote')
   const permission = prefab || emote
     ? '\nDeclare ALLOW_TO_TRIGGER_AVATAR_EMOTE for scene emotes.' : ''
   return (design?.revision ? 'Design revision ' + design.revision + '. ' : '') + receipt(design, fitted) + areas + motion + permission +
@@ -216,12 +215,8 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   if (Array.isArray(plan.assumptions)) sections.push('ASSUMPTIONS. ' + JSON.stringify(plan.assumptions))
   if (object(plan.playthrough)) sections.push('PLAYTHROUGH. Implement the change and payoff. Show the cue before the player commits. ' + JSON.stringify(plan.playthrough))
   if (object(plan.bindings)) sections.push('SHARED BINDINGS. Use these names and values for scripts and HUD. ' + JSON.stringify(plan.bindings))
-  if (Array.isArray(plan.avatarClips)) {
-    const clips = plan.avatarClips.filter(object).map(({ control, stroke, ...clip }) => ({
-      ...clip, control: control ? true : undefined, stroke: stroke ? true : undefined
-    }))
-    sections.push('PLAYER AVATAR. Use these exact clip paths. ' + JSON.stringify(clips))
-  }
+  const clips = clipSummary(plan)
+  if (clips) sections.push('PLAYER AVATAR. Use these exact clip paths. ' + JSON.stringify(clips))
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   let place = plan.place
   if (typeof plan.framing === 'string' && plan.framing.trim()) {
@@ -229,7 +224,8 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     sections.push(framing)
     place += '\n' + framing
   }
-  if (plan.settings || plan.course || actionStrokes(plan) || actionControls(plan)) sections.push(designBrief(plan))
+  const brief = designBrief(plan)
+  if (brief) sections.push(brief)
   if (plan.world !== undefined) sections.push('WORLD. ' + JSON.stringify(plan.world))
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {

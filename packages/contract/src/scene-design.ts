@@ -12,12 +12,16 @@ function actionPaths(key: 'stroke' | 'control', plan?: Record<string, unknown>) 
   return entries.length ? Object.fromEntries(entries) : undefined
 }
 
-export const actionStrokes = (plan?: Record<string, unknown>) => actionPaths('stroke', plan)
-export const actionControls = (plan?: Record<string, unknown>) => actionPaths('control', plan)
+export function sharedDesign(plan?: Record<string, unknown>) {
+  if (!plan) return
+  const { course, settings } = plan
+  const strokes = actionPaths('stroke', plan)
+  const controls = actionPaths('control', plan)
+  if (course || settings || strokes || controls) return { course, settings, strokes, controls }
+}
 
 export function encodeSceneDesign(plan: Record<string, unknown>) {
-  const { course, settings } = plan
-  return prefix + JSON.stringify({ course, settings, strokes: actionStrokes(plan), controls: actionControls(plan) }, null, 2) + '\n'
+  return prefix + JSON.stringify(sharedDesign(plan) ?? {}, null, 2) + '\n'
 }
 
 export function readSceneDesign(content: string): Record<string, unknown> {

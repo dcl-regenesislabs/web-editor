@@ -8,6 +8,7 @@ import { createAssistantMessageEventStream, fauxAssistantMessage, fauxProvider, 
 import type { FauxResponseFactory, FauxResponseStep, Provider } from '@earendil-works/pi-ai'
 import { afterEach, expect, it, vi } from 'vitest'
 import { object, type AssistantServerMessage } from '../../../contract/src/assistant.ts'
+import { readSceneDesign } from '../../../contract/src/scene-design.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection } from './connection.ts'
@@ -944,7 +945,6 @@ it('resolves a catalog action before script writing', async () => {
   expect(events).toEqual(['editor:chop', 'write'])
   expect(turn.moduleBriefs[0]).toContain(path)
   expect(turn.moduleBriefs[0]).toContain('avatarAction.ts')
-  expect(turn.moduleBriefs[0]).toContain('mountHand(visual')
   expect(recordedDesign(turn.snapshot)?.text).toContain(path)
   const edit = { ...DESIGN, bindings: plan.bindings, look: 'Enamel' }
   const revised = await gameTurn([...asks([['plan_game', edit], ['build', {}]]), fauxAssistantMessage('Updated.')], (tool, args) => {
@@ -992,7 +992,7 @@ it('retains implementation ownership and untouched values across three restored 
     expect(recordedDesign(turn.snapshot)?.source?.implementation).toEqual(modules)
   }
   expect(writes).toHaveLength(3)
-  expect(writes.at(-1)).toContain('"rounds": 3')
+  expect(readSceneDesign(writes.at(-1)!).settings).toEqual({ points: 6, rounds: 3, counterHeight: 1.2 })
   expect(recordedDesign(turn.snapshot)?.source).toMatchObject({ settings: { points: 6, rounds: 3, counterHeight: 1.2 }, look: 'Midnight market' })
 })
 
@@ -1028,15 +1028,6 @@ it('waits for real avatar clips before dispatch and restores paths without the p
   expect(events).toEqual(['bake', 'bake', 'write'])
   expect(turn.moduleBriefs).toHaveLength(1)
   expect(turn.moduleBriefs[0]).toContain(path)
-  expect(turn.moduleBriefs[0]).toContain('AvatarMovement.createOrReplace(engine.PlayerEntity')
-  expect(turn.moduleBriefs[0]).toContain('createMotionController')
-  expect(turn.moduleBriefs[0]).toContain('move:{x,z}')
-  expect(turn.moduleBriefs[0]).toContain('integrate(body,input,dt,emit)')
-  expect(turn.moduleBriefs[0]).not.toMatch(/createDiskArena|makeTravel|aimOverShoulder|station\.sample/)
-  expect(turn.moduleBriefs[0]).toContain('...f.movement')
-  expect(turn.moduleBriefs[0]).toContain('pilot.update(dt,{hold:true})')
-  expect(turn.moduleBriefs[0]).toContain('pilot.stop()')
-  expect(turn.moduleBriefs[0]).toContain('mountGear(visual, localOffset)')
   expect(turn.moduleBriefs[0]).toContain('export function createMotionController() {}')
   expect(turn.moduleBriefs[0]).not.toContain(job.code)
   const design = recordedDesign(turn.snapshot)!

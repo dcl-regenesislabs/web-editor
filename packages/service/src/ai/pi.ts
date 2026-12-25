@@ -34,7 +34,7 @@ import { gameReview, loadedClean, validationPrompt } from './game-review.ts'
 import { turnIntent, withIntent } from './turn-intent.ts'
 import { turnTiming } from './turn-timing.ts'
 import { designOf, gamePlanReceipt, checkDesign, recordedDesign, scopeQuote } from './game-plan.ts'
-import { prepareSceneDesign, revisionReceipt } from './scene-design.ts'
+import { clipSummary, prepareSceneDesign, revisionReceipt } from './scene-design.ts'
 import { COMPACTION_FOCUS, editorCompaction, type CompactionPreparation } from './compaction.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import type { SkillsComponent } from '../adapters/skills.ts'
@@ -300,7 +300,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             ...args, modelBuilds: builds.status(), written: review.written(),
             reviewArt: true,
             ...(design || district ? { reviewMotion: true } : {}),
-            ...(design?.source?.avatarClips ? { plannedAvatarClips: design.source.avatarClips } : {}),
+            ...(design?.source?.avatarClips ? { plannedAvatarClips: clipSummary(design.source) } : {}),
             ...(object(design?.source?.bindings) ? { plannedActions: design.source.bindings.actions } : {})
           } : name === 'view' ? { ...args, target: 'editor', openIfClosed: false, compareFrames: true }
             : name === 'scene_request' ? { ...args, request: expandLayout(args.request, design) } : args

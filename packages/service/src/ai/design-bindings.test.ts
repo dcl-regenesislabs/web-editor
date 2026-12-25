@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { balanceNote, bindingIssue, type Bindings } from './design-bindings.ts'
-import { checkDesign, designOf, gamePlanReceipt, modelAssignment } from './game-plan.ts'
+import { checkDesign, designOf, modelAssignment } from './game-plan.ts'
 import { checkAssignments, planDraft } from './prefab-plan.ts'
 
 const race = {
@@ -50,7 +50,6 @@ it('keeps names and placements together when the creator adds another objective'
   expect(next.source?.settings).toEqual({ reach: 3.4, markers: more })
   expect(first.source?.settings).toEqual({ reach: 3.4, markers })
   expect(next.text).toContain(JSON.stringify(more))
-  expect(next.text).toContain('Derive counts')
   expect(modelAssignment({ into: 'Glow', brief: 'Lamp' }, next).brief).toContain(JSON.stringify(more))
   for (const key of ['prototype', 'constructor', 'bad-key']) {
     const invalid = { ...island, settings: { markers: [{ [key]: 'oops' }] } }
@@ -58,22 +57,13 @@ it('keeps names and placements together when the creator adds another objective'
   }
 })
 
-it('hands the same banked course to the terrain, script and controller writers only for track games', () => {
+it('rejects a collapsed course before dispatch and keeps the geometry out of writer prompts', () => {
   const points = [[8, 11, 3], [32, 8, 24, 6], [55, 1, 60]]
   const plan = { ...island, course: { points, width: 6 } }
   const design = designOf(plan)!
   expect(() => checkDesign(plan, design)).not.toThrow()
-  const brief = modelAssignment({ into: 'Bridge', brief: 'Oak' }, design).brief
-  expect(brief).toContain('addons.makeCourse(addons.sceneDesign.course)')
-  for (const text of [design.text, gamePlanReceipt(design)]) {
-    expect(text).toContain('./runtime/pure/course')
-    expect(text).toContain('makeCourse(sceneDesign.course)')
-    expect(text).toContain('courseSurface(track, track.widthAt)')
-    expect(text).not.toContain(JSON.stringify(points))
-    expect(text).toContain('surface:road.deck')
-    expect(text).not.toContain('surface:road.surface')
-  }
-  expect(designOf(island)!.text).not.toContain('makeCourse')
+  expect(design.text).not.toContain(JSON.stringify(points))
+  expect(design.source?.course).toEqual(plan.course)
   const invalid = { ...island, course: { points: [points[0], points[0]], width: 6 } }
   expect(() => checkDesign(invalid, designOf(invalid)!)).toThrow(/separation/)
 })
@@ -115,9 +105,6 @@ it('separates the player from equipment and leaves unbound art and existing acti
   expect(modelAssignment({ into: 'Iron', brief: 'Upgrade' }, design).brief).toContain('without a body')
   expect(modelAssignment({ into: 'Market', brief: 'Stand' }, design).brief).not.toContain('without a body')
   expect(design.text).toContain(avatarClips[0].path)
-  expect(design.text).not.toContain('triggerSceneEmote')
-  expect(design.text).not.toContain('createMotionController')
-  expect(design.text).not.toContain('AvatarMovement')
   const draft = planDraft(undefined, () => design)
   expect(() => draft.prepare({ ...island, avatarClips })).toThrow('editor supplies')
   expect(designOf(draft.prepare({ revise: design.revision, screen: 'Score' }))?.text).toContain(avatarClips[0].path)

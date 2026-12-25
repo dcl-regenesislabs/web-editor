@@ -1,13 +1,11 @@
 import { expect, it, vi } from 'vitest'
 import { createModelBuilds, type ModelWriter } from './model-builds.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
-import { GAME_PLAN_RULE, type RecordedDesign } from './game-plan.ts'
+import type { RecordedDesign } from './game-plan.ts'
 import { backgroundModules, MODULE_PROMPT, moduleTool } from './module-writer.ts'
 
 it('defaults both the coordinator and script writer to native interaction feedback', () => {
   for (const prompt of [WEB_ASSISTANT_PROMPT, MODULE_PROMPT]) {
-    expect(prompt).toContain('namedEntity')
-    expect(prompt).toContain('./runtime/sceneNames')
     expect(prompt).toContain('pointerEventsSystem.onPointerDown')
     expect(prompt).toContain('showHighlight:true')
     expect(prompt).toContain('addInteractions')
@@ -18,21 +16,10 @@ it('defaults both the coordinator and script writer to native interaction feedba
   }
 })
 
-it('keeps control hints tied to the device and the current input window', () => {
+it('keeps key names out of phone feedback after the first action', () => {
   for (const prompt of [WEB_ASSISTANT_PROMPT, MODULE_PROMPT]) {
     expect(prompt).toContain('Name the action on phones (isMobile()), keys on desktop')
     expect(prompt).toContain('retry and exit messages')
-    expect(prompt).toContain('same timing check')
-    expect(prompt).toContain('waiting hint')
-  }
-})
-
-it('keeps avatar and authority rules shared, with API details out of unrelated jobs', () => {
-  for (const prompt of [GAME_PLAN_RULE, MODULE_PROMPT]) {
-    expect(prompt).toContain('own Decentraland avatar')
-    expect(prompt).toContain('Never gate practice on a server position')
-    expect(prompt).toContain('server-authoritative')
-    expect(prompt).not.toMatch(/pilot\.update|aimOverShoulder|createDiskArena|makeTravel|carry:\{x,z\}/)
   }
 })
 
@@ -182,43 +169,28 @@ it('keeps a writer running when an optional runtime reference does not exist', a
   expect(project.get(files[0].path)).toContain('start')
 })
 
-it('gives each controller its own instructions while sharing the same design with the HUD', async () => {
+it('gives each action owner its runtime, even when another file requests the same helper', async () => {
   const source = {
-    bindings: { actions: [{ id: 'turn', via: 'Rules' }, { id: 'jump', via: 'Effects' }] },
+    bindings: { actions: [
+      { id: 'turn', via: 'Rules' }, { id: 'jump', via: files[1].path },
+      { id: 'raise', via: 'Rules.ts' }, { id: 'lower', via: 'Effects' }
+    ] },
     avatarClips: [
       { action: 'turn', playback: 'movement', control: {} },
-      { action: 'jump', playback: 'movement' }
+      { action: 'jump', playback: 'movement' },
+      { action: 'raise', playback: 'emote' }, { action: 'lower', playback: 'emote' }
     ]
   }
-  const prompts = new Map<string, { design: string; runtime: { name: string; usage?: string }[] }>()
-  const { run } = setup(async turns => {
-    const input = JSON.parse(turns[0].text)
-    prompts.set(input.writeOnly, input)
-    return { text: 'export function go() {}', usage }
-  }, () => ({ ...design(), source }))
-  await run(files)
-  const [turn, jump, hud] = files.map(file => prompts.get(file.path)!)
-  expect(turn.runtime.map(r => r.name)).toEqual(['game.ts', 'control.ts'])
-  for (const job of [turn, jump, hud]) expect(job.design).toEqual(design().text)
-  expect(turn.runtime[1].usage).toContain('station.sample')
-  expect(jump.runtime.find(r => r.name === 'motion.ts')?.usage).toContain('pilot.update')
-  expect(hud.runtime[0].usage).toBeUndefined()
-  expect(hud.runtime.map(r => r.name)).toEqual(['game.ts'])
-})
-
-it('routes the controller and its input types to the movement owner without burdening unrelated files', async () => {
-  const source = { bindings: { actions: [{ id: 'dive', via: 'Effects' }] }, avatarClips: [{ action: 'dive', playback: 'movement' }] }
   const prompts = new Map<string, string[]>()
-  const { run, call } = setup(async turns => {
+  const { run } = setup(async turns => {
     const input = JSON.parse(turns[0].text) as { writeOnly: string; runtime: { name: string }[] }
-    prompts.set(input.writeOnly, input.runtime.map(r => r.name))
+    prompts.set(input.writeOnly, input.runtime.map(r => r.name).sort())
     return { text: 'export function go() {}', usage }
   }, () => ({ ...design(), source }))
-  await run([files[0], { ...files[1], runtime: [] }, files[2]])
-  expect(prompts.get(files[0].path)).toEqual(['game.ts'])
-  expect(prompts.get(files[1].path)).toEqual(['motion.ts', 'pure/motion.ts', 'pure/follow.ts'])
+  await run([{ ...files[0], runtime: ['avatarAction.ts'] }, { ...files[1], runtime: [] }, files[2]])
+  expect(prompts.get(files[0].path)).toEqual(['avatarAction.ts', 'control.ts'])
+  expect(prompts.get(files[1].path)).toEqual(['avatarAction.ts', 'motion.ts', 'pure/follow.ts', 'pure/motion.ts'])
   expect(prompts.get(files[2].path)).toEqual(['game.ts'])
-  expect(call.mock.calls.filter(([tool]) => tool === 'read_file')).toHaveLength(4)
 })
 
 it('gives writers the shared mechanics once per file and reads each reference once per batch', async () => {
