@@ -307,6 +307,7 @@ type BroadcastHandler = (data: unknown) => void
 interface HandlerEntry {
   fn: RequestHandler
   scriptId: string
+  queue: 'shared' | 'player'
 }
 
 export class GameNameError extends Error {
@@ -461,7 +462,7 @@ export class GameCore {
    * prefab placed twice shares one handler); a different script claiming the
    * name reports and keeps the first.
    */
-  onRequest(name: string, fn: RequestHandler, scriptId: string): void {
+  onRequest(name: string, fn: RequestHandler, scriptId: string, queue: 'shared' | 'player' = 'shared'): void {
     if (!this.onRightSide('game.onRequest', true, ON_REQUEST_GUARD)) return
     const existing = this.requestHandlers.get(name)
     if (existing !== undefined && existing.scriptId !== scriptId) {
@@ -471,7 +472,7 @@ export class GameCore {
       )
       return
     }
-    this.requestHandlers.set(name, { fn, scriptId })
+    this.requestHandlers.set(name, { fn, scriptId, queue })
   }
 
   /**
@@ -611,9 +612,8 @@ export class GameCore {
     } catch {
       return Promise.reject(new Error(`'${name}' payload is not valid JSON.`))
     }
-    // The chain orders one name's handlers; it must never carry a failure
-    // forward, or one rejected request would stop every later one on that name.
-    const prev = (this.queues.get(name) ?? Promise.resolve()).catch(() => {})
+    const key = entry.queue === 'player' ? `${name}\u0000${from}` : name
+    const prev = (this.queues.get(key) ?? Promise.resolve()).catch(() => {})
     let result: unknown
     let failed: Error | null = null
     const run = prev.then(async () => {
@@ -626,8 +626,9 @@ export class GameCore {
         this.flushState()
       }
     })
-    this.queues.set(name, run)
+    this.queues.set(key, run)
     return run.then(() => {
+      if (this.queues.get(key) === run) this.queues.delete(key)
       if (failed) throw failed
       return JSON.stringify(result ?? null)
     })

@@ -425,6 +425,26 @@ describe('harness: the wrong side reports once and returns', () => {
   })
 })
 
+describe('harness scenario: simultaneous requests', () => {
+  it('keeps each player’s presses in order without blocking other players', async () => {
+    let resume!: () => void
+    const movement = new Promise<void>(resolve => { resume = resolve })
+    const order: string[] = []
+    world.server.onRequest('tag', async action => {
+      if (action === 'first') await movement
+      order.push(String(action))
+    }, 'tag.ts', 'player')
+    const a = world.join('0xa')
+    const b = world.join('0xb')
+    const pending = [a.request('tag', 'first'), a.request('tag', 'second')]
+    await b.request('tag', 'other')
+    expect(order).toEqual(['other'])
+    resume()
+    await Promise.all(pending)
+    expect(order).toEqual(['other', 'first', 'second'])
+  })
+})
+
 describe('harness scenario: spam', () => {
   it('a flooding player is throttled per name; another player is untouched', async () => {
     let handled = 0
