@@ -33,7 +33,8 @@ Apply the repository's [test-audit](.claude/skills/test-audit/SKILL.md) and
 that repeat the implementation and complexity that can change behavior. Cite the
 file, line and concrete risk. Authors resolve blockers and record both reviews with
 `npm run review` on the final commit. Reviewers report findings without editing.
-Never run a live assistant benchmark as part of routine validation or review.
+Keep routine local checks and CI free of live assistant benchmarks. An approved GitHub review
+request to `regenesis-claw` includes a [paid comparison](docs/ASSISTANT-BENCHMARK.md#pr-comparison).
 
 ## The loop
 

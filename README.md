@@ -601,9 +601,11 @@ loads + an SDK7 scene that implements the editor gizmos, on top of an unmodified
 bevy-explorer engine). To build from source or contribute:
 
 - Run `npm run review` on a clean branch for the [shared PR checks](REVIEW.md#shared-checks).
-  Preview a prompt offline with `npm run bench:assistant`. Approved contributors can apply the
-  [`benchmark` label](docs/ASSISTANT-BENCHMARK.md#pr-comparison) to compare the PR with `main`
-  using the same Codex model on both commits.
+  Preview a prompt offline with `npm run bench:assistant`.
+- When an approved contributor requests a GitHub review from `regenesis-claw` on an open
+  PR from this repository targeting `main`, the configured runner starts code review, visual
+  review and a [paid Codex comparison](docs/ASSISTANT-BENCHMARK.md#pr-comparison).
+  Each re-request runs a fresh paid trial, even on the same commit.
 - [Browser scene generation](docs/SCENE-GENERATION.md) — model creation, editable districts and gameplay checks
 - [`docs/SETUP.md`](./docs/SETUP.md) — clone-to-running runbook
 - [`CONTRIBUTING.md`](./CONTRIBUTING.md) — dev loop, conventions, docs index

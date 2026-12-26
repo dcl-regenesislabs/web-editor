@@ -63,25 +63,35 @@ function github(pr = current, comments = []) {
   return { api, writes }
 }
 
-it('publishes one comparison, then reuses only the clean main metrics and edits the bot comment', async () => {
+it('updates the same bot comment with fresh PR measurements when the same commit is reviewed again', async () => {
   const first = github()
   const { body, upload } = await report(data, repo, first.api)
   assert.deepEqual(upload, { name, file: { profile, baseline } })
   assert.deepEqual(first.writes, [{ method: 'POST', path: '/issues/42/comments', body }])
   assert.match(body, /rooftop-run/)
   assert.match(body, /aaaaaaaaaaaa.*bbbbbbbbbbbb/)
-  assert.match(body, /23.8 \| 17/)
+  assert.match(body, /23\.8 \| 17/)
   assert.match(body, /Yes \| No/)
   const next = github(current, [
     { user: { login: 'other' }, id: 1, body },
     { user: { login: 'github-actions[bot]' }, id: 2, body: 'unrelated' },
     { user: { login: 'github-actions[bot]' }, id: 3, body }
   ])
-  const update = await report(cached, repo, next.api, upload.file)
+  const rerun = { ...cached, candidate: { ...candidate, seconds: 11.3, clean: true, assertions: 5 } }
+  const update = await report(rerun, repo, next.api, upload.file)
   assert.equal(update.upload, null)
-  assert.match(update.body, /cached/)
-  assert.deepEqual(next.writes, [{ method: 'PATCH', path: '/issues/comments/3', body: update.body }])
-  const failed = await report({ ...data, baseline: { ...baseline, clean: false } }, repo, first.api)
+  assert.equal(next.writes.length, 1)
+  const [edited] = next.writes
+  assert.equal(edited.method, 'PATCH')
+  assert.equal(edited.path, '/issues/comments/3')
+  assert.match(edited.body, /cached/)
+  assert.match(edited.body, /23\.8 \| 11\.3/)
+  assert.match(edited.body, /Yes \| Yes/)
+  assert.match(edited.body, /Passed assertions \| 3 \| 5/)
+})
+
+it('excludes a failed main trial from the cache', async () => {
+  const failed = await report({ ...data, baseline: { ...baseline, clean: false } }, repo, github().api)
   assert.equal(failed.upload, null)
 })
 

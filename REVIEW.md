@@ -39,9 +39,11 @@ The notes stay in the worktree's Git directory. They record the author's judgmen
 CI independently runs the mechanical checks without calling a model.
 
 Manual PRs, shell wrappers and sessions opened outside the repository can skip
-the local hook. Keep the GitHub `validate` check required for merge. For changes
-to generation, run the [on-demand benchmark](docs/ASSISTANT-BENCHMARK.md#on-demand-comparison)
-only when requested.
+the local hook. Keep the GitHub `validate` check required for merge. An approved
+GitHub review request to `regenesis-claw` includes code review, visual review and a
+[paid Codex comparison](docs/ASSISTANT-BENCHMARK.md#pr-comparison). Each explicit
+re-request starts a fresh trial. Run the [local benchmark](docs/ASSISTANT-BENCHMARK.md#on-demand-comparison)
+live only when requested.
 
 ## Every pull request
 

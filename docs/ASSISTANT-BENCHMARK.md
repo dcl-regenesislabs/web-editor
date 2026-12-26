@@ -19,25 +19,28 @@ once it is in the table: a changed prompt or follow-up starts a new series.
 
 ## PR comparison
 
-One of four approved requesters can add the `benchmark` label to an open PR in this repository
-targeting `main`. This requests one paid `rooftop-run` trial per PR head. Duplicate requests are ignored.
-Reviews, pushes and merges never submit prompts. To measure a new head, remove and reapply the label.
+On an open PR from a branch in this repository targeting `main`, one of four approved GitHub
+accounts can request `regenesis-claw` under **Reviewers**. The configured runner starts code
+review, visual review and a **paid Codex benchmark** together.
 
-The runner pins the current `main` commit and an explicit Codex model from Pi's catalog. If a clean
-trial for that commit and the same settings (method, prompt, provider, model, effort, timeout, engine
-and GPU) is available, only the PR runs. Otherwise both
-commits run once. There are no automatic retries. A clean baseline becomes a 30-day GitHub Actions
-artifact in this repository. Only the trusted **Editor benchmark results** workflow can supply a
-baseline. Updating `main` requires no benchmark branch, generated commit or separate storage service.
+To measure another push or repeat the same commit, re-request the review in GitHub. Each
+explicit request runs a fresh `rooftop-run` trial on the PR, even if the commit is unchanged.
+Redelivery of the same webhook is ignored. Labels, pushes and merges never start a trial.
 
-Find the timings, model, build status, placement counts and assertions side by side in the PR comment
-and Actions run summary. Check the listed commits before interpreting an older comment. Stale results
-are skipped. A single trial can flag a regression but cannot establish game quality.
+The runner pins the current `main` commit and a Codex model from Pi's catalog. It reuses a clean
+`main` result only when the commit, method, prompt, provider, model, effort, timeout, engine and GPU
+match. A cache hit costs one trial. A miss costs two, one for each commit. There are no automatic
+retries. Only the trusted **Editor benchmark results** workflow can supply a baseline. It saves
+clean `main` results as GitHub Actions artifacts in this repository for 30 days.
 
-Setup requires the `benchmark` label, a signed pull request webhook, an enabled results workflow on
-the default branch (`main`) and a trusted bot credential with Actions read and Contents write for
-dispatch. The runner needs an approved image for each commit it runs, including `main` on a cache miss.
-The workflow uses its own token to update the PR comment.
+Each run has an Actions summary. The workflow updates one comparison comment on the PR with
+the commits, timings, model, build status, placement counts and assertions. Results for a closed PR
+or a superseded head are skipped. A single trial can flag a regression but cannot establish game quality.
+
+Setup requires a signed pull request webhook for `review_requested`, an enabled results workflow
+on `main` and a trusted bot credential with Actions read and Contents write for dispatch. The runner
+needs an approved image for each commit it runs, including `main` on a cache miss. The workflow
+uses its own token to update the PR comment.
 
 The benchmark opens a guest on a local preview parcel with `--local-realm`. This lets the
 browser start without signing in to the main realm. Ordinary captures keep their usual sign-in.

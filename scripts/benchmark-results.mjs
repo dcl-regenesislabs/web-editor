@@ -50,14 +50,14 @@ export async function lookup(data, repo, api) {
       return { artifact: artifact.id, run: run.id }
     }
   }
-  throw new Error('No trusted baseline found. Request a new benchmark to refresh main.')
+  throw new Error('No trusted baseline found. Re-request review from regenesis-claw to refresh main.')
 }
 
 function comparison(data, cached) {
   const { base, head, candidate, profile } = data
   if (!data.baseline && (!exact(cached, ['profile', 'baseline']) || cached.profile !== profile ||
       !metrics(cached.baseline, base) || !cached.baseline.clean || cached.baseline.model !== candidate.model)) {
-    throw new Error('Invalid cached baseline. Request a new benchmark with a fresh main run.')
+    throw new Error('Invalid cached baseline. Check the main artifact before re-requesting review from regenesis-claw.')
   }
   const baseline = data.baseline ?? cached.baseline
   const source = data.baseline ? (baseline.clean ? 'fresh' : 'failed, excluded from cache') : 'cached'
