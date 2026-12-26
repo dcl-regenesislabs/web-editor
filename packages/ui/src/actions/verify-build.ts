@@ -13,8 +13,6 @@ import { runSceneChecks, type SceneCheckContext, type SceneFinding } from '../fe
 import { TITLE_CHECK_ID } from '../features/editor/scene-check-title'
 import { flushPendingSave, refreshDerivedScripts } from '../core/autosave'
 import { log } from '../log'
-import { playback } from './playback'
-import { creatorsGameYields, stopPlayAdvice } from './play-owner'
 
 // a reloaded scene spawns, runs main() and is frozen by the editor within this; a heavy one takes longer
 const RUN_SETTLE_MS = 2_500
@@ -67,7 +65,7 @@ function serviceContext(args: Record<string, unknown>): ServiceContext {
 
 async function checkBuilt(service: ServiceContext): Promise<BuildCheck> {
   if (!state.frozen) {
-    return { notRun: `The scene is playing, so its own spawns would be checked as the creator's. ${stopPlayAdvice()}, then build again.`, playing: true }
+    return { notRun: 'The scene is playing. Retry the build once to check the authored scene.', playing: true }
   }
   try {
     // a web write does not move the data layer's write tick, so the cache can still hold a script from before it
@@ -122,10 +120,6 @@ async function pauseFresh(): Promise<boolean> {
   return false
 }
 
-/** `stopPlay` returns a playing scene to edit mode, as the assistant's playtest stop does: its playtest and mobile
- *  check leave the scene playing, and a build asked for then is asked for to be run. A game of the creator's that
- *  gives way to the assistant is stopped for the scene checks too, which a playing scene holds back. `args` are the
- *  build call's. */
 export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record<string, unknown> = {}): Promise<BuildRun> {
   const hash = state.scene?.hash
   const serverLogs = previewServerLogReader()
@@ -135,16 +129,16 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record
   let reason: string | undefined
   let stoppedPlay = false
   const fresh = sceneNeedsReload()
-  if (hash !== undefined && (fresh || creatorsGameYields()) && !state.frozen && stopPlay !== undefined) {
+  if (hash !== undefined && !state.frozen && stopPlay !== undefined) {
     await stopPlay().catch((e: unknown) => log.warn('could not stop Play before running the build', e))
     stoppedPlay = state.frozen
     if (fresh && !sceneNeedsReload()) {
       reloaded = stoppedPlay
-      if (!stoppedPlay) reason = `The new build is running but the editor could not pause it. ${stopPlayAdvice()} before editing.`
+      if (!stoppedPlay) reason = 'The new build is running but the editor could not pause it. Retry the build once.'
     }
   }
   if (hash !== undefined && sceneNeedsReload() && !state.frozen) {
-    reason = `The scene is playing, so the new build was not loaded. ${stopPlayAdvice()}, then build again.`
+    reason = 'The scene is playing, so the new build was not loaded. Retry the build once.'
   } else if (hash !== undefined && sceneNeedsReload()) {
     try {
       await cmd.reload(hash)
@@ -159,12 +153,12 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record
       await syncFrozenState()
       await reloadSnapshot()
       if (paused) reloaded = true
-      else reason = `The new build is running but the editor could not pause it. ${stopPlayAdvice()} before editing.`
+      else reason = 'The new build is running but the editor could not pause it. Retry the build once.'
     } catch (e) {
       log.warn('could not run the fresh build', e)
       reason = `The scene did not come back within ${Math.round((RUN_SETTLE_MS + REATTACH_TIMEOUT_MS) / 1000)} s of the reload ` +
         `(${e instanceof Error ? e.message : String(e)}). ` +
-        `${playback.by === 'assistant' ? 'Run playtest stop to reattach the editor' : 'Ask the creator to choose Reload editor in the settings menu'}, then build again.`
+        `Ask the creator to choose Reload editor in the settings menu, then build again.`
     }
   }
   // the server errors below are the new bundle's only if the server restarted on it

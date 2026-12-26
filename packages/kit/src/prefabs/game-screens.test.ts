@@ -1,18 +1,22 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { createUiTheme } from '../../runtime-modules/pure/uiTheme'
+import { createUiTheme, styleArt } from '../../runtime-modules/pure/uiTheme'
 import { LeaderboardScreen, ResultsScreen, RewardScreen, DialogScreen, closeCountdown, closeDialog, mountResults, showCountdown, showDialog } from '../../runtime-modules/gameScreens'
-import { HudBoard } from '../../runtime-modules/hudKit'
+import { HudBoard, HudObjective, hudLineHeight } from '../../runtime-modules/hudKit'
 import { mountStatusHud } from '../../runtime-modules/statusHud'
 import { countdownStep, dialogLine, boardRows, resultsContentHeight, GAME_SCREEN_SIZES, COUNTDOWN_GO_SECONDS } from '../../runtime-modules/pure/gameScreens'
 
 const host = vi.hoisted(() => ({
   mobile: false,
+  fantasy: false,
   systems: [] as Array<(dt: number) => void>,
   items: [] as Array<{ slot: string; render: () => unknown; open?: () => boolean }>
 }))
-vi.mock('@dcl/sdk/ecs', () => ({ engine: { addSystem: (fn: (dt: number) => void) => { host.systems.push(fn) }, removeSystem: () => {} } }))
+vi.mock('@dcl/sdk/ecs', () => ({ UiCanvasInformation: { getOrNull: () => null },
+  engine: { RootEntity: 0, addSystem: (fn: (dt: number) => void) => { host.systems.push(fn) }, removeSystem: () => {} } }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.mobile }))
-vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1 }), hasSceneUiTheme: () => false, bindUiTheme: () => {} }))
+vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(),
+  sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1, art: host.fantasy ? styleArt('Fantasy') : undefined }),
+  hasSceneUiTheme: () => false, bindUiTheme: () => {} }))
 vi.mock('~runtime/hudLayout', () => ({
   HUD_COLUMN_WIDTH: 340, HUD_NOTICE_WIDTH: 440, HUD_GAP: 12, markFixedWidthWindow: () => {},
   addHudItem: (slot: string, render: () => unknown, options?: { open?: () => boolean }) => {
@@ -63,8 +67,41 @@ function measurable(drawn: NodeProps[]): NodeProps[] {
 
 beforeEach(() => {
   host.mobile = false
+  host.fantasy = false
   host.items = []
   host.systems = []
+})
+
+it.each([false, true])('keeps the instruction under a timed objective on mobile=%s', mobile => {
+  host.mobile = mobile
+  const theme = createUiTheme(undefined, undefined, undefined, 'Cozy')
+  const width = 410
+  const action = mobile ? 'Wish now! · Leave' : 'E Wish now! · F Leave'
+  const hint = 'Wait for the lantern to enter the halo.'
+  const text = '0/3 wishes · ' + action + '\n' + hint
+  const [label] = measurable(nodes(HudObjective({ text, width, theme })))
+  expect(label.value?.replace(/\s+/g, ' ')).toContain(hint)
+  expect(label.value).toContain('Wish now!')
+  expect(label.uiTransform?.height).toBe(hudLineHeight(text, width, theme))
+})
+
+it('keeps long objectives bounded at two rows unless the author adds a line break', () => {
+  const long = 'Follow the glowing lantern through the valley. '.repeat(8)
+  for (const [text, rows] of [[long, 2], ['Next goal\n' + long, 4]] as const) {
+    const [label] = measurable(nodes(HudObjective({ text })))
+    expect(label.value?.split('\n')).toHaveLength(rows)
+    expect(label.value?.endsWith('…')).toBe(true)
+  }
+})
+
+it.each([false, true])('keeps the score in a themed results headline on mobile=%s', mobile => {
+  host.mobile = mobile
+  host.fantasy = true
+  const headline = 'Round best: 4 in a row'
+  const drawn = nodes(ResultsScreen({ id: 'album', title: 'Meridian Album', headline }))
+  const score = drawn.find(node => node.uiTransform?.elementId === 'album-headline')
+  expect(score?.value?.replace('<b>', '')).toBe('Round best:\n4 in a row')
+  expect(score?.fontSize).toBeGreaterThanOrEqual(mobile ? 20 : 13)
 })
 
 it.each([false, true])('draws a results screen with its headline, stats and action on mobile=%s', mobile => {
@@ -76,6 +113,36 @@ it.each([false, true])('draws a results screen with its headline, stats and acti
   expect(drawn.map(node => node.value)).toEqual(expect.arrayContaining(['RUN COMPLETE', '0:42.3', 'COINS', '12', '3 / 3', 'RUN AGAIN']))
   drawn.find(node => node.uiTransform?.elementId === 'results-action-0')?.onMouseDown?.()
   expect(again).toHaveBeenCalledOnce()
+})
+
+it.each([false, true])('shows the new round totals as soon as the results reopen on mobile=%s', mobile => {
+  host.mobile = mobile
+  let open = true
+  let deliveries = 5
+  mountResults(() => open ? {
+    title: 'Junction',
+    stats: [{ label: 'Delivered', value: String(deliveries) }, { label: 'Mistakes', value: deliveries ? '0' : '3' }]
+  } : null, { id: 'switch-' + mobile })
+  const item = host.items[host.items.length - 1]
+  const totals = () => nodes(item.render()).filter(node => node.uiTransform?.elementId?.endsWith('-value')).map(node => node.value)
+  expect(totals()).toEqual(['5', '0'])
+  open = false
+  host.systems.forEach(system => system(0))
+  expect(totals()).toEqual(['5', '0'])
+  deliveries = 0
+  open = true
+  host.systems.forEach(system => system(0))
+  expect(totals()).toEqual(['0', '3'])
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
+  try {
+    deliveries = 2
+    host.systems.forEach(system => system(0))
+    expect(totals()).toEqual(['0', '3'])
+    clock.mockReturnValue(1500)
+    expect(totals()).toEqual(['2', '0'])
+  } finally {
+    clock.mockRestore()
+  }
 })
 
 it('makes room for the results content it draws', () => {

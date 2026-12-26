@@ -80,6 +80,56 @@ it('keeps players on a raised game map on all four sides and at the corners, inc
   expect(ground({ custom }).root.getObjectByName('Perimeter_collider')).toBeUndefined()
 })
 
+it.each(['coast', 'ridges', 'city'])('keeps the %s skyline outside the original playable area', skyline => {
+  const input = { ...trail, custom: { ...trail.custom, rim: 0, skyline } }
+  const { root } = ground(input)
+  const horizon = root.getObjectByName('Skyline')
+  if (!(horizon instanceof T.Group)) throw Error('Missing skyline')
+  const plain = ground({ ...trail, custom: { ...trail.custom, rim: 0 } }).root
+  expect(plain.getObjectByName('Skyline')).toBeUndefined()
+  const boundary = (g: T.Group) => new T.Box3().setFromObject(g.getObjectByName('Perimeter_collider')!)
+  const box = boundary(plain)
+  expect(boundary(root)).toEqual(box)
+  const repeat = ground(input).root.getObjectByName('Skyline')!
+  expect(horizon.children).toHaveLength(2)
+  let triangles = 0
+  for (const [index, layer] of horizon.children.entries()) {
+    const copy = repeat.children[index]
+    if (!(layer instanceof T.Mesh) || !(copy instanceof T.Mesh)) throw Error('Missing skyline layer')
+    const points = layer.geometry.getAttribute('position')
+    const heights = new Set<number>()
+    for (let i = 0; i < points.count; i++) {
+      const p = new T.Vector3().fromBufferAttribute(points, i)
+      if (!(p.x >= 0 && p.x <= 64 && p.z >= 0 && p.z <= 64 && p.y >= 0) || box.containsPoint(p.setY(1)))
+        throw Error('Skyline outside the border strip')
+      heights.add(Math.round(points.getY(i) * 10))
+    }
+    expect(heights.size).toBeGreaterThan(20)
+    triangles += layer.geometry.getIndex().count / 3
+    expect(copy.geometry.getAttribute('position').array).toEqual(points.array)
+  }
+  expect(triangles).toBeLessThan(2400)
+})
+
+it.each(['drop', 'open'])('keeps an intentional %s clear', edge => {
+  const { root } = ground({ ...trail, custom: { ...trail.custom, skyline: 'ridges' }, map: { ...trail.map, edge } })
+  expect(root.getObjectByName('Skyline')).toBeUndefined()
+})
+
+it('closes each waterline with headlands but leaves the side touching a clearing bare', () => {
+  const edge = 'sea'
+  const custom = { ...trail.custom, skyline: 'coast', rim: 0 }
+  const area = { name: 'Dock', x: 32, z: 32, radius: 4, height: 4 }
+  function rays(x: number) {
+    const { root } = ground({ ...trail, custom, map: { edge, areas: [{ ...area, x }] } })
+    const shoreline = root.getObjectByName('Skyline')!
+    return [[1, 0], [0, -1], [0, 1], [-1, 0]].map(([dx, dz]) =>
+      new T.Raycaster(new T.Vector3(32, 3.1, 32), new T.Vector3(dx, 0, dz)).intersectObject(shoreline).length > 0)
+  }
+  expect(rays(32)).toEqual([true, true, true, true])
+  expect(rays(4)).toEqual([true, true, true, false])
+})
+
 it('keeps edge clearings and the spawn inside the perimeter even on small maps', () => {
   const areas = [{ name: 'Camp', x: 3, z: 3, height: 0, radius: 2.5 }]
   const map = { areas, spawn: [0.5, 3] }
@@ -169,6 +219,62 @@ it('paints a winding trail on the exported ground without changing its shape or 
   }
 })
 
+it('layers low and mid-height growth around the same canopy sites without adding copies', () => {
+  const input = { ...trail, canopy: 24 }
+  const { trees } = ground(input)
+  const root = new T.Group()
+  const plant = new T.Mesh(new T.CircleGeometry(0.4, 4).rotateX(-Math.PI / 2), paint())
+  expect(strew(root, [plant], input, { count: 240 })).toBe(240)
+  const p = (root.children[0] as T.Mesh).geometry.getAttribute('position')
+  const clumps = Array.from({ length: 240 }, (_, i) => ({
+    x: p.getX(i * 6), z: p.getZ(i * 6),
+    radius: Math.hypot(p.getX(i * 6 + 1) - p.getX(i * 6), p.getZ(i * 6 + 1) - p.getZ(i * 6))
+  }))
+  const layered = trees.filter(([x, , z]) => {
+    const group = clumps.filter(c => Math.hypot(c.x - x, c.z - z) < 2.5)
+    return group.some(c => c.radius > 0.56) && group.some(c => c.radius < 0.45)
+  })
+  expect(layered.length).toBeGreaterThanOrEqual(16)
+})
+
+it('blends the rock palette into slopes and leaves the level play area alone', () => {
+  function pixels(rock: string) {
+    const scene = ground({ ...trail, custom: { ...trail.custom, rock, rim: 9 } })
+    const mesh = scene.root.getObjectByName('Terrain ground')
+    if (!(mesh instanceof T.Mesh)) throw Error('Missing ground')
+    return mesh.material.map.image.pixels as Uint8ClampedArray
+  }
+  const warm = pixels('#ea4040'), cool = pixels('#3040ce')
+  const delta = (x: number) => {
+    const index = (512 * 1024 + x * 16) * 4
+    return warm[index] - cool[index]
+  }
+  expect(delta(20)).toBe(0)
+  expect(Math.max(...[1, 2, 3, 4, 5, 6, 7, 8].map(delta))).toBeGreaterThan(40)
+})
+
+it('seats broad low clumps against the slope while preserving their shape', () => {
+  const input = { ...trail, custom: { ...trail.custom, land: 'hills', relief: 4 } }
+  const field = terrainField(districtOptions(planDistrict(input)))
+  const root = new T.Group()
+  const disk = new T.Mesh(new T.CircleGeometry(0.45, 6).rotateX(-Math.PI / 2), paint())
+  const count = strew(root, [disk], input, { count: 300, near: 0 })
+  const p = (root.children[0] as T.Mesh).geometry.getAttribute('position')
+  const center = new T.Vector3(), edge = new T.Vector3()
+  let error = 0
+  for (let i = 0; i < p.count; i += 8) {
+    center.fromBufferAttribute(p, i)
+    const radius = edge.fromBufferAttribute(p, i + 1).distanceTo(center)
+    for (let k = 1; k <= 6; k++) {
+      edge.fromBufferAttribute(p, i + k)
+      expect(edge.distanceTo(center)).toBeCloseTo(radius, 4)
+      error += Math.abs(edge.y - field.heightAt(edge.x, edge.z))
+    }
+  }
+  expect(count).toBe(300)
+  expect(error / (count * 6)).toBeLessThan(0.018)
+})
+
 it('keeps upright scenery off steep rim faces', () => {
   const input = { ...trail, canopy: 24, custom: { ...trail.custom, rim: 12, land: 'hills', relief: 2 } }
   const plan = planDistrict(input)
@@ -241,6 +347,14 @@ it.each([
   const target = new T.Color(seen)
   for (const c of ['r', 'g', 'b'] as const) expect(Math.abs(result[c] - target[c])).toBeLessThan(0.06)
   expect(sand.metalness).toBe(0)
+})
+
+it('scatters dense variants without an implicit triangle cutoff and honors a supplied target', () => {
+  const flower = new T.Mesh(new T.SphereGeometry(0.12, 32, 16), paint())
+  const spread = (triangles?: number) => strew(new T.Group(), [flower], { seed: 7, custom }, { count: 100, triangles })
+  expect(spread()).toBe(100)
+  expect(spread(96_000)).toBe(100)
+  expect(spread(9600)).toBe(10)
 })
 
 it('merges strewn pieces into one mesh per material on open ground within the triangle limit', () => {

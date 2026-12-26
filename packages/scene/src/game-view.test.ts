@@ -57,6 +57,7 @@ describe('the game view while editing', () => {
   })
 
   it('does nothing to a game that never set a camera', async () => {
+    crdt = { '2': { MainCamera: { virtualCameraEntity: null } } }
     await releaseGameView()
     await restoreGameView()
     expect(calls).toEqual([])
@@ -64,10 +65,12 @@ describe('the game view while editing', () => {
 
   // A Step, or a Play into a scene that was already running, ticks our delete
   // into the scene's own CRDT: a later pause reads no camera, and must keep it.
-  it('keeps what it holds when a tick has emptied the scene\'s copy', async () => {
+  it('keeps the held camera when a tick has cleared the scene copy', async () => {
     crdt = { '2': { MainCamera: CAMERA } }
     await releaseGameView()
     crdt = {}
+    await releaseGameView()
+    crdt = { '2': { MainCamera: { virtualCameraEntity: null } } }
     await releaseGameView()
     calls.length = 0
     await restoreGameView()

@@ -6,8 +6,9 @@ import { ModelRuntime, SettingsManager } from '@earendil-works/pi-coding-agent'
 import type { FileEntry } from '@earendil-works/pi-coding-agent'
 import { createAssistantMessageEventStream, fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall, getCurrentTools } from '@earendil-works/pi-ai'
 import type { FauxResponseFactory, FauxResponseStep, Provider } from '@earendil-works/pi-ai'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { object, type AssistantServerMessage } from '../../../contract/src/assistant.ts'
+import { readSceneDesign } from '../../../contract/src/scene-design.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
 import { createAccountPool } from './accounts.ts'
 import { createConnection } from './connection.ts'
@@ -809,7 +810,7 @@ async function gameTurn(responses: FauxResponseStep[], browser: (tool: string, a
   } finally { agent.dispose() }
 }
 
-it('goes on writing while its sounds are made, builds once they are saved, and is sent back only for one that failed', async () => {
+describe('background sounds', () => {
   const turn = async (generate: WalletSounds['generate'], messages: Array<Array<'make' | 'write' | 'build'>>) => {
     const faux = registerTestModel()
     const bell = { name: 'bell', kind: 'effect', description: 'A brass bell struck once', seconds: 1 }
@@ -840,22 +841,27 @@ it('goes on writing while its sounds are made, builds once they are saved, and i
   const later = () => new Promise((resolve) => setTimeout(resolve, 150))
   const bell = async () => { await later(); return wav(1, tone) }
   const order = (events: string[]) => events.filter((event) => ['soundPaths', 'write_file', 'saveSound', 'build'].includes(event))
-  const made = await turn(bell, [['make'], ['write'], ['build']])
-  expect(order(made.events)).toEqual(['soundPaths', 'write_file', 'saveSound', 'build'])
-  expect(made.waits['build:sounds']).toBeGreaterThan(0)
-  expect(made.sent.some((text) => text.includes('ound'))).toBe(false)
+  it('continues writing but waits for sound files before building', async () => {
+    const made = await turn(bell, [['make'], ['write'], ['build']])
+    expect(order(made.events)).toEqual(['soundPaths', 'write_file', 'saveSound', 'build'])
+    expect(made.waits['build:sounds']).toBeGreaterThan(0)
+    expect(made.sent.some((text) => text.includes('ound'))).toBe(false)
+  })
 
-  // the calls of one message run side by side: the build waits there too, whichever is written first
-  for (const message of [['make', 'build'], ['build', 'make']] as const)
-    expect(order((await turn(bell, [[...message]])).events)).toEqual(['soundPaths', 'saveSound', 'build'])
+  it.each([['make', 'build'], ['build', 'make']] as const)('waits when one message asks for %s and %s', async (first, second) => {
+    const made = await turn(bell, [[first, second]])
+    expect(order(made.events)).toEqual(['soundPaths', 'saveSound', 'build'])
+  })
 
-  const failed = await turn(async () => { await later(); throw new Error('The sound model did not make it: blocked') }, [['make'], ['write']])
-  expect(failed.events).not.toContain('saveSound')
-  expect(failed.sent[0]).toContain('Sounds NOT made')
-  expect(failed.sent[0]).toContain('assets/audio/generated/bell.mp3: The sound model did not make it: blocked')
+  it('reports a failed sound without saving it', async () => {
+    const failed = await turn(async () => { await later(); throw new Error('The sound model did not make it: blocked') }, [['make'], ['write']])
+    expect(failed.events).not.toContain('saveSound')
+    expect(failed.sent[0]).toContain('Sounds NOT made')
+    expect(failed.sent[0]).toContain('assets/audio/generated/bell.mp3: The sound model did not make it: blocked')
+  })
 })
 
-it('starts the sounds of a game plan with its modules, whose writers read their paths, and builds once they are saved', async () => {
+describe('game plan sounds', () => {
   const bell = { name: 'bell', kind: 'effect', description: 'A brass bell struck once', seconds: 1 }
   const modules = { contract: 'Use Board', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
   const plan = { ...DESIGN, modules, defer: { models: 'Use existing art' } }
@@ -877,24 +883,29 @@ it('starts the sounds of a game plan with its modules, whose writers read their 
       ...generate === undefined ? {} : { sounds: { refusal: async () => null, generate } } })
     return { ...turn, told, sounds: events.filter(event => ['soundPaths', 'saveSound', 'build'].includes(event)) }
   }
-  const made = await play(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); return wav(1, tone) })
-  expect(made.errors).toEqual([expect.stringContaining('Each sound needs a name of its own')])
-  expect(made.sounds).toEqual(['soundPaths', 'saveSound', 'build'])
-  expect(made.moduleBriefs).toEqual([expect.stringContaining('assets/audio/generated/bell-2.mp3 (effect): A brass bell struck once')])
-  expect(made.told).toContain('Start make_sounds alongside models and modules')
-  expect(made.told).toContain('It is the Sound plugin, already added')
-  expect(made.told).toContain('include world, modules, models and sounds together')
+  it('rejects duplicate names, then gives module writers the saved paths', async () => {
+    const made = await play(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); return wav(1, tone) })
+    expect(made.errors).toEqual([expect.stringContaining('Each sound needs a name of its own')])
+    expect(made.sounds).toEqual(['soundPaths', 'saveSound', 'build'])
+    expect(made.moduleBriefs).toEqual([expect.stringContaining('assets/audio/generated/bell-2.mp3 (effect): A brass bell struck once')])
+    expect(made.told).toContain('Start make_sounds alongside models and modules')
+    expect(made.told).toContain('It is the Sound plugin, already added')
+    expect(made.told).toContain('include world, modules, models and sounds together')
+  })
 
-  const failed = await play(async () => { throw new Error('blocked') })
-  expect(failed.moduleBriefs).toHaveLength(1)
-  // the build that waited for it answers with what was not made
-  expect(JSON.stringify(failed.snapshot)).toContain('assets/audio/generated/bell-2.mp3: blocked')
+  it('keeps writing modules and reports the missing sound when generation fails', async () => {
+    const failed = await play(async () => { throw new Error('blocked') })
+    expect(failed.moduleBriefs).toHaveLength(1)
+    expect(JSON.stringify(failed.snapshot)).toContain('assets/audio/generated/bell-2.mp3: blocked')
+  })
 
-  const without = await play()
-  expect(without.told).not.toContain('make_sounds')
-  expect(without.told).toContain('use the closest and say so')
-  expect(without.told).toContain('include world, modules and models together')
-  expect(without.sounds).toEqual(['build'])
+  it('builds without ordering sounds when the provider is unavailable', async () => {
+    const without = await play()
+    expect(without.told).not.toContain('make_sounds')
+    expect(without.told).toContain('use the closest and say so')
+    expect(without.told).toContain('include world, modules and models together')
+    expect(without.sounds).toEqual(['build'])
+  })
 })
 
 it('hands the paths of planned sounds to modules written after the design was revised', async () => {
@@ -1125,6 +1136,41 @@ it('resolves a catalog action before script writing', async () => {
   expect(recordedDesign(removed.snapshot)?.source).not.toHaveProperty('avatarClips')
 })
 
+it('retains implementation ownership and untouched values across three restored edits without relaunching writers', async () => {
+  const modules = { contract: 'Board owns prep progress', files: [{ path: 'src/scripts/Prep.ts', job: 'Handle work' }] }
+  const settings = { counterHeight: 1, points: 4, rounds: 3 }
+  const plan = { ...DESIGN, settings, modules, defer: { models: 'Use the existing board' } }
+  const writes: string[] = []
+  const browser = (tool: string, args: Record<string, unknown>) => {
+    if (args.path === 'src/scripts/sceneDesign.ts') {
+      const revision = writes.length ? String(writes.length) : null
+      if (tool === 'read_file') return JSON.stringify({ content: writes.at(-1) ?? null, revision })
+      expect(args.revision).toBe(revision)
+      writes.push(String(args.content))
+      return JSON.stringify({ revision: String(writes.length), created: writes.length === 1 })
+    }
+    if (tool === 'write_file') return JSON.stringify({ created: true })
+    return answered(tool, args)
+  }
+  const preview = await gameTurn([...planning([['plan_game', { ...DESIGN, settings }]]), fauxAssistantMessage('Plan.')], browser)
+  expect(preview.errors).toEqual([])
+  expect(writes).toHaveLength(0)
+  let turn = await gameTurn([...newGame([['plan_game', plan]]), fauxAssistantMessage('Built.')], browser)
+  expect(turn.errors).toEqual([])
+  expect(turn.moduleBriefs[0]).toContain('sceneDesign.settings')
+  const edits: Asked[1][] = [{ settings: { points: 6 } }, { look: 'Midnight market' }, { settings: { counterHeight: 1.2 } }]
+  for (const edit of edits) {
+    const revise = recordedDesign(turn.snapshot)!.revision!
+    turn = await gameTurn([...asks([['plan_game', { revise, ...edit }]]), fauxAssistantMessage('Edited.')], browser, turn.snapshot)
+    expect(turn.errors).toEqual([])
+    expect(turn.moduleBriefs).toHaveLength(0)
+    expect(recordedDesign(turn.snapshot)?.source?.implementation).toEqual(modules)
+  }
+  expect(writes).toHaveLength(3)
+  expect(readSceneDesign(writes.at(-1)!).settings).toEqual({ points: 6, rounds: 3, counterHeight: 1.2 })
+  expect(recordedDesign(turn.snapshot)?.source).toMatchObject({ settings: { points: 6, rounds: 3, counterHeight: 1.2 }, look: 'Midnight market' })
+})
+
 it('waits for real avatar clips before dispatch and restores paths without the pose programs', async () => {
   const path = 'animations/kneel-20134a21_emote.glb'
   const job = { action: 'chop', name: 'Kneel', playback: 'movement', loop: true, code: 'pose(0,{});pose(1,{})' }
@@ -1144,7 +1190,8 @@ it('waits for real avatar clips before dispatch and restores paths without the p
       if (events.length === 1) throw Error('Foot out of reach')
       return JSON.stringify({ path, seconds: 1 })
     }
-    if (tool === 'read_file' && args.path === 'src/scripts/runtime/ride.ts') return JSON.stringify({ content: 'export function rideFrame() {}' })
+    if (tool === 'read_file' && args.path === 'src/scripts/runtime/motion.ts') return JSON.stringify({ content: 'export function createMotionController() {}' })
+    if (tool === 'read_file' && String(args.path).startsWith('src/scripts/runtime/pure/')) return JSON.stringify({ content: 'export interface MotionInput {}' })
     if (tool === 'write_file') {
       events.push('write')
       return JSON.stringify({ created: true })
@@ -1156,10 +1203,7 @@ it('waits for real avatar clips before dispatch and restores paths without the p
   expect(events).toEqual(['bake', 'bake', 'write'])
   expect(turn.moduleBriefs).toHaveLength(1)
   expect(turn.moduleBriefs[0]).toContain(path)
-  expect(turn.moduleBriefs[0]).toContain('AvatarMovement.createOrReplace(engine.PlayerEntity')
-  expect(turn.moduleBriefs[0]).toContain('...rideFrame(heading, downhill, bank)')
-  expect(turn.moduleBriefs[0]).toContain('mountGear(visual, localOffset)')
-  expect(turn.moduleBriefs[0]).toContain('ride.ts')
+  expect(turn.moduleBriefs[0]).toContain('export function createMotionController() {}')
   expect(turn.moduleBriefs[0]).not.toContain(job.code)
   const design = recordedDesign(turn.snapshot)!
   expect(design.text).toContain(path)
@@ -1304,7 +1348,7 @@ it('holds the writers when an obstacle course can ship without a planned decisio
   const course = {
     ...old, game: 'Collect three tokens and reach the arch', loop: 'Jump the same gap and sweeper each time',
     footprint: { width: 64, depth: 64 },
-    bindings: { owner: 'local', targets: ['Gate'], actions: [{ id: 'pass', target: 'Gate', via: 'Rules', input: 'run', result: 'finish', avatar: 'native' }] },
+    bindings: { owner: 'local', targets: ['Gate'], actions: [{ id: 'pass', target: 'Gate', via: 'Rules', input: 'run', result: 'finish', avatar: 'walk' }] },
     modules: { contract: 'Use Gate', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] },
     defer: { models: 'Use existing objects' }
   }

@@ -72,6 +72,10 @@ export function shownFor(key: string): number {
   return now - (state.marks.get(`shown:${key}`) ?? now)
 }
 
+export function resetCount(key: string): void {
+  motion().changes.delete(key)
+}
+
 export function changedFor(key: string, value: string): number {
   const state = motion()
   const now = motionNow()

@@ -34,6 +34,89 @@ describe('a model build', () => {
     expect(clone).not.toHaveBeenCalled()
   })
 
+  it('combines repeated face groups by paint after transforming mirrored parts', () => {
+    const root = new THREE.Group()
+    const paints: THREE.Material[] = [0xff0000, 0x00ff00, 0x0000ff].map(color => new THREE.MeshStandardMaterial({ color }))
+    for (let i = 0; i < 6; i++) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), [paints[i % 2], paints[2]])
+      mesh.geometry.addGroup(0, 3, 0)
+      mesh.geometry.addGroup(3, 3, 1)
+      mesh.position.x = i * 2
+      mesh.scale.x = i % 2 ? -1 : 1
+      root.add(mesh)
+    }
+    mergeStatic(root, [])
+    expect(root.children).toHaveLength(1)
+    const { geometry, material } = root.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>
+    expect(geometry.groups).toHaveLength(3)
+    expect(geometry.index?.count).toBe(36)
+    const seen: number[][] = [[], [], []]
+    for (const { start, count, materialIndex } of geometry.groups) {
+      for (let i = start; i < start + count; i += 3) {
+        const [a, b, c] = [0, 1, 2].map(j => new THREE.Vector3().fromBufferAttribute(
+          geometry.getAttribute('position'), geometry.index!.getX(i + j)))
+        const face = new THREE.Triangle(a, b, c)
+        expect(face.getNormal(new THREE.Vector3()).z).toBe(1)
+        seen[paints.indexOf(material[materialIndex!])].push(Math.floor((face.getMidpoint(new THREE.Vector3()).x + 1) / 2))
+      }
+    }
+    expect(seen).toEqual([[0, 2, 4], [1, 3, 5], [0, 1, 2, 3, 4, 5]])
+  })
+
+  it('leaves partial or transparent face groups separate', () => {
+    const root = new THREE.Group()
+    for (let i = 0; i < 10; i++) {
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(), [new THREE.MeshStandardMaterial({ transparent: i < 5 })])
+      mesh.geometry.addGroup(0, i < 5 ? 6 : 3, 0)
+      root.add(mesh)
+    }
+    mergeStatic(root, [])
+    expect(root.children).toHaveLength(10)
+  })
+
+  it('merges compatible static paints below the material limit without splitting shared geometry', () => {
+    const root = new THREE.Group()
+    const parts = Array.from({ length: 5 }, (_, i) =>
+      new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ color: 0x113344 * (i + 1) })))
+    const spare = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+    const copy = spare.clone()
+    const gloss = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.1 }))
+    root.add(...parts, spare, copy, gloss)
+    packPaint(root, [])
+    mergeStatic(root, [])
+    expect(root.children).toHaveLength(4)
+    expect(parts[0].material.map).toBeInstanceOf(THREE.DataTexture)
+    expect(spare.geometry).toBe(copy.geometry)
+    expect(spare.material.map).toBeNull()
+    expect(gloss.material.map).toBeNull()
+  })
+
+  it('avoids widening 16-bit indices or adding a texture to save just one draw', () => {
+    const root = new THREE.Group()
+    const red = new THREE.MeshStandardMaterial({ color: 0xff0000 })
+    const blue = new THREE.MeshStandardMaterial({ color: 0x0000ff })
+    for (let i = 0; i < 10; i++) root.add(new THREE.Mesh(new THREE.BoxGeometry(), i < 5 ? red : blue))
+    packPaint(root, [])
+    expect((root.children[0] as THREE.Mesh).material).toBe(red)
+
+    const panels = Array.from({ length: 5 }, (_, color) => new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1, 120, 120), new THREE.MeshStandardMaterial({ color })))
+    root.clear().add(...panels)
+    packPaint(root, [])
+    expect(panels.every(mesh => mesh.material.map === null)).toBe(true)
+  })
+
+  it('leaves the palette out when the model has no spare texture slot', () => {
+    const root = new THREE.Group()
+    const parts = Array.from({ length: 5 }, (_, color) =>
+      new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ color })))
+    root.add(...parts)
+    for (let i = 0; i < 8; i++) root.add(new THREE.Mesh(new THREE.BoxGeometry(),
+      new THREE.MeshStandardMaterial({ map: new THREE.Texture(), normalMap: new THREE.Texture() })))
+    packPaint(root, [])
+    expect(parts[0].material.map).toBeNull()
+  })
+
   it('keeps 42 paint colors without 42 materials or modifying reused or moving parts', () => {
     const root = new THREE.Group()
     const shape = new THREE.BoxGeometry()

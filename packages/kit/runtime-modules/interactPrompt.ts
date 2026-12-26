@@ -20,6 +20,7 @@ import { isMobile } from '@dcl/sdk/platform'
 import { actionIcon, type ActionIconName } from './actionIcons'
 import { declareTouchButtons, type TouchButton } from './hudLayout'
 import { localPlayerPosition } from './playerPositions'
+import { createPressReader } from './playerControls'
 import { mountInteractHint } from './interactHint'
 import { nearestCandidate, promptText, type PromptButton, type Vec3 } from './pure/interactPick'
 
@@ -112,6 +113,8 @@ function release(state: PromptState): void {
   if (holding !== null) holding.run(false)
 }
 
+const pressed = createPressReader()
+
 function promptSystem(): void {
   const state = prompt()
   state.frame++
@@ -125,7 +128,7 @@ function promptSystem(): void {
   if (target === null) return
   for (const button of ['primary', 'secondary'] as const) {
     const code = button === 'primary' ? InputAction.IA_PRIMARY : InputAction.IA_SECONDARY
-    if (!inputSystem.isTriggered(code, PointerEventType.PET_DOWN)) continue
+    if (!pressed(code)) continue
     const action = target.actions.find(a => a.button === button)
     if (!action || (state.holding && (action.hold || button === 'secondary'))) continue
     action.run(true)

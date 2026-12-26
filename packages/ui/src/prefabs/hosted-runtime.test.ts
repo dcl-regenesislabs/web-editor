@@ -51,6 +51,23 @@ describe('vendoring the script runtime in the hosted editor', () => {
     setHost(null)
   })
 
+  it('ships soft particle textures with transitive motion imports and preserves creator replacements', async () => {
+    const glow = 'assets/images/particles/glow.png'
+    const mist = 'assets/images/particles/mist.png'
+    files.set('src/scripts/run.ts', new TextEncoder().encode("import { createMotionController } from './runtime/motion'"))
+    expect(await probeDataLayer()).toBe(true)
+    const result = await ensureScriptRuntime()
+    expect(result.vendored).toContain('src/scripts/runtime/juice.ts')
+    for (const sprite of [glow, mist]) {
+      expect(result.vendored).toContain(sprite)
+      expect(files.get(sprite)?.slice(0, 4)).toEqual(Uint8Array.of(137, 80, 78, 71))
+    }
+    const replacement = Uint8Array.of(1, 2, 3)
+    files.set(glow, replacement)
+    expect((await ensureScriptRuntime()).vendored).toEqual([])
+    expect(files.get(glow)).toEqual(replacement)
+  })
+
   it('copies a module a script imports, and its icons, through the project store the shell provides', async () => {
     files.set('src/scripts/hud.tsx', new TextEncoder().encode("import { actionIcon } from './runtime/actionIcons'\nexport const grab = actionIcon('pick-up')\n"))
     expect(await probeDataLayer()).toBe(true)
@@ -59,6 +76,7 @@ describe('vendoring the script runtime in the hosted editor', () => {
 
     expect(result.vendored).toContain('src/scripts/runtime/actionIcons.tsx')
     expect(files.has('src/scripts/runtime/actionIcons.tsx')).toBe(true)
+    expect(files.has('assets/images/particles/glow.png')).toBe(false)
     expect([...files.keys()].some((path) => path.startsWith('assets/images/action-icons/'))).toBe(true)
   })
 })

@@ -62,11 +62,11 @@ The viewport is a live scene, paused. A few things are worth knowing:
 | **Ambient Particles** | Place fireflies, bubbles, smoke, sparks or snowfall. Set the source width, drift and density per instance. |
 | **Task Point** | Place a nearby E or touch action. Connect points through resources, prerequisites and exclusive choices. Mark one or more endings as wins. Progress can be personal or shared. A replay verb on a finish lets the player or team try again and unlock a different route after a win. Set `successClip` to play a named animation on the child model when the action succeeds. |
 | **Run Progress** | A built-in course manager: pick start and finish Trigger Areas, then add and reorder checkpoints, safe spawn markers and collectible visuals in the inspector. Each player gets their own timer, progress, HUD, results and restart button; its **HUD** setting picks the full panel, one big centred timer, or none for a custom HUD. The shared HUD names its text and press targets for mobile layout checks and sizes its results panel for the device’s replay button. Pickups and HUD progress react locally, then reconcile server validation. Pair it with Health & Respawn to return fallen players to their latest checkpoint. Platforms and decorations remain ordinary editable entities. |
-| **Pickup Item & Work Station** | Things players carry. A **Pickup Item** is picked up with E (or the phone's main button) and shown in the player's right hand; the Multiplayer Server decides who holds it, and the player sees it in hand at once. Set its kind and make it an endless source. A separate **look only** Pickup Item of the same kind supplies the model for hands and stations, so the fixture stays in place. A **Work Station** holds one carried item and can work on it: hold F (the phone's second button) to chop, or let it cook by itself, with a progress bar over it, turning one kind into another ("Tomato > Chopped Tomato"). Set **workClip** to loop a matching animation on its single direct GLB child during work. Enable **faceWork** with `ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE` to turn the worker in place before a held emote. The HUD shows the nearest action in the scene’s language. Scripts can reuse the item model for rewards with [createItemDisplay](docs/SCENE-GENERATION.md#show-a-crafted-object). |
+| **Pickup Item & Work Station** | Things players carry. A **Pickup Item** is picked up with E (or the phone's main button) and shown in the player's right hand; the Multiplayer Server decides who holds it, and the player sees it in hand at once. Set its kind and make it an endless source. A separate **look only** Pickup Item of the same kind supplies the model for hands and stations, so the fixture stays in place. A custom script can also use [createItemDisplay](docs/SCENE-GENERATION.md) to hold a copy of a placed model. A **Work Station** holds one carried item and can work on it: hold F (the phone's second button) to chop, or let it cook by itself, with a progress bar over it, turning one kind into another ("Tomato > Chopped Tomato"). Set **workClip** to loop a matching animation on its single direct GLB child during work. Enable **faceWork** with `ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE` to turn the worker in place before a held emote. The HUD shows the nearest action in the scene’s language. Scripts can reuse the item model for rewards with [createItemDisplay](docs/SCENE-GENERATION.md#show-a-crafted-object). |
 | **Inventory** | Every player's bag: a count per kind ("Wood ×7, Stone ×3"). Press 1 (a bag button on phones) to open it, store what you carry or take one out into your hand to bring it to a Work Station. Set how many kinds fit and how many of each, which kinds it takes, and whether it is kept between visits (on by default) or emptied every round. Scripts add and spend items. The Multiplayer Server decides. |
 | **Wallet, Sell Point, Shop & Daily Reward** | Money players earn and spend. A **Wallet** gives every player an amount of the scene's currency ("Coins") shown on screen, kept between visits (on by default) or reset every round, with a starting amount for a first visit. A **Sell Point** is a market stall that buys what a player carries: press E holding Gold Ore and get 10 Coins. Its prices say what it buys and for how much. A **Shop** is a stand where they spend it: press E, pick an item and buy it into the bag or the hand, or buy the next level of an upgrade ("Better Pickaxe 2/3") that a player keeps and that makes a Resource Node gather faster for them. A **Daily Reward** is a chest that pays each player once a day, more for every day in a row they come back. Scripts give and spend money. The Multiplayer Server decides. The **Gold Mine** example (`packages/kit/templates/mining`, opened with Import → A scene folder) puts them together with params alone: mine ore, sell it, buy a better pickaxe, mine faster, claim the daily chest. After editing a prefab or runtime module it carries, run `node scripts/sync-mining-template.mjs`. |
 | **Resource Node** | A rock, tree or fishing spot players gather from. Press E (or the phone's main button) with empty hands, stay beside it while the bar fills, and what it gives ("Wood") lands in your hand as a carried item, ready for a Work Station. It runs out after a few uses and shows a countdown ("Back in 0:24") until it comes back, or disappears if you prefer. The Multiplayer Server decides, so two players never get the same one. |
-| **Terrain** | A new Blank scene is 4×4 parcels (64 m, a 160,000-triangle budget) and opens on a meadow already built, with a spawn point on its flat middle. Ground for the whole scene in one click. Open the **Terrain** group in the built-in Prefabs, pick a theme (meadow, tropical, autumn, desert, canyon, snow, volcanic, spooky, alien), and the editor builds hills, a coast or dunes over every parcel, replacing the terrain it built before, with trees and rocks that fit the theme and a new shape each time. A coast gets the **Sea** over its water, deep enough to swim. The **Sky** prefab sets the time of day and the light's mood (golden, dusk, snow, spooky, alien…) for the whole scene. The ground is a model script in `models/src/terrain.js`: edit it, or ask the assistant to add areas and paths, and build it again; once edited, the card leaves it alone. The assistant builds its ground the same way. The older landscape prefabs, the Ocean and the Island are no longer offered; scenes that placed them keep them. |
+| **Terrain** | A new Blank scene is 4×4 parcels (64 m, a recommendation of 160,000 triangles) and opens on a meadow already built, with a spawn point on its flat middle. Ground for the whole scene in one click. Open the **Terrain** group in the built-in Prefabs, pick a theme (meadow, tropical, autumn, desert, canyon, snow, volcanic, spooky, alien), and the editor builds hills, a coast or dunes over every parcel, replacing the terrain it built before, with trees and rocks that fit the theme and a new shape each time. A coast gets the **Sea** over its water, deep enough to swim. The **Sky** prefab sets the time of day and the light's mood (golden, dusk, snow, spooky, alien…) for the whole scene. The ground is a model script in `models/src/terrain.js`: edit it, or ask the assistant to add areas and paths, and build it again; once edited, the card leaves it alone. The assistant builds its ground the same way. The older landscape prefabs, the Ocean and the Island are no longer offered; scenes that placed them keep them. |
 | **UI Theme** | Place one from the library and choose an accent color and Dark or Light. Changes preview while paused without advancing gameplay; enable the scene UI toolbar toggle if the HUD is hidden. Run Progress, Announcer, and the 2D displays of Game Flow, Server Clock and Leaderboard share the same palette, including progress, buttons and results. These HUDs respect the Explorer sidebar and other reserved screen margins. Constructor parameters typed as `ColorHex`, `EntityName(s)` or `ZoneName(s)` get color or ordered entity pickers; custom UI can reuse the scene theme and components in `src/scripts/runtime/`. |
 | **Window** | A window on the player's screen in Decentraland's own look, or the scene's UI Theme colors when one is placed: a title, a short text, an optional image and up to three buttons. It opens when the scene starts, when a player walks into a Trigger Zone, or when a script asks; a button closes it, opens another window, or tells your scripts. Each player sees their own, and it fits on a phone. |
 | **Spawning prefabs** | Every prefab can be spawned by your game — the zombies, the pickups. Build the thing in the scene, right-click it and pick **Create prefab…**: the dialog asks a name and when it appears — *From the start*, or *When spawned* (it moves to the Prefabs tab and the game brings copies in while playing). Pick the prefab in the **Spawner**'s dropdown and that is the whole setup. *From the start* and a Spawner are not the same thing: the folder holds the one you built, placed once; a Spawner brings in a fresh copy each time, capped and timed. The scene tree shows the split: **From the start** holds what players see the moment the game begins, **When spawned** holds what you built for the game to bring in while it plays — ordinary entities either way, edited in place, moved between the folders from the right-click menu. If a model arrives after capture and the saved copy is still invisible, Scene checks flags the source before Play. Use **Save over prefab** to update the copies. The card's chips say what the game guarantees about those copies: what the server owns, and what each player's own client decides. |
@@ -93,6 +93,8 @@ The assistant defaults to native pointer feedback and highlighting on interactiv
 For small, easy-to-obscure objectives, it also suggests a nearby action using E
 or the phone’s main button. Aiming challenges keep their intended controls.
 In narrow HUD counters, a short label can sit above the value to keep both legible.
+Objectives and status messages wrap to two rows. Adding a hint on a new line
+allows up to four rows at the same text size.
 
 **Shortcuts:** ⌘/Ctrl+**Q W E R** switch between the Select / Move / Rotate /
 Scale tools, ⌘/Ctrl+**F** focuses the selection, **Del** deletes it — it asks
@@ -100,6 +102,10 @@ first, since it takes the whole entity and everything under it (tick *Don't ask
 again* if you'd rather it didn't). ⌘Z brings back a deleted entity, or a
 component you removed from the inspector. Press **?** in the editor for the full
 cheatsheet.
+
+In either editor mode, you can ask the assistant for changes during Play.
+When an edit or build needs the saved scene, the editor ends the current run
+automatically. Press **Play** again to try the changes from the start.
 
 In Simple mode, Play moves the **Edit / Play** switch and the assistant button
 to the bottom right. Hide the chat to see the whole game. Choose **Edit** or
@@ -221,6 +227,15 @@ Simple mode shows the authored arrival when a scene opens or its starting view c
 Play starts there again. Advanced mode keeps your editing camera.
 Describe the mood, materials and silhouettes you want, or attach a reference image.
 The first models can share a palette and art direction that carry over to later edits.
+The design can include a physical reference, such as how ribs join the hull of a ship,
+and specify matching finishes and texture scale across the scene.
+For physical actions the assistant animates your own Decentraland avatar and
+models equipment separately. The [gameplay runtime](docs/MOTION.md) coordinates
+movement, camera and contact effects. It supports custom physics, courses,
+moving platforms, arena collisions and hands that follow a moving control.
+For worlds with different gravity, the on-foot controller can use the same
+acceleration as vehicles and props for both jumps and falls from ledges.
+Unranked practice runs locally. The server validates shared results.
 If the assistant asks you to reload an older tab, reopen the editor before building custom terrain.
 It checks the build and scene in edit mode. Play and phone previews stay under your control.
 Parcel changes load the new preview during the same turn, so it can keep building.
@@ -259,6 +274,10 @@ photo-scanned materials (stone, brick, wood, metal, grass, snow and white oak; C
 Color, normal and packed roughness/metalness maps are stored once in `models/materials/`
 as `T_<Name>_D.jpg`, `T_<Name>_N.jpg` and `T_<Name>_RM.png`. Each surface uses three shared textures;
 `finish:false` omits the finish map, and `relief:false` omits the normal map.
+When you publish a World, generated models can also share identical embedded PNG or JPEG
+maps in `models/materials/`. The editor checks for exact matches and keeps small swatches
+inline. It leaves the editable models, Play and exported project ZIP unchanged. The publish
+size estimate includes the shared files. Ignore rules in `.dclignore` still apply.
 The assistant reports the scene’s placed textures after generating or replacing a model. A previous
 model counts while another entity still uses it. Exceeding the scene recommendation is a warning.
 Material warnings recommend reusing model files; identical colors in separate exports still count separately.
@@ -266,7 +285,9 @@ Budget counts do not establish runtime performance. Custom models default to bel
 while following an explicitly requested art style. Reusable helpers build branched trees, shaped foliage,
 irregular rocks, curved parts and turned profiles with less modeling code. Tubes take one radius for a
 uniform pipe or one per path point for a taper. Curved parts keep their
-directional texture mapping, including when authored UVs are merged. Each build returns two opposing low
+directional texture mapping, including when authored UVs are merged. Procedural wood on box
+parts follows the long edge. Separate boards can show different grain while sharing a material.
+Each build returns two opposing low
 views and a 55° elevated view of the exported model for the assistant
 to inspect, plus its build time and file size; it is instructed to check placement and lighting in the scene. If studio
 preview is unavailable, the saved model remains usable and the assistant is told to inspect it in the scene.
@@ -278,23 +299,23 @@ protect `models/src/` in `.dclignore` even before the first model build.
 The assistant uses medium reasoning effort on web and desktop, with model budgets,
 preview images and visual-check instructions. Its modeling skill covers camera distance, construction,
 material scale and both realistic and stylized art. Usual model budgets (8,000 triangles, six materials,
-four custom textures) produce warnings. The default browser build accepts up to 100,000 triangles,
-16 materials, 16 custom textures, 1024 px per texture side and 20 MiB per GLB.
+four custom textures) produce warnings. The default browser build accepts up to 16 materials, 16 custom textures, 1024 px per texture side and 20 MiB per GLB.
 
-When a model exceeds the material limit, the editor can combine compatible solid
-paints into one palette texture. Different colors of the same textured finish
-share their surface maps. When a default export exceeds the triangle limit,
-the editor tries to reduce static meshes and rigid animated parts locally.
-It preserves collision meshes and checks that moving clips still move.
-Both detail levels can resize compatible embedded textures and keep the
-originals. The saved script stays editable and the result must pass the same limits.
+The editor can combine compatible solid paints into one small palette texture
+to meet the material limit or merge static parts into fewer draw calls.
+When repeated parts have several solid paints, the editor can group their
+faces by paint while keeping shared vertices intact.
+Different tints of the same textured finish share surface maps. Stone and wood
+boxes sample different patches at one tile per metre, even across different sizes.
+Both detail levels preserve the authored triangle count on export.
+The editor can resize compatible embedded textures and keeps the original images.
+Worker memory, build time, texture and file size safeguards still apply.
 Rebuilding a generated model updates copies that use the same file, including
 an optimized version. Copies with their own collision settings keep them.
 
 Ask for an **AAA** or **high-detail** model to opt a focal piece into a larger browser build.
 For example, “Make a high-detail offshore pilot boat for inspection from one metre away, with a rotating radar.”
-The assistant can set `detail: "high"` per model, including revisions. This enables 400,000 triangles,
-32 materials, 24 custom textures and 50,000,000 bytes per GLB.
+The assistant can set `detail: "high"` per model, including revisions. This enables 32 materials, 24 custom textures and 50,000,000 bytes per GLB.
 
 In both modes the assistant targets [Decentraland’s texture limit](https://docs.decentraland.org/creator/scenes-sdk7/optimizing/scene-limitations)
 of **1024 px per side** or smaller. For deliberate downsampling, high-detail scripts can draw
@@ -365,15 +386,21 @@ For self-hosting, use the [service Docker deployment](./packages/service/README.
 The web assistant includes [Decentraland SDK skills](./packages/service/skills/README.md)
 for scene scripting, interactions, UI, animation and other SDK features, loaded on demand.
 For generated models the assistant chooses the detail visible from the intended camera. It can assign
-an individual asset a triangle target when the scene needs one. If the export exceeds that target, the
+an individual asset a triangle target at the creator’s request. If the export exceeds that target, the
 browser can simplify a copy while keeping the editable script and original GLB. The assistant can also
 reduce an existing generated placement on request. Both GLBs occupy project storage. The result reports
 actual triangle counts, file sizes, exported clips and optimization time. A browser modeling helper can bake
 flat colors sharing a surface finish into a single material while preserving geometry. Browser authoring limits still apply.
+Games importing the burst effects get local glow and mist textures under
+`assets/images/particles/`. The editor keeps creator replacements. Confetti retains flat paper shapes.
 The game guidance still covers sustained action feedback, interruption, rejected actions, camera framing and
 the HUD. Manual-work guidance calls for coordinated character and tool motion;
 automatic processes animate their mechanism or material. Missing required motion is reported as a limitation.
 Model writers get the browser craft toolkit's guidance, and eligible first exports get a visual review.
+The `loft` tool sweeps a smooth outline through a series of cross-sections. Its optional fifth
+argument sets the profile from oval (2) to a broad face with rounded edges (3–5).
+Use the returned mesh’s `surface(around, along, offset)` to attach trim to the rendered triangles.
+For small repeated details, `smallParts().loft` halves both the default sides and steps per section.
 The toolkit supports textured bands on curved surfaces, tapered fibers,
 veined blades, raised circular markings, blended and carved volumes, UV paint, stitched seams,
 curved skeletons and two-link inverse kinematics. For furred animals, combine a proportioned
@@ -420,7 +447,7 @@ After the assistant changes the scene lighting or rebuilds custom terrain, later
 writers in that conversation use the updated lighting and surfaces, even after reopening it.
 Villages, cities and invented worlds are designed for each request: `custom` colors build the land, paths, sky,
 mist and weather, and the assistant then designs every building, tree, lamp and plant for that world and names a `site` for each in `build_models`. The editor
-places the copies and divides the scene's triangles between them ([how it works](docs/SCENE-GENERATION.md#worlds-with-their-own-look)).
+places the copies without assigning triangle targets ([how it works](docs/SCENE-GENERATION.md#worlds-with-their-own-look)).
 For rain, snow, leaves, petals, motes, embers, dust or bubbles it attaches `src/scripts/DistrictWeather.ts` and a sprite under
 `assets/weather/`. The client runs a particle emitter near the player in Play. Existing projects
 keep their authored weather. Model writers receive the shared palette and route. Use explicit terrain
@@ -430,18 +457,36 @@ source records the seed used for that layout.
 For new outdoor games, `plan_game.world` builds terrain, paths, a custom sky,
 lighting, weather and spawn on untouched starter land. It uses the game's footprint,
 area heights and routes, including forks and loops. Painted paths blend into the
-ground and small props grow in groups along the route. Set `world.wear` to 0
+ground. Slopes pick up the chosen rock color, and the ground darkens in hollows
+and around planned tree sites. Small props cluster along routes and under taller
+scenery. Low, wide pieces follow the slope where there’s room. Set `world.wear` to 0
 for crisp edges and use `world.weatherColor` to tint particles. Set `world.weatherIntensity`
 from 0.05 to 1 for sparse drift through storms (default 0.5). Use `clear` for still air.
 Bevy renders fog by distance when the player has fog enabled. A separate perimeter keeps the player on the terrain.
 Single-scene Bevy realms hide the surrounding landscape for these closed maps.
+Set `world.skyline` to `coast`, `ridges`, `city` or `none` to shape the background
+outside the playable area. New sea edges default to coast. Open exits and drops
+stay clear.
 Use `world.edge: "open"`
 when the game leads onto adjoining land. The same design supplies
 the palette and camera to the art writers. Set `world.sky.clouds.opacity` to 0
 for a clear sky, or give clouds a color, opacity and drift speed. Choose `world: "interior"` for
 enclosed play. Fitting a new interior hides the surrounding landscape and replaces
 the untouched starter meadow with a flat floor. Use `world: "existing"` to keep authored land.
-Planning without jobs and revising a recorded design leave the scene intact.
+Planning stays read-only. Edits keep the world, script assignments and unchanged
+poses. [Editing a game](docs/MOTION.md#editing-a-game) explains how scripts and
+models share dimensions and rules through `src/scripts/sceneDesign.ts`. Building
+refreshes affected placed models. Rebuilding a model with a script that no
+longer reads the design removes the link, even if the model looks identical.
+Review edited or optimized files before replacing them. The editor keeps
+dependency records in `models/src` out of published scenes.
+
+For [custom poses](packages/service/skills/game-feel/avatar-motion.md#pose-script),
+the editor suggests reachable hand targets. Use [continuous grips](docs/MOTION.md#continuous-grips)
+for steering and [timed strokes](docs/MOTION.md#moving-controls) for actions with a
+contact or release point. The [camera guide](docs/MOTION.md#camera-handoffs)
+covers shoulder aiming and returning to the player's view.
+
 For a new interactive prop it can place a catalog prefab and build the visual under that
 root in the same call. The behavior stays editable when the artwork changes.
 After a plan fails schema validation, the assistant can retry just the
@@ -490,17 +535,25 @@ and finishes (`look`). In the same order, `site: "trees"` and `site: "cover"`
 place custom scenery clear of playable areas, paths and the space behind the
 player for the opening third-person camera. For a varied skyline, put two
 `site: "trees"` models with different shapes in the same plan. They share
-the available spots and triangle budget. Mark hand-placed
+the available spots. Mark hand-placed
 scenery with `surroundings: true` or explain existing coverage in `defer.surroundings`.
-New game plans choose how the player moves for each action. Work Station and
-Resource Node can play bundled motions. For other physical actions the editor
-imports a matching catalog clip or [builds a custom pose](docs/EMOTES.md)
-on the player's rig in the browser. Writers receive the actual clip paths,
-equipment contacts and feedback cues. Edits reuse resolved clips for unchanged
-action IDs. A new clip action requires a full plan with `avatarMotions`.
+When building a game, each action in `bindings.actions` defaults to an
+animation on the player. Work Station and Resource Node can play bundled
+motions. For other physical actions the editor imports a matching catalog
+clip or [builds a custom pose](docs/EMOTES.md) on the player's rig.
+Use the [motion controller](docs/MOTION.md) for travel or reuse
+`createMovementClock()` from `./runtime/ride` with a custom solver.
+Use `avatar: "walk"` for standard travel, `"ui"` for menu commands and
+`"world"` for automatic events. Writers receive the clip paths, equipment
+contacts and feedback cues. Edits reuse resolved clips for unchanged action
+IDs. Send `avatarMotions` for new or changed poses.
 Static checks look for playback, permissions and cleanup, including the clip
-assigned to the player and release of `AvatarMovement`. They cannot verify
-that a controller runs or that the avatar touches a moving prop.
+assigned to the player and release of `AvatarMovement`. The assistant also
+checks edited scripts for missing or miscapitalized SDK math methods and reads
+of `.name` on SDK `Name` records. Use `namedEntity(label)` from
+`./runtime/sceneNames` for a unique placed object or read the record’s
+`.value`. These checks cannot verify that a controller runs or that
+the avatar touches a moving prop. See [how to verify gameplay](docs/MOTION.md#verify).
 On mobile, actions and Work Stations can stop a loop even when Godot
 omits the emote reply. Moving poses still depend on Bevy’s `AvatarMovement`.
 The assistant designs the world before choosing its footprint. Area distances and
@@ -508,7 +561,8 @@ shortcut estimates guide the design. With ready jobs the editor fits
 the land before dispatch for new games. Set `footprint.fit` explicitly
 to request growth or keep existing land. Fitting preserves the base and every
 existing parcel. Planning alone does not change the land.
-Rules and HUD share action names and values. A `runtime:` binding shares the named
+Script writers share the same design and action names. Controller instructions
+travel with the relevant runtime files. A `runtime:` binding shares the named
 helper with script writers. Balance races also receive `pure/roundTrade` for round-local
 inventory, sales and upgrades.
 

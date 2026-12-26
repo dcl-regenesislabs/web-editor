@@ -8,8 +8,9 @@
 // own art, like the modules: a copy that differs from this build's is rewritten once per connection
 // (refreshUiStylePictures), or a UI Theme update would carry new code drawing old pictures. Sources and the scripts that render
 // them: packages/kit/runtime-assets/, scripts/build-action-icons.mjs, scripts/build-ui-styles.mjs.
+import { BURST_TEXTURES } from '../../../kit/runtime-modules/pure/juicePresets'
 import { dataLayerReadFileBytes, dataLayerSaveFileBytes } from '../engine/datalayer'
-import { ACTION_ICON_PNGS } from './action-icon-data'
+import { ACTION_ICON_PNGS, PARTICLE_PNGS } from './action-icon-data'
 import { UI_STYLE_PNGS } from './ui-style-data'
 import { PREFAB_ROOT_DIR } from './format'
 
@@ -22,6 +23,10 @@ const decode = (pngs: Record<string, string>): Record<string, Uint8Array> =>
   Object.fromEntries(Object.entries(pngs).map(([name, base64]) => [name, Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))]))
 const ICONS = decode(ACTION_ICON_PNGS)
 const STYLES = decode(UI_STYLE_PNGS)
+const BURSTS = decode({
+  [BURST_TEXTURES.glow]: PARTICLE_PNGS.glow,
+  [BURST_TEXTURES.mist]: PARTICLE_PNGS.mist
+})
 
 /** The shipped icon files, by file name. */
 export function actionIconFiles(): Record<string, Uint8Array> {
@@ -43,6 +48,7 @@ export function hasUiTheme(files: string[]): boolean {
 
 function shipped(runtimeModules: string[], files: string[]): Record<string, Uint8Array> {
   const out: Record<string, Uint8Array> = {}
+  if (runtimeModules.includes('juice.ts')) Object.assign(out, BURSTS)
   if (runtimeModules.includes(ACTION_ICONS_MODULE)) for (const [name, bytes] of Object.entries(ICONS)) out[`${ACTION_ICON_DIR}/${name}`] = bytes
   if (runtimeModules.includes(UI_THEME_MODULE) && hasUiTheme(files)) for (const [name, bytes] of Object.entries(STYLES)) out[`${UI_STYLE_DIR}/${name}`] = bytes
   return out

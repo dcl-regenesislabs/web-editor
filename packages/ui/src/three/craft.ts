@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { bevelBox } from './bevel-box'
+import { takeGrainMapping } from './library-glb'
 import { count, lathe, tube, type Point3 } from './model-geometry'
-import { canopy, point, shell, type Section } from './craft-surfaces'
+import { canopy, loftSurface, point, shell, type Section } from './craft-surfaces'
 import { computeSurfaceTangents } from './surface-tangents'
 import { mergeStatic } from './build-passes'
 import { bladeRails, brushed, pile, type Pattern } from './craft-detail'
@@ -26,8 +27,8 @@ const crafted = new WeakSet<T.Group>()
 export function craft(root: T.Group, clips: unknown[]) {
   const tools = basics(root, clips)
   function smallParts() {
-    const { oval, rod, wire, ring, turn } = basics(root, clips, true, tools.mat)
-    return { oval, rod, wire, ring, turn }
+    const { oval, rod, wire, ring, turn, loft } = basics(root, clips, true, tools.mat)
+    return { oval, rod, wire, ring, turn, loft }
   }
   return { ...tools, smallParts, ...parts(tools), ...structure(tools), ...ramps(tools), ...growth(tools), ...anatomy(root, tools), ...figure(tools), ...soft(tools) }
 }
@@ -40,13 +41,22 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
     p.add(node)
     return node
   }
+  function offsetTile(geo: T.BufferGeometry, [x, y, z]: Point3) {
+    const u = (x * 1.71 + y * 2.39 + z * 3.17) % 1, v = (x * 3.73 - y * 1.97 + z * 2.61) % 1
+    const uv = geo.getAttribute('uv')
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) + u, uv.getY(i) + v)
+  }
   function mesh(p: Node, m: Paint, geo: T.BufferGeometry, at: Point3 = zero, rot: Point3 = zero) {
+    if (takeGrainMapping(geo) && m instanceof T.Material && tiledFinish(m) === 'wood') offsetTile(geo, at)
     return add(p, new T.Mesh(geo, m instanceof T.Material ? m : mat(m)), at, rot)
   }
   const group = (p: Node, at: Point3 = zero, rot: Point3 = zero) => add(p, new T.Group(), at, rot)
   function box(p: Node, m: Paint, at: Point3, size: Point3, bevel = 0.016, rot: Point3 = zero) {
     const [w, h, d] = size
-    return mesh(p, m, bevelBox(w, h, d, bevel, m instanceof T.Material && tiledFinish(m)), at, rot)
+    const finish = m instanceof T.Material ? tiledFinish(m) : undefined
+    const geo = bevelBox(w, h, d, bevel, finish)
+    if (finish === 'wood' || finish === 'stone') offsetTile(geo, at)
+    return mesh(p, m, geo, at, rot)
   }
   function oval(p: Node, m: Paint, at: Point3, radii: number | Point3, rot: Point3 = zero) {
     const r = typeof radii === 'number' ? new T.Vector3().setScalar(radii) : point(radii)
@@ -116,8 +126,11 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
   function sculpt(p: Node, m: Paint, ...args: Parameters<typeof sculptGeometry>) {
     return mesh(p, m, sculptGeometry(...args))
   }
-  function loft(p: Node, m: Paint, sections: Section[], sides = 24) {
-    return mesh(p, m, shell(sections, sides))
+  function loft(p: Node, m: Paint, sections: Section[], sides = small ? 12 : 24, profile = 2) {
+    const steps = small ? 2 : 4
+    const geometry = shell(sections, sides, steps, profile)
+    const surface = loftSurface(geometry, (sections.length - 1) * steps, sides)
+    return Object.assign(mesh(p, m, geometry), { surface })
   }
   function panel(
     p: Node,

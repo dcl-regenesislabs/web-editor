@@ -3,9 +3,31 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { it, expect } from 'vitest'
 import { bevelBox } from './bevel-box'
 
+it('rejects malformed procedural dimensions before exporting a broken model', () => {
+  const span = new Vector3(0, 8, 0)
+  expect(() => Reflect.apply(bevelBox, null, [0.72, span.length, 1.18, 0.045])).toThrow(/size.*length\(\)/)
+  expect(() => bevelBox(1, 1, NaN, 0)).toThrow(/size/)
+  expect(() => bevelBox(1, 1, 1, Infinity)).toThrow(/bevel/)
+})
+
 it('keeps flat panels and large radii unchanged', () => {
   expect(bevelBox(2, 1, 1, 0)).toBeInstanceOf(BoxGeometry)
   expect(bevelBox(2, 1, 1, 0.4)).toBeInstanceOf(RoundedBoxGeometry)
+})
+
+it('keeps stone at one tile per metre on different sized blocks', () => {
+  for (const width of [0.5, 2]) for (const r of [0, 0.02, 0.09]) {
+    const box = bevelBox(width, 0.4, 0.3, r, 'stone')
+    const p = box.getAttribute('position'), uv = box.getAttribute('uv')
+    let edges = 0
+    for (let i = 1; i < p.count; i++) {
+      const dx = Math.abs(p.getX(i) - p.getX(i - 1))
+      if (dx < width / 2 || p.getY(i) !== p.getY(i - 1) || p.getZ(i) !== p.getZ(i - 1)) continue
+      expect(Math.hypot(uv.getX(i) - uv.getX(i - 1), uv.getY(i) - uv.getY(i - 1))).toBeCloseTo(dx, 4)
+      edges++
+    }
+    expect(edges).toBeGreaterThan(2)
+  }
 })
 
 it('seals the chamfers with outward triangles and uniform texture density', () => {
@@ -47,7 +69,7 @@ it('isolates geometry edits between parts', () => {
 })
 
 it('keeps texel density on narrow sharp trim without changing full-face artwork', () => {
-  const strip = bevelBox(0.004, 0.001, 0.6, 0, true)
+  const strip = bevelBox(0.004, 0.001, 0.6, 0, 'surface')
   const position = strip.getAttribute('position')
   const uv = strip.getAttribute('uv')
   for (let i = 0; i < position.count; i += 4) {

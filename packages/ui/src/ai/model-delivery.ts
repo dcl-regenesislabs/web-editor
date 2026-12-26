@@ -14,24 +14,20 @@ import { materialBytes } from './library-bytes'
 export async function prepareModelExport(bytes: Uint8Array<ArrayBuffer>, detail: ModelDetail | undefined, signal: AbortSignal) {
   const info = inspectModel(bytes, 'generated')
   const limits = modelLimits(detail)
-  const resize = info.largestImage > limits.largestTexture
-  const reduce = !detail && info.triangles > limits.triangles
-  const original = { bytes, info, sourceTextures: [], reducedFrom: undefined }
-  if (!resize && !reduce) return original
+  const original = { bytes, info, sourceTextures: [] }
+  if (info.largestImage <= limits.largestTexture) return original
   const stats = modelStats(info)
-  if (stats.materials > limits.materials || stats.textures > limits.textures || info.triangles > modelLimits('high').triangles ||
-      (reduce && info.primitives >= limits.triangles) || (!resize && info.textureProblems.length)) return original
+  if (stats.materials > limits.materials || stats.textures > limits.textures) return original
   try {
-    const sourceTextures = resize ? texturePlan(unpack(bytes)).map(texture => texture.bytes) : []
-    const ratio = reduce ? (limits.triangles - info.primitives) / info.triangles : 1
-    const fitted = await optimizeCodeModel(bytes, ratio, signal, detail, !detail)
+    const sourceTextures = texturePlan(unpack(bytes)).map(texture => texture.bytes)
+    const fitted = await optimizeCodeModel(bytes, 1, signal, detail)
     const candidate = inspectModel(fitted, 'generated')
-    if (fitted.byteLength > modelByteLimit(detail) || candidate.triangles <= 0 || candidate.triangles > limits.triangles ||
+    if (fitted.byteLength > modelByteLimit(detail) || candidate.triangles !== info.triangles ||
         candidate.primitives !== info.primitives || candidate.textureProblems.length ||
         candidate.externalResources.some(uri => !info.externalResources.includes(uri))) return original
     const moving = info.clipDetails.filter(clip => clip.changing).map(clip => clip.name)
     checkReviewedClips({ clips: info.animations, moving }, candidate.clipDetails)
-    return { bytes: fitted, info: candidate, sourceTextures, reducedFrom: reduce ? info.triangles : undefined }
+    return { bytes: fitted, info: candidate, sourceTextures }
   } catch (error) {
     signal.throwIfAborted()
     if (detail) throw error

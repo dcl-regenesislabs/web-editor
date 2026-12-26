@@ -1,6 +1,7 @@
 import ts from 'typescript'
 import { actionChecks } from './action-checks'
-import { movementBindings } from './movement-bindings'
+import { localSymbols, movementBindings } from './movement-bindings'
+import { sdkCallErrors } from './sdk-calls'
 import { object } from '@dcl-editor/contract'
 import { inspectModel } from '@ui/model-info'
 import { PLAY_EMOTE_PERMISSION } from '@ui/avatar-animations'
@@ -12,7 +13,40 @@ function booleanLiteral(node: ts.Node) {
 
 type MotionRefs = Record<'starts' | 'stops' | 'paths' | 'identifiers', Set<string>>
 
+function hidesAllAvatars(call: ts.CallExpression): boolean {
+  const fn = call.expression
+  if (!ts.isPropertyAccessExpression(fn) || !ts.isIdentifier(fn.expression) || fn.expression.text !== 'AvatarModifierArea' ||
+    (fn.name.text !== 'create' && fn.name.text !== 'createOrReplace')) return false
+  const area = call.arguments[1]
+  if (!area || !ts.isObjectLiteralExpression(area)) return false
+  let hides = false
+  for (const prop of area.properties) {
+    if (ts.isSpreadAssignment(prop) || (ts.isShorthandPropertyAssignment(prop) && prop.name.text === 'excludeIds')) return false
+    if (!ts.isPropertyAssignment(prop) || !(ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name))) continue
+    const value = prop.initializer
+    if (prop.name.text === 'excludeIds' && (!ts.isArrayLiteralExpression(value) || value.elements.length)) return false
+    if (prop.name.text === 'modifiers' && ts.isArrayLiteralExpression(value))
+      hides = value.elements.some(v => ts.isPropertyAccessExpression(v) && v.name.text === 'AMT_HIDE_AVATARS')
+  }
+  return hides
+}
+
+function leavesJogEnabled(node: ts.ObjectLiteralExpression): boolean {
+  const parent = node.parent
+  const standard = ts.isPropertyAssignment(parent) && parent.name.getText() === 'standard'
+  const factory = ts.isCallExpression(parent) && parent.expression.getText() === 'InputModifier.Mode.Standard'
+  if (!standard && !factory) return false
+  const flags = new Set<string>()
+  for (const field of node.properties) {
+    if (!ts.isPropertyAssignment(field) || !booleanLiteral(field.initializer)) return false
+    if (field.initializer.kind === ts.SyntaxKind.TrueKeyword) flags.add(field.name.getText())
+  }
+  return flags.has('disableWalk') && flags.has('disableRun') && !flags.has('disableJog') && !flags.has('disableAll')
+}
+
 function collectMotion(file: ts.SourceFile, { starts, stops, paths, identifiers }: MotionRefs) {
+  let hides = false
+  let jog = false
   const imports = new Map<string, string>()
   const namespaces = new Set<string>()
   for (const statement of file.statements) {
@@ -29,7 +63,9 @@ function collectMotion(file: ts.SourceFile, { starts, stops, paths, identifiers 
   function visit(node: ts.Node) {
     if (ts.isStringLiteralLike(node)) paths.add(node.text)
     if (ts.isIdentifier(node)) identifiers.add(node.text)
+    if (ts.isObjectLiteralExpression(node)) jog ||= leavesJogEnabled(node)
     if (ts.isCallExpression(node)) {
+      hides ||= hidesAllAvatars(node)
       const fn = node.expression
       const name = ts.isIdentifier(fn) ? imports.get(fn.text)
         : ts.isPropertyAccessExpression(fn) && ts.isIdentifier(fn.expression) && namespaces.has(fn.expression.text) ? fn.name.text : undefined
@@ -45,10 +81,15 @@ function collectMotion(file: ts.SourceFile, { starts, stops, paths, identifiers 
     ts.forEachChild(node, visit)
   }
   visit(file)
+  return { hides, jog }
 }
 
 // Static signals only. Neither an imported clip nor a call proves the hands meet the target in Play.
-export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedActions?: unknown, plannedClips?: unknown, modelBuilds?: unknown) {
+export function reviewScripts(files: ReadonlyMap<string, Uint8Array>, args: Record<string, unknown>) {
+  const { plannedActions, plannedAvatarClips: plannedClips, modelBuilds } = args
+  const reviewMotion = args.reviewMotion === true
+  const changed = new Set(Array.isArray(args.written) ? args.written : [])
+  const sdkFiles: ts.SourceFile[] = []
   const decode = new TextDecoder()
   let permission: boolean | null = null
   let canTurn = false
@@ -76,24 +117,38 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
   const clips = Array.isArray(plannedClips) ? plannedClips.filter(object) : []
   const paths = new Set<string>()
   const identifiers = new Set<string>()
+  const moving = clips.some(c => c.playback === 'movement' && bound.some(a => a.id === c.action))
   for (const [path, bytes] of files) {
+    if (!reviewMotion && !changed.has(path)) continue
     if (/^custom\/.+_emote\.glb$/i.test(path)) bundled++
     if (/^animations\/.+_emote\.glb$/i.test(path)) imported++
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
     const source = decode.decode(bytes)
-    if (clips.length || source.includes('AvatarMovement') || (bound.length && source.includes('avatarAction')) ||
-        (plannedActions && source.includes('AMT_HIDE_AVATARS'))) {
-      const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
-      scripts.set(path, file)
-      collectMotion(file, { starts, stops, paths, identifiers })
+    if (reviewMotion) {
+      if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
+          !/\b(?:addInteractions|inputSystem\.(?:isTriggered|isPressed))\s*\(/.test(source)) aimedActions.push(path)
+      directPlayback ||= /\btrigger(?:Scene)?Emote\s*\(/.test(source)
+      stop ||= /\bstopEmote\s*\(/.test(source)
     }
-    if (aimedActions.length < 8 && /\bpointerEventsSystem\.onPointerDown\s*\([^)]{0,800}\bIA_PRIMARY\b/.test(source) &&
-        !/\b(?:addInteractions|inputSystem\.(?:isTriggered|isPressed))\s*\(/.test(source)) aimedActions.push(path)
-    directPlayback ||= /\btrigger(?:Scene)?Emote\s*\(/.test(source)
-    stop ||= /\bstopEmote\s*\(/.test(source)
+    const checkSdk = changed.has(path) && (source.includes('@dcl/sdk/math') || (source.includes('@dcl/sdk/ecs') && source.includes('Name')))
+    const checkMotion = reviewMotion && (clips.length || source.includes('AvatarMovement') || source.includes('InputModifier') ||
+      (bound.length && source.includes('avatarAction')) || (plannedActions && source.includes('AMT_HIDE_AVATARS')))
+    if (!checkSdk && !checkMotion) continue
+    const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true)
+    scripts.set(path, file)
+    if (checkSdk) sdkFiles.push(file)
+    if (!checkMotion) continue
+    const { hides, jog } = collectMotion(file, { starts, stops, paths, identifiers })
+    if (jog && source.includes('InputModifier'))
+      issues.push(path + ' still allows jogging. For stationary actions use lockTravel from ./runtime/playerControls or set disableJog too.')
+    if (moving && hides) blockers.push(path + ' sets AMT_HIDE_AVATARS without exclusions. Remove it or exclude the player ID.')
   }
-  const { assigned: movement, paths: movementPaths, released } = movementBindings(scripts)
-  if (!released && clips.some(c => c.playback === 'movement' && bound.some(a => a.id === c.action))) {
+  const symbols = sdkFiles.length ? localSymbols(scripts) : undefined
+  const errors = symbols && sdkCallErrors(sdkFiles, symbols)
+  const sdkErrors = errors?.length ? errors : undefined
+  if (!reviewMotion) return { sdkErrors }
+  const { assigned: movement, paths: movementPaths, sampled, released } = movementBindings(scripts, symbols)
+  if (!released && moving) {
     blockers.push('Release movement with AvatarMovement.deleteFrom(engine.PlayerEntity) on exit and reset.')
   }
   for (const action of bound) {
@@ -113,6 +168,8 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
       if (clip.playback === 'movement') {
         if (typeof clip.path !== 'string' || !movementPaths.has(clip.path))
           blockers.push(action.id + ' needs AvatarMovement on the player with ' + clip.path + '. Use a literal path or local constant for animation.src.')
+        else if (clip.control && !sampled.has(clip.path))
+          blockers.push(action.id + ' needs animation.playbackTime from the live control sample. A fixed pose cannot follow the handle.')
         continue
       }
       const args = JSON.stringify([action.id, clip.path, clip.loop, clip.upperBody === true])
@@ -135,7 +192,7 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
       issues.push('Check triggerSceneEmote and ALLOW_TO_TRIGGER_AVATAR_EMOTE for the planned scene emote.')
     }
   }
-  if (identifiers.has('AMT_HIDE_AVATARS')) issues.push('Check AMT_HIDE_AVATARS. Keep the player visible unless the creator requested a separate character.')
+  if (identifiers.has('AMT_HIDE_AVATARS')) issues.push('Check AMT_HIDE_AVATARS. Keep the player and their wearables visible.')
   directPlayback ||= starts.size > 0
   stop ||= stops.size > 0
   const review = movement && !directPlayback && bundled === 0
@@ -145,5 +202,5 @@ export function motionEvidence(files: ReadonlyMap<string, Uint8Array>, plannedAc
       : !directPlayback && bundled === 0
         ? 'No direct playback found. Check how manual actions move the avatar.'
         : 'Verify each manual action starts and stops its body and prop motion together. Bundled clips may be disabled.'
-  return { blockers, issues, aimedActions, actions, permission, bundled, imported, directPlayback, movement, stop, review }
+  return { sdkErrors, avatarMotion: { blockers, issues, aimedActions, actions, permission, bundled, imported, directPlayback, movement, stop, review } }
 }

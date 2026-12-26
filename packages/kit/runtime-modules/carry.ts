@@ -40,8 +40,8 @@
 //                               A Resource Node sets it for what it gives; without either, the kind shows as a box.
 //   equipItemDisplay(kind, scale?, avatarId?) → right-hand display for registered equipment, or null.
 //     Client only. Call remove() before replacing it. Inventory and ownership stay with the game.
-//   createItemDisplay(kind, parent, position, scale?) → {root, remove()} or null. Client only, after Pickup Item
-//                               registration. Reuse an authored item GLB for a preview, trophy or custom action.
+//   createItemDisplay(kindOrEntity, parent, position, scale?) → {root, remove()} or null. Client only.
+//                               Reuse a registered item or copy a placed entity's GLB at the requested scale.
 // Server only (inside if (isServer()); each returns false/null when it cannot):
 //   giveItem(player, kind)    → boolean — a new item in an empty hand. In a scene with no Pickup Item or Work
 //                               Station, call ensureCarry() on both sides first, or no client draws what it gives.
@@ -52,12 +52,9 @@
 // Every round start (game.onRoundStart) empties all hands and stations and sends placed items home.
 // Wire names: game.state.carry, the game request 'carry.act' and the broadcast 'carry.event'.
 import {
-  AvatarAnchorPointType,
-  AvatarAttach,
   Billboard,
   BillboardMode,
   GltfContainer,
-  InputModifier,
   Material,
   MeshRenderer,
   PlayerIdentityData,
@@ -67,7 +64,6 @@ import {
   engine,
   type Entity,
   type LastWriteWinElementSetComponentDefinition,
-  type PBInputModifier,
   type PBMaterial,
   type PBMeshRenderer
 } from '@dcl/sdk/ecs'
@@ -79,6 +75,8 @@ import { propMotion } from './propMotion'
 import { game, reportProblem, type Player } from './game'
 import { addInteractions, sayNotice, type PromptAction, type PromptCandidate } from './interactPrompt'
 import { localPlayerPosition } from './playerPositions'
+import { lockTravel } from './playerControls'
+import { handAnchor } from './hand'
 import { entityWorld } from './sceneNames'
 import { CarryPrediction } from './pure/carryPrediction'
 import {
@@ -188,8 +186,7 @@ interface CarryHub {
   motionQueue?: Promise<void>
   playingWork?: boolean
   holdUntil: number
-  // the player's InputModifier from before a pick's hold, put back when it ends
-  heldInput: PBInputModifier | null
+  releaseTravel?: () => void
   words?: (text: string) => string
   // optional: a hub made by an older copy of this module has none until setKindLook adds it
   looks?: Map<string, string>
@@ -225,7 +222,7 @@ function hub(): CarryHub {
   const created: CarryHub = {
     pickups: new Map(), stations: new Map(), extras: new Map(), rules: { sources: {}, stations: {} },
     side: null, state: freshCarry(), view: null, seenRaw: undefined, listeners: new Set(), prediction: null,
-    visuals: new Map(), bars: new Map(), hidden: new Map(), lastSeen: new Map(), holdUntil: 0, heldInput: null
+    visuals: new Map(), bars: new Map(), hidden: new Map(), lastSeen: new Map(), holdUntil: 0
   }
   globals[KEY] = created
   return created
@@ -630,21 +627,15 @@ function playPickEmote(h: CarryHub, pickup: Pickup | null): void {
   triggerSceneEmote({ src, loop: false }).catch((error: unknown) => console.log(`[carry] the pick emote did not play: ${String(error)}`))
   const hold = pickup?.pickHoldSeconds ?? 0
   if (hold <= 0) return
-  // walking would cut the emote short: a squat to the floor plays out before the player moves on
-  if (h.holdUntil === 0) h.heldInput = InputModifier.getOrNull(engine.PlayerEntity)
-  InputModifier.createOrReplace(engine.PlayerEntity, {
-    mode: { $case: 'standard', standard: { disableWalk: true, disableJog: true, disableRun: true, disableJump: true } }
-  })
+  h.releaseTravel ??= lockTravel({ disableJump: true })
   h.holdUntil = game.now() + hold * 1000
 }
 
 function releaseHold(h: CarryHub, now: number): void {
   if (h.holdUntil === 0 || now < h.holdUntil) return
   h.holdUntil = 0
-  const before = h.heldInput
-  h.heldInput = null
-  if (before === null) InputModifier.deleteFrom(engine.PlayerEntity)
-  else InputModifier.createOrReplace(engine.PlayerEntity, before)
+  h.releaseTravel?.()
+  h.releaseTravel = undefined
 }
 
 function kindSpec(h: CarryHub, kind: string): Pickup | null {
@@ -811,13 +802,27 @@ function copyLook(h: CarryHub, kind: string, parent: Entity | undefined, positio
   return { sig: '', root, entities, flying: null }
 }
 
-export function createItemDisplay(kind: string, parent: Entity, position: Vec3, scale = 1) {
-  if (isServer() || !Number.isFinite(scale) || scale <= 0) return null
+function displayVisual(kind: string | Entity, parent: Entity, position: Vec3, scale: number): Visual | null {
+  if (typeof kind === 'number') {
+    const src = GltfContainer.getOrNull(kind)?.src
+    if (!src?.trim()) return null
+    const root = engine.addEntity()
+    Transform.create(root, { parent, position, scale: Vector3.create(scale, scale, scale) })
+    GltfContainer.create(root, { src, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+    return { sig: '', root, entities: [root], flying: null }
+  }
+  if (typeof kind !== 'string' || !kind.trim()) return null
   const h = hub()
   const source = template(h, kind)
   if (source?.supply === 'endless') return null
   if (source ? !GltfContainer.getOrNull(source.entity)?.src : !h.looks?.has(key(kind))) return null
-  const visual = copyLook(h, kind, parent, position, scale, source)
+  return copyLook(h, kind, parent, position, scale, source)
+}
+
+export function createItemDisplay(kindOrEntity: string | Entity, parent: Entity, position: Vec3, scale = 1) {
+  if (isServer() || !Number.isFinite(scale) || scale <= 0) return null
+  const visual = displayVisual(kindOrEntity, parent, position, scale)
+  if (!visual) return null
   return {
     root: visual.root,
     remove() {
@@ -827,16 +832,9 @@ export function createItemDisplay(kind: string, parent: Entity, position: Vec3, 
   }
 }
 
-function rightHand(avatarId?: string): Entity {
-  const anchor = engine.addEntity()
-  Transform.create(anchor, {})
-  AvatarAttach.create(anchor, { avatarId, anchorPointId: AvatarAnchorPointType.AAPT_RIGHT_HAND })
-  return anchor
-}
-
 export function equipItemDisplay(kind: string, scale = 1, avatarId?: string) {
   if (isServer() || typeof kind !== 'string' || !kind.trim() || !Number.isFinite(scale) || scale <= 0) return null
-  const anchor = rightHand(avatarId)
+  const anchor = handAnchor({ avatarId })
   const display = createItemDisplay(kind, anchor, PALM_OFFSET, scale)
   if (!display) {
     engine.removeEntity(anchor)
@@ -865,7 +863,7 @@ function lifted(at: Vec3): Vec3 {
 
 function createVisual(h: CarryHub, row: ItemRow, now: number): Visual | null {
   if (row.at === 'hand' && row.who !== undefined) {
-    const anchor = rightHand(row.who === myAddress() ? undefined : row.who)
+    const anchor = handAnchor({ avatarId: row.who === myAddress() ? undefined : row.who })
     const spec = template(h, row.kind)
     const grip = spec === null && h.looks?.has(key(row.kind)) === true ? PALM_OFFSET : HAND_OFFSET
     const look = copyLook(h, row.kind, anchor, grip, spec?.heldScale ?? 1, spec)
