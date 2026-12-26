@@ -896,11 +896,13 @@ export const game = {
   /**
    * Answers what a player asks. Runs on the server, and `player` is the
    * wallet the connection proves — a payload can never forge it.
+   * Use 'player' for independent actions that can wait on one avatar without holding up others.
    */
-  onRequest<T = unknown>(name: string, fn: (data: T, player: Player) => unknown | Promise<unknown>): void {
+  onRequest<T = unknown>(name: string, fn: (data: T, player: Player) => unknown | Promise<unknown>,
+    queue: 'shared' | 'player' = 'shared'): void {
     const d = driver()
     d.names.add(name)
-    d.core.onRequest(name, fn as (data: unknown, player: Player) => unknown, scriptId())
+    d.core.onRequest(name, fn as (data: unknown, player: Player) => unknown, scriptId(), queue)
     if (d.role === 'server') armRequest(d, name)
   },
   /**

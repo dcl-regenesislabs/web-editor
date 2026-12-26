@@ -50,9 +50,11 @@ telegraph, keep distance and shoot, guard a spot.
 - For a round-local resource economy use `via: "runtime:pure/roundTrade"`. The
   server checks range, owns stock and commits gather, sell and buyLevel.
   Reset with freshTrade. Balance races include this API automatically.
-- For player pushes use `via: "runtime:shove"`. Assign startShove once, input
-  to the client and consequences to the server. For equipment use the carry
-  module's setKindLook and equipItemDisplay. Replace the visible item on upgrade.
+- Use `via: "runtime:shove"` for pushes. For other player contact such as tags or
+  handoffs use `via: "runtime:contactHistory"`. Capture the view on input and
+  let the server choose the target and apply consequences.
+- For equipment use the carry module's setKindLook and equipItemDisplay.
+  Replace the visible item on upgrade.
 - For timed runs confirm the player and start before releasing controls.
   Allow delayed position samples, keep steering and retry available after
   sync failures and keep unverified runs off the leaderboard.

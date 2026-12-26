@@ -322,6 +322,16 @@ Use the actual canvas aspect on resize. Pass either play-area corners or live ac
 
 `pilot.impulse` adds velocity once. For a multiplayer push, use `startShove` from `./runtime/shove` on both sides. Filter teammates or players out of play with `allow`, and line of sight with `clear(from,to)` on the server. Score from server positions. [Player physics](https://docs.decentraland.org/creator/scenes-sdk7/interactivity/player-physics) applies forces on the local player. The controller already consumes the reported impulse. Applying it again would double the push.
 
+### Contact between players
+
+Remote avatars move smoothly between packets. A shove sends the press time, local feet and positions of up to 16 reachable opponents with the action. The client reads the rendered positions of the eight closest nearby avatars with `RQT_NONE` (no collision tests) and falls back to SDK transforms for the rest. There is no extra movement stream.
+
+The server samples positions locally every 50 ms. It matches each reported opponent to a point on their recorded path before the press. If the attacker's movement packet is missing, the server can wait up to 250 ms within the request window. It checks range, angle and height and rejects a hit if the nearest eligible opponent was outside reach on screen. Keep `clear` free of side effects because it checks cover at contact and again before applying the effect. Cooldown starts on receipt.
+
+`rewindMs` allows up to 350 ms for the request and another 350 ms of playback history before the press. A modified client can choose favorable times and points along recent paths. Set `rewindMs: 0` for live checks. Unsynchronized clients and older requests use live positions. Give immediate feedback on input and wait for confirmation before scoring.
+
+For other actions such as tag or a relay handoff, call `createContactHistory({ range })` from `./runtime/contactHistory` on both sides. All actions share one sampler. Send `capture(inReach)` with the action. On the server, `await resolve(sender, view)`, apply the game's rules to `atPress`, then check `confirmed(winner)` before awarding anything. Recheck eligibility after waiting. Use `game.onRequest(name, handler, 'player')` for independent actions so one player's missing movement packet doesn't delay others. Keep the default shared queue for operations that must run in order across players.
+
 An unranked solo round can read the local avatar's `Transform` and run its opponents on the same clock. Keep shared results and records on the server. If inputs work but `game.positionOf(player)` stays null, check the runtime log for `SceneListenerIpLimitExceeded`. Pulse can limit scene servers across one IP. Close unused preview tabs, including editors with an in-tab server, and allow time for reconnection. Never substitute a client-reported position for a server check.
 
 For pucks and bots, advance `createSurfaceMotion` instances together with `createFixedClock` from `./runtime/pure/fixedClock`. Call `collideDisks({body,radius,mass}, other, bounce)` once per overlapping pair in the same plane per step. Pairs use discrete contact. Use swept barriers for fast projectiles crossing a thin obstacle.

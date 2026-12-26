@@ -11,6 +11,7 @@ type ShoveHit = { attacker: string; x: number; z: number }
 const listeners = vi.hoisted(() => new Map<string, (hit: ShoveHit) => void>())
 vi.mock('../../runtime-modules/game', () => ({ game: { onBroadcast: listeners.set.bind(listeners) } }))
 vi.mock('@dcl/sdk/network', () => ({ isServer: () => false }))
+vi.mock('../../runtime-modules/timeSync', () => ({ isTimeSyncReady: () => false }))
 vi.mock('../../runtime-modules/award', () => ({}))
 vi.mock('~system/RestrictedActions', () => ({}))
 
@@ -28,7 +29,7 @@ it('keeps the next movement tick when an effect ends', async () => {
 
 it('restores travel without dropping a movement tick when a shove wears off', async () => {
   const impulse = vi.spyOn(Physics, 'applyImpulseToPlayer').mockImplementation(() => {})
-  startShove({ stunSeconds: 0.1 })
+  startShove({ stunSeconds: 0.1, rewindMs: 0 })
   const move = vi.fn()
   try {
     listeners.get('kit.shoved')?.({ attacker: 'opponent', x: 0, z: 1 })
