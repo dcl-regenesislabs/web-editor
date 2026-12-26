@@ -1,6 +1,6 @@
 import { avatarMotions, withWorkMotion } from './plan-motion.ts'
 import { GAME_WORLD } from './game-world.ts'
-import { SOUND_CUES, plannedSounds, type PlannedSound } from './sound-plan.ts'
+import { SOUND_CUES, plannedSounds, retainedAudio, type PlannedSound } from './sound-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette } from './scene-palette.ts'
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
@@ -159,7 +159,7 @@ Omit jobs for planning requests.`
 interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
 
 export interface RecordedDesign {
-  audio?: { clips: PlannedSound[]; playable: string }
+  audio?: { clips: PlannedSound[] }
   source?: Record<string, unknown>
   revision?: string
   origins?: AreaOrigin[]
@@ -294,10 +294,7 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
       const design = designOf(plan)
       if (!design) continue
       const audio = object(message.details) && message.details.audio
-      if (object(audio) && typeof audio.playable === 'string' && design.source?.soundCues !== 'silent') {
-        design.audio = { clips: plannedSounds(audio.clips), playable: audio.playable }
-        design.text += audio.playable
-      }
+      if (object(audio)) design.audio = retainedAudio(design.source?.soundCues, { clips: plannedSounds(audio.clips) })
       recorded = design
     }
   }

@@ -19,7 +19,7 @@ import { createCodeReview, DEFAULT_CODE_REVIEW_MODE, type CodeReviewMode } from 
 import { systemPrompt } from './prompt.ts'
 import { seedSetupToken } from './setup-token.ts'
 import { backgroundSounds } from './make-sounds.ts'
-import { checkSoundCues, plannedSounds, recordedVoices, type PlannedSound } from './sound-plan.ts'
+import { checkSoundCues, plannedSounds, recordedVoices, retainedAudio, type PlannedSound } from './sound-plan.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { uiStyleTool } from './ui-style.ts'
 import { backgroundModules, includesOperation, MODULE_PROMPT, moduleTool } from './module-writer.ts'
@@ -379,7 +379,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             }
             if (jobs !== undefined) modules.check(jobs)
             if (audio !== undefined) await sounds.check(audio, signal)
-            checkSoundCues(args, clips, building)
+            checkSoundCues(args, clips, building, sounds.isVoicePath)
             world = gameWorld(args, planned, building)
             resolvedPlan = checkMotions(args, newGame, design?.source?.avatarClips, { prior: design?.source?.bindings, planningOnly: intent.planningOnly() })
           } catch (error) {
@@ -438,8 +438,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           const resolved = resolvedPlan === args ? planned : designOf(resolvedPlan)!
           review.plan()
           intent.accept()
-          const carry = args.soundCues === 'silent' ? undefined : previous
-          design = { ...resolved, audio: carry, text: resolved.text + matches + (carry?.playable ?? '') }
+          design = { ...resolved, audio: retainedAudio(args.soundCues, previous), text: resolved.text + matches }
           const palette = readPalette(args.palette)
           const direction = readDirection(args.direction)
           if (palette) colors.palette = palette
@@ -449,15 +448,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
           if (audio !== undefined) {
             const started = await sounds.plan(audio, signal)
             next += '\n' + started.text
-            const binding = { clips: started.clips, playable: started.playable }
-            design = { ...design, audio: binding, text: design.text + binding.playable }
-            // Writers start with reserved paths. Later edits must see what the browser actually saved.
-            void started.saved?.then(playable => {
-              if (design?.audio === binding && design.text.endsWith(binding.playable)) {
-                design.text = design.text.slice(0, -binding.playable.length) + playable
-              }
-              binding.playable = playable
-            })
+            design.audio = { clips: started.clips }
           }
           if (jobs !== undefined) {
             const started = await modules.tool.execute(id, jobs, signal, update, context)

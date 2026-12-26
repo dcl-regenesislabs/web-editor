@@ -9,7 +9,7 @@ import { prepareVoices, type CastLine } from './prepare-voices.ts'
 import type { ProjectVoices } from './voice-store.ts'
 import { speakerKey, speech, type Speech } from './sound-cast.ts'
 import { voiceDirectory } from './find-voices.ts'
-import { plannedSounds, type PlannedSound } from './sound-plan.ts'
+import { plannedSounds, playbackNotes, type PlannedSound } from './sound-plan.ts'
 import { ToolRefused, type BrowserCall } from './types.ts'
 import type { WalletUsage } from './usage.ts'
 
@@ -180,15 +180,9 @@ function subtitle(brief: SoundBrief): string {
   return ` ${identity}. At the trigger show ${JSON.stringify(speaker)} saying ${JSON.stringify(transcript)}. Keep the subtitle without audio.`
 }
 
-function missing(briefs: SoundBrief[]) {
-  return briefs.filter(b => b.voice).map(b => `\n- ${b.name} (text only).${subtitle(b)}`).join('')
-}
-
-function playbackNotes(briefs: SoundBrief[], paths: (string | undefined)[]): string {
-  return '\nSOUNDS for this game. Play the supplied paths with AudioSource. Loop music and ambience only.\n' +
-    briefs.map((brief, i) => paths[i]
-      ? `- ${brief.name} -> ${paths[i]} (${brief.kind}): ${brief.description}${subtitle(brief)}`
-      : `- ${brief.name} unavailable. Use the planned fallback.${subtitle(brief)}`).join('\n')
+function textOnly(brief: SoundBrief): PlannedSound {
+  const note = brief.voice ? `\n- ${brief.name} (text only).${subtitle(brief)}` : undefined
+  return { name: brief.name, kind: brief.kind, note }
 }
 
 /** make_sounds and what it still has running. The tool answers with the paths at once, so the assistant writes the code
@@ -196,6 +190,7 @@ function playbackNotes(briefs: SoundBrief[], paths: (string | undefined)[]): str
  *  there is no tool and nothing to wait for. */
 export function backgroundSounds(call: BrowserCall, sounds: WalletSounds | undefined, restored: PlannedSound[] = [], store?: ProjectVoices) {
   const promised = new Set<string>()
+  const spokenClips = restored.filter(clip => clip.kind === 'voice')
   const cast = new Map<string, CastVoice>()
   for (const { voice } of restored) if (voice) cast.set(speakerKey(voice.speaker), voice.profile)
   const directory = voiceDirectory(sounds?.listVoices, cast)
@@ -271,12 +266,12 @@ export function backgroundSounds(call: BrowserCall, sounds: WalletSounds | undef
   async function start(model: WalletSounds, args: unknown, signal: AbortSignal, plan: boolean) {
     signal.throwIfAborted()
     const requested = await briefsOf(args, directory, signal)
-    const none = (reason: string, clips: PlannedSound[]) => {
-      const playable = missing(requested)
+    const none = (reason: string, clips: PlannedSound[] = requested.map(textOnly)) => {
+      const playable = playbackNotes(clips)
       return { answer: said(`No sound was made. ${reason} ${FALLBACK}${playable}`), clips, playable, saved: undefined }
     }
     const refused = await model.refusal()
-    if (refused !== null) return none(refused, plannedSounds(requested.map(({ name, kind }) => ({ name, kind }))))
+    if (refused !== null) return none(refused)
     const unavailable = await prepareVoices(requested.flatMap(brief => brief.voice ? [brief.voice] : []), call, signal,
       store && model.createVoice ? async (key, design) => {
         await slot()
@@ -289,20 +284,31 @@ export function backgroundSounds(call: BrowserCall, sounds: WalletSounds | undef
         }
       } : undefined)
     const briefs = requested.filter(({ voice }) => !voice || !unavailable.has(voice.profile))
-    const skipped = requested.filter(({ voice }) => voice && unavailable.has(voice.profile))
-    const notice = skipped.length ? [...new Set(unavailable.values()), 'Keep these lines as subtitles only. Do not retry.' + missing(skipped)].join('\n') : ''
-    const clips = plannedSounds(briefs).concat(skipped.map(({ name, kind }) => ({ name, kind })))
-    if (!briefs.length) return { answer: said(notice), clips, playable: missing(skipped), saved: undefined }
+    const skipped = requested.filter(({ voice }) => voice && unavailable.has(voice.profile)).map(textOnly)
+    const notice = skipped.length ? [...new Set(unavailable.values()), 'Keep these lines as subtitles only. Do not retry.' + playbackNotes(skipped)].join('\n') : ''
+    const clips = plannedSounds(briefs).concat(skipped)
+    if (!briefs.length) return { answer: said(notice), clips, playable: playbackNotes(skipped), saved: undefined }
     for (const { voice } of briefs) if (voice) cast.set(speakerKey(voice.speaker), voice.profile)
     let paths: string[]
     try {
       paths = await pathsFor(briefs.map(brief => brief.name), signal)
     } catch (error) {
       if (signal.aborted || error instanceof ToolRefused || (!plan && !briefs.some(brief => brief.voice?.custom))) throw error
+      briefs.forEach((brief, i) => { clips[i].note = textOnly(brief).note })
       return none('Could not name the files. Keep any approved voice assignments.', clips)
     }
+    spokenClips.push(...clips.filter(clip => clip.voice))
     const group = { stopped: null }
-    const playback = (files: (string | undefined)[]) => playbackNotes(briefs, files) + missing(skipped)
+    const playback = (files: (string | undefined)[]) => {
+      briefs.forEach((brief, i) => {
+        const path = files[i]
+        clips[i].path = path
+        clips[i].note = path
+          ? `\n- ${brief.name} -> ${path} (${brief.kind}): ${brief.description}${subtitle(brief)}`
+          : `\n- ${brief.name} unavailable. Use the planned fallback.${subtitle(brief)}`
+      })
+      return playbackNotes(clips)
+    }
     const saved = Promise.all(briefs.map((brief, i) => make(model, brief, paths[i], group, signal))).then(playback)
     const answer = said([
       `Making ${briefs.length === 1 ? 'the sound' : `${briefs.length} sounds`} in the background. Write the code that plays these paths now and go on with other work; build waits for the files.`,
@@ -325,6 +331,7 @@ export function backgroundSounds(call: BrowserCall, sounds: WalletSounds | undef
 
   return {
     find: directory.find,
+    isVoicePath: (path: string) => spokenClips.some(clip => clip.path === path),
     tool: sounds === undefined ? undefined : makeSoundsTool(async (args, signal) => {
       const { answer, clips } = await order(sounds, args, signal)
       const spoken = clips.filter(clip => clip.voice)

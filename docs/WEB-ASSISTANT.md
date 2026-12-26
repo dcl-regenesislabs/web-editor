@@ -405,8 +405,9 @@ Existing plans can omit the field.
 `"silent"` rules out new sound orders in that plan. Otherwise each cue identifies a
 library clip by name, an existing path or a new recording by its `sounds` name.
 The cue assigns an owner script, emitter, trigger, volume, playback mode, stop or
-rearm condition and fallback. The service validates the plan before starting jobs.
-The module writers implement those rules in scene code.
+rearm condition and fallback. The service rejects loops for known voices, including
+saved recordings referenced by path. On edits, module writers get playback paths
+and subtitle instructions only for recordings still in the plan.
 
 For example, the following fields belong in a plan whose modules include
 `src/scripts/Ward.ts`.

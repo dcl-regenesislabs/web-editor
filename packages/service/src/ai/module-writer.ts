@@ -3,6 +3,7 @@ import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { CONTROL_HINT_RULE, OBJECT_INTERACTION_RULE, SCENE_NAME_RULE, SCRIPT_DEFAULTS_RULE } from '../../../contract/src/assistant-prompt.ts'
 import { assistantWritable, object } from '../../../contract/src/assistant.ts'
 import { runtimeBrief } from './scene-design.ts'
+import { playbackNotes } from './sound-plan.ts'
 import { PLAYER_RULE, type RecordedDesign } from './game-plan.ts'
 import type { ModelBuilds, ModelWriter, WriterUsage } from './model-builds.ts'
 import type { BrowserCall } from './types.ts'
@@ -134,7 +135,7 @@ export function moduleTool(options: {
         if (!object(result) || typeof result.content !== 'string') throw Error('Unknown runtime reference ' + name)
         return result.content
       }
-      const shared = { design: design.text, contract, files }
+      const shared = { design: design.text + playbackNotes(design.audio?.clips ?? []), contract, files }
       const results = await Promise.all(runtimeJobs(design, files).map(async ({ file, needed }, index) => {
         const { path } = file
         try {

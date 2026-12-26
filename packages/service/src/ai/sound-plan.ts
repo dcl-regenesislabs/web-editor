@@ -22,6 +22,8 @@ export const SOUND_CUES = Type.Union([
 export interface PlannedSound {
   name: string
   kind: string
+  path?: string
+  note?: string
   voice?: { speaker: string; profile: CastVoice }
 }
 
@@ -29,12 +31,34 @@ export function plannedSounds(order: unknown): PlannedSound[] {
   if (!Array.isArray(order)) return []
   return order.flatMap(item => {
     if (!object(item) || typeof item.name !== 'string' || typeof item.kind !== 'string') return []
-    const { name, kind, voice } = item
+    const { name, kind, voice, path, note } = item
+    const clip: PlannedSound = { name, kind }
+    if (typeof path === 'string') clip.path = path
+    if (typeof note === 'string') clip.note = note
     if (kind === 'voice' && object(voice) && typeof voice.speaker === 'string' && isCastVoice(voice.profile)) {
-      return [{ name, kind, voice: { speaker: voice.speaker.trim(), profile: voice.profile } }]
+      clip.voice = { speaker: voice.speaker.trim(), profile: voice.profile }
     }
-    return [{ name, kind }]
+    return [clip]
   })
+}
+
+export function playbackNotes(clips: PlannedSound[]) {
+  const notes = clips.flatMap(clip => clip.note ? [clip.note] : [])
+  if (!notes.length) return ''
+  const header = clips.some(clip => clip.path)
+    ? '\nSOUNDS for this game. Play the supplied paths with AudioSource. Loop music and ambience only.'
+    : ''
+  return header + notes.join('')
+}
+
+export function retainedAudio(cues: unknown, audio?: { clips: PlannedSound[] }) {
+  if (!audio || cues === 'silent') return
+  if (!Array.isArray(cues)) return audio
+  const valid = cues.filter(object)
+  const generated = new Set(valid.filter(cue => cue.source === 'generated').map(cue => cue.clip))
+  const existing = new Set(valid.filter(cue => cue.source === 'existing').map(cue => cue.clip))
+  const clips = audio.clips.filter(clip => generated.has(clip.name) || (clip.path && existing.has(clip.path)))
+  return clips.length ? { clips } : undefined
 }
 
 export function recordedVoices(message: Record<string, unknown>): PlannedSound[] {
@@ -46,7 +70,7 @@ export function recordedVoices(message: Record<string, unknown>): PlannedSound[]
   return plannedSounds(audio.clips)
 }
 
-export function checkSoundCues(plan: Record<string, unknown>, ordered: PlannedSound[], building: boolean) {
+export function checkSoundCues(plan: Record<string, unknown>, ordered: PlannedSound[], building: boolean, isVoicePath: (path: string) => boolean) {
   const cues = plan.soundCues
   if (cues === 'silent' && plan.sounds) throw Error('Omit sounds when soundCues is silent.')
   if (!Array.isArray(cues)) return
@@ -73,7 +97,10 @@ export function checkSoundCues(plan: Record<string, unknown>, ordered: PlannedSo
       throw Error('Use an existing audio file from list_files for ' + clip + '.')
     }
     if (source === 'library' && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(clip)) throw Error('Use the exact library name for ' + clip + '.')
-    if (playback === 'loop' && ((source === 'generated' && clips.get(clip) === 'voice') || (source === 'library' && clip.startsWith('voice-')))) {
+    const voice = source === 'generated' ? clips.get(clip) === 'voice'
+      : source === 'library' ? clip.startsWith('voice-')
+      : isVoicePath(clip) || /^assets\/audio\/library\/voice-[a-z0-9-]+\.mp3$/i.test(clip)
+    if (playback === 'loop' && voice) {
       throw Error('Set voice playback to once for ' + clip + '.')
     }
   }

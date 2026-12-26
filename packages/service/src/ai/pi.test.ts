@@ -975,6 +975,17 @@ it('rejects invalid dialogue before starting work and restores the actual saved 
   for (const brief of [turn.moduleBriefs[0], edit.moduleBriefs[0]]) {
     for (const word of ['Chef', voice.transcript, cue.trigger, cue.stop, cue.fallback]) expect(brief).toContain(word)
   }
+  const replacement = { ...cue, source: 'library', clip: 'coin', fallback: 'flash the score' }
+  const replaced = await gameTurn([...asks([
+    ['plan_game', { revise: revision, soundCues: [{ ...cue, source: 'existing', clip: saved, playback: 'loop' }] }],
+    ['plan_game', { revise: revision, soundCues: [replacement] }], ['write_modules', modules], ['build', {}]
+  ]), fauxAssistantMessage('Done.')], browser, turn.snapshot, undefined, 'Replace the chef voice with a coin effect.', undefined, media)
+  expect(replaced.errors).toEqual([expect.stringContaining('Set voice playback to once')])
+  expect(replaced.moduleBriefs[0]).toContain('coin')
+  expect(replaced.moduleBriefs[0]).not.toContain(saved)
+  expect(replaced.moduleBriefs[0]).not.toContain(voice.transcript)
+  const restored = recordedDesign(replaced.snapshot)!
+  expect(restored.audio?.clips ?? []).toEqual([])
   expect(events).toEqual(['reserve'])
 })
 
@@ -1076,6 +1087,9 @@ it('shares library and existing cues without a generator and can revise them to 
     trigger: 'order served', volume: 0.4, playback: 'once', stop: 'rearm on next order', fallback: 'animate score' }
   const soundCues = [cue, { ...cue, source: 'existing', clip: 'assets/audio/market.ogg', trigger: 'start shift', playback: 'loop' }]
   const plan = { ...DESIGN, soundCues }
+  const voice = { ...cue, source: 'existing', clip: 'assets/audio/library/voice-you-win.mp3' }
+  const loop = await gameTurn([...planning([['plan_game', { ...plan, soundCues: [{ ...voice, playback: 'loop' }] }]]), fauxAssistantMessage('Stopped.')])
+  expect(loop.errors).toEqual([expect.stringContaining('once')])
   const planned = await gameTurn([...planning([['plan_game', plan]]), fauxAssistantMessage('Planned.')])
   expect(planned.errors).toEqual([])
   const previous = recordedDesign(planned.snapshot)!
