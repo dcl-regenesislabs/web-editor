@@ -47,3 +47,10 @@ jobs:
           path: ${{ runner.temp }}/baseline.json
           if-no-files-found: error
           retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: steps.report.outputs.outcome
+        with:
+          name: ${{ steps.report.outputs.outcome }}
+          path: ${{ runner.temp }}/outcome.json
+          if-no-files-found: error
+          retention-days: 7

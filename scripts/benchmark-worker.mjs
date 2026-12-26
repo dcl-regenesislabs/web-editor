@@ -18,6 +18,15 @@ function verifyGpu(report) {
   }
 }
 
+function tokenTotal(report) {
+  if (!Number.isSafeInteger(report.calls) || report.calls < 1 || report.unreportedCalls !== 0) return undefined
+  // Pi reports uncached input separately from cache reads and writes.
+  const counts = [report.inputTokens, report.outputTokens, report.cacheReadTokens, report.cacheWriteTokens]
+  if (!counts.every(n => Number.isSafeInteger(n) && n >= 0)) return undefined
+  const total = counts.reduce((sum, n) => sum + n, 0)
+  return Number.isSafeInteger(total) && total > 0 ? total : undefined
+}
+
 function metrics(report, revision) {
   const { model, seconds, failed, lastBuildLoadedClean, generatedPlacements: generated,
     catalogPlacements: catalog, passedStateAssertions: assertions } = report
@@ -27,7 +36,7 @@ function metrics(report, revision) {
     || ![generated, catalog, assertions].every(n => Number.isSafeInteger(n) && n >= 0)) {
     throw new Error('Invalid benchmark report')
   }
-  return { model, revision, seconds, clean: !failed && lastBuildLoadedClean === true, generated, catalog, assertions }
+  return { model, revision, seconds, clean: !failed && lastBuildLoadedClean === true, generated, catalog, assertions, tokens: tokenTotal(report) }
 }
 
 export function runWorker(args, { tmp = '/tmp', warm = '/warm/dcl-one', spawn = spawnSync, stdin = () => readFileSync(0, 'utf8') } = {}) {
@@ -71,7 +80,7 @@ export function runWorker(args, { tmp = '/tmp', warm = '/warm/dcl-one', spawn = 
     throw new Error('Missing benchmark settings')
   }
   const profile = createHash('sha256').update(JSON.stringify({
-    methodology: 3, provider: 'openai-codex', prompt, model, effort, timeoutMs, runtime, gpu
+    methodology: 4, provider: 'openai-codex', prompt, model, effort, timeoutMs, runtime, gpu
   })).digest('hex')
   if (role === 'profile') return profile
 

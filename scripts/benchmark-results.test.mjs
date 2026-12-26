@@ -8,10 +8,11 @@ const sender = { id: 264466120 }
 const base = 'a'.repeat(40)
 const head = 'b'.repeat(40)
 const profile = 'c'.repeat(64)
+const request = 'e'.repeat(64)
 const name = `editor-baseline-v1-${base}-${profile}`
-const baseline = { model: 'trial-model', revision: base, seconds: 23.8, clean: true, generated: 2, catalog: 4, assertions: 3 }
+const baseline = { model: 'trial-model', revision: base, seconds: 23.8, clean: true, generated: 2, catalog: 4, assertions: 3, tokens: 1000 }
 const candidate = { ...baseline, revision: head, seconds: 17, clean: false, assertions: 0 }
-const data = { pr: 42, base, head, profile, candidate, baseline }
+const data = { pr: 42, base, head, profile, candidate, baseline, request }
 const cached = { ...data, baseline: null }
 const event = { action: 'editor-benchmark-results', sender, repository, client_payload: data }
 
@@ -21,7 +22,9 @@ it('rejects unexpected senders, extra fields, invalid metrics and mismatched rev
   assert.throws(() => dispatch(event, 'example/fork'), /repository/)
   for (const patch of [
     { logs: 'hidden' }, { profile: 'bad' }, { pr: '42' }, { base: 'abc' }, { head: base }, { baseline: candidate },
+    { request: null }, { request: request.toUpperCase() }, { request: request.slice(1) }, { request: request + '\nready=other' },
     ...[{ model: '@mention' }, { model: 'other' }, { cost: 0 }, { clean: 1 }, { generated: -1 },
+      { tokens: 0 }, { tokens: 3.5 }, { tokens: '100' }, { tokens: Number.MAX_SAFE_INTEGER + 1 },
       { catalog: 1.5 }, { assertions: null }, { seconds: Infinity }].map(fields => ({ candidate: { ...candidate, ...fields } }))
   ]) {
     assert.throws(() => dispatch({ ...event, client_payload: { ...data, ...patch } }, repo), /Invalid/)
@@ -51,7 +54,7 @@ it('selects an unexpired artifact by immutable ID and checks its source run even
   }
 })
 
-const current = { state: 'open', base: { ref: 'main', repo: repository }, head: { sha: head, repo: repository } }
+const current = { state: 'open', draft: false, base: { ref: 'main', repo: repository, sha: base }, head: { sha: head, repo: repository } }
 
 function github(pr = current, comments = []) {
   const writes = []
@@ -65,7 +68,9 @@ function github(pr = current, comments = []) {
 
 it('updates the same bot comment with fresh PR measurements when the same commit is reviewed again', async () => {
   const first = github()
-  const { body, upload } = await report(data, repo, first.api)
+  const { body, upload, outcome } = await report(data, repo, first.api)
+  assert.deepEqual(outcome, { name: `editor-hold-v1-${request}`, file: data })
+  assert.match(body, /PR trial or build failed/)
   assert.deepEqual(upload, { name, file: { profile, baseline } })
   assert.deepEqual(first.writes, [{ method: 'POST', path: '/issues/42/comments', body }])
   assert.match(body, /rooftop-run/)
@@ -77,9 +82,10 @@ it('updates the same bot comment with fresh PR measurements when the same commit
     { user: { login: 'github-actions[bot]' }, id: 2, body: 'unrelated' },
     { user: { login: 'github-actions[bot]' }, id: 3, body }
   ])
-  const rerun = { ...cached, candidate: { ...candidate, seconds: 11.3, clean: true, assertions: 5 } }
+  const rerun = { ...cached, request: 'f'.repeat(64), candidate: { ...candidate, seconds: 11.3, clean: true, assertions: 5 } }
   const update = await report(rerun, repo, next.api, upload.file)
   assert.equal(update.upload, null)
+  assert.deepEqual(update.outcome, { name: `editor-ready-v1-${rerun.request}`, file: { ...rerun, baseline } })
   assert.equal(next.writes.length, 1)
   const [edited] = next.writes
   assert.equal(edited.method, 'PATCH')
@@ -90,9 +96,53 @@ it('updates the same bot comment with fresh PR measurements when the same commit
   assert.match(edited.body, /Passed assertions \| 3 \| 5/)
 })
 
-it('excludes a failed main trial from the cache', async () => {
-  const failed = await report({ ...data, baseline: { ...baseline, clean: false } }, repo, github().api)
-  assert.equal(failed.upload, null)
+const boundary = { ...data, baseline: { ...baseline, seconds: 100 },
+  candidate: { ...candidate, clean: true, assertions: 1, seconds: 110, tokens: 1100 } }
+
+it('passes at exactly 10% more time and tokens but reports either regression without a readiness artifact', async () => {
+  const pass = await report(boundary, repo, github().api)
+  assert.equal(pass.outcome.name, `editor-ready-v1-${request}`)
+  assert.match(pass.body, /Benchmark pass/)
+  assert.match(pass.body, /Total tokens \| 1000 \| 1100/)
+  for (const [change, reason] of [
+    [{ seconds: 110.001 }, /10% longer/],
+    [{ tokens: 1101 }, /10% more tokens/],
+    [{ assertions: 0 }, /PR passed no state assertions/],
+    [{ seconds: 0 }, /180-second/]
+  ]) {
+    const { api, writes } = github()
+    const result = await report({ ...boundary, candidate: { ...boundary.candidate, ...change } }, repo, api)
+    assert.equal(result.outcome.name, `editor-hold-v1-${request}`)
+    assert.match(writes[0].body, reason)
+    assert.ok(result.upload)
+  }
+})
+
+it('keeps incomplete main results out of the cache and holds comparisons without complete usage or a review ID', async () => {
+  for (const change of [{ clean: false }, { assertions: 0 }, { seconds: 181 }]) {
+    const result = await report({ ...boundary, baseline: { ...boundary.baseline, ...change } }, repo, github().api)
+    assert.equal(result.outcome.name, `editor-hold-v1-${request}`)
+    assert.equal(result.upload, null)
+  }
+  for (const missing of ['request', 'baseline', 'candidate']) {
+    const legacy = structuredClone(boundary)
+    if (missing === 'request') delete legacy.request
+    else delete legacy[missing].tokens
+    const valid = dispatch({ ...event, client_payload: legacy }, repo)
+    const result = await report(valid, repo, github().api)
+    if (missing === 'request') assert.equal(result.outcome, null)
+    else assert.equal(result.outcome.name, `editor-hold-v1-${request}`)
+    assert.match(result.body, missing === 'request' ? /Missing review request ID/ : /token usage is unavailable/)
+  }
+})
+
+it('reports the measurement but withholds readiness on a draft or a moved main, even with a matching cache', async () => {
+  for (const pr of [{ ...current, draft: true }, { ...current, base: { ...current.base, sha: 'd'.repeat(40) } }]) {
+    const { api, writes } = github(pr)
+    const result = await report({ ...boundary, baseline: null }, repo, api, { profile, baseline: boundary.baseline })
+    assert.deepEqual(result.outcome, { name: `editor-hold-v1-${request}`, file: boundary })
+    assert.match(writes[0].body, /Benchmark hold/)
+  }
 })
 
 it('leaves previous comments untouched on a stale PR or an incompatible cache', async () => {
@@ -101,7 +151,7 @@ it('leaves previous comments untouched on a stale PR or an incompatible cache', 
     { base: { ref: 'release', repo: repository } }
   ]) {
     const { api, writes } = github({ ...current, ...patch })
-    await assert.rejects(report(data, repo, api), /stale/)
+    await assert.rejects(report(boundary, repo, api), /stale/)
     assert.deepEqual(writes, [])
   }
   for (const file of [

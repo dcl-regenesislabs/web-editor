@@ -20,6 +20,7 @@ function fixture() {
     version: join(tmp, '.engine-version'), relay: JSON.stringify(descriptor), inputs: [],
     plan: { prompt: 'rooftop', effort: 'medium', timeoutMs: 180000 },
     result: { provider: 'codex', failed: false, lastBuildLoadedClean: true, seconds: 7.5, generatedPlacements: 3,
+      calls: 3, unreportedCalls: 0, inputTokens: 175, outputTokens: 40, cacheReadTokens: 80, cacheWriteTokens: 5,
       catalogPlacements: 2, passedStateAssertions: 1, estimatedUsd: 0.25, out: 'private' },
     gpu: 'NVIDIA A10, 570.1', adapter: 'nvidia ampere',
     probe: { mode: 'headless', hardware: true, vendor: 'nvidia', pixel: [51, 153, 255, 255] }
@@ -134,7 +135,7 @@ it('runs exactly one paid command and returns only aggregate metrics, including 
   const f = fixture()
   const trial = () => JSON.parse(f.run('trial', revision, runtime, selected))
   const clean = trial()
-  expect(clean).toEqual({ model: selected, revision, seconds: 7.5, clean: true, generated: 3, catalog: 2, assertions: 1 })
+  expect(clean).toEqual({ model: selected, revision, seconds: 7.5, clean: true, generated: 3, catalog: 2, assertions: 1, tokens: 300 })
   expect(f.calls.filter(command => command.includes('--live'))).toEqual([[process.execPath, 'scripts/bench-assistant.mjs',
     '--case', 'rooftop-run', '--timeout', '180', '--model', selected, '--runtime', runtime, '--live', '--relay',
     '--frame', '/app.html', '--cdp', 'http://127.0.0.1:9322']])
@@ -143,6 +144,15 @@ it('runs exactly one paid command and returns only aggregate metrics, including 
   expect(trial()).toEqual({ ...clean, clean: false })
   f.result.generatedPlacements = -1
   expect(trial).toThrow(/Invalid benchmark report/)
+})
+
+it('omits token totals when any call or usage bucket is unreported', () => {
+  for (const patch of [{ calls: 0 }, { unreportedCalls: 1 }, { cacheReadTokens: undefined }, { inputTokens: -1 },
+    { outputTokens: 2.5 }, { cacheWriteTokens: Number.MAX_SAFE_INTEGER }]) {
+    const f = fixture()
+    Object.assign(f.result, patch)
+    expect(JSON.parse(f.run('trial', revision, runtime, selected))).not.toHaveProperty('tokens')
+  }
 })
 
 it('refuses an implicit or unsupported model and an invalid relay before invoking the assistant', () => {

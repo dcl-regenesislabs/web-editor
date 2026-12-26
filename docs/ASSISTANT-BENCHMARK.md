@@ -27,15 +27,29 @@ To measure another push or repeat the same commit, re-request the review in GitH
 explicit request runs a fresh `rooftop-run` trial on the PR, even if the commit is unchanged.
 Redelivery of the same webhook is ignored. Labels, pushes and merges never start a trial.
 
-The runner pins the current `main` commit and a Codex model from Pi's catalog. It reuses a clean
+The runner pins the current `main` commit and a Codex model from Pi's catalog. It reuses a complete
 `main` result only when the commit, method, prompt, provider, model, effort, timeout, engine and GPU
 match. A cache hit costs one trial. A miss costs two, one for each commit. There are no automatic
 retries. Only the trusted **Editor benchmark results** workflow can supply a baseline. It saves
-clean `main` results as GitHub Actions artifacts in this repository for 30 days.
+complete `main` results as GitHub Actions artifacts in this repository for 30 days.
 
 Each run has an Actions summary. The workflow updates one comparison comment on the PR with
-the commits, timings, model, build status, placement counts and assertions. Results for a closed PR
-or a superseded head are skipped. A single trial can flag a regression but cannot establish game quality.
+the commits, timings, total tokens, model, build status, placement counts and assertions. Results
+for a closed PR or a superseded head are skipped. A single trial can flag a regression but cannot
+establish game quality.
+
+**Benchmark pass** requires two complete trials. Each turn must finish successfully in at most
+180 seconds, load its last build cleanly, pass at least one state assertion and report positive
+time and token totals. The PR may take **up to 10% longer** and use **up to 10% more tokens**
+than `main`. Both limits apply independently. Total usage adds uncached input, output, cache
+reads and cache writes once each. Any unreported call makes usage unknown.
+
+The comparison explains each **benchmark hold**. For each reported comparison with a review
+request ID, the workflow saves one outcome artifact for seven days. A pass on an open, non-draft PR
+with the exact requested head and `main` commits produces `editor-ready-v1-<request>`. A hold
+produces `editor-hold-v1-<request>`, including when the PR is a draft, `main` has moved or token
+usage is missing. Older reports without request IDs display the comparison only. The workflow
+needs no project access.
 
 Setup requires a signed pull request webhook for `review_requested`, an enabled results workflow
 on `main` and a trusted bot credential with Actions read and Contents write for dispatch. The runner
