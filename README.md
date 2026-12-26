@@ -654,6 +654,13 @@ This repo is an npm-workspaces monorepo (React UI + the web target the explorer
 loads + an SDK7 scene that implements the editor gizmos, on top of an unmodified prebuilt
 bevy-explorer engine). To build from source or contribute:
 
+- Run `npm run review` on a clean branch for the [shared PR checks](REVIEW.md#shared-checks).
+  Preview a prompt offline with `npm run bench:assistant`.
+- When an approved contributor requests a GitHub review from `regenesis-claw` on an open
+  PR from this repository targeting `main`, the configured runner starts code review, visual
+  review and a [paid Codex comparison](docs/ASSISTANT-BENCHMARK.md#pr-comparison).
+  The comparison flags increases above 10% in time or total tokens. Each re-request runs
+  a fresh paid trial, even on the same commit.
 - [Browser scene generation](docs/SCENE-GENERATION.md) — model creation, editable districts and gameplay checks
 - [`docs/SETUP.md`](./docs/SETUP.md) — clone-to-running runbook
 - [`CONTRIBUTING.md`](./CONTRIBUTING.md) — dev loop, conventions, docs index

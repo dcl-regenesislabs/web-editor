@@ -8,7 +8,9 @@ Maintainer guide: CI builds and releases of the web editor and the project servi
 
 ### `validate.yml` — every PR and every push to `main`
 
-`npm run validate` (lint, typecheck, unit tests, build) on Linux. Run it by hand
+PRs run the [shared checks](../REVIEW.md#shared-checks), including
+`npm run validate` (lint, typecheck, unit tests, build) on Linux. Pushes to
+`main` run validation only. Run the workflow by hand
 (Actions → validate → Run workflow) to run the same gate on Windows as well.
 
 ### `web-package.yml` — publishing a release

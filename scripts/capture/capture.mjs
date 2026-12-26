@@ -16,6 +16,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { connect } from './cdp.mjs'
+import { localRealm } from './local-realm.mjs'
 import { parseScenario, toWorld } from './scenario.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -28,17 +29,20 @@ const { values: opts, positionals } = parseArgs({
     bevy: { type: 'string', default: process.env.BEVY_DIR },
     chrome: { type: 'string', default: process.env.CHROME },
     'allow-software': { type: 'boolean', default: false },
+    'local-realm': { type: 'boolean', default: false },
     keep: { type: 'boolean', default: false }
   }
 })
 if (positionals.length !== 1 || opts.out === undefined) {
-  console.error('usage: node scripts/capture/capture.mjs <scenario.json> --out <dir> [--bevy <dcl-one>] [--page <url>] [--cdp <port>] [--keep]')
+  console.error('usage: node scripts/capture/capture.mjs <scenario.json> --out <dir> [--bevy <dcl-one>] [--page <url>] [--cdp <port>] [--local-realm] [--keep]')
   process.exit(2)
 }
 const scenario = parseScenario(JSON.parse(fs.readFileSync(positionals[0], 'utf8')))
+const page = opts.page.replace(/\/+$/, '')
+const editorUrl = `${page}/?editor&editor-features=experimental,advanced&editorAutomation`
+const landing = opts['local-realm'] ? localRealm(editorUrl) : null
 const out = path.resolve(opts.out)
 fs.mkdirSync(out, { recursive: true })
-const page = opts.page.replace(/\/+$/, '')
 const say = (line) => process.stderr.write(`[capture] ${line}\n`)
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -310,18 +314,23 @@ async function adapter(win) {
   if (software && !opts['allow-software']) throw new Error('the page got a software adapter, so its screenshots prove nothing about rendering; run on a hardware GPU (or --allow-software)')
 }
 
-async function openEditor() {
-  const win = await openWindow('host', `${page}/?editor&editor-features=experimental,advanced&editorAutomation`)
-  await adapter(win)
+async function signIn(win) {
   await until('the welcome screen', 120_000, () => click(win, 'Play as guest'))
   await until('the starting look', 30_000, () => click(win, 'Continue'))
   await until('the name and terms form', 30_000, async () => cdp.evaluate(await frame(win), withDom(signInForm), scenario.scene.player))
   await until('Jump in', 30_000, () => click(win, 'Jump in'))
   say(`signed in as ${scenario.scene.player}`)
-  // Jump in travels to the main realm while the Create page already takes clicks underneath its loading
-  // screen; a scene opened before that travel ends is left behind it, with the editor on Genesis Plaza
+}
+
+async function openEditor() {
+  const win = await openWindow('host', landing ? `${page}/` : editorUrl)
+  if (landing) await enterPreview(win, landing.entries, landing.url)
+  await adapter(win)
+  if (landing) await until('the local guest to spawn', 180_000, async () => position(await consoleCommand(win, '/player_position')) !== null)
+  else await signIn(win)
+  // Create takes clicks underneath the loading screen while travel can still undo a scene change.
   const loading = async () => cdp.evaluate(await frame(win), withDom(loadingShown))
-  await until('the loading screen', 15_000, loading).catch(() => say('no loading screen seen after Jump in'))
+  if (!landing) await until('the loading screen', 15_000, loading).catch(() => say('no loading screen seen after Jump in'))
   await until('the first realm to load', 180_000, async () => !(await loading()))
   // every new scene starts from Blank: the button opens it in the editor, with no starter to pick
   await until('the Create page', 120_000, () => click(win, '+ New scene'))
@@ -339,13 +348,24 @@ async function openEditor() {
 
 // ---- the guest: a second player in its own context, on the host's preview realm ----
 
+async function enterPreview(win, entries, url) {
+  await until('the preview service worker', 60_000, () => cdp.evaluate(win.page, () => navigator.serviceWorker.ready.then(() => true)))
+  await cdp.evaluate(win.page, async (list) => {
+    const cache = await caches.open('dcl-editor-preview-v1')
+    for (const e of list) await cache.put(e.url, new Response(Uint8Array.from(atob(e.body), (c) => c.charCodeAt(0)), { headers: e.headers }))
+  }, entries)
+  await cdp.send('Page.navigate', { url }, win.page)
+  win.frameTarget = null
+}
+
 async function openGuest(at) {
   const host = windows.host
   // the preview realm lives in the host context's cache, which another context cannot read
-  const entries = await cdp.evaluate(host.page, async () => {
+  const entries = await cdp.evaluate(host.page, async (skip) => {
     const cache = await caches.open('dcl-editor-preview-v1')
     const out = []
     for (const request of await cache.keys()) {
+      if (skip && request.url.startsWith(skip)) continue
       const response = await cache.match(request)
       const bytes = new Uint8Array(await response.arrayBuffer())
       let binary = ''
@@ -353,17 +373,11 @@ async function openGuest(at) {
       out.push({ url: request.url, headers: [...response.headers], body: btoa(binary) })
     }
     return out
-  })
+  }, landing?.realm ?? null)
   const realms = [...new Set(entries.map((e) => /^(.*\/preview\/[^/]+\/)/.exec(e.url)?.[1]).filter(Boolean))]
   if (realms.length !== 1) throw new Error(`expected one preview realm in the host, found ${realms.length}`)
   const win = await openWindow('guest', `${page}/`)
-  await until('the guest page\'s service worker', 60_000, () => cdp.evaluate(win.page, () => navigator.serviceWorker.ready.then(() => true)))
-  await cdp.evaluate(win.page, async (list) => {
-    const cache = await caches.open('dcl-editor-preview-v1')
-    for (const e of list) await cache.put(e.url, new Response(Uint8Array.from(atob(e.body), (c) => c.charCodeAt(0)), { headers: e.headers }))
-  }, entries)
-  await cdp.send('Page.navigate', { url: `${page}/?realm=${encodeURIComponent(realms[0])}&guest=1` }, win.page)
-  win.frameTarget = null
+  await enterPreview(win, entries, `${page}/?realm=${encodeURIComponent(realms[0])}&guest=1`)
   await until('the guest in the scene', 180_000, async () => position(await consoleCommand(win, '/player_position')) !== null)
   const players = await until('the host and the guest to see each other', 60_000, async () => {
     const list = String(await consoleCommand(win, '/connected_players')).split(',').filter((s) => s.trim() !== '')

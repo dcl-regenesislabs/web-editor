@@ -1,0 +1,56 @@
+name: Editor benchmark results
+
+on:
+  repository_dispatch:
+    types: [editor-benchmark-results]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+jobs:
+  report:
+    if: github.event.sender.id == 264466120 && github.ref == 'refs/heads/main' && github.actor == github.triggering_actor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: editor-benchmark-results-${{ github.event.client_payload.pr }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: lookup
+        if: github.event.client_payload.baseline == null
+        run: node scripts/benchmark-results.mjs lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        if: steps.lookup.outputs.artifact
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.lookup.outputs.run }}
+          artifact-ids: ${{ steps.lookup.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/benchmark
+      - id: report
+        run: node scripts/benchmark-results.mjs report
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v7
+        if: steps.report.outputs.baseline
+        with:
+          name: ${{ steps.report.outputs.baseline }}
+          path: ${{ runner.temp }}/baseline.json
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: steps.report.outputs.outcome
+        with:
+          name: ${{ steps.report.outputs.outcome }}
+          path: ${{ runner.temp }}/outcome.json
+          if-no-files-found: error
+          retention-days: 7

@@ -17,6 +17,111 @@ judged on **3 to 5 runs of the same prompt**, against the previous release's run
 Add a prompt when a run shows a class of failure the existing ones do not reach. Keep the wording fixed
 once it is in the table: a changed prompt or follow-up starts a new series.
 
+## PR comparison
+
+On an open PR from a branch in this repository targeting `main`, one of four approved GitHub
+accounts can request `regenesis-claw` under **Reviewers**. The configured runner starts code
+review, visual review and a **paid Codex benchmark** together.
+
+To measure another push or repeat the same commit, re-request the review in GitHub. Each
+explicit request runs a fresh `rooftop-run` trial on the PR, even if the commit is unchanged.
+Redelivery of the same webhook is ignored. Labels, pushes and merges never start a trial.
+
+The runner pins the current `main` commit and a Codex model from Pi's catalog. It reuses a complete
+`main` result only when the commit, method, prompt, provider, model, effort, timeout, engine and GPU
+match. A cache hit costs one trial. A miss costs two, one for each commit. There are no automatic
+retries. Only the trusted **Editor benchmark results** workflow can supply a baseline. It saves
+complete `main` results as GitHub Actions artifacts in this repository for 30 days.
+
+Each run has an Actions summary. The workflow updates one comparison comment on the PR with
+the commits, timings, total tokens, model, build status, placement counts and assertions. Results
+for a closed PR or a superseded head are skipped. A single trial can flag a regression but cannot
+establish game quality.
+
+**Benchmark pass** requires two complete trials. Each turn must finish successfully in at most
+180 seconds, load its last build cleanly, pass at least one state assertion and report positive
+time and token totals. The PR may take **up to 10% longer** and use **up to 10% more tokens**
+than `main`. Both limits apply independently. Total usage adds uncached input, output, cache
+reads and cache writes once each. Any unreported call makes usage unknown.
+
+The comparison explains each **benchmark hold**. For each reported comparison with a review
+request ID, the workflow saves one outcome artifact for seven days. A pass on an open, non-draft PR
+with the exact requested head and `main` commits produces `editor-ready-v1-<request>`. A hold
+produces `editor-hold-v1-<request>`, including when the PR is a draft, `main` has moved or token
+usage is missing. Older reports without request IDs display the comparison only. The workflow
+needs no project access.
+
+Setup requires a signed pull request webhook for `review_requested`, an enabled results workflow
+on `main` and a trusted bot credential with Actions read and Contents write for dispatch. The runner
+needs an approved image for each commit it runs, including `main` on a cache miss. The workflow
+uses its own token to update the PR comment.
+
+The benchmark opens a guest on a local preview parcel with `--local-realm`. This lets the
+browser start without signing in to the main realm. Ordinary captures keep their usual sign-in.
+
+The trusted runner keeps Codex OAuth outside both checkouts. It gives the trial a short-lived ticket
+for a local relay over stdin. The relay is responsible for enforcing the chosen model and request
+limits, authenticating upstream requests and keeping refreshed credentials. No editor session or
+OAuth token goes in a PR, an image or GitHub Actions. Each assistant turn has a 180-second timeout.
+An unavailable model stops the comparison. The hosted dashboard's model selection does not apply.
+
+## On-demand comparison
+
+Preview a first turn for any case above. The default prints the prompt, model, Git revision and time
+budget offline. Local review checks never submit benchmark prompts.
+
+```sh
+npm run bench:assistant -- --case rooftop-run
+```
+
+For the local CLI, only `--live` submits a prompt. Each live invocation edits the open scene and uses your assistant allowance.
+One turn can include many model calls. Use a fresh Blank project in a dedicated headless, muted browser
+on the [local development stack](WEB-EDITOR.md#develop-locally-no-docker) with
+`?editor&editor-features=experimental&editorAutomation`. Give the local CDP endpoint and a URL fragment
+unique to the editor frame (normally `/app.html`).
+Use the path to an existing signed-in service OAuth session and label the engine build you loaded.
+
+```sh
+npm run bench:assistant -- --case rooftop-run --live --auth /path/to/session.auth.json \
+  --cdp http://127.0.0.1:9222 --frame /app.html --runtime engine-build-id
+```
+
+Use `--model ID` to select a supported model on a signed-in provider, e.g. `--model gpt-6-astra` for
+Codex. The local CLI defaults to the checkout's assistant model. Missing access fails the run without switching
+models. `--timeout SECONDS` sets the turn deadline (default 1200, maximum 3600). No follow-up
+or automatic rerun is submitted. The direct browser-tool runner bypasses chat transport and turns off
+the code reviewer. Its private logs, images and `turn.json` stay under the ignored `.data/bench/`.
+
+Run the same case on a clean baseline and candidate checkout, rebuilding and reloading each editor.
+Keep failed runs. Optionally have two people score each game using the [rubric](#rubric), then add
+`scores.json` beside each `turn.json`. Enter each person's three integer subtotals and count distinct
+hard failures once per run.
+
+```json
+{
+  "reviewers": [
+    { "playability": 12, "looks": 6, "feel": 4 },
+    { "playability": 15, "looks": 7, "feel": 5 }
+  ],
+  "hardFailures": 0
+}
+```
+
+Pass the two printed folders in order to compare offline. The report averages each pair of scores
+and shows score deltas only when both runs were scored. A hard failure still blocks acceptance.
+
+```sh
+npm run bench:assistant -- --compare /path/to/baseline-run /path/to/candidate-run
+```
+
+`variant` identifies the runner checkout. A dirty checkout or a stale editor bundle makes attribution
+unreliable. Different prompts are rejected. Check `changedSettings` before attributing a delta to code.
+Vary only the model for a model comparison. Deltas are candidate minus baseline for recorded numbers
+only. Estimated USD comes from Pi's token pricing and is omitted from deltas when usage is incomplete.
+Generated and catalog counts track placement results and may include revisions of the same model.
+A clean last build, passing layout checks and state assertions are evidence to inspect. Use the rubric
+below to judge whether the game actually plays well.
+
 ## Running it
 
 1. Use a development deployment with `ASSISTANT_SESSION_LOG=1` (`packages/service/README.md`, "Recorded
