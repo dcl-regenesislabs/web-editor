@@ -3,6 +3,7 @@ import { Type } from 'typebox'
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { object } from '../../../contract/src/assistant.ts'
 import type { WalletSounds } from './make-sounds.ts'
+import type { ProjectVoices } from './voice-store.ts'
 import type { ImageProvider, ImageRequest, PictureData } from './images.ts'
 import type { WalletUsage } from './usage.ts'
 import type { BrowserCall } from './types.ts'
@@ -21,6 +22,7 @@ export interface WalletImages {
   styles?: Pick<WalletImages, 'refusal' | 'generate'>
   /** The sound model of the same sign-in, on a day count of its own; absent where the service has it off */
   sounds?: WalletSounds
+  voices?: ProjectVoices
 }
 
 // a line-up of Decentraland avatars, so people on the poster look like avatars rather than film characters

@@ -11,6 +11,7 @@ export interface Pcm {
 // the library's own targets (packages/ui/scripts/pack-sounds.mjs), so a made sound sits with the bundled ones
 const KINDS = {
   effect: { channels: 1, kbps: 96, targetDb: -18, maxGainDb: 24, crossfade: 0 },
+  voice: { channels: 1, kbps: 96, targetDb: -18, maxGainDb: 12, crossfade: 0 },
   ambience: { channels: 1, kbps: 80, targetDb: -24, maxGainDb: 30, crossfade: 1 },
   music: { channels: 2, kbps: 128, targetDb: -22, maxGainDb: 18, crossfade: 0.25 }
 } as const
@@ -74,12 +75,14 @@ export async function finishSound(audio: Pcm, kind: GeneratedSoundKind): Promise
   if (peak < 0.001) return null
   await breathe()
   let start = 0
-  while (loudest(audio.channels, start) < peak * ATTACK) start++
   let end = spec.crossfade > 0 ? bodyEnd(audio.channels, sampleRate) : frames
-  while (end > start + 1 && loudest(audio.channels, end - 1) < peak * TAIL) end--
-  start = Math.max(0, start - Math.round(0.005 * sampleRate))
-  // an effect keeps a moment to die away in; a loop must not carry its silence round
-  if (spec.crossfade === 0) end = Math.min(frames, end + Math.round(0.05 * sampleRate))
+  // Trimming a timed line can cut quiet consonants and shift it relative to its subtitle.
+  if (kind !== 'voice') {
+    while (loudest(audio.channels, start) < peak * ATTACK) start++
+    while (end > start + 1 && loudest(audio.channels, end - 1) < peak * TAIL) end--
+    start = Math.max(0, start - Math.round(0.005 * sampleRate))
+    if (kind === 'effect') end = Math.min(frames, end + Math.round(0.05 * sampleRate))
+  }
   await breathe()
   let channels = audio.channels.map((channel) => channel.slice(start, end))
   if (spec.channels === 1 && channels.length > 1) {
@@ -97,7 +100,7 @@ export async function finishSound(audio: Pcm, kind: GeneratedSoundKind): Promise
       }
       return loop
     })
-  } else {
+  } else if (kind === 'effect') {
     const out = Math.min(Math.round(0.02 * sampleRate), length)
     for (const channel of channels) for (let i = 0; i < out; i++) channel[length - 1 - i] *= i / out
   }
@@ -105,6 +108,7 @@ export async function finishSound(audio: Pcm, kind: GeneratedSoundKind): Promise
   let sum = 0
   peak = 0
   for (const channel of channels) for (const sample of channel) { sum += sample * sample; peak = Math.max(peak, Math.abs(sample)) }
+  if (peak === 0) return null
   await breathe()
   const rms = Math.sqrt(sum / (channels.length * channels[0].length))
   const gain = Math.min(10 ** (spec.targetDb / 20) / rms, 10 ** (spec.maxGainDb / 20), CEILING / peak)

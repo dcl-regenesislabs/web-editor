@@ -1114,6 +1114,14 @@ describe('assistant scene requests', () => {
     await expect(browserSceneRequest({ type: 'addSound', name: 'banjo' }, new AbortController().signal)).rejects.toThrow('findSounds lists them')
   })
 
+  it('declines voice creation without a mounted editor and leaves play mode untouched', async () => {
+    const voice = { speaker: 'Pip', description: 'Airy', reason: 'Stock voices sound too deep.', scriptHint: 'Listen closely.' }
+    vi.mocked(stopPlay).mockClear()
+    const result = await browserSceneRequest({ type: 'confirmVoices', voices: [voice] }, new AbortController().signal)
+    expect(result).toEqual({ approved: false })
+    expect(stopPlay).not.toHaveBeenCalled()
+  })
+
   it('saves a sound made in the background without stopping the game the creator is playing', async () => {
     const signal = new AbortController().signal
     const path = 'assets/audio/generated/bell.mp3'

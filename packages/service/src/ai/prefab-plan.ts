@@ -12,9 +12,10 @@ import type { BrowserCall } from './types.ts'
 
 const planDescription = (jobs: string, missing: string) => GAME_PLAN_DESCRIPTION +
   ` For a new build include ${jobs} together. Explain missing ${missing} in defer. Omit jobs for planning. On edits only new or changed poses need jobs.`
-export const PART_PLAN_DESCRIPTION = planDescription('world, modules and models', 'jobs')
+export const PART_PLAN_DESCRIPTION = planDescription('world, modules and models', 'jobs') +
+  ' Use library or existing clips in soundCues, or choose silent.'
 export const SOUND_PLAN_DESCRIPTION = planDescription('world, modules, models and sounds', 'modules or models') +
-  ' Leave sounds out only when the library has every sound the game needs.'
+  ' Leave sounds out for silence and when existing or library clips cover the plan. Match generated soundCues to sounds by name.'
 
 export const MAX_MODEL_BUILDS = 16
 export const COLLISIONS = Type.Union(MODEL_COLLISION_MODES.map(mode => Type.Literal(mode)))
