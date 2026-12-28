@@ -7,12 +7,18 @@ limit_req_zone $binary_remote_addr zone=editor_requests:10m rate=10r/s;
 # the assistant runs on the team Claude subscription: few new sessions per IP, few at once
 limit_req_zone $binary_remote_addr zone=editor_assistant:10m rate=6r/m;
 limit_conn_zone $binary_remote_addr zone=editor_connections:10m;
+# A phone preview or share link is a key: log its route without it.
+map $uri $editor_logged_uri {
+    "~^(?<editor_route>.*/(t|shared)/)[^/]+(?<editor_rest>.*)$" "${editor_route}-${editor_rest}";
+    default $uri;
+}
 # Upload tickets live in the query string; exclude queries and headers from access logs.
-log_format editor_safe "$remote_addr $request_method $uri $status $body_bytes_sent";
+log_format editor_safe "$remote_addr $request_method $editor_logged_uri $status $body_bytes_sent";
 
 server {
     listen 80;
     server_name __HOST__;
+    access_log /var/log/nginx/editor-access.log editor_safe;
     location /.well-known/acme-challenge/ { root /var/www/html; }
     location / { return 301 https://$host$request_uri; }
 }
