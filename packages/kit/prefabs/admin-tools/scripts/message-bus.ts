@@ -17,10 +17,18 @@
 // Receiving uses MessageBus.on(), which hooks the global comms observable.
 import { engine, SyncComponents, VideoPlayer, type Entity } from '@dcl/sdk/ecs'
 import { MessageBus } from '@dcl/sdk/message-bus'
-import { onEnterScene } from '@dcl/sdk/players'
+import { getPlayer, onEnterScene } from '@dcl/sdk/players'
+import { playerName } from './names'
 import { send as commsSend } from '~system/CommunicationsController'
-import { TextAnnouncements, VideoScreen } from './components'
+import { TextAnnouncements, VideoScreen, type AdminToolsValue } from './components'
 import { isPreview, type SceneAdmin } from './api'
+import { displayName, shortAddress } from './tabs/moderation/utils'
+import { managedScreens } from './tabs/video/controls'
+
+// a request for the state is answered at most this often, however many arrive
+const STATE_EVERY_MS = 2000
+// an admin removed from the scene stops being obeyed within this long
+const ADMINS_STALE_MS = 5 * 60_000
 
 const MSG = {
   SET_VIDEO: 'admin:set-video',
@@ -59,6 +67,8 @@ export interface AdminMessageBusOptions {
   self: Entity
   admins: SceneAdmin[]
   videoEntities: Entity[]
+  /** the live asset-packs::AdminTools value: what is switched off or not listed takes no commands */
+  config: () => AdminToolsValue | null
   onRefetchAdmins: () => void
 }
 
@@ -88,11 +98,20 @@ export function getAdminMessageBus(): AdminMessageBus | null {
 }
 
 export function initAdminMessageBus(options: AdminMessageBusOptions): AdminMessageBus {
-  const { self, videoEntities, onRefetchAdmins } = options
+  const { self, videoEntities, onRefetchAdmins, config } = options
   let sceneAdmins = options.admins
+  let adminsAt = Date.now()
+  let stateWanted = false
+  let stateSentAt = -Infinity
+  let awaitingState = true
 
   const authoritativeVideo = new Map<Entity, VideoState>()
-  let authoritativeAnnouncement: AnnouncementState = { text: '', author: '', id: '' }
+  const authored = TextAnnouncements.getOrNull(self)
+  let authoritativeAnnouncement: AnnouncementState = {
+    text: authored?.text ?? '',
+    author: authored?.author ?? '',
+    id: authored?.id ?? ''
+  }
   let adminHasActed = false
 
   const isAdminWallet = (sender: string): boolean => {
@@ -111,9 +130,27 @@ export function initAdminMessageBus(options: AdminMessageBusOptions): AdminMessa
 
   const onAdminMessage = (type: string, handler: Handler): void => {
     onMessage(type, (payload, sender) => {
+      if (Date.now() - adminsAt > ADMINS_STALE_MS) {
+        adminsAt = Date.now()
+        onRefetchAdmins()
+      }
       if (!isAdminWallet(sender)) return
       handler(payload, sender)
     })
+  }
+
+  const isManaged = (entity: Entity): boolean => {
+    const current = config()
+    return current !== null && current.videoControl.isEnabled && managedScreens(current).some((screen) => screen.entity === entity)
+  }
+
+  const announcementsEnabled = (): boolean => config()?.textAnnouncementControl.isEnabled === true
+
+  // The payload names the author, so for another client's message the name comes from its sender.
+  const authorOf = (claimed: string, sender: string): string => {
+    if (claimed === '' || sender === 'self' || isPreview()) return claimed
+    const admin = sceneAdmins.find((entry) => entry.address === sender.toLowerCase())
+    return playerName(sender) ?? (admin === undefined ? shortAddress(sender) : displayName(admin))
   }
 
   const emitMessage = (type: string, payload: Payload): void => {
@@ -144,7 +181,7 @@ export function initAdminMessageBus(options: AdminMessageBusOptions): AdminMessa
   onAdminMessage(MSG.SET_VIDEO, (payload) => {
     const entity = num(payload.entity, 0) as Entity
     const current = VideoPlayer.getOrNull(entity)
-    if (current === null) return
+    if (current === null || !isManaged(entity)) return
     const updated: VideoState = {
       src: str(payload.src, current.src),
       playing: bool(payload.playing, current.playing ?? false),
@@ -171,10 +208,11 @@ export function initAdminMessageBus(options: AdminMessageBusOptions): AdminMessa
     adminHasActed = true
   }
 
-  onAdminMessage(MSG.SET_ANNOUNCEMENT, (payload) => {
+  onAdminMessage(MSG.SET_ANNOUNCEMENT, (payload, sender) => {
+    if (!announcementsEnabled()) return
     applyAnnouncement({
       text: str(payload.text),
-      author: str(payload.author),
+      author: authorOf(str(payload.author), sender),
       id: str(payload.id)
     })
   })
@@ -184,36 +222,35 @@ export function initAdminMessageBus(options: AdminMessageBusOptions): AdminMessa
   })
 
   const broadcastCurrentState = (): void => {
+    const muted = config()?.videoControl.disableVideoPlayersSound === true
     const video: Payload[] = []
-    for (const entity of videoEntities) {
-      const current = VideoPlayer.getOrNull(entity)
-      if (current === null) continue
+    for (const [entity, current] of authoritativeVideo) {
+      if (!VideoPlayer.has(entity)) continue
       const screen = VideoScreen.getOrNull(entity)
       if (current.src === (screen?.defaultURL ?? '')) continue
       video.push({
         entity: entity as number,
         src: current.src,
-        playing: current.playing ?? false,
-        volume: current.volume ?? 1,
-        loop: current.loop ?? false
+        playing: current.playing,
+        volume: muted ? 0 : current.volume,
+        loop: current.loop
       })
     }
-    const announcements = TextAnnouncements.getOrNull(self)
-    const announcement =
-      announcements !== null && announcements.id !== ''
-        ? { text: announcements.text, author: announcements.author ?? '', id: announcements.id }
-        : null
+    const announcement = authoritativeAnnouncement.id !== '' ? { ...authoritativeAnnouncement } : null
     if (video.length === 0 && announcement === null) return
     emitMessage(MSG.SYNC_STATE, { video, announcement })
   }
 
   onAdminMessage(MSG.SYNC_STATE, (payload) => {
+    // it answers the request this client made on arrival; later ones answer somebody else's
+    if (!awaitingState) return
+    awaitingState = false
     const list = Array.isArray(payload.video) ? payload.video : []
     for (const raw of list) {
       const item = asRecord(raw)
       const entity = num(item.entity, 0) as Entity
       const video = VideoPlayer.getMutableOrNull(entity)
-      if (video === null) continue
+      if (video === null || !isManaged(entity)) continue
       const next: VideoState = {
         src: str(item.src, video.src),
         playing: bool(item.playing, video.playing ?? false),
@@ -227,7 +264,7 @@ export function initAdminMessageBus(options: AdminMessageBusOptions): AdminMessa
       video.loop = next.loop
     }
     const announcement = asRecord(payload.announcement)
-    if (str(announcement.id) !== '') {
+    if (str(announcement.id) !== '' && announcementsEnabled()) {
       applyAnnouncement({
         text: str(announcement.text),
         author: str(announcement.author),
@@ -237,17 +274,18 @@ export function initAdminMessageBus(options: AdminMessageBusOptions): AdminMessa
     adminHasActed = true
   })
 
-  onMessage(MSG.REQUEST_STATE, () => {
-    if (adminHasActed) broadcastCurrentState()
-  })
+  // only an admin's answer is believed, so nobody else sends one
+  const answerState = (): void => {
+    if (adminHasActed && isAdminWallet(getPlayer()?.userId ?? '')) stateWanted = true
+  }
+
+  onMessage(MSG.REQUEST_STATE, answerState)
 
   onAdminMessage(MSG.SYNC_ADMINS, () => {
     onRefetchAdmins()
   })
 
-  onEnterScene(() => {
-    if (adminHasActed) broadcastCurrentState()
-  })
+  onEnterScene(answerState)
 
   emitMessage(MSG.REQUEST_STATE, {})
 
@@ -255,6 +293,11 @@ export function initAdminMessageBus(options: AdminMessageBusOptions): AdminMessa
   // LiveKit) but land here. Admin commands update the maps below before
   // touching the components, so a legitimate change is never reverted.
   engine.addSystem(() => {
+    if (stateWanted && Date.now() - stateSentAt >= STATE_EVERY_MS) {
+      stateWanted = false
+      stateSentAt = Date.now()
+      broadcastCurrentState()
+    }
     for (const [entity, authoritative] of authoritativeVideo) {
       const video = VideoPlayer.getOrNull(entity)
       if (video === null || video.src === authoritative.src) continue
@@ -265,8 +308,9 @@ export function initAdminMessageBus(options: AdminMessageBusOptions): AdminMessa
     const announcements = TextAnnouncements.getOrNull(self)
     if (
       announcements !== null &&
-      authoritativeAnnouncement.id !== '' &&
-      announcements.id !== authoritativeAnnouncement.id
+      (announcements.id !== authoritativeAnnouncement.id ||
+        announcements.text !== authoritativeAnnouncement.text ||
+        (announcements.author ?? '') !== authoritativeAnnouncement.author)
     ) {
       const mutable = TextAnnouncements.getMutable(self)
       mutable.text = authoritativeAnnouncement.text
@@ -290,6 +334,7 @@ export function initAdminMessageBus(options: AdminMessageBusOptions): AdminMessa
     },
     updateAdminList(admins) {
       sceneAdmins = admins
+      adminsAt = Date.now()
     }
   }
 

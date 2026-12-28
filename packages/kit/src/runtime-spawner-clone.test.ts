@@ -30,7 +30,8 @@ interface FakeComponent {
   get(entity: number): unknown
   has(entity: number): boolean
   deleteFrom(entity: number): void
-  validateBeforeChange(entity: number, cb: (change: ChangeProbe) => boolean): void
+  validateBeforeChange(entity: number | ((change: ChangeProbe) => boolean), cb?: (change: ChangeProbe) => boolean): void
+  globalGuard?: (change: ChangeProbe) => boolean
   guards: Map<number, (change: ChangeProbe) => boolean>
   entities: Map<number, unknown>
 }
@@ -69,7 +70,10 @@ const sdk = vi.hoisted(() => {
       get: (entity: number) => values.get(entity) ?? null,
       has: (entity: number) => values.has(entity),
       deleteFrom: (entity: number) => void values.delete(entity),
-      validateBeforeChange: (entity: number, cb: (change: ChangeProbe) => boolean) => void guards.set(entity, cb),
+      validateBeforeChange: (entity, cb) => {
+        if (typeof entity === 'function') definition.globalGuard = entity
+        else if (cb !== undefined) guards.set(entity, cb)
+      },
       guards,
       entities: values
     }
@@ -415,6 +419,15 @@ describe("a 'server' pool's clone is actually read-only on clients", () => {
       expect(guard?.({ entity: entity as number, newValue: {}, senderAddress: AUTH_SERVER })).toBe(true)
       expect(guard?.({ entity: entity as number, newValue: {}, senderAddress: '0xdeadbeef' })).toBe(false)
     }
+  })
+
+  it('refuses the clone marker on an entity a client made up', () => {
+    sdk.setServer(true)
+    spawner.registerSpawnables([snapshotOf('forged', ['core::Transform'])])
+    spawner.pool('forged', 'server')
+    const guard = sdk.registered.get('runtime::SpawnedFrom')?.globalGuard
+    expect(guard?.({ entity: 4000, newValue: { prefab: 'forged', instanceId: 1 }, senderAddress: '0xdeadbeef' })).toBe(false)
+    expect(guard?.({ entity: 4000, newValue: {}, senderAddress: AUTH_SERVER })).toBe(true)
   })
 })
 

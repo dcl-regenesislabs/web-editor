@@ -37,11 +37,17 @@ function readRecord(raw: unknown): DailyRecord | null {
   return { at: Math.floor(row.at), streak: Math.min(MAX_STREAK, Math.floor(row.streak)) }
 }
 
-/** A player's records from storage or the wire, dropping what does not read as one. */
-export function readDailyRecords(raw: unknown): DailyRecords {
+/** A player's records from storage or the wire, dropping what does not read as one. Those of a Daily Reward in the
+ *  scene (`placed`) are read first, so rewards it no longer has never push one out. */
+export function readDailyRecords(raw: unknown, placed: Iterable<string> = []): DailyRecords {
   const out: DailyRecords = {}
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return out
-  for (const [id, value] of Object.entries(raw)) {
+  const rows = raw as Record<string, unknown>
+  for (const id of placed) {
+    const record = readRecord(rows[id])
+    if (record !== null) out[id] = record
+  }
+  for (const [id, value] of Object.entries(rows)) {
     if (Object.keys(out).length >= MAX_STANDS) break
     const record = readRecord(value)
     if (record !== null && id.length <= 64) out[id] = record

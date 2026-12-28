@@ -36,6 +36,7 @@ import { clearDisguises, showHit, syncDisguises } from './disguises'
 import { mountHuntHud, type HuntHudView } from './hud'
 import { aimFromCamera, clearShots, spawnShot, syncGuns, tickShots, type Vec3 } from './shots'
 import {
+  MAX_RANGE_M,
   addWins,
   afterHit,
   asHuntFact,
@@ -53,7 +54,8 @@ import {
   winsBoard,
   withoutPlayer,
   type HuntFact,
-  type HuntPhase
+  type HuntPhase,
+  type Team
 } from './pure/hunt'
 import { disguiseNames, shippedProp } from './pure/props'
 
@@ -172,7 +174,10 @@ export class PropHunt {
       this.lastHit.delete(player)
       this.lastFire.delete(player)
       const fact = this.fact()
-      if (fact !== null && fact.winner === '') this.write(withoutPlayer(fact, player))
+      if (fact === null || fact.winner !== '') return
+      const next = withoutPlayer(fact, player)
+      if (next.winner !== '' && this.roundRunning()) this.finish(next, next.winner, true)
+      else this.write(next)
     })
     game.onRoundStart((round) => {
       // Game Flow's lobby sits in the boot round; a match starts with the first round it starts
@@ -203,7 +208,10 @@ export class PropHunt {
       if (now - (this.lastFire.get(player) ?? 0) < FIRE_GAP_S * 1000 * 0.8) return { ok: false }
       const origin = vec(data?.origin)
       const direction = vec(data?.direction)
-      if (origin === null || direction === null) return { ok: false }
+      const feet = game.positionOf(player)
+      if (origin === null || direction === null || feet === null) return { ok: false }
+      // a shot starts at the hunter's camera, which a Camera Rig can hold far away
+      if (Math.hypot(origin.x - feet.x, origin.y - feet.y, origin.z - feet.z) > MAX_RANGE_M) return { ok: false }
       this.lastFire.set(player, now)
       game.broadcast(SHOT, { by: player, origin, direction })
       return { ok: true }
@@ -240,11 +248,17 @@ export class PropHunt {
     const fact = this.fact()
     if (fact === null || fact.winner !== '' || !this.roundRunning()) return
     const winner = decide(fact, game.now())
-    if (winner === '') return
+    // a player alone in the round, hiding from nobody, plays it without a win
+    if (winner !== '') this.finish(fact, winner, fact.hunters.length > 0)
+  }
+
+  private finish(fact: HuntFact, winner: Team, counts: boolean): void {
     game.setState({ [HUNT_KEY]: { ...fact, winner } })
-    const wins = addWins(this.wins(), winner === 'hunters' ? fact.hunters : fact.hiders)
-    game.saved.set(WINS_KEY, wins)
-    game.setState({ [this.boardKey]: winsBoard(wins) })
+    if (counts) {
+      const wins = addWins(this.wins(), winner === 'hunters' ? fact.hunters : fact.hiders)
+      game.saved.set(WINS_KEY, wins)
+      game.setState({ [this.boardKey]: winsBoard(wins) })
+    }
     const left = hidersLeft(fact).length
     const text = winner === 'hunters'
       ? 'Hunters win — every prop was found!'
@@ -261,8 +275,9 @@ export class PropHunt {
     game.onBroadcast<{ by?: unknown; origin?: unknown; direction?: unknown }>(SHOT, (data) => {
       const origin = vec(data?.origin)
       const direction = vec(data?.direction)
-      if (origin === null || direction === null || data?.by === this.me) return
-      spawnShot(this.base, typeof data?.by === 'string' ? data.by : '', origin, direction, false)
+      if (origin === null || direction === null || typeof data?.by !== 'string' || data.by === this.me) return
+      if (this.fact()?.hunters.includes(data.by) !== true) return
+      spawnShot(this.base, data.by, origin, direction, false)
     })
     mountHuntHud(() => this.view(), { previous: () => this.cycle(-1), next: () => this.cycle(1) })
   }

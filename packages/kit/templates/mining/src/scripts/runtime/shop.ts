@@ -142,8 +142,8 @@ export function onPurchase(fn: (event: PurchaseEvent) => void): () => void {
 function near(spec: ShopSpec, player: Player): boolean {
   const at = entityWorld(spec.entity)?.position ?? null
   const feet = game.positionOf(player)
-  if (at === null || feet === null) return true
-  return Math.hypot(feet.x - at.x, feet.z - at.z) <= spec.range + SLACK_M
+  if (at === null) return true
+  return feet !== null && Math.hypot(feet.x - at.x, feet.z - at.z) <= spec.range + SLACK_M
 }
 
 function serverBuy(h: ShopHub, data: unknown, player: Player): BuyAnswer {

@@ -28,7 +28,8 @@ Params (set them in the placePrefab request):
 - `kind`: what it is. Stations, recipes and scripts match this word,
   trimmed and case-insensitively.
 - `supply`: "one item" (this thing; hidden at home while someone has it),
-  "endless" (a crate: each pick makes a new one, the crate stays), "look only"
+  "endless" (a crate: each pick makes a new one, the crate stays; past 24 loose
+  on the floor the oldest disappear), "look only"
   (hidden; only gives its `kind` a look. Place one for every new kind a station or script creates).
 - `pickVerb`, `dropVerb`, `throwVerb`: prompt words. "{item}" marks where the
   kind goes ("Coger {item}"), otherwise it follows the verb. Use the scene's language.

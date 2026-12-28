@@ -53,12 +53,26 @@ function kickCoordinates(): { x: number; y: number; z: number } | null {
   return null
 }
 
-async function senderIsAdmin(sender: string): Promise<boolean> {
+// Any player can send a kick message, so a flood of them shares one signed request.
+const ADMINS_TTL_MS = 10_000
+let adminsAt = -Infinity
+let adminsFetch: Promise<string[]> = Promise.resolve([])
+
+function currentAdmins(): Promise<string[]> {
+  if (Date.now() - adminsAt < ADMINS_TTL_MS) return adminsFetch
+  adminsAt = Date.now()
+  adminsFetch = getSceneAdmins().then(([error, response]) =>
+    error === null ? toSceneAdmins(response).map((admin) => admin.address) : []
+  )
+  return adminsFetch
+}
+
+/** An admin sent it, at someone who is not one: names are not unique, so an admin may share the target's. */
+async function mayKick(sender: string): Promise<boolean> {
   if (isPreview()) return true
   if (sender === 'self') return false
-  const [error, response] = await getSceneAdmins()
-  if (error !== null) return false
-  return toSceneAdmins(response).some((admin) => admin.address === sender.toLowerCase())
+  const admins = await currentAdmins()
+  return admins.includes(sender.toLowerCase()) && !admins.includes(getPlayer()?.userId.toLowerCase() ?? '')
 }
 
 async function handleKick(payload: unknown, sender: string): Promise<void> {
@@ -66,7 +80,7 @@ async function handleKick(payload: unknown, sender: string): Promise<void> {
   if (target === null || !isLocalPlayer(target)) return
   const position = kickCoordinates()
   if (position === null) return
-  if (!(await senderIsAdmin(sender))) return
+  if (!(await mayKick(sender))) return
   try {
     await movePlayerTo({ newRelativePosition: position })
   } catch (error) {

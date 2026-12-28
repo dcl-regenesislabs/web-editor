@@ -42,6 +42,8 @@ export interface CorePorts {
   /** server only, boot: retire a stale fact that survived the last run's
    * snapshot. SDK half: remove the entity (defer-a-tick rule applies there). */
   retireFact(key: string, rev: number): void
+  /** server: published facts whose entity is gone, each named once */
+  lostFacts?(): string[]
   /** surface an error card ([server] / [you]) — never silent */
   emitError(card: ErrorCard): void
   /** dev-Play warning (size budgets etc.) — never an error, never silent */
@@ -110,12 +112,17 @@ const ZONE_CLAIMS_PER_S = 4
 // client holds its own requests while the ladder says waking); over it the
 // NEWEST is refused, which keeps the asks a player is actually waiting on.
 export const MAX_PREBOOT_REQUESTS = 256
+/** One player's share of each of those queues, so nobody can fill one alone. */
+export const PREBOOT_PER_PLAYER = 64
+const queuedBy = (queue: ReadonlyArray<{ player: Player }>, player: Player): number =>
+  queue.reduce((n, entry) => (entry.player === player ? n + 1 : n), 0)
 // One queue, two ends: the client parks a request while the ladder says waking,
 // the server parks it until boot ends. Both are capped at MAX_PREBOOT_REQUESTS,
 // and both answer a flood from here — a creator who reads either console is told
 // the same thing, whichever end refused the ask.
 export const WAKING_FLOOD_NAME = 'game.request:waking'
 export const WAKING_FLOOD = `Over ${MAX_PREBOOT_REQUESTS} requests arrived while the server was waking, so the newest ones were dropped — call game.request once per player action, not every frame.`
+const WAKING_PLAYER_FLOOD = WAKING_FLOOD.replace(`Over ${MAX_PREBOOT_REQUESTS} requests arrived`, `Over ${PREBOOT_PER_PLAYER} requests from one player arrived`)
 export function wakingDropped(name: string): string {
   return `'${name}' was dropped while the server was waking — ask for it again once the server is running.`
 }
@@ -406,7 +413,7 @@ export class GameCore {
   private preBootRequests: Array<{
     name: string
     json: string
-    from: Player
+    player: Player
     resolve: (json: string) => void
     reject: (e: Error) => void
   }> = []
@@ -419,6 +426,8 @@ export class GameCore {
   // Zones: zone key → verified members. The value is the ms at which the sweep
   // lost sight of that member's position, 0 while it can see them.
   private zoneMembers = new Map<string, Map<Player, number>>()
+  // claims of players whose position has not arrived, and since when: they enter once it does
+  private pendingZones = new Map<string, Map<Player, number>>()
   private zoneEnterFns = new Map<string, PresenceFn[]>()
   private preBootZoneClaims: Array<{
     zone: string
@@ -582,12 +591,17 @@ export class GameCore {
   handleRequest(name: string, json: string, from: Player): Promise<string> {
     if (!this.hasBooted) {
       // waking: requests queue instead of failing — drained at the end of boot
+      if (json.length > MAX_PAYLOAD_BYTES) return Promise.reject(new Error(tooMuchData(name, MAX_PAYLOAD_BYTES)))
+      if (queuedBy(this.preBootRequests, from) >= PREBOOT_PER_PLAYER) {
+        this.report(WAKING_FLOOD_NAME, WAKING_PLAYER_FLOOD)
+        return Promise.reject(new Error(wakingDropped(name)))
+      }
       if (this.preBootRequests.length >= MAX_PREBOOT_REQUESTS) {
         this.report(WAKING_FLOOD_NAME, WAKING_FLOOD)
         return Promise.reject(new Error(wakingDropped(name)))
       }
       return new Promise<string>((resolve, reject) => {
-        this.preBootRequests.push({ name, json, from, resolve, reject })
+        this.preBootRequests.push({ name, json, player: from, resolve, reject })
       })
     }
     const entry = this.requestHandlers.get(name)
@@ -657,6 +671,11 @@ export class GameCore {
   flushState(): void {
     if (!this.onServer()) return
     this.flushBroadcasts()
+    for (const key of this.ports.lostFacts?.() ?? []) {
+      // clients retire a vanished fact one revision up, so the copy that replaces it must land above that
+      this.revs.set(key, (this.revs.get(key) ?? 0) + 1)
+      if (!this.dirty.has(key) && key in this.state) this.dirty.set(key, this.state[key])
+    }
     if (this.dirty.size === 0) return
     const nowMs = this.ports.now()
     const deferred = new Map<string, unknown>()
@@ -1007,7 +1026,7 @@ export class GameCore {
       // handleRequest rejects synchronously on a bad name: one queued request
       // must never abort the drain and leave the rest of the queue unanswered
       try {
-        this.handleRequest(q.name, q.json, q.from).then(q.resolve, q.reject)
+        this.handleRequest(q.name, q.json, q.player).then(q.resolve, q.reject)
       } catch (e) {
         q.reject(e instanceof Error ? e : new Error(String(e)))
       }
@@ -1083,7 +1102,7 @@ export class GameCore {
   }
 
   private async playerLeft(player: Player): Promise<void> {
-    for (const key of [...this.zoneMembers.keys()]) this.dropZoneMember(key, player)
+    for (const key of [...this.zoneMembers.keys(), ...this.pendingZones.keys()]) this.dropZoneMember(key, player)
     if (this.leaveFns.length > 0) {
       await this.restorePlayerData(player)
       await this.runOnServer('onPlayerLeave', this.leaveFns, player)
@@ -1113,8 +1132,8 @@ export class GameCore {
   /**
    * Server: a client claims its player crossed a named zone. Never trusted —
    * an enter is re-verified against the server's own position view (slack,
-   * because positions are ≤10 Hz feet), with grace for an avatar comms has not
-   * delivered yet; an exit is always honored (the sweep would drop them
+   * because positions are ≤10 Hz feet), and waits for it while comms has not
+   * delivered the avatar yet; an exit is always honored (the sweep would drop them
    * anyway). Pre-boot claims queue like requests.
    */
   zoneClaim(zone: string, kind: ZoneClaimKind, player: Player): Promise<ZoneClaimReply> {
@@ -1122,7 +1141,7 @@ export class GameCore {
       // Same unbounded-queue problem as requests, and a refusal is already the
       // ordinary answer here (the client's zone bus re-claims on the next
       // crossing), so an over-full queue needs no card of its own.
-      if (this.preBootZoneClaims.length >= MAX_PREBOOT_REQUESTS) {
+      if (this.preBootZoneClaims.length >= MAX_PREBOOT_REQUESTS || queuedBy(this.preBootZoneClaims, player) >= PREBOOT_PER_PLAYER) {
         return Promise.resolve({ ok: false, verified: false, reason: 'busy' })
       }
       return new Promise<ZoneClaimReply>((resolve, reject) => {
@@ -1163,9 +1182,13 @@ export class GameCore {
     const position = this.positionOf(player)
     if (position === null) {
       // Late-joiner grace: rejecting every arriving player's first entry would
-      // be worse than admitting one unverified — the sweep drops them the
-      // moment their position arrives outside.
-      this.admitZoneMember(key, player)
+      // be worse than holding it — the sweep admits them once their position
+      // arrives inside, so no handler ever runs on an unverified claim.
+      if (this.zoneMembers.get(key)?.has(player) !== true) {
+        const waiting = this.pendingZones.get(key) ?? new Map<Player, number>()
+        this.pendingZones.set(key, waiting)
+        if (!waiting.has(player)) waiting.set(player, this.ports.now())
+      }
       return { ok: true, verified: false }
     }
     if (!volumes.some((v) => insideZone(v, position, ZONE_SLACK_M))) {
@@ -1177,6 +1200,7 @@ export class GameCore {
   }
 
   private admitZoneMember(key: string, player: Player): void {
+    this.dropPendingZone(key, player)
     const members = this.zoneMembers.get(key) ?? new Map<Player, number>()
     this.zoneMembers.set(key, members)
     // The lost-sight clock starts at admission and never restarts: re-claiming
@@ -1189,7 +1213,13 @@ export class GameCore {
     void this.restorePlayerData(player).then(() => this.runOnServer('onEnterArea', fns, player))
   }
 
+  private dropPendingZone(key: string, player: Player): void {
+    const waiting = this.pendingZones.get(key)
+    if (waiting?.delete(player) === true && waiting.size === 0) this.pendingZones.delete(key)
+  }
+
   private dropZoneMember(key: string, player: Player): void {
+    this.dropPendingZone(key, player)
     const members = this.zoneMembers.get(key)
     if (!members?.has(player)) return
     members.delete(player)
@@ -1204,6 +1234,16 @@ export class GameCore {
       this.awaitingPosition.delete(player)
       if (this.ports.playerPosition(player) === null) {
         this.report('game.positionOf:missing', 'A player joined but the server is missing their position. Pickups and checkpoints may stall. Close unused previews, reconnect and retry.')
+      }
+    }
+    for (const [key, waiting] of [...this.pendingZones]) {
+      const volumes = this.ports.findZones(key)
+      for (const [player, sinceMs] of [...waiting]) {
+        const position = this.ports.playerPosition(player)
+        if (position === null) {
+          if (nowMs - sinceMs > ZONE_LOST_GRACE_MS) this.dropPendingZone(key, player)
+        } else if (volumes.some((v) => insideZone(v, position, ZONE_SLACK_M))) this.admitZoneMember(key, player)
+        else this.dropPendingZone(key, player)
       }
     }
     for (const [key, members] of [...this.zoneMembers]) {

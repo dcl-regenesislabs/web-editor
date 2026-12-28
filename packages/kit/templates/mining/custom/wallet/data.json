@@ -13,8 +13,12 @@
     "multiplayer"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "changelog": [
+    {
+      "version": "1.0.1",
+      "notes": "With a reset each round, a player who was away when the round started also begins it with the starting amount."
+    },
     {
       "version": "1.0.0",
       "notes": "Initial release: one wallet per player with a whole amount per currency, a starting amount for a first visit, saving between visits through the player's data, an optional reset each round, a Decentraland-style money pill on screen with a \"+10 Coins\" toast, and a script API to give, spend and read money."

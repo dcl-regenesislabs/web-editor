@@ -72,7 +72,7 @@ import { movePlayerTo, stopEmote, triggerSceneEmote } from '~system/RestrictedAc
 import { isServer } from '@dcl/sdk/network'
 import { emoteAccepted } from './emoteResult'
 import { propMotion } from './propMotion'
-import { game, reportProblem, type Player } from './game'
+import { game, playerIsHere, reportProblem, type Player } from './game'
 import { addInteractions, sayNotice, type PromptAction, type PromptCandidate } from './interactPrompt'
 import { localPlayerPosition } from './playerPositions'
 import { lockTravel } from './playerControls'
@@ -207,6 +207,9 @@ const PALM_OFFSET = { x: 0.03, y: 0.07, z: 0 }
 const FLOOR_LIFT = 0.15
 const DROP_AHEAD_M = 0.6
 const THROW_M = 6
+const HAND_M = 1.2
+// how far from a player's feet the server lets a drop, or the hand of a throw, be
+const HAND_REACH_M = 3
 const BAR_WIDTH = 0.8
 const EVENT_TYPES: CarryEventType[] = ['pick', 'drop', 'throw', 'put', 'take', 'combine', 'done', 'give', 'used', 'return']
 
@@ -499,13 +502,20 @@ function target(h: CarryHub, action: CarryAction): { at: Vec3; range: number } |
 function serverAct(h: CarryHub, data: unknown, player: Player): { ok: boolean; message?: string; kind?: string } {
   let action = readAction(data)
   if (action === null) return { ok: false }
+  if (!playerIsHere(player)) return { ok: false }
   const goal = target(h, action)
-  if (goal !== null && !near(player, goal.at, goal.range)) return { ok: false, message: 'Move closer' }
   const feet = game.positionOf(player)
-  if (action.type === 'drop' && feet !== null && Math.hypot(action.pos.x - feet.x, action.pos.z - feet.z) > 3) {
-    action = { type: 'drop', pos: feet }
+  if (goal !== null && (feet === null || !near(player, goal.at, goal.range))) return { ok: false, message: 'Move closer' }
+  if (action.type === 'drop' || action.type === 'throw') {
+    if (feet === null) return { ok: false }
+    const byFeet = (at: Vec3): Vec3 => ({ ...at, y: Math.min(feet.y + HAND_REACH_M, Math.max(feet.y - HAND_REACH_M, at.y)) })
+    const reaches = (at: Vec3): boolean => Math.hypot(at.x - feet.x, at.z - feet.z) <= HAND_REACH_M
+    if (action.type === 'drop') action = { type: 'drop', pos: reaches(action.pos) ? byFeet(action.pos) : feet }
+    else {
+      const from = reaches(action.from) ? byFeet(action.from) : { x: feet.x, y: feet.y + HAND_M, z: feet.z }
+      action = { type: 'throw', from, to: byFeet(clampThrow(from, action.to)) }
+    }
   }
-  if (action.type === 'throw') action = { type: 'throw', from: action.from, to: clampThrow(action.from, action.to) }
   const result = applyCarry(h.state, action, player, h.rules, game.now())
   return commit(h, result) ? { ok: true } : { ok: false, message: result.message, kind: result.kind }
 }

@@ -125,7 +125,6 @@ export const VideoControl: TabComponent = (props: TabProps) => {
         ) : null}
         {source === 'live' ? (
           <LiveStream
-            self={props.self}
             entity={entity}
             icons={icons}
             controls={controls}
@@ -134,7 +133,6 @@ export const VideoControl: TabComponent = (props: TabProps) => {
         ) : null}
         {source === 'dcl-cast' ? (
           <DclCast
-            self={props.self}
             entity={entity}
             icons={icons}
             controls={controls}

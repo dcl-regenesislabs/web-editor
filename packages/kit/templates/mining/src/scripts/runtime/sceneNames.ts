@@ -9,13 +9,18 @@ export function namedEntity(name: string): Entity | null {
   const names = (engine.getComponentOrNull('core-schema::Name') ??
     engine.defineComponent('core-schema::Name', { value: Schemas.String })) as LastWriteWinElementSetComponentDefinition<NameValue>
   const wanted = name.trim().toLowerCase()
-  let found: Entity | null = null
+  const network = engine.getComponentOrNull('core-schema::Network-Entity')
+  const own: Entity[] = []
+  const networked: Entity[] = []
   for (const [entity, value] of engine.getEntitiesWith(names)) {
     if (value.value.trim().toLowerCase() !== wanted) continue
-    if (found !== null) throw new Error(`More than one entity is named "${name}".`)
-    found = entity
+    if (network?.has(entity) === true) networked.push(entity)
+    else own.push(entity)
   }
-  return found
+  // a player can publish an entity under any name, so the scene's own wins
+  const found = own.length > 0 ? own : networked
+  if (found.length > 1) throw new Error(`More than one entity is named "${name}".`)
+  return found[0] ?? null
 }
 
 export function entityPosition(entity: Entity): Vec3 | null {

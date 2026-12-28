@@ -13,8 +13,12 @@
     "multiplayer"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.1.5",
+  "version": "1.1.6",
   "changelog": [
+    {
+      "version": "1.1.6",
+      "notes": "Items from an endless crate no longer pile up: past 24 loose ones on the floor, the oldest disappear."
+    },
     {
       "version": "1.1.5",
       "notes": "Reuse your item model for custom crafting, rewards and displays."

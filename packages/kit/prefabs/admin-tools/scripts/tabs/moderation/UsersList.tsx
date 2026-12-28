@@ -1,5 +1,6 @@
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import type { Key } from '@dcl/sdk/react-ecs'
+import { cleanName } from '../../names'
 import type { SceneAdmin, SceneBanUser } from '../../api'
 import { deleteSceneBan } from './api'
 import type { ModerationIcons } from './icons'
@@ -54,7 +55,7 @@ function UserRow(props: {
   canManage: boolean
   onAction: (user: SceneAdmin | SceneBanUser) => void
 }): ReactEcs.JSX.Element {
-  const name = userName(props.user)
+  const name = cleanName(userName(props.user))
   const address = addressOf(props.user)
   const isOwner = props.type === UserListType.ADMIN && !canRemove(props.user)
   const showAction = props.canManage && (props.type === UserListType.BAN || canRemove(props.user))

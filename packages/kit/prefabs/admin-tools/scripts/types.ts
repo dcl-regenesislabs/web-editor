@@ -16,7 +16,7 @@ export interface AdminPlayer {
 }
 
 export interface TabProps {
-  /** entity the admin prefab is attached to; owns TextAnnouncements + VideoControlState */
+  /** entity the admin prefab is attached to; owns TextAnnouncements */
   self: Entity
   /** live asset-packs::AdminTools value authored in the inspector */
   config: AdminToolsValue

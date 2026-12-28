@@ -47,12 +47,12 @@ import {
 } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { isServer } from '@dcl/sdk/network'
-import { game, reportProblem, type Player } from './game'
+import { game, playerIsHere, reportProblem, type Player } from './game'
 import { ensureCarry, giveItem, heldBy, setKindLook } from './carry'
 import { feelGathered, feelNode, type FeelSpec } from './gatherFeel'
 import { addInteractions, sayNotice, type PromptCandidate } from './interactPrompt'
 import { entityWorld } from './sceneNames'
-import { verbWith } from './pure/interactPick'
+import { MAX_HEIGHT_GAP, verbWith } from './pure/interactPick'
 import { zoneKey } from './pure/zoneRegistry'
 import { fasterMs } from './pure/upgradeRules'
 import { ensureUpgrades, levelOf } from './upgrades'
@@ -273,6 +273,14 @@ function near(h: HarvestHub, player: Player, id: string): boolean {
   return Math.hypot(feet.x - at.x, feet.z - at.z) <= node.range + SLACK_M
 }
 
+// Only when a gather starts: a jump half way must not stop it.
+function level(h: HarvestHub, player: Player, id: string): boolean {
+  const node = h.nodes.get(id)
+  const at = node === undefined ? null : entityWorld(node.entity)?.position ?? null
+  const feet = game.positionOf(player)
+  return feet !== null && (at === null || Math.abs(feet.y - at.y) <= MAX_HEIGHT_GAP + SLACK_M)
+}
+
 function readNode(data: unknown): string | null {
   if (typeof data !== 'object' || data === null) return null
   const node = (data as Record<string, unknown>).node
@@ -282,7 +290,7 @@ function readNode(data: unknown): string | null {
 function serverAct(h: HarvestHub, data: unknown, player: Player): { ok: boolean; message?: string } {
   const id = readNode(data)
   if (id === null || h.rules[id] === undefined) return { ok: false }
-  if (!near(h, player, id)) return { ok: false, message: 'Move closer' }
+  if (!playerIsHere(player) || !near(h, player, id) || !level(h, player, id)) return { ok: false, message: 'Move closer' }
   const faster = h.nodes.get(id)?.faster
   const ms = faster === undefined ? undefined : fasterMs(h.rules[id].ms, levelOf(player, faster.upgrade), faster.percent)
   const result = startGather(h.state, id, player.toLowerCase(), h.rules[id], game.now(), heldBy(player) === null, ms)

@@ -70,10 +70,15 @@ const host = vi.hoisted(() => {
     getEntitiesWith: (definition: FakeComponent) => [...definition.values.entries()]
   }
 
+  const sent: Array<{ name: string; value: unknown }> = []
+  const listeners = new Map<string, (raw: unknown, context: { from: string }) => void>()
+
   return {
     engine,
     systems,
     subscribed,
+    sent,
+    listeners,
     components,
     isServer: (): boolean => server,
     setServer: (next: boolean): void => void (server = next),
@@ -83,6 +88,8 @@ const host = vi.hoisted(() => {
     reset: (): void => {
       systems.length = 0
       subscribed.length = 0
+      sent.length = 0
+      listeners.clear()
       components.clear()
       server = false
     }
@@ -104,8 +111,11 @@ vi.mock('@dcl/sdk/network', () => ({
   isServer: () => host.isServer(),
   syncEntity: () => {},
   registerMessages: () => ({
-    send: () => {},
-    onMessage: (name: string) => void host.subscribed.push(name)
+    send: (name: string, value: unknown) => void host.sent.push({ name, value }),
+    onMessage: (name: string, fn: (raw: unknown, context: { from: string }) => void) => {
+      host.subscribed.push(name)
+      host.listeners.set(name, fn)
+    }
   })
 }))
 vi.mock('@dcl/sdk/network/message-bus-sync', () => ({
@@ -198,6 +208,20 @@ describe('the outcomes hub picks its transport half on first USE, not on creatio
     second.outcomes('rig').validate('damage', () => ({ ok: true, value: 1 }))
 
     expect(host.subscribed.filter((name) => name === SERVER_HALF)).toHaveLength(1)
+  })
+
+  it('answers a client naming an unknown ledger as an empty one, without keeping it', async () => {
+    host.setServer(true)
+    const { outcomes } = await loadOutcomes()
+    outcomes('wave').validate('hit', () => ({ ok: true, value: 1 }))
+    host.listeners.get(SERVER_HALF)!({ id: '1', method: 'since', body: '{"key":"made-up","seq":0}' }, { from: '0xAda' })
+    host.listeners.get(SERVER_HALF)!({ id: '2', method: 'report', body: '{"key":"made-up-2","kind":"hit","instanceId":1}' }, { from: '0xAda' })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    const bodies = host.sent.map(({ value }) => JSON.parse((value as { body: string }).body))
+    expect(bodies).toEqual([{ entries: [], firstSeq: 1, lastSeq: 0 }, { ok: false, reason: "no validator for 'hit'" }])
+    const hub = (globalThis as unknown as Record<string, { ledgers: Map<string, unknown> }>).__dclOutcomes_v1
+    expect([...hub.ledgers.keys()]).toEqual(['wave'])
   })
 
   it('reports a client as caught up only once its first walk has resolved', async () => {

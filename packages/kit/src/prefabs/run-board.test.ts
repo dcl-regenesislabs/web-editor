@@ -19,6 +19,14 @@ describe('course best-time leaderboard', () => {
     expect(rows.at(-1)?.score).toBe(25)
   })
 
+  it('shows a name as one short line, saved rows included', () => {
+    const name = `<size=900>Eve</size>\n${'x'.repeat(5000)}`
+    const [saved] = runBoard([{ player: '0xeve', score: 1, name }])
+    expect(saved.name).toMatch(/^size=900Eve\/size x+$/)
+    expect(saved.name).toHaveLength(32)
+    expect(renderPanel('', boardRows([{ player: '0xeve', score: 1, name }], 'asc', 8), 'asc', '')).not.toMatch(/[<>]/)
+  })
+
   it('paints the finisher\'s display name and a short wallet for a row without one', () => {
     const named = runBoard([], { player: '0x4b65000000000000000000000000000000006caa', bestMs: 59200, name: 'Ada' })
     const board = runBoard(named, { player: '0x1111000000000000000000000000000000002222', bestMs: 61000 })

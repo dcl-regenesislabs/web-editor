@@ -1,14 +1,13 @@
 import ReactEcs, { Label, ReactEcsRenderer, UiEntity } from '@dcl/sdk/react-ecs'
 import { engine, VideoPlayer, type Entity } from '@dcl/sdk/ecs'
-import { isServer, syncEntity } from '@dcl/sdk/network'
+import { isServer } from '@dcl/sdk/network'
 import { getPlayer } from '@dcl/sdk/players'
 import { listenForKicks } from './tabs/moderation/kick'
 import { Color4 } from '@dcl/sdk/math'
 import {
   AdminTools,
   TextAnnouncements,
-  VideoControlState,
-  VIDEO_CONTROL_SYNC_ID,
+  refuseClientWrites,
   type AdminToolsValue
 } from './components'
 import {
@@ -34,8 +33,7 @@ import { videoControlTab } from './tabs/VideoControl'
 const VIRTUAL_CANVAS = { virtualWidth: 1920, virtualHeight: 1080, screenInset: 'interactable' as const }
 
 // The panel is scene-wide, and so is everything start() registers: one comms
-// bus, one synced video state under a fixed sync id, one drain system that the
-// engine refuses to add twice. A second item stops here.
+// bus, one drain system that the engine refuses to add twice. A second item stops here.
 let started = false
 
 const TABS: TabSpec[] = [
@@ -73,7 +71,10 @@ export class AdminToolsScript {
   start(): void {
     // Not free to skip: a realm lookup, two admin fetches, a comms subscription
     // and a UI diff every frame.
-    if (isServer()) { return }
+    if (isServer()) {
+      refuseClientWrites()
+      return
+    }
     listenForKicks()
     if (started) {
       console.log('Admin Tools: this scene already has one — delete this item, the panel it draws is scene-wide.')
@@ -84,10 +85,6 @@ export class AdminToolsScript {
     if (TextAnnouncements.getOrNull(this.entity) === null) {
       TextAnnouncements.create(this.entity, { text: '', author: '', id: '' })
     }
-    if (VideoControlState.getOrNull(this.entity) === null) {
-      VideoControlState.create(this.entity)
-    }
-    syncEntity(this.entity, [VideoControlState.componentId], VIDEO_CONTROL_SYNC_ID)
 
     engine.addSystem(drainNextTick, Number.POSITIVE_INFINITY)
 
@@ -103,6 +100,7 @@ export class AdminToolsScript {
       self: this.entity,
       admins: this.state.admins,
       videoEntities: videoPlayerEntities(),
+      config: () => AdminTools.getOrNull(this.entity),
       onRefetchAdmins: () => {
         void this.refreshAdmins()
       }
@@ -114,7 +112,8 @@ export class AdminToolsScript {
 
   private async refreshAdmins(): Promise<void> {
     const [error, response] = await getSceneAdmins()
-    const admins: SceneAdmin[] = error === null ? toSceneAdmins(response) : []
+    if (error !== null) return
+    const admins: SceneAdmin[] = toSceneAdmins(response)
     this.state.admins = admins
     this.bus?.updateAdminList(admins)
   }

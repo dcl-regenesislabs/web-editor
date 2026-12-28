@@ -380,7 +380,7 @@ function serverHit(h: EnemiesHub, data: unknown, player: Player): { ok: boolean;
   h.lastHit.set(player, now)
   const at = positionAt(enemy, now)
   const shooter = game.positionOf(player)
-  if (shooter !== null && distance(at, { x: shooter.x, z: shooter.z }) > SHOT_RANGE_M) return { ok: false, defeated: false }
+  if (shooter === null || distance(at, { x: shooter.x, z: shooter.z }) > SHOT_RANGE_M) return { ok: false, defeated: false }
   enemy.hp -= hit.amount
   if (enemy.hp > 0) {
     publish(h)

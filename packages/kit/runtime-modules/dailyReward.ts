@@ -159,7 +159,7 @@ function load(h: DailyHub, player: Player): DailyRecords | null {
   if (!playerIsHere(id)) return null
   const known = h.records.get(id)
   if (known !== undefined) return known
-  const records = readDailyRecords(game.playerData(id).get()[DATA_KEY])
+  const records = readDailyRecords(game.playerData(id).get()[DATA_KEY], h.rewards.keys())
   h.records.set(id, records)
   return records
 }
@@ -176,8 +176,8 @@ function store(h: DailyHub, player: Player, records: DailyRecords): boolean {
 function near(spec: DailyRewardSpec, player: Player): boolean {
   const at = entityWorld(spec.entity)?.position ?? null
   const feet = game.positionOf(player)
-  if (at === null || feet === null) return true
-  return Math.hypot(feet.x - at.x, feet.z - at.z) <= spec.range + SLACK_M
+  if (at === null) return true
+  return feet !== null && Math.hypot(feet.x - at.x, feet.z - at.z) <= spec.range + SLACK_M
 }
 
 function serverClaim(h: DailyHub, data: unknown, player: Player): ClaimAnswer {
@@ -253,7 +253,7 @@ function startClient(h: DailyHub): void {
     seen = raw
     const view: Record<string, DailyRecords> = {}
     if (typeof raw === 'object' && raw !== null) {
-      for (const [player, records] of Object.entries(raw)) view[player.toLowerCase()] = readDailyRecords(records)
+      for (const [player, records] of Object.entries(raw)) view[player.toLowerCase()] = readDailyRecords(records, h.rewards.keys())
     }
     h.view = view
   }, undefined, 'runtime-daily-reward')

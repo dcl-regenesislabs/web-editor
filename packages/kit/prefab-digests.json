@@ -1,7 +1,7 @@
 {
   "admin-tools": {
-    "version": "1.2.1",
-    "digest": "1ec515e7f3748b64cf80a932dc3c42de6f8cadec9ec02b8a3d16c9e71d1b0b1e"
+    "version": "1.2.2",
+    "digest": "8e0a12d54fae14c115b6b4a977a7851d8bd16e068cfb84e1a317481dc21d4f0e"
   },
   "ambient-particles": {
     "version": "1.0.1",
@@ -56,8 +56,8 @@
     "digest": "fb0ea1b676ce2a4777207126720ab2a147ef46d9de2b9293d134d20d291641a9"
   },
   "health-respawn": {
-    "version": "1.4.1",
-    "digest": "3d727326ad88ab32ed1a3dd51bad154c1809431d50392bed1faea306d894469f"
+    "version": "1.4.2",
+    "digest": "7f7560f43a9e419de752fa9252a09a322bebbc86fe2f2ea3b4454e096c0da63c"
   },
   "high-stool": {
     "version": "1.2.0",
@@ -124,8 +124,8 @@
     "digest": "68f7922adc6d3a820a8092bb3e6f8806306508357829fa9333ee9be6c39ed2f5"
   },
   "leaderboard": {
-    "version": "1.11.0",
-    "digest": "1d9c5cecd0a9bbad881c5c99e33210a01bcbedfeef83e24c918a93daa3696829"
+    "version": "1.11.1",
+    "digest": "4c5dcb2a46f033cf2bb481a40454b955ea44ae5e6fed43ddc447194a2cc1c1cd"
   },
   "living-hud": {
     "version": "1.0.0",
@@ -148,12 +148,12 @@
     "digest": "0f36ec0c78f0872992ca6ffe3490443d668c92be69c101dbfa49a808f40a0bbe"
   },
   "pickup-item": {
-    "version": "1.1.5",
-    "digest": "405518a6538f10209ac8cbe1aa0c72c8db15a7e7a6d5c5fb045c126c294d0ce2"
+    "version": "1.1.6",
+    "digest": "8f767ca318b647bbeb8e626c007f86670d4fae7f37a3116943351891becf1da6"
   },
   "prop-hunt": {
-    "version": "1.0.5",
-    "digest": "47936bbec6fb807bd17a89cb170434692b9ef90d2d616db53a004d54193dd339"
+    "version": "1.0.6",
+    "digest": "b0169a004fea8f1370edf8bf181b85a7039ff0dae98dd2af3731914d1dc21125"
   },
   "resource-node": {
     "version": "1.3.0",
@@ -248,8 +248,8 @@
     "digest": "63e488eea76ad2c726e5ea94f2effb2324dcbc48972b79180177e43051548c3e"
   },
   "wallet": {
-    "version": "1.0.0",
-    "digest": "03ab9ca63c3378be512874a32d5021dbd99e4516731a17c30a71064ed6552cb1"
+    "version": "1.0.1",
+    "digest": "2da4539e8e62997ddc06c7309d0b41c6e31a7ced1ec91d2a286f12fcad2c5f79"
   },
   "window": {
     "version": "1.0.0",
