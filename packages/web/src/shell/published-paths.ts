@@ -38,6 +38,13 @@ function liveFamilies(files: Files, used: Set<string>): Set<string> {
   return families
 }
 
+export async function matchesGeneratedFile(path: string, bytes: Uint8Array) {
+  const model = generatedModelPath(path)
+  if (!model) return false
+  const digest = await contentKey(bytes)
+  return model.optimized ? path.endsWith('-' + digest + '.glb') : digest.startsWith(model.hash)
+}
+
 export async function publishedPaths(files: Files): Promise<string[]> {
   const ignore = decode.decode(files.get('.dclignore'))
   const paths = publishableFiles(files.keys(), ignore).filter(path => path !== LOCK_FILE)
@@ -59,8 +66,7 @@ export async function publishedPaths(files: Files): Promise<string[]> {
     const model = generatedModelPath(path)
     if (model && families.has(model.slug) && !used.has(path)) {
       // An imported or replaced file may share a generated name.
-      const digest = await contentKey(files.get(path)!)
-      if (model.optimized ? path.endsWith('-' + digest + '.glb') : digest.startsWith(model.hash)) continue
+      if (await matchesGeneratedFile(path, files.get(path)!)) continue
     }
     kept.push(path)
   }

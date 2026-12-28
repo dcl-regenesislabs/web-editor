@@ -1,6 +1,5 @@
 import * as T from 'three'
 import { expect, it } from 'vitest'
-import { MODEL_LIMITS } from './protocol'
 import { craft, prepareCraft } from './craft'
 import { canopy, shell } from './craft-surfaces'
 import { mergeStatic, toSceneAxes } from './build-passes'
@@ -22,8 +21,8 @@ it('keeps the hero smooth while fitting a dense trail of small fittings in one m
   const full = fittings(kit)
   const light = fittings(trim)
   const cost = (parts: T.Mesh[]) => triangles(hero) + 180 * parts.reduce((sum, part) => sum + triangles(part), 0)
-  expect(cost(full)).toBeGreaterThan(MODEL_LIMITS.triangles)
-  expect(cost(light)).toBeLessThan(MODEL_LIMITS.triangles)
+  expect(cost(full)).toBeGreaterThan(100_000)
+  expect(cost(light)).toBeLessThan(100_000)
   expect(triangles(hero)).toBe(360)
   for (const [i, mesh] of light.entries()) {
     expect(triangles(mesh)).toBeLessThan(triangles(full[i]))
@@ -59,6 +58,61 @@ it('lofts smooth outward normals across the seam, also for vertical profiles', (
         expect(normal.distanceTo(new T.Vector3().fromBufferAttribute(n, i + 24))).toBeLessThan(1e-6)
     }
   }
+})
+
+it('forms a broad deck with rolled edges in one continuous tapered mesh', () => {
+  const root = new T.Group()
+  const { loft } = craft(root, [])
+  const sections: [number, number, number, number, number][] = [
+    [0, 0, -1, 0.02, 0.15], [0, 0, 0, 0.05, 0.4], [0, 0, 1, 0.02, 0.12]
+  ]
+  const oval = loft(root, '#116677', sections).geometry
+  const deck = loft(root, '#116677', sections, 24, 4).geometry
+  const p = deck.getAttribute('position')
+  const n = deck.getAttribute('normal')
+  const mid = 4 * 25
+  expect(p.getY(mid)).toBeCloseTo(0.05)
+  expect(Math.abs(p.getX(mid + 6))).toBeCloseTo(0.4)
+  expect(p.getY(mid + 3)).toBeGreaterThan(0.041)
+  expect(p.getY(mid + 3)).toBeLessThan(0.045)
+  expect(oval.getAttribute('position').getY(mid + 3)).toBeCloseTo(0.05 * Math.SQRT1_2)
+  expect(new T.Vector3().fromBufferAttribute(n, mid).distanceTo(new T.Vector3().fromBufferAttribute(n, mid + 24))).toBeLessThan(1e-6)
+  expect(deck.index?.count).toEqual(oval.index?.count)
+  expect(() => loft(root, '#116677', sections, 24, Infinity)).toThrow(/profile/)
+})
+
+it('reduces both dimensions of repeated lofts and keeps attachment points on the same sections', () => {
+  const root = new T.Group()
+  const kit = craft(root, [])
+  const sections: [number, number, number, number, number][] = [
+    [0, 0, 0, 0.03, 0.025], [0, 0.1, 0.03, 0.06, 0.08], [0.05, 0.2, 0.1, 0, 0]
+  ]
+  const full = kit.loft(root, '#116677', sections)
+  const small = kit.smallParts().loft(root, '#116677', sections)
+  expect(small.geometry.index!.count).toBeLessThan(full.geometry.index!.count * 0.3)
+  for (const u of [0, 0.25, 0.5, 0.75]) {
+    for (const v of [0, 0.5, 1]) expect(small.surface(u, v)).toEqual(full.surface(u, v))
+  }
+})
+
+it('fits trim to the rendered triangles across a curved loft, including its seam and end rings', () => {
+  const root = new T.Group()
+  const body = craft(root, []).loft(root, '#116677', [
+    [0, 0, -1, 0.1, 0.1], [0.1, 0.4, 0, 0.5, 0.4], [0.2, 0, 1, 0.2, 0.1]
+  ], 16, 4)
+  const vertices = body.geometry.getAttribute('position')
+  const at = (i: number) => new T.Vector3().fromBufferAttribute(vertices, i)
+  const first = 4 * 17 + 1
+  for (const [x, y, corner] of [[0.75, 0.25, 1], [0.25, 0.75, 17]]) {
+    const pt = body.surface((1 + x) / 16, (4 + y) / 8)
+    const expected = at(first).lerp(at(first + 18), 0.5).lerp(at(first + corner), 0.5)
+    expect(new T.Vector3(...pt).distanceTo(expected)).toBeLessThan(1e-6)
+    const lifted = body.surface((1 + x) / 16, (4 + y) / 8, 0.012)
+    expect(new T.Vector3(...pt).distanceTo(new T.Vector3(...lifted))).toBeCloseTo(0.012)
+  }
+  expect(body.surface(0, 0)).toEqual(at(0).toArray())
+  expect(body.surface(1, 1)).toEqual(body.surface(0, 1))
+  expect(() => body.surface(0, 2)).toThrow(/along/)
 })
 
 it('interpolates three design rails and supplies both faces', () => {

@@ -55,12 +55,19 @@ export function boxProjectUVs(geometry: THREE.BufferGeometry, world: THREE.Matri
   return flat
 }
 
+const grainMapped = new WeakSet<THREE.BufferGeometry>()
+
+export function takeGrainMapping(geometry: THREE.BufferGeometry) {
+  return grainMapped.delete(geometry)
+}
+
 export function grainUVs(geometry: THREE.BufferGeometry, axis: 'x' | 'y' | 'z', metresPerTile = 1): THREE.BufferGeometry {
   if (!['x', 'y', 'z'].includes(axis) || !Number.isFinite(metresPerTile) || metresPerTile <= 0) {
     throw new Error('grainUVs needs axis x/y/z and a positive metresPerTile.')
   }
   const mapped = boxProjectUVs(geometry, new THREE.Matrix4(), metresPerTile, axis)
   mapped.userData.keepUVs = true
+  grainMapped.add(mapped)
   return mapped
 }
 

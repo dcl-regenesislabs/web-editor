@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { createModelBuilds, type ModelWriter } from './model-builds.ts'
 import { WEB_ASSISTANT_PROMPT } from './prompt.ts'
-import { GAME_PLAN_RULE, type RecordedDesign } from './game-plan.ts'
+import type { RecordedDesign } from './game-plan.ts'
 import { backgroundModules, MODULE_PROMPT, moduleTool } from './module-writer.ts'
 
 it('defaults both the coordinator and script writer to native interaction feedback', () => {
@@ -21,12 +21,6 @@ it('keeps key names out of phone feedback after the first action', () => {
     expect(prompt).toContain('Name the action on phones (isMobile()), keys on desktop')
     expect(prompt).toContain('retry and exit messages')
   }
-})
-
-it('keeps a parked avatar clear of a vehicle returning through the start', () => {
-  expect(GAME_PLAN_RULE).toContain('outside the full course')
-  expect(MODULE_PROMPT).toContain('outside the full course')
-  expect(MODULE_PROMPT).toContain('restore camera and input')
 })
 
 const usage = { cost: 0.02, input: 10, output: 100, cacheRead: 1, cacheWrite: 0 }
@@ -71,6 +65,26 @@ it('shares references, obeys writer concurrency, accounts for usage and keeps ex
   expect(call.mock.calls.filter(([name]) => name === 'read_file')).toHaveLength(1)
   expect(JSON.stringify(result.content)).toContain('File conflict')
   expect(builds.takeUsage()).toMatchObject({ output: 300, calls: 3 })
+})
+
+it('gives the on-foot controller the gravity runtime, even when a separate job flies the craft', async () => {
+  const refs = new Map<string, string[]>()
+  const source = {
+    settings: { worldGravity: 1.62, jumpSpeed: 2.7 },
+    bindings: { actions: [{ via: 'Rules', avatar: 'world' }, { via: 'Pilot', avatar: 'walk' }] }
+  }
+  const { run } = setup(async turns => {
+    const job = JSON.parse(turns[0].text)
+    refs.set(job.writeOnly, job.runtime.map((item: { name: string }) => item.name))
+    return { text: 'export function update() {}', usage }
+  }, () => ({ ...design(), source }))
+  await run([files[0], { path: 'src/scripts/Pilot.ts', job: 'Player' }, files[2]])
+  expect(refs.get('src/scripts/Pilot.ts')).toEqual(['avatarGravity.ts'])
+  expect(refs.get(files[0].path)).toEqual(['game.ts'])
+  expect(refs.get(files[2].path)).toEqual(['game.ts'])
+  source.bindings.actions.pop()
+  await run([{ path: 'src/scripts/Explore.ts', job: 'Free play' }])
+  expect(refs.get('src/scripts/Explore.ts')).toEqual(['avatarGravity.ts'])
 })
 
 it('refuses invalid or conflicting paths before writing', async () => {
@@ -173,6 +187,30 @@ it('keeps a writer running when an optional runtime reference does not exist', a
   call.mockResolvedValueOnce(JSON.stringify({ content: null, revision: null }))
   await run([files[0]])
   expect(project.get(files[0].path)).toContain('start')
+})
+
+it('gives each action owner its runtime, even when another file requests the same helper', async () => {
+  const source = {
+    bindings: { actions: [
+      { id: 'turn', via: 'Rules' }, { id: 'jump', via: files[1].path },
+      { id: 'raise', via: 'Rules.ts' }, { id: 'lower', via: 'Effects' }
+    ] },
+    avatarClips: [
+      { action: 'turn', playback: 'movement', control: {} },
+      { action: 'jump', playback: 'movement' },
+      { action: 'raise', playback: 'emote' }, { action: 'lower', playback: 'emote' }
+    ]
+  }
+  const prompts = new Map<string, string[]>()
+  const { run } = setup(async turns => {
+    const input = JSON.parse(turns[0].text) as { writeOnly: string; runtime: { name: string }[] }
+    prompts.set(input.writeOnly, input.runtime.map(r => r.name).sort())
+    return { text: 'export function go() {}', usage }
+  }, () => ({ ...design(), source }))
+  await run([{ ...files[0], runtime: ['avatarAction.ts'] }, { ...files[1], runtime: [] }, files[2]])
+  expect(prompts.get(files[0].path)).toEqual(['avatarAction.ts', 'control.ts'])
+  expect(prompts.get(files[1].path)).toEqual(['avatarAction.ts', 'motion.ts', 'pure/follow.ts', 'pure/motion.ts'])
+  expect(prompts.get(files[2].path)).toEqual(['game.ts'])
 })
 
 it('gives writers the shared mechanics once per file and reads each reference once per batch', async () => {

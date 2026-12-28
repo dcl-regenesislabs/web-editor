@@ -14,7 +14,7 @@ interface Texture {
 const limit = MODEL_LIMITS.largestTexture
 const validSide = (n: number) => n > 0 && n <= HIGH_DETAIL_CANVAS_SIZE && (n & (n - 1)) === 0
 
-export function texturePlan(model: Model): Texture[] {
+export function embeddedTextures(model: Model): Texture[] {
   const textures = new Map<number, Texture>()
   let pixels = 0
   for (const image of model.json.images ?? []) {
@@ -31,9 +31,7 @@ export function texturePlan(model: Model): Texture[] {
     }
     pixels += size.width * size.height
     if (pixels > HIGH_DETAIL_PIXELS) throw Error('Embedded images exceed 32 megapixels in total.')
-    const divisor = Math.max(size.width, size.height) / limit
-    if (divisor <= 1) continue
-    textures.set(index, { index, bytes, type, width: Math.max(1, size.width / divisor), height: Math.max(1, size.height / divisor) })
+    textures.set(index, { index, bytes, type, ...size })
   }
   for (const accessor of model.accessors) {
     for (const index of [accessor.bufferView, accessor.sparse?.indices.bufferView, accessor.sparse?.values.bufferView]) {
@@ -41,6 +39,14 @@ export function texturePlan(model: Model): Texture[] {
     }
   }
   return [...textures.values()]
+}
+
+export function texturePlan(model: Model): Texture[] {
+  return embeddedTextures(model).flatMap(texture => {
+    const divisor = Math.max(texture.width, texture.height) / limit
+    if (divisor <= 1) return []
+    return [{ ...texture, width: Math.max(1, texture.width / divisor), height: Math.max(1, texture.height / divisor) }]
+  })
 }
 
 async function resize({ bytes, type, width, height }: Texture) {

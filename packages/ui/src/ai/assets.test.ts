@@ -86,20 +86,21 @@ describe('assistant asset workflow', () => {
     await expect(run({ action: 'import_prefab', ref: 'invented' })).rejects.toThrow('exact prefab ref')
   })
 
-  it('allows searching in Play but refuses imports and non-model inspection paths', async () => {
+  it('leaves Play running for searches and invalid model paths', async () => {
     const { run } = setup()
     state.frozen = false
     playback.by = 'creator'
     vi.mocked(entryMode).mockReturnValue(false)
     await expect(run({ action: 'search_prefabs', query: 'round' })).resolves.toMatchObject({ total: 2 })
-    await expect(run({ action: 'import_prefab', ref: 'builtin:leaderboard' })).rejects.toThrow('Ask the creator to press Stop')
+    expect(stopPlay).not.toHaveBeenCalled()
     expect(copy).not.toHaveBeenCalled()
     for (const path of ['../model.glb', 'models/.hidden.glb', 'src/index.ts']) {
       await expect(run({ action: 'inspect_model', path })).rejects.toThrow('model path')
     }
   })
 
-  it('stops a game the creator started in Simple mode, as an edit does, then imports', async () => {
+  it.each([true, false])('stops Play before importing with simple=%s', async (simple) => {
+    vi.mocked(entryMode).mockReturnValue(simple)
     const { run } = setup()
     state.frozen = false
     playback.by = 'creator'

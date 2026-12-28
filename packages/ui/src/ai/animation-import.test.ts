@@ -62,15 +62,15 @@ it('rejects arbitrary refs, changed local files and changed remote content befor
   expect(write).not.toHaveBeenCalled()
 })
 
-it('refuses imports during Play and rechecks edit mode and cancellation after downloading', async () => {
+it('refuses imports if Play cannot stop and rechecks after downloading', async () => {
   const { run, fetch, write } = setup()
   state.frozen = false
   expect(await run({ action: 'search_animations', query: 'work' })).toMatchObject({ total: 1 })
-  await expect(run({ action: 'import_animation', ref: 'avatar:work' })).rejects.toThrow('Ask the creator to press Stop')
+  await expect(run({ action: 'import_animation', ref: 'avatar:work' })).rejects.toThrow('Retry the edit once')
   expect(fetch).not.toHaveBeenCalled()
   state.frozen = true
   fetch.mockImplementationOnce(async () => { state.frozen = false; return new Response(fixture.bytes) })
-  await expect(run({ action: 'import_animation', ref: 'avatar:work' })).rejects.toThrow('Ask the creator to press Stop')
+  await expect(run({ action: 'import_animation', ref: 'avatar:work' })).rejects.toThrow('Retry the edit once')
   state.frozen = true
   const controller = new AbortController()
   fetch.mockImplementationOnce(async () => { controller.abort(new Error('Cancelled')); return new Response(fixture.bytes) })

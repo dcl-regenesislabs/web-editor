@@ -1,6 +1,7 @@
 import { districtSurfaces, type DistrictSurfaces } from '@dcl-editor/contract'
 import { modelBuildTimeout } from '../../../contract/src/model-budget'
 import { startThreeWorker } from '../three/client'
+import { designKeys } from '../three/design-inputs'
 import { MODEL_BUDGET, HIGH_DETAIL_GLB_BYTES, modelByteLimit, modelLimits, type ModelDetail, type ModelStats, type ModelTimes, type ThreeReply, type ThreeRequest, type WorkSurface } from '../three/protocol'
 import { isLibraryName, LIBRARY, type LibraryName } from '../three/materials'
 
@@ -30,7 +31,7 @@ export { MODEL_BUDGET } from '../three/protocol'
 export function overBudget(stats: ModelStats, textureProblems: readonly string[] = [], detail?: ModelDetail): string[] {
   const limits = modelLimits(detail)
   return [
-    ...(Object.keys(limits) as (keyof ModelStats)[])
+    ...(Object.keys(limits) as (keyof typeof limits)[])
       .filter((key) => stats[key] > limits[key])
       .map((key) => `${key} ${stats[key]} > ${limits[key]}`),
     ...textureProblems.map((problem) => detail === 'high' ? problem : `${problem}; use 64/128/256/512/1024`)
@@ -66,16 +67,17 @@ export async function runModelWorker(request: ModelOperation, signal: AbortSigna
   }
 }
 
-export async function buildCodeModel(code: string, name: string, signal: AbortSignal, surface?: WorkSurface, detail?: ModelDetail): Promise<ReturnType<typeof checked>> {
-  const reply = await runModelWorker({ kind: 'build', code, name, surface, detail }, signal)
+export async function buildCodeModel(code: string, name: string, signal: AbortSignal, surface?: WorkSurface, detail?: ModelDetail, sceneDesign?: Record<string, unknown>): Promise<ReturnType<typeof checked> & { designInputs?: string[] }> {
+  const reply = await runModelWorker({ kind: 'build', code, name, surface, detail, sceneDesign }, signal)
   if (reply.kind !== 'built') throw new Error(`The model script failed: ${reply.kind === 'failed' ? String(reply.error).slice(0, 2000) : 'no model'}`)
-  return checked(reply, detail)
+  const model = checked(reply, detail)
+  return sceneDesign ? { ...model, designInputs: designKeys(reply.designInputs) } : model
 }
 
-export async function optimizeCodeModel(bytes: Uint8Array, ratio: number, signal: AbortSignal, detail?: ModelDetail, fit = false): Promise<Uint8Array<ArrayBuffer>> {
+export async function optimizeCodeModel(bytes: Uint8Array, ratio: number, signal: AbortSignal, detail?: ModelDetail): Promise<Uint8Array<ArrayBuffer>> {
   signal.throwIfAborted()
   if (bytes.byteLength > HIGH_DETAIL_GLB_BYTES) throw new Error(`The model exceeds ${HIGH_DETAIL_GLB_BYTES / 1_000_000} MB.`)
-  const reply = await runModelWorker({ kind: 'optimize', bytes: bytes.slice().buffer, ratio, detail, fit }, signal)
+  const reply = await runModelWorker({ kind: 'optimize', bytes: bytes.slice().buffer, ratio, detail }, signal)
   if (reply.kind !== 'optimized') throw new Error(reply.kind === 'failed' ? reply.error : 'No optimized model was returned.')
   if (!(reply.glb instanceof ArrayBuffer) || reply.glb.byteLength === 0 || reply.glb.byteLength > HIGH_DETAIL_GLB_BYTES) throw new Error('Invalid optimized model.')
   return new Uint8Array(reply.glb)

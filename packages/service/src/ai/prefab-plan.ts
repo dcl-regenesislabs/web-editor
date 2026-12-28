@@ -6,13 +6,13 @@ import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_DESCRIPTION, GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
 import { PLANNED_SOUNDS } from './make-sounds.ts'
 import { withWorkMotion } from './plan-motion.ts'
+import { physicalActionHint } from './design-bindings.ts'
 import { MODULE_SCHEMA } from './module-writer.ts'
 import type { BrowserCall } from './types.ts'
 
 const planDescription = (jobs: string, missing: string) => GAME_PLAN_DESCRIPTION +
-  ` For a new build include ${jobs} together. Explain missing ${missing} in defer. Omit jobs for planning or edits.`
+  ` For a new build include ${jobs} together. Explain missing ${missing} in defer. Omit jobs for planning. On edits only new or changed poses need jobs.`
 export const PART_PLAN_DESCRIPTION = planDescription('world, modules and models', 'jobs')
-/** Of a turn that can make sounds. */
 export const SOUND_PLAN_DESCRIPTION = planDescription('world, modules, models and sounds', 'modules or models') +
   ' Leave sounds out only when the library has every sound the game needs.'
 
@@ -144,6 +144,16 @@ export function planDraft(logger?: { info(message: string): void }, current?: ()
         : input.modelRows !== undefined ? patchModels(failed, input)
         : input.retry === true ? updateFields(failed ?? {}, input) : input
       if (candidate.revise && candidate.revise !== base?.revision) throw Error('Stale design. Read the current revision.')
+      if (input.retry && object(failed?.bindings) && Array.isArray(failed.bindings.actions) &&
+          object(candidate.bindings) && Array.isArray(candidate.bindings.actions)) {
+        const physical = new Set(failed.bindings.actions.filter(object)
+          .filter(a => a.motion || a.tool || a.contact || a.avatar === 'clip').map(a => a.id))
+        for (const action of candidate.bindings.actions.filter(object)) {
+          if (physical.has(action.id) && ['ui','world','walk'].includes(String(action.avatar))) {
+            throw Error(physicalActionHint(String(action.id)))
+          }
+        }
+      }
       failed = undefined
       // Check before dispatch so a rejected draft can be repaired without echoing it back.
       try {

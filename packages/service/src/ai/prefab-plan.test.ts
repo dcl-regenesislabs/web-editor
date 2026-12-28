@@ -91,6 +91,21 @@ it('shares nearby targets in the same coordinate frame without listing hidden te
   expect(notes.get('A')).toContain('[["B",1,0,0]]')
 })
 
+it('repairs a physical action without turning it into a menu command on retry', () => {
+  const draft = planDraft()
+  const slide = { id: 'slide', target: 'Striker', input: 'A or D', via: 'Game', result: 'sweep' }
+  const fields = ['game', 'look', 'place', 'screen', 'loop', 'content', 'session', 'feedback', 'firstTenSeconds']
+  draft.reject({
+    ...Object.fromEntries(fields.map(k => [k, 'Return the puck to the opposite end of the rink.'])),
+    footprint: { width: 32, depth: 32 },
+    bindings: { owner: 'local', targets: ['Striker'], actions: [{ ...slide, avatar: 'ui', motion: 'sweep' }] }
+  })
+  const retry = (avatar: string) => draft.prepare({ retry: true, bindings: { actions: [{ ...slide, avatar }] } })
+  expect(() => retry('ui')).toThrow(/slide.*avatarMotions/)
+  expect(() => retry('world')).toThrow(/slide.*avatarMotions/)
+  expect(retry('clip')).toMatchObject({ bindings: { actions: [{ ...slide, avatar: 'clip' }] } })
+})
+
 it('corrects individual model rows without dropping their siblings or dispatching an invalid plan', () => {
   const draft = planDraft()
   const prose = 'A dark glass stage with lanterns at the entrance.'

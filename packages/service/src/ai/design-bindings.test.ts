@@ -24,6 +24,50 @@ const island = {
   footprint: { width: 128, depth: 96 }, assumptions: ['Banked coins survive a knockout']
 }
 
+it('shares the requested framing across controllers, art and edits without forcing a camera on other games', () => {
+  const framing = 'Track the archer over the left shoulder through the entire turn.'
+  const first = designOf({ ...island, framing })!
+  const draft = planDraft(undefined, () => first)
+  const second = designOf(draft.prepare({ revise: first.revision, screen: 'Bonus' }))!
+  for (const plan of [first, second]) {
+    expect(plan.place).toContain(framing)
+    expect(plan.text).toContain(framing)
+  }
+  const overhead = designOf(planDraft(undefined, () => second).prepare({ revise: second.revision, framing: 'Show the whole field from above.' }))!
+  expect(overhead.text).not.toContain(framing)
+  expect(overhead.place).toContain('Show the whole field from above.')
+  expect(designOf(island)?.place).toBe(island.place)
+})
+
+it('keeps names and placements together when the creator adds another objective', () => {
+  const markers = ['Dew', 'Thorn', 'Mist'].map((name, i) => ({ name, at: [8 + i, 2, 9], optional: false }))
+  const plan = planDraft().prepare({ ...island, settings: { reach: 3.4, markers } })
+  const first = designOf(plan)!
+  const draft = planDraft(undefined, () => first)
+  const more = [...markers, { name: 'Ember', at: [40, 2, 24], optional: false }]
+  const revised = draft.prepare({ revise: first.revision, settings: { markers: more } })
+  const next = designOf(revised)!
+  expect(next.source?.settings).toEqual({ reach: 3.4, markers: more })
+  expect(first.source?.settings).toEqual({ reach: 3.4, markers })
+  expect(next.text).toContain(JSON.stringify(more))
+  expect(modelAssignment({ into: 'Glow', brief: 'Lamp' }, next).brief).toContain(JSON.stringify(more))
+  for (const key of ['prototype', 'constructor', 'bad-key']) {
+    const invalid = { ...island, settings: { markers: [{ [key]: 'oops' }] } }
+    expect(() => checkDesign(invalid, designOf(invalid)!)).toThrow('identifiers')
+  }
+})
+
+it('rejects a collapsed course before dispatch and keeps the geometry out of writer prompts', () => {
+  const points = [[8, 11, 3], [32, 8, 24, 6], [55, 1, 60]]
+  const plan = { ...island, course: { points, width: 6 } }
+  const design = designOf(plan)!
+  expect(() => checkDesign(plan, design)).not.toThrow()
+  expect(design.text).not.toContain(JSON.stringify(points))
+  expect(design.source?.course).toEqual(plan.course)
+  const invalid = { ...island, course: { points: [points[0], points[0]], width: 6 } }
+  expect(() => checkDesign(invalid, designOf(invalid)!)).toThrow(/separation/)
+})
+
 it('shares one revised price across scripts and HUD without reordering art or changing the initial plan', () => {
   const first = designOf(island)!
   const draft = planDraft(undefined, () => first)
@@ -60,10 +104,7 @@ it('separates the player from equipment and leaves unbound art and existing acti
   expect(modelAssignment({ into: 'Vein', brief: 'Vein' }, design).brief).not.toContain('without a body')
   expect(modelAssignment({ into: 'Iron', brief: 'Upgrade' }, design).brief).toContain('without a body')
   expect(modelAssignment({ into: 'Market', brief: 'Stand' }, design).brief).not.toContain('without a body')
-  expect(design.text).toContain('triggerSceneEmote')
-  expect(design.text).toContain('AvatarMask.AM_UPPER_BODY')
-  expect(design.text).not.toContain('rideFrame')
-  expect(design.text).not.toContain('AvatarMovement')
+  expect(design.text).toContain(avatarClips[0].path)
   const draft = planDraft(undefined, () => design)
   expect(() => draft.prepare({ ...island, avatarClips })).toThrow('editor supplies')
   expect(designOf(draft.prepare({ revise: design.revision, screen: 'Score' }))?.text).toContain(avatarClips[0].path)
@@ -75,6 +116,8 @@ it('rejects unresolved dependencies, a mismatched gesture, persistent upgrade an
   expect(bindingIssue({ ...bindings, targets: bindings.targets.slice(0, 3) })).toContain('Market')
   const replace = (id: string, props: Partial<Bindings['actions'][number]>) =>
     bindingIssue({ ...bindings, actions: bindings.actions.map(a => a.id === id ? { ...a, ...props } : a) })
+  const hint = replace('mine', { avatar: 'walk', motion: undefined, contact: undefined })
+  expect(hint).toMatch(/mine.*motion.*contact.*avatarMotions/)
   expect(replace('mine', { motion: 'robot' })).toContain('work motion')
   expect(replace('buy', { via: 'builtin:shop' })).toContain('persists')
   expect(bindingIssue({ ...bindings, race: { ...race, maxTrips: 9 } })).toContain('cannot reach')

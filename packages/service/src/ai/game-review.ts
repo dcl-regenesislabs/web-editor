@@ -58,6 +58,7 @@ export function cleanBuild(text: string): boolean {
   let result: unknown
   try { result = JSON.parse(text) } catch { return false }
   if (!object(result) || result.ok !== true) return false
+  if (Array.isArray(result.sdkErrors) && result.sdkErrors.length) return false
   const motion = result.avatarMotion
   if (object(motion) && Array.isArray(motion.blockers) && motion.blockers.length) return false
   return !object(result.run) || clean(result.run)

@@ -50,6 +50,10 @@ Rules for modules in this folder:
 | Module | What it owns |
 |---|---|
 | `avatarAction` | Start, resume and stop the local player’s action emotes in order |
+| `hand` | Mount a visual on either animated hand and restore its placement on release |
+| `playerControls` | Read each button press once per controller. Hold the local avatar in place and release overlapping holds independently. |
+| `avatarGravity` | Keep native walking and use the motion controller for jumps and falls under the world's gravity |
+| `gameCamera` | Blend into a local view and return to the previous camera on release. `camera.aimOverShoulder` follows the avatar and returns the sight line. |
 | `emoteResult` | Handle missing mobile emote replies for custom actions and Work Stations |
 | `ride` | Convert scene heading and lean for Bevy AvatarMovement and mount rigid gear at the player’s feet |
 | `propMotion` | One-shot and looping motion on an interaction's direct model child |
@@ -90,6 +94,7 @@ Rules for modules in this folder:
 | `sceneNames` | unique entity lookup and positions composed through parent transforms |
 | `gameHud` | reusable metrics, progress bars, run HUD and completion screen; React-ECS `.tsx` |
 | `pure/runState` | the run rules: start, ordered checkpoints, pickups, finish and restart, with forged or repeated actions refused |
+| `pure/course` | Sample a smooth course by distance and lateral offset, with heading, grade, bend and banking shared by the model builder and game scripts |
 | `pure/runBoard` | best time per player for a course leaderboard, recovered and bounded from storage |
 | `uiTheme`, `pure/uiTheme` | the scene's UI Theme palette (with none placed, Decentraland's purple, the one `dclKit` draws) and `UI_CANVAS`, which keeps HUDs clear of the Explorer's reserved screen space |
 | `uiComponents` | themed React-ECS panels, text, buttons, progress pips and notices, and `uiSizes`: the one size set per surface (HUD or window) and platform; `.tsx` |

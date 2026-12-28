@@ -66,7 +66,7 @@ export async function optimizePlacedModel(request: Record<string, unknown>, sign
   const reduce = sourceStats.triangles > triangles
   if (!resize && !reduce) return unchanged('The source already meets the triangle target.', 0)
   const start = performance.now()
-  const high = resize || bytes.byteLength > modelByteLimit() || sourceStats.triangles > MODEL_LIMITS.triangles
+  const high = resize || bytes.byteLength > modelByteLimit()
   const reduced = await optimizeCodeModel(bytes, reduce ? triangles / sourceStats.triangles : 1, signal, high ? 'high' : undefined)
   const optimizeMs = Math.round(performance.now() - start)
   assertCurrent()

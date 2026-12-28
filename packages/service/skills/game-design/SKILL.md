@@ -24,12 +24,28 @@ endings. Share rewards, prices and victory rules across scripts and HUD.
 
 ## World
 
+Trace one environmental rule through the whole experience. How does it change
+walking, falling off a ledge, riding, loose objects and the signs players see
+or hear? Match light, weather and contact effects to the same setting. Check
+what the player feels after dismounting, losing and exploring between rounds.
+Keep equipment-specific rules on the equipment.
+
 For travel, sketch the route in profile before sizing land. Vary elevation,
 scale and how players cross between areas. Give each destination a distinct
 silhouette and a playable approach with its own geometry job. Reuse parts
-across landmarks. Trace shortcuts at 10 m/s with 11 m jumps and 30–40 m
-glides (game-feel/movement.md). Fit land to the journey and horizon unless
-the creator fixed it.
+across landmarks. Check gaps and shortcuts with the planned speed, gravity
+and abilities. See game-feel/movement.md for defaults. Give paths and ramps
+simple colliders and place small details separately with collisions disabled.
+Fit land to the journey and horizon unless the creator fixed it.
+
+For a continuous race or ride use `course` for the width and world points [x,y,z,bankDegrees].
+Use unevenly spaced bends, a dip and a crest when the terrain calls for them.
+Lay out room to see a change of line and to recover after the finish. Share
+the exact points with the road and motion writers. Sample by distance, including
+for chase camera lookahead, traffic, progress and visible markers. A gravity
+racer should gain speed downhill, carry momentum over rises and trade speed
+for grip when the player brakes or slides. Show weight transfer on the rider,
+contact at the wheels and a distinct hard landing or fall with recovery.
 
 For fresh outdoor play, design `world` here even for one area. Pick ground,
 path, skyline, mist, ambient light, sun angle and weather from the mood and
@@ -55,6 +71,14 @@ materials, light and motifs. Use `referenceImage` to point each relevant
 model at the matching attachment. In each brief describe the shape seen on
 approach and one identifying construction or growth detail. Give nearby
 pieces a shared scale cue. Spend detail where players get close.
+
+Use `direction.reference` for an observation the whole scene can use, like
+how a hull's ribs continue through a broken deck into the wreckage nearby,
+or how a reef changes from low plates to branching fans. Carry it from
+landmarks into smaller details. In `direction.materials` give matching
+surfaces one finish and hex color, and a common repeat size for tile or
+boards. Adapt these cues to the requested level of stylization.
+
 Include scenery in the same order. Each `site:"trees"` model repeats one
 shape at different sizes and angles. For a natural skyline include two distinct
 profiles in the plan, one model entry per silhouette. Pair a tall upright
@@ -97,11 +121,12 @@ the plan read npcs/SKILL.md and game-feel/avatar-motion.md, "On an NPC".
 
 ## Avatar
 
-Keep the player's avatar and wearables unless asked otherwise. Bind every
-physical verb, including implied ones. Prefer an exact prefab or catalog
-motion. Otherwise read game-feel/avatar-motion.md and author avatarMotions
-on the player rig. For riding share stance, foot contacts and +Z forward
-with equipment and controller writers. Resolve avatarMotion.blockers at build.
+Keep the player's avatar and wearables. Break interactions into actions,
+including approach, grasp, use and release where relevant. For each physical
+step coordinate the player's motion, the contact, the object's response and
+cancellation. A prop clip alone cannot move the player. Use the matching
+prefab motion or follow game-feel/avatar-motion.md. Name any held or mounted
+equipment as tool. Restore normal controls on interruption and exit.
 
 ## Handoff
 

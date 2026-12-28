@@ -158,12 +158,12 @@ components; see the [service README](../packages/service/README.md).
   policy that allows no network; the page checks the reply (size caps, known material
   names) and measures the exported GLB. The editor reports advisory thresholds (8,000 triangles,
   6 materials, 4 custom textures). Writers receive the visual brief. The browser applies the
-  coordinator’s optional triangle target after the master exports. Standard builds allow up to
-  100,000 triangles, 16 materials, 16 custom textures, 1024 px per side and a 20 MiB GLB.
+  creator’s optional triangle target to a copy after the master exports. Both modes preserve
+  the authored triangle count in the master. Standard builds allow up to 16 materials, 16 custom textures, 1024 px per side and a 20 MiB GLB.
   The worker has 20 seconds for a build and counts up to one million vertices across geometry construction.
   Explicit AAA or high-detail requests use `detail: "high"` on the relevant `build_models` item,
   game plan model or direct `buildModel` request. Keep that field when rebuilding a saved script.
-  High detail allows 400,000 triangles, 32 materials, 24 custom textures, 50,000,000 GLB bytes,
+  High detail allows 32 materials, 24 custom textures, 50,000,000 GLB bytes,
   four million constructed vertices and 45 seconds for the worker. Both modes keep the script limit
   of 60,000 characters. Author power-of-two textures up to 1024 px per side in either mode.
   For deliberate downsampling, high detail allows `addons.canvas` dimensions up to 4096 px per

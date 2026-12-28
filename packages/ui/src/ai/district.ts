@@ -115,7 +115,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     return { trees, lamps, sites: free, next: plan.art.map ? undefined : next(Object.entries(free).flatMap(([kind, count]) => (count > 0 ? [kind] : [])), plan.landmark) }
   }
   let decoration: { failed: string; error: string; pending: string[]; retry?: unknown[] } | undefined
-  const PLAYING = 'Play started during the district build. Stop it, then send retry and request any other pending layer.'
+  const PLAYING = 'Play started during the district build. Send retry once and request any other pending layer.'
   for (const { layer, name, code } of parts) {
     signal.throwIfAborted()
     const request = {
@@ -210,7 +210,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
   if (!(await host.editing())) {
     return {
       ...plan, ...land(), layers, ...decoration, retry: retrySettings,
-      error: [decoration?.error, 'Play started before the spawn was set. Stop it, then send retry.'].filter(Boolean).join(' / '),
+      error: [decoration?.error, 'Play started before the spawn was set. Send retry once.'].filter(Boolean).join(' / '),
       spawnApplied: false
     }
   }

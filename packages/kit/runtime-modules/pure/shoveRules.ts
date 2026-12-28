@@ -26,7 +26,8 @@ export function facing(x: unknown, z: unknown): { x: number; z: number } | null 
 
 /** The nearest candidate in front of the attacker within range, or null. */
 export function pickShoveTarget<T extends string>(attacker: Point, direction: { x: number; z: number },
-  candidates: Array<{ player: T; position: Point }>, rules: ShoveRules = DEFAULT_SHOVE_RULES): { player: T; push: { x: number; z: number } } | null {
+  candidates: Array<{ player: T; position: Point }>, rules: ShoveRules = DEFAULT_SHOVE_RULES,
+  eligible?: (player: T, position: Point) => boolean): { player: T; push: { x: number; z: number } } | null {
   let best: { player: T; push: { x: number; z: number }; distance: number } | null = null
   for (const candidate of candidates) {
     const dx = candidate.position.x - attacker.x
@@ -36,7 +37,9 @@ export function pickShoveTarget<T extends string>(attacker: Point, direction: { 
     // standing on top of each other: push the way the attacker faces
     const push = distance < 0.05 ? direction : { x: dx / distance, z: dz / distance }
     if (distance >= 0.05 && push.x * direction.x + push.z * direction.z < rules.cone) continue
-    if (best === null || distance < best.distance) best = { player: candidate.player, push, distance }
+    if (best && distance >= best.distance) continue
+    if (eligible && !eligible(candidate.player, candidate.position)) continue
+    best = { player: candidate.player, push, distance }
   }
   return best === null ? null : { player: best.player, push: best.push }
 }

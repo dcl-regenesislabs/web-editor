@@ -10,7 +10,7 @@ import type { AgentSession, ModelRuntime, ToolDefinition } from '@earendil-works
 import { ASSISTANT_EFFORT, isModelScriptPath, object } from '../../../contract/src/assistant.ts'
 import { HIGH_DETAIL_PROMPT, MODEL_WRITER_PROMPT } from './model-writer-prompt.ts'
 import { MODEL_PREVIEW_OMITTED, modelPreviewLimit, type EditorToolContent, type ModelPreview } from '../../../contract/src/editor-tools.ts'
-import { HIGH_DETAIL_LIMITS, MODEL_LIMIT_ERROR, MODEL_LIMITS, modelBuildTimeout } from '../../../contract/src/model-budget.ts'
+import { MODEL_LIMIT_ERROR, modelBuildTimeout } from '../../../contract/src/model-budget.ts'
 import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCollisionMode, type ModelCopy } from '../../../contract/src/model-placement.ts'
 import { deliverModel, missingRequiredClips, shortBuildDetail } from './model-delivery.ts'
 import { modelAssignment, type RecordedDesign } from './game-plan.ts'
@@ -34,7 +34,7 @@ Keep detail:"high" on its retries, revisions and any direct scene_request buildM
 Use build_models for custom assets. Include at for new targets.
 Order independent pieces together. Reuse GLBs with also. Keep behavior and collision on stable roots.
 While writers work, continue wiring the scene. Inspect returned exports before refining with script and usePreview.
-Use styleFrom to share a finished focal export with later jobs. Leave triangles unset until there is a measured need.
+Use styleFrom to share a finished focal export with later jobs. Leave triangles unset unless the creator requests a target.
 For Work Station build from y=0 to itemHeight. Match workClip to requiredClips, set autoplay:false and describe
 contact and recovery. For an endless Pickup Item supply a separate palm-sized "look only" source.`
 
@@ -274,7 +274,7 @@ export function createModelBuilds(options: {
       : !site && also.length ? `\nThis design appears in ${also.length + 1} instances. Preserve the silhouette, moving parts and close details. Paint small repeated trim, seams and rivets into the material. Avoid tessellating every small fitting or hidden face. Reuse geometry inside loops.` : ''
     // a correction cannot name its site again: the spots are taken, so the footprint and triangles come from the first order
     const placedBrief = site ? brief : retry?.placedBrief
-    if (retry?.placedBrief) brief += `\n\nThe first order, whose size and triangle limits still hold:\n${retry.placedBrief}`
+    if (retry?.placedBrief) brief += `\n\nKeep the original dimensions and any creator-requested triangle target from this order:\n${retry.placedBrief}`
     const turns: WriterTurn[] = [imageTurn(`${art}Style and materials, shared by every piece: ${style}\n\nBuild: ${into}. ${brief}${motion}${instructions}`, images)]
     let revision: string | undefined
     let original: string | undefined
@@ -484,7 +484,7 @@ export function createModelBuilds(options: {
       'or three sentences: the writer sees the brief, style, recorded look and camera, and only the images selected for this piece. For functional props include moving parts, ' +
       'pivots and rest pose in the brief, and requiredClips with exact animation names. Missing clips trigger a repair; returned clips ' +
       'still need gameplay wiring. collisions:"none" disables all model mesh collision when separate gameplay colliders own contact; "model" enables it. Omit it to preserve existing model settings (new models collide by default). Empty targets keep their authored transforms. ' +
-      'Omit triangles on the first pass for a focal or playable asset. Supply a per-piece allocation for an explicit creator limit, a measured performance issue, or a distant piece repeated throughout the scene. ' +
+      'Supply triangles only for an explicit creator request. Treat measured triangle counts as advisory. ' +
       'For an export over its explicit allocation, the browser simplifies a copy and reports its cost, time and original path. style: art direction and ' +
       'the shared palette and surface finishes (for example painted steel, exposed steel, glazed ceramic or raw oak). ' +
       'For a new visual theme set direction and palette once. Other batches inherit it. Districts already supply one. ' +
@@ -504,11 +504,11 @@ export function createModelBuilds(options: {
         nearSpawn: Type.Optional(Type.Boolean({ description: 'Place one new model on level ground facing the starting camera. Use instead of at, parent or area.' })),
         at: Type.Optional(modelPosition), area: modelArea, face: modelFace,
         parent: Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this existing entity.' })),
-        site: Type.Optional(Type.Union(SITES.map(site => Type.Literal(site)), { description: 'For a custom district. Stands copies of this new piece on every free spot of that kind, shared evenly with other pieces of the same site in this call. Sets positions, facing, footprint and triangles. cover spreads small dressing over the open ground.' })),
+        site: Type.Optional(Type.Union(SITES.map(site => Type.Literal(site)), { description: 'For a custom district. Stands copies of this new piece on every free spot of that kind, shared evenly with other pieces of the same site in this call. Sets positions, facing and footprint. cover spreads small dressing over the open ground.' })),
         placePrefab: modelBehavior,
         detail: modelDetail,
-        triangles: Type.Optional(Type.Integer({ minimum: 50, maximum: HIGH_DETAIL_LIMITS.triangles,
-          description: 'Optional allocation for a known scene constraint. Omit on a first-pass playable or focal piece unless the creator specified a limit.' })),
+        triangles: Type.Optional(Type.Integer({ minimum: 50,
+          description: 'Optional triangle target set by the creator.' })),
         ...modelMotion,
         script: Type.Optional(Type.String({ description: 'Saved models/src/<name>.js source to refine; omit for a new model.' })),
         referenceImage: modelReference,
@@ -529,8 +529,7 @@ export function createModelBuilds(options: {
         (item.placePrefab === undefined || object(item.placePrefab)) &&
         (item.nearSpawn === undefined || typeof item.nearSpawn === 'boolean') &&
         (item.detail === undefined || item.detail === 'high') &&
-        (item.triangles === undefined || typeof item.triangles === 'number' && Number.isInteger(item.triangles) && item.triangles >= 50 &&
-          item.triangles <= (item.detail === 'high' ? HIGH_DETAIL_LIMITS : MODEL_LIMITS).triangles) &&
+        (item.triangles === undefined || typeof item.triangles === 'number' && Number.isSafeInteger(item.triangles) && item.triangles >= 50) &&
         (item.autoplay === undefined || typeof item.autoplay === 'boolean') &&
         (item.script === undefined || isModelScriptPath(item.script)) &&
         (item.referenceImage === undefined || typeof item.referenceImage === 'number' && Number.isInteger(item.referenceImage) && item.referenceImage >= 1 && item.referenceImage <= 4) &&
@@ -541,7 +540,7 @@ export function createModelBuilds(options: {
           item.requiredClips.every((clip) => typeof clip === 'string' && clip.trim() !== '' && clip.length <= 64) &&
           new Set(item.requiredClips).size === item.requiredClips.length) &&
         modelCopies(item.also) !== null)
-      if (validated.length === 0 || validated.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are detail ("high"), triangles (an integer from 50 to ${MODEL_LIMITS.triangles}, or ${HIGH_DETAIL_LIMITS.triangles} with high detail), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), up to 16 unique requiredClips (1–64 characters), ` +
+      if (validated.length === 0 || validated.length !== args.models.length) throw new Error(`Each model needs into and brief. Optional fields are detail ("high"), triangles (a safe integer of at least 50), a saved models/src/<name>.js script, referenceImage (attachment 1–4), usePreview (boolean), collisions (none or model), up to 16 unique requiredClips (1–64 characters), ` +
         `and also: up to ${MAX_MODEL_COPIES} other targets, each a name or id or {into, collisions}, or {into, at, area?, face?, collisions?} for a new copy.`)
       const sites = options.sites?.()
       const { placements: spots, taken } = siteModels(validated, sites)

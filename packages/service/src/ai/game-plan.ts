@@ -4,12 +4,17 @@ import { artBrief, directionSchema, paletteSchema, readDirection, readPalette } 
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
 import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
+import { sharedDesign } from '../../../contract/src/scene-design.ts'
 import { createHash } from 'node:crypto'
 import { BINDINGS, bindingIssue, balanceNote, type Bindings } from './design-bindings.ts'
+import { checkSettingNames, clipSummary, designBrief } from './scene-design.ts'
+import { makeCourse, type CourseDesign } from '../../../kit/runtime-modules/pure/course.ts'
 
 export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
   spec: T, design?: Pick<RecordedDesign, 'source' | 'revision'>
 ): T {
+  const course = designBrief(design?.source, true)
+  if (course) spec = { ...spec, brief: spec.brief + course }
   const models = design?.source?.models
   if (Array.isArray(models) && models.some(m => object(m) && m.into === spec.into && m.surroundings === true)) {
     spec = { ...spec, brief: spec.brief + '\nFrame the play space with overlapping silhouettes at different depths. Preserve negative space around the action. Use simple profiles and grouped variation for distant repeats.' }
@@ -21,18 +26,25 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
   const race = bindings.race
   const upgradedWork = object(race) && object(race.upgrade) && race.upgrade.grants === spec.into ? race.work : undefined
   const actions = bindings.actions.filter(object).filter(a =>
-    a.target === target || a.target === spec.into || a.tool === spec.into || (upgradedWork !== undefined && upgradedWork === a.id))
+    a.target === target || a.target === spec.into || a.tool === spec.into || a.tool === target ||
+    (upgradedWork !== undefined && upgradedWork === a.id))
   if (!actions.length) return spec
   const clips = actions.flatMap(a => (a.target === target || a.target === spec.into) && typeof a.clip === 'string' ? [a.clip] : [])
+  const { controls, strokes } = sharedDesign(design?.source) ?? {}
   const use = actions.map(({ id, target, tool, avatar, motion, contact, feedback, clip }) =>
-    ({ id, target, tool: id === upgradedWork ? spec.into : tool, avatar, motion, contact, feedback, clip }))
+    ({ id, target, tool: id === upgradedWork ? spec.into : tool, avatar, motion, contact, feedback, clip,
+      control: typeof id === 'string' && controls && Object.hasOwn(controls, id) ? controls[id] : undefined,
+      stroke: typeof id === 'string' && strokes && Object.hasOwn(strokes, id) ? strokes[id] : undefined }))
   const play = design?.source?.playthrough
   const cue = object(play) && actions.some(a => a.id === play.action) ? '\nMake this decision readable: ' + String(play.change) : ''
   const avatar = design?.source?.avatarClips
-  const equipment = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a =>
-    a.id === c.action && (a.tool === spec.into || a.id === upgradedWork)))
-    ? '\nThe player wears their own avatar. Model the equipment alone without a body or rider.' : ''
-  const brief = spec.brief + equipment + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
+  const tool = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a =>
+    a.id === c.action && (a.tool === spec.into || a.tool === target || a.id === upgradedWork)))
+  const equipment = tool ? '\nModel the equipment alone without a body. Match the player avatar’s contact points.' : ''
+  const moving = use.some(a => a.control)
+    ? '\nBuild the controlled part separately at its planned neutral placement. Read pivot and grip geometry from addons.sceneDesign.controls[actionId]. These coordinates are relative to the player’s feet (+X right, +Z forward). Subtract the model origin once. Leave the player path clear of colliders.'
+    : use.some(a => a.stroke) ? '\nAuthor the moving part separately in the SDK frame (+X right, +Z forward, origin at the feet). The controller drives it. Leave clearance for the full stroke.' : ''
+  const brief = spec.brief + equipment + moving + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
   return {
     ...spec, brief, ...(placement ? { placePrefab: placement } : {}),
     ...(clips.length ? { autoplay: false, requiredClips: [...new Set([...(spec.requiredClips ?? []), ...clips])] } : {})
@@ -47,10 +59,13 @@ const SECTIONS = {
 
 const section = (description: string) => Type.String({ minLength: 1, pattern: '\\S', description })
 const positive = Type.Number({ exclusiveMinimum: 0 })
+const setting = Type.Union([Type.Number(), Type.Boolean(), Type.String(), Type.Array(Type.Number())])
+const intervals = (description: string) => Type.Optional(Type.Array(Type.Array(Type.Number(), { minItems: 2, maxItems: 2 }), { description }))
 const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ minimum: 0 }), top: Type.Number({ minimum: 0 }) }
 
 export const GAME_PLAN_SCHEMA = Type.Object({
-  game: section('Player fantasy, camera and signature playable interaction unique to this setting.'),
+  game: section('Player fantasy and signature playable interaction unique to this setting.'),
+  framing: Type.Optional(section('Quote the requested viewpoint. Describe what must stay in frame during play and through turns.')),
   firstTenSeconds: section(SECTIONS.firstTenSeconds),
   areas: Type.Optional(Type.Array(Type.Object({
     name: Type.String({ minLength: 1, maxLength: 40 }),
@@ -74,12 +89,21 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   palette: Type.Optional(paletteSchema),
   direction: Type.Optional(directionSchema),
   world: Type.Optional(GAME_WORLD),
-  place: section('How the environment transforms play from the opening view to the payoff. Include camera and scale.'),
+  place: section('How the setting affects the avatar, objects and atmosphere from arrival through recovery. Include scale.'),
   screen: section(SECTIONS.screen),
   bindings: BINDINGS,
+  settings: Type.Optional(Type.Record(Type.String(), Type.Union([setting, Type.Array(Type.Record(Type.String(), setting))]), {
+    description: 'Shared rules and dimensions. Use simple keys. Group repeated elements in one list of records, e.g. markers:[{name:"Arch",at:[8,1,3]}]. Replace a list in full with revise.'
+  })),
+  course: Type.Optional(Type.Object({
+    width: positive,
+    widths: intervals('Increasing [distance, full width] pairs in metres. Linear taper, last width holds.'),
+    gaps: intervals('Ordered [start, end] distances in metres with no deck or rails.'),
+    points: Type.Array(Type.Array(Type.Number(), { minItems: 3, maxItems: 4 }), { minItems: 2, maxItems: 48 })
+  }, { description: 'For continuous race or ride tracks. Full width in metres and ordered world [x,y,z,bankDegrees?] points (+bank lowers right edge). Include runout, vary turn radius and grade, allow for width. Shared smooth distance sampler supplied to writers.' })),
   avatarMotions,
   assumptions: Type.Optional(Type.Array(Type.String({ minLength: 1 }))),
-  revise: Type.Optional(Type.String({ description: 'Revision from the receipt. Supply only changed fields. Lists replace in full. No jobs.' })),
+  revise: Type.Optional(Type.String({ description: 'Revision from the receipt. Supply only changed fields. Lists replace in full. Supply avatarMotions for new or changed poses. Omit models and modules.' })),
   retry: Type.Optional(Type.Boolean({ description: 'After rejection in this turn send retry:true and only corrected fields.' })),
   singleView: Type.Optional(Type.Boolean({ description: 'One camera frames the play space.' })),
   footprint: Type.Object({
@@ -104,25 +128,29 @@ export const GAME_PLAN_SCHEMA = Type.Object({
 })
 
 export const GAME_PLAN_DESCRIPTION = 'Record the game design before building. Preserve creator decisions. ' +
-  'To revise a recorded design, send revise with its revision ID and only changed fields. Replace lists in full.'
+  'To revise a recorded design, send revise with its revision ID and only changed fields. Replace lists in full. Keep stable action IDs. Send avatarMotions for new or changed poses only.'
 
 const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look and place. Use exact target names. ' +
   'Resolve avatarMotion.blockers after build. Check clip paths, permissions and action bindings in code. ' +
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
-export const VEHICLE_CAMERA_RULE = 'If a chase camera leaves the avatar behind, place the avatar outside the full course, facing the vehicle. Allow launch from there and restore camera and input on exit or failure.'
+export const PLAYER_RULE = `Use the player's own Decentraland avatar with wearables. Keep ordinary walking native. Run unranked solo play and CPU rivals locally from the avatar transform, even in a multiplayer game. Never gate practice on a server position. Keep shared results, records and rewards server-authoritative. Reconcile rejected actions without repeating effects. Drive camera, pose and contact from the same motion sample. Reset smoothing on teleport. Restore camera and input on exit, reset or failure.`
 
-export const GAME_PLAN_RULE = `Interpret the whole creator request in its language, with the conversation, images and project. Set intent once on the first tool call of each creator message, including a read. Keep it through retries and follow-ups.
-Use "game" to create or substantially redesign a playable experience, including exploration and free play. A description of what the player can do counts even without a game title, genre or win condition. Call plan_game before changing anything. Put the entire experience and setting in one design.
+export const GAME_PLAN_RULE = `Interpret each request in its language with the conversation, images and project. Set intent on the first tool call, including a read. Keep it through retries.
+Use "game" to create or redesign any playable experience, including exploration and free play without a win condition. Call plan_game before changes. Plan the experience and world together. Put camera requests in framing.
+Share dimensions, pacing and targets via settings and routes with tapers or gaps via course. Revise this design for changes to values, actions or poses. Preserve unrelated systems.
+For custom gravity set settings.worldGravity (downward m/s²). For travel on foot include settings.jumpSpeed (m/s) and one avatar:walk action naming its controller.
+${PLAYER_RULE}
+Read game-feel/avatar-motion.md for physical actions, including implied ones. Use avatarMotions[].control for continuous grips and .stroke for timed contact. Share contact points, axes, radii and origins. Model moving parts separately.
+Give each controller one client owner. Read the relevant ./runtime API. Use playerControls for input, gameCamera for aim, motion for travel, pure/arena for contacts, pure/groupCamera for groups and pure/travel for timed paths. Write custom mechanics as needed.
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
 Use "plan" for advice or design only. Keep the project read-only.
-For a new visual theme set palette and direction here so parallel writers share exact colors, proportions, finish and a recurring motif. Vary the silhouettes and the way that motif appears across pieces. Put the most detail where the player acts. When the creator attaches references, set referenceImage on each relevant model.
-Design the whole setting in world in the same plan as gameplay, look, models and modules. Every fresh outdoor game, including a one-area game, needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}. Use #rrggbb colors from the same palette as the figures and props. Choose the air, light, landforms and weather for the requested mood. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Use mistColor for colored air, sky.clouds for cloud tint and motion (opacity:0 clears them), sky.rim for a horizon glow, stars at night and sun:{color,intensity,visible} to tint or soften direct light. Let exploration include hidden destinations.
-Put spawn:[x,z] within the first area. Set face:[x,z] to a point that frames the opening view. ${VEHICLE_CAMERA_RULE} Supply paths between named areas for forks and loops. Use winding:true for curves. Use site:"trees" for tall silhouettes and one site:"cover" for small, place-specific traces along the route. Echo what happened here with different variants for the first few areas. Leave deliberate empty spaces. Put exact story beats at coordinates with surroundings:true. Choose weather (petals, motes, embers, leaves, rain, snow, blowing dust or rising bubbles) with weatherColor and weatherIntensity (.1 sparse, .5 ordinary, 1 storm) to match the air and motion. Use clear for still air. Set wear:0 for clean graphics. The editor builds this world and places site models automatically. Never order another ground, sky, district or sceneLight for it.
-Use world:"existing" to preserve authored land and world:"interior" only for enclosed play. A new fitted interior starts with a flat floor at y=0. Design the visible floor just above it, the room lighting and what appears through openings. The blank card meadow is fresh land.
-For a small change inspect the existing scene and revise only affected decisions. Preserve everything else.
-Only start work for a build request. For a planning request omit jobs and stop after presenting the design.`
+Share one palette and direction across model jobs. Use direction.reference for a physical detail from life or a supplied image. Set referenceImage on relevant models.
+Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}, even for one area. Choose the light, weather and terrain for the requested mood. Use #rrggbb. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Tune mistColor, clouds, rim, stars and sun for the atmosphere. Use wear:0 for clean graphics.
+If the camera can see the map edge, choose world.skyline for the setting. Use coast for headlands even on flat water, ridges for hills or city for rooftops.
+Put spawn:[x,z] inside the first area. Aim face:[x,z] for the opening view. Use winding:true for curves. The editor builds the world and places site models automatically. Never order another ground, sky, district or sceneLight for it. The blank card meadow is fresh land.
+Omit jobs for planning requests.`
 
 interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
 
@@ -140,13 +168,14 @@ const AREAS_HEADING = 'AREAS, in route order:'
 const AREAS_RECORDED = '\nUse the same area names, positions and heights for art and gameplay.'
 
 export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = false): string {
+  const course = designBrief(design?.source)
   const areas = design?.text.includes(`\n${AREAS_HEADING}`) === true ? AREAS_RECORDED : ''
-  const clips = design?.source?.avatarClips
-  const motion = Array.isArray(clips) ? '\nPlayer avatar clips supplied to writers: ' + JSON.stringify(clips) : ''
+  const clips = clipSummary(design?.source)
+  const motion = course + (clips ? '\nPlayer avatar clips supplied to writers: ' + JSON.stringify(clips) : '')
   const bindings = design?.source?.bindings
   const prefab = object(bindings) && Array.isArray(bindings.actions) && bindings.actions.some(a =>
     object(a) && ['chop', 'stir', 'mine'].includes(String(a.avatar)))
-  const emote = Array.isArray(clips) && clips.some(c => object(c) && c.playback === 'emote')
+  const emote = clips?.some(c => c.playback === 'emote')
   const permission = prefab || emote
     ? '\nDeclare ALLOW_TO_TRIGGER_AVATAR_EMOTE for scene emotes.' : ''
   return (design?.revision ? 'Design revision ' + design.revision + '. ' : '') + receipt(design, fitted) + areas + motion + permission +
@@ -173,6 +202,7 @@ const HEADINGS = Object.keys(SECTIONS) as Array<keyof typeof SECTIONS>
 export function designOf(plan: unknown): RecordedDesign | undefined {
   if (!object(plan) || typeof plan.look !== 'string' || typeof plan.place !== 'string') return undefined
   const { intent: _intent, avatarMotions: _motions, modules: _jobs, sounds: _sounds, defer: _defer, retry: _retry, revise: _revise, modelRows: _rows, ...source } = plan
+  if (object(_jobs) && typeof _jobs.contract === 'string') source.implementation = { contract: _jobs.contract, files: _jobs.files }
   const revision = createHash('sha256').update(JSON.stringify(source)).digest('hex').slice(0, 12)
   const sections = ['Design revision ' + revision]
   for (const key of HEADINGS) {
@@ -186,27 +216,17 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   if (Array.isArray(plan.assumptions)) sections.push('ASSUMPTIONS. ' + JSON.stringify(plan.assumptions))
   if (object(plan.playthrough)) sections.push('PLAYTHROUGH. Implement the change and payoff. Show the cue before the player commits. ' + JSON.stringify(plan.playthrough))
   if (object(plan.bindings)) sections.push('SHARED BINDINGS. Use these names and values for scripts and HUD. ' + JSON.stringify(plan.bindings))
-  if (Array.isArray(plan.avatarClips)) {
-    sections.push('PLAYER AVATAR. Use the exact paths for these actions. ' + JSON.stringify(plan.avatarClips))
-    if (plan.avatarClips.some(c => object(c) && c.playback === 'movement')) {
-      sections.push('For movement the local controller updates AvatarMovement.createOrReplace(engine.PlayerEntity, ' +
-        '{velocity, ...rideFrame(heading, downhill, bank), groundDirection:{x:0,y:-1,z:0}, animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) ' +
-        'each tick. Supply gravity and state changes. Use ./runtime/ride. Heading = atan2(vx,vz) in degrees (+X right), ' +
-        'retain facing at rest. Positive downhill pitches the nose down and positive bank leans right. ' +
-        'For rigid gear underfoot call mountGear(visual, localOffset) once on entry. Match the support surface to ' +
-        'the planted soles. Never move or rotate the gear separately. Call the returned cleanup on dismount. ' +
-        'Release with AvatarMovement.deleteFrom(engine.PlayerEntity).')
-    }
-    if (plan.avatarClips.some(c => object(c) && c.playback === 'emote')) {
-      sections.push('Import playAction and stopAction from ./runtime/avatarAction. For each local action call ' +
-        'playAction("action ID","exact path",loop,upperBody) with literal strings and booleans on entry. ' +
-        'Call stopAction("action ID") on release, cancellation, completion and reset. If the explorer interrupted a held loop, ' +
-        'pass true as the fifth playAction argument once on re-entry. The helper owns triggerSceneEmote ' +
-        'and sets AvatarMask.AM_UPPER_BODY for upperBody:true. Coordinate contact, tool, sound and result from gameplay state.')
-    }
-  }
+  const clips = clipSummary(plan)
+  if (clips) sections.push('PLAYER AVATAR. Use these exact clip paths. ' + JSON.stringify(clips))
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
   let place = plan.place
+  if (typeof plan.framing === 'string' && plan.framing.trim()) {
+    const framing = 'GAMEPLAY CAMERA. ' + plan.framing
+    sections.push(framing)
+    place += '\n' + framing
+  }
+  const brief = designBrief(plan)
+  if (brief) sections.push(brief)
   if (plan.world !== undefined) sections.push('WORLD. ' + JSON.stringify(plan.world))
   const origins: AreaOrigin[] = []
   if (Array.isArray(plan.areas) && plan.areas.length > 0) {
@@ -267,7 +287,8 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
       recorded = designOf(plan) ?? recorded
     }
   }
-  return recorded
+  const owners = recorded?.source?.implementation
+  return recorded && owners ? { ...recorded, text: recorded.text + '\nSCRIPT OWNERS. ' + JSON.stringify(owners) } : recorded
 }
 
 // Decentraland cuts what a published scene draws above this height.
@@ -277,6 +298,7 @@ const buildLimit = ({ width, depth }: { width: number; depth: number }): number 
 // Called only after the tool schema has validated the entire candidate.
 export function checkDesign(plan: Record<string, unknown>, design: RecordedDesign, newGame = false): string {
   const bindings = plan.bindings as Bindings
+  checkSettingNames(plan.settings)
   const conflict = bindingIssue(bindings) ?? outOfReach(plan)
   if (conflict) throw Error(conflict)
   const play = plan.playthrough
@@ -293,6 +315,15 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
   const outside = (x: number, z: number, r = 0) =>
     size && (x - r < 0 || z - r < 0 || x + r > size.width || z + r > size.depth)
   const ceiling = size ? buildLimit(size) : Infinity
+  if (object(plan.course) && Array.isArray(plan.course.points)) {
+    const points = plan.course.points as number[][]
+    for (const [i, [x, y, z]] of points.entries()) {
+      if (outside(x, z) || y < 0 || y > ceiling) throw Error('Course point ' + (i + 1) + ' is outside the planned build volume.')
+      const prev = points[i - 1]
+      if (prev && Math.hypot(x - prev[0], z - prev[2]) < 0.001) throw Error('Course points need horizontal separation.')
+    }
+  }
+  if (object(plan.course)) makeCourse(plan.course as CourseDesign)
   const distances: string[] = []
   let farthest = 0
   let metres = 0

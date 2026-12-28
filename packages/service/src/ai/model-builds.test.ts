@@ -140,6 +140,23 @@ const master = { id: '512', model: 'models/stove-abcdea12.glb', script: 'models/
   stats: { triangles: 5200, materials: 7 }, kb: 80, modelBuildMs: 43, previewMs: 80,
   preview: { mimeType: 'image/jpeg', image: 'AAAA', width: 4, height: 4 } }
 
+it('passes the same physical reference and finish on to later batches', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
+  const builds = createModelBuilds({ write, call: async () => built })
+  const reference = 'Shallow trays sit between paired tubular uprights.'
+  const materials = 'Enamel #d9e0d8, steel #778187'
+  for (const into of ['Trolley', 'Shelves']) {
+    const direction = into === 'Trolley' ? { reference, materials } : undefined
+    await builds.tool.execute(into, { style: 'Quiet clinic', direction, models: [{ into, brief: into }] }, undefined, undefined, {} as never)
+    await builds.settled()
+  }
+  expect(write).toHaveBeenCalledTimes(2)
+  for (const [turns] of write.mock.calls) {
+    expect(turns[0].text).toContain(reference)
+    expect(turns[0].text).toContain(materials)
+  }
+})
+
 it('tells the writer how many instances share the design without adding another pass', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
   const call = vi.fn(async () => built)
@@ -189,8 +206,8 @@ it('scopes high detail to the requested model and still delivers an explicit tri
   const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'order', name: 'build_models', arguments: order })
   await builds.tool.execute('order', args, undefined, undefined, {} as never)
   await builds.settled()
-  expect(write.mock.calls[0][0][0].text).toContain('400000 triangles')
-  expect(write.mock.calls[1][0][0].text).not.toContain('400000 triangles')
+  expect(write.mock.calls[0][0][0].text).toContain('32 materials, 24 custom textures')
+  expect(write.mock.calls[1][0][0].text).not.toContain('32 materials, 24 custom textures')
   expect(call.mock.calls.map(([, args]) => args.request)).toEqual([
     { type: 'buildModel', into: 'Range', code: 'root.add(mesh)', detail: 'high' },
     { type: 'optimizeModel', into: master.id, source: master.model, triangles: 120000 },
@@ -262,7 +279,17 @@ it('builds a focal asset without an allocation, keeps the first accepted export 
   expect(report).not.toContain('OVER its share')
 })
 
-it.each([null, '1500', 49, 80.5, 100001])('rejects an invalid explicit triangle allocation %s before starting writers', async (triangles) => {
+it('accepts an explicit delivery target above both former triangle limits', async () => {
+  const call = vi.fn(async () => built)
+  const builds = createModelBuilds({ write: async () => ({ text: 'root.add(mesh)', usage }), call })
+  const args = { style: 'Enamel.', models: [{ into: 'Tray', brief: 'A baking tray.', triangles: 480_000 }] }
+  const input = validateToolArguments(builds.tool, { type: 'toolCall', name: 'build_models', id: 'call', arguments: args })
+  await builds.tool.execute('call', input, undefined, undefined, {} as never)
+  await builds.settled()
+  expect(call).toHaveBeenCalledTimes(1)
+})
+
+it.each([null, '1500', 49, 80.5, Number.MAX_SAFE_INTEGER + 1])('rejects an invalid explicit triangle allocation %s before starting writers', async (triangles) => {
   const write = vi.fn<ModelWriter>()
   const builds = createModelBuilds({ write, call: vi.fn(async () => built) })
   await expect(builds.tool.execute('call', {

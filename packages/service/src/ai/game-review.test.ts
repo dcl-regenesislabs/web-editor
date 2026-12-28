@@ -22,6 +22,15 @@ function validated() {
   return turn
 }
 
+it('requires a fix when a dormant action calls an invalid SDK method', () => {
+  const turn = watched()
+  turn.saw('write_file', { path: 'src/scripts/Follow.ts' }, { ok: true })
+  turn.saw('build', {}, { ...BUILT, sdkErrors: ['Follow.ts:2 use Quaternion.slerp'] })
+  expect(turn.review.missing()).toEqual([BUILD])
+  turn.saw('build', {}, BUILT)
+  expect(turn.review.missing()).toEqual([])
+})
+
 it('counts saved drawings and applied review fixes as project changes', () => {
   expect(changesProject('draw_ui_style', {})).toBe(true)
   expect(changesProject('make_sounds', {})).toBe(true)

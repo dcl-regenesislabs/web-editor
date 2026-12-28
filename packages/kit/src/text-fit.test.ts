@@ -25,6 +25,11 @@ describe('a line kept inside its box', () => {
     expect(fitLine('Espada legendaria', 20, 90, 16).text.endsWith('…')).toBe(true)
   })
 
+  it('balances two lines and keeps an explicit break', () => {
+    expect(fitLabel('Round best: 4 in a row', 56, 285, 110, 16).text).toBe('Round best:\n4 in a row')
+    expect(fitLabel('First\nSecond label', 56, 430, 110, 16).text).toBe('First\nSecond label')
+  })
+
   it('never cuts a digit off a number', () => {
     for (const text of ['12:34', '1250000', '38 / 120', '+2500']) expect(fitLine(text, 40, 70, 30).text).toBe(text)
   })

@@ -3,14 +3,12 @@
 // leave, each named by its content hash, listed in an entity file whose own hash
 // is the entity id the wallet signs.
 import { contentCid } from '@dcl-editor/contract/cid'
-import { publishedPaths } from '../shell/published-paths'
+import { MAX_FILES, publishedFiles } from '../shell/published-files'
 import { type RawSceneJson, parseSceneJson } from '../shell/scene-json'
 import { PublishError } from './errors'
 
 // sdk-commands' limit on one file of a deployment
 const MAX_FILE_BYTES = 50_000_000
-// worlds-content-server's MAX_FILE_COUNT default, over the entity's content entries
-const MAX_FILES = 10_000
 const PARCEL = /^-?\d+,-?\d+$/
 
 export interface DeploymentEntity {
@@ -41,14 +39,8 @@ async function deployableFiles(
   files: ReadonlyMap<string, Uint8Array>,
   outputs: ReadonlyMap<string, Uint8Array>
 ): Promise<Map<string, Uint8Array>> {
-  const all = new Map([...files, ...outputs])
-  const kept = await publishedPaths(all)
-  const out = new Map<string, Uint8Array>()
-  for (const path of kept.sort()) {
-    const bytes = all.get(path)
-    if (bytes !== undefined) out.set(path, bytes)
-  }
-  return out
+  const kept = await publishedFiles(new Map([...files, ...outputs]))
+  return new Map([...kept.keys()].sort().map(path => [path, kept.get(path)!]))
 }
 
 function connected(parcels: string[]): boolean {

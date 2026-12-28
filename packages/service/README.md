@@ -615,8 +615,8 @@ outstanding browser tool call.
 
 ## Container deployment
 
-The Dockerfile is in this package; build from the **repository root** because the
-service uses the shared contract and root lockfile:
+Build the image from the **repository root**. The service needs the shared contract,
+the kit's course and stroke samplers for game plan validation, the mobile preview and the root lockfile.
 
 ```bash
 docker build -f packages/service/Dockerfile -t dcl-editor-service:local .

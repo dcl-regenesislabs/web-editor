@@ -5,7 +5,6 @@ import { plantingSites, grassTuft } from './trail-plants'
 import { districtOptions, generateDistrict } from './district'
 import { terrainField } from './model-terrain'
 import { mergeStatic, singleSided, toSceneAxes } from './build-passes'
-import { MODEL_LIMITS } from './protocol'
 import { craft } from './craft'
 
 it.each(['switchback', 'crescent', 'avenue'])('reserves ferns for both the %s approach and the clearing', (layout) => {
@@ -69,7 +68,7 @@ it.each(['ferns', 'flowers', 'fans', 'crystals'])(
       if (child instanceof T.Mesh)
         triangles += (child.geometry.index?.count ?? child.geometry.attributes.position.count) / 3
     })
-    expect(triangles).toBeLessThanOrEqual(MODEL_LIMITS.triangles)
+    expect(triangles).toBeLessThanOrEqual(100_000)
   }
 )
 

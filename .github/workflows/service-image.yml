@@ -5,6 +5,8 @@ on:
     paths:
       - 'packages/service/**'
       - 'packages/contract/**'
+      - 'packages/kit/runtime-modules/pure/course.ts'
+      - 'packages/kit/runtime-modules/pure/stroke.ts'
       - 'packages/mobile-preview/**'
       - 'scripts/check-secrets*'
       - 'SECURITY.md'
@@ -16,6 +18,8 @@ on:
     paths:
       - 'packages/service/**'
       - 'packages/contract/**'
+      - 'packages/kit/runtime-modules/pure/course.ts'
+      - 'packages/kit/runtime-modules/pure/stroke.ts'
       - 'packages/mobile-preview/**'
       - 'scripts/check-secrets*'
       - 'SECURITY.md'
