@@ -213,6 +213,46 @@ describe('project sync', () => {
     expect(service.log).toEqual(['GET /projects 200'])
   })
 
+  it('a file waiting to be sent that was then edited signed out is the creator’s choice, not a push', async () => {
+    const a = device(service)
+    const { id } = await a.store.create('Scene', [['src/index.ts', text('v1')]])
+    await a.engine.refresh(true)
+    await after(0, a.engine)
+    a.net.down = true
+    await a.edit(id, 'src/index.ts', 'v2')
+    await after(PUSH_DEBOUNCE_MS, a.engine)
+    a.engine.dispose()
+    const signedOut = device(service, null, a.store)
+    await signedOut.engine.refresh(true)
+    await signedOut.edit(id, 'src/index.ts', 'edited while signed out')
+    await after(PUSH_DEBOUNCE_MS, signedOut.engine)
+    service.log.length = 0
+    const again = device(service, WALLET, a.store)
+    await again.engine.refresh(true)
+    await after(PUSH_DEBOUNCE_MS, again.engine)
+    expect(service.log).toEqual(['GET /projects 200'])
+    expect(again.engine.status().projects[id]).toEqual({ state: 'conflict' })
+    await again.engine.resolve(id, 'keep-local')
+    await again.engine.refresh(true)
+    expect(again.engine.status().projects[id]).toEqual({ state: 'synced' })
+  })
+
+  it('does not list one account’s scenes to the next while that one’s list cannot be read', async () => {
+    const a = device(service)
+    const { id } = await a.store.create('Scene', [['src/index.ts', text('v1')]])
+    await a.engine.refresh(true)
+    await after(0, a.engine)
+    const b = device(service)
+    await b.engine.refresh(true)
+    expect(b.engine.remoteOnly().map((project) => project.id)).toEqual([id])
+    b.who.wallet = '0x' + 'b'.repeat(40)
+    b.net.down = true
+    expect(b.engine.remoteOnly()).toEqual([])
+    await b.engine.refresh(true)
+    expect(b.engine.remoteOnly()).toEqual([])
+    expect(b.engine.remoteIds()).toEqual([])
+  })
+
   it('says the scenes are loading until the account’s list has been read, not that they are synced', async () => {
     const a = device(service)
     const { id } = await a.store.create('Scene', [['src/index.ts', text('v1')]])

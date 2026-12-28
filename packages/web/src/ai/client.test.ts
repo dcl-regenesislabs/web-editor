@@ -40,6 +40,7 @@ function setup(fetch = async () => new Response(JSON.stringify({ token: 'test-ti
   vi.stubGlobal('WebSocket', Socket)
   vi.stubGlobal('location', new URL('http://editor.test'))
   let projectId = 'first'
+  let wallet = 'wallet'
   const scene = vi.fn(async (_request: unknown, _signal: AbortSignal): Promise<unknown> => ({ id: '512' }))
   const assets = vi.fn(async () => ({ results: [{ ref: 'builtin:game-flow' }] }))
   const mobilePreview = vi.fn((): PhonePreviewState => ({ mode: 'closed', ready: false, url: null }))
@@ -48,7 +49,7 @@ function setup(fetch = async () => new Response(JSON.stringify({ token: 'test-ti
   const kept = new Map<string, AssistantMemoryRef>()
   const read = vi.fn(async (id: string, wallet: string) => kept.get(`${id}@${wallet}`) ?? null)
   const assistant = createBrowserAssistant({
-    service: 'http://service.test', fetch, wallet: () => 'wallet', mobilePreview, guestLandSide, guestSceneBytes,
+    service: 'http://service.test', fetch, wallet: () => wallet, mobilePreview, guestLandSide, guestSceneBytes,
     memory: {
       read,
       write: async (id, wallet, ref) => { if (ref === null) kept.delete(`${id}@${wallet}`); else kept.set(`${id}@${wallet}`, ref) }
@@ -59,7 +60,7 @@ function setup(fetch = async () => new Response(JSON.stringify({ token: 'test-ti
   })
   const events: AiEvent[] = []
   assistant.shell.onAiEvent((event) => events.push(event))
-  return { assistant, events, scene, assets, kept, read, mobilePreview, guestLandSide, guestSceneBytes, switchProject() { projectId = 'second' } }
+  return { assistant, events, scene, assets, kept, read, mobilePreview, guestLandSide, guestSceneBytes, switchProject() { projectId = 'second' }, switchWallet() { wallet = 'other' } }
 }
 
 const send = vi.fn(async (_line: string) => '')
@@ -381,5 +382,17 @@ it('identifies an individual prefab placement in the assistant timeline', async 
     await vi.waitFor(() => expect(events).toContainEqual({
       kind: 'tool', turnId, tool: 'Prefab', detail: 'beacon-tower', label: 'Building the island'
     }))
+  } finally { assistant.dispose() }
+})
+
+it('opens a new connection for a turn sent by another account', async () => {
+  const { assistant, switchWallet } = setup()
+  try {
+    const { turnId } = await assistant.shell.aiSend({ provider: 'claude' as const, text: 'Hello' })
+    Socket.instances[0].receive({ kind: 'event', event: { kind: 'done', turnId, ok: true } })
+    switchWallet()
+    await assistant.shell.aiSend({ provider: 'claude' as const, text: 'Mine' })
+    expect(Socket.instances[0].sent.filter((message) => message.kind === 'prompt')).toHaveLength(1)
+    expect(Socket.instances[1].sent.filter((message) => message.kind === 'prompt')).toHaveLength(1)
   } finally { assistant.dispose() }
 })
