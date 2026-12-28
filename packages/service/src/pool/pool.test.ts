@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { Authenticator } from '@dcl/crypto'
@@ -65,10 +65,11 @@ async function setup(limits: Partial<PoolLimits> = {}, extra: { wallets?: Readon
   let now = Date.now()
   const signer = createPoolSigner(createUnsafeIdentity())
   const fake = fakeWorlds(signer.address, extra.allowed)
-  const pool = await createPoolService({
-    names: [NAME], signer, worlds: fake.worlds, worldsContent: 'https://worlds.test', stateDir: dir,
-    wallets: extra.wallets ?? null, whitelisted: extra.whitelisted ? [NAME] : [], limits, now: () => now
+  const start = (names: string[], current: Partial<PoolLimits>) => createPoolService({
+    names, signer, worlds: fake.worlds, worldsContent: 'https://worlds.test', stateDir: dir,
+    wallets: extra.wallets ?? null, whitelisted: extra.whitelisted ? [NAME] : [], limits: current, now: () => now
   })
+  let pool = await start([NAME], limits)
   const call = async (wallet: string, method: string, route: string, body: unknown = null, ip: string | null = '10.0.0.1') => {
     const request: PoolRequest = { method, path: route, wallet, ip, body: new TextEncoder().encode(body === null ? '' : JSON.stringify(body)) }
     const response = await pool.handle(request)
@@ -81,8 +82,22 @@ async function setup(limits: Partial<PoolLimits> = {}, extra: { wallets?: Readon
     })
     return { text, entityId: await contentCid(new TextEncoder().encode(text)) }
   }
-  return { pool, signer, fake, call, entity, dir, advance: (ms: number) => void (now += ms) }
+  // signs a scene on these parcels, without uploading it
+  const sign = async (wallet: string, parcels: string[], bytes = MB) => {
+    const { text, entityId } = await entity(parcels)
+    return { entityId, ...(await call(wallet, 'POST', '/pool/sign', { entity: text, bytes })) }
+  }
+  return {
+    signer, fake, call, entity, sign, dir,
+    status: () => pool.status(),
+    sweep: () => pool.sweep(),
+    restart: async (names = [NAME], current = limits) => { pool = await start(names, current) },
+    advance: (ms: number) => void (now += ms)
+  }
 }
+
+const zoneOf = async (call: Awaited<ReturnType<typeof setup>>['call'], wallet: string, ip?: string) =>
+  (await call(wallet, 'POST', '/pool/lease', null, ip)).body.lease.zone
 
 const zoneParcels = (zone: { x: number; y: number }, ...offsets: Array<[number, number]>) => offsets.map(([dx, dy]) => `${zone.x + dx},${zone.y + dy}`)
 
@@ -127,6 +142,7 @@ describe('name pool', () => {
     expect((await sign(zoneParcels(zone, [0, 0]), { config: { ...CONFIG, skyboxConfig: { fixedTime: 12 } } })).body.error).toBe('world-configuration')
     expect((await sign(zoneParcels(zone, [0, 0]), { config: { name: 'other.dcl.eth' } })).body.error).toBe('wrong-world')
     expect((await sign(zoneParcels(zone, [0, 0]), { timestamp: Date.now() - 10 * 60_000 })).body.error).toBe('entity-timestamp')
+    expect((await sign(['01,0'])).body.error).toBe('bad-parcel')
     const large = await sign(zoneParcels(zone, [0, 0]), {}, 51 * MB)
     expect(large).toMatchObject({ status: 413, body: { error: 'scene-too-large' } })
   })
@@ -175,7 +191,7 @@ describe('name pool', () => {
   })
 
   it('takes down a scene larger than the guest said, and blocks the wallet', async () => {
-    const { call, entity, fake, pool } = await setup()
+    const { call, entity, fake, status } = await setup()
     const { zone } = (await call(GUEST, 'POST', '/pool/lease')).body.lease
     const parcels = zoneParcels(zone, [0, 0])
     const { text, entityId } = await entity(parcels)
@@ -184,7 +200,7 @@ describe('name pool', () => {
     expect((await call(GUEST, 'POST', '/pool/published', { entityId })).body.error).toBe('pool-blocked')
     expect(fake.undeployed).toEqual([parcels[0]])
     expect((await call(GUEST, 'POST', '/pool/sign', { entity: text, bytes: MB })).body.error).toBe('pool-blocked')
-    expect((await pool.status()).blocked).toEqual([expect.objectContaining({ wallet: GUEST })])
+    expect((await status()).blocked).toEqual([expect.objectContaining({ wallet: GUEST })])
   })
 
   it('keeps a lease to the wallets allowed, and new leases to a few per address', async () => {
@@ -240,6 +256,137 @@ describe('name pool', () => {
     expect((await again.status()).leases).toHaveLength(1)
     await again.sweep()
     expect((await again.status()).leases).toHaveLength(0)
+  })
+
+  it('takes down an oversized scene however late it is uploaded, and again when it is uploaded again after a restart', async () => {
+    const { call, sign, fake, sweep, advance, restart, status } = await setup()
+    const parcels = zoneParcels(await zoneOf(call, GUEST), [0, 0])
+    const { entityId } = await sign(GUEST, parcels)
+    advance(4 * 60_000)
+    await sweep()
+    fake.deploy(entityId, parcels, 40 * MB)
+    await sweep()
+    expect(fake.scenes.has(entityId)).toBe(false)
+    expect((await status()).blocked).toHaveLength(1)
+
+    await restart()
+    fake.deploy(entityId, parcels, 40 * MB)
+    await sweep()
+    expect(fake.scenes.has(entityId)).toBe(false)
+  })
+
+  it('lends a returned zone again only once no signature for it can be used, and removes what lands there meanwhile', async () => {
+    const { call, sign, fake, sweep, advance } = await setup()
+    const zone = await zoneOf(call, GUEST)
+    const parcels = zoneParcels(zone, [0, 0])
+    const { entityId } = await sign(GUEST, parcels)
+    expect((await call(GUEST, 'DELETE', '/pool/scene')).status).toBe(200)
+    expect(await zoneOf(call, OTHER)).not.toEqual(zone)
+    fake.deploy(entityId, parcels, MB)
+    await sweep()
+    expect(fake.scenes.has(entityId)).toBe(false)
+    advance(20 * 60_000)
+    await sweep()
+    expect(await zoneOf(call, GUEST)).toEqual(zone)
+  })
+
+  it('leaves nothing of a wallet it blocks: neither the earlier scene nor one signed before the block', async () => {
+    const { call, sign, fake, sweep } = await setup()
+    const zone = await zoneOf(call, GUEST)
+    const [first, large, last] = [zoneParcels(zone, [0, 0]), zoneParcels(zone, [1, 0]), zoneParcels(zone, [2, 0])]
+    const signed = [await sign(GUEST, first), await sign(GUEST, large), await sign(GUEST, last)]
+    fake.deploy(signed[0].entityId, first, MB)
+    await call(GUEST, 'POST', '/pool/published', { entityId: signed[0].entityId })
+    fake.deploy(signed[1].entityId, large, 40 * MB)
+    expect((await call(GUEST, 'POST', '/pool/published', { entityId: signed[1].entityId })).status).toBe(403)
+    fake.deploy(signed[2].entityId, last, MB)
+    await sweep()
+    expect([...fake.scenes.keys()]).toEqual(['owner-scene'])
+  })
+
+  it('keeps the newest scene when the sweep finds an earlier one still standing beside it', async () => {
+    const { call, sign, fake, sweep, advance } = await setup()
+    const zone = await zoneOf(call, GUEST)
+    const ids: string[] = []
+    for (const parcels of [zoneParcels(zone, [0, 0]), zoneParcels(zone, [5, 5])]) {
+      const { entityId } = await sign(GUEST, parcels)
+      fake.deploy(entityId, parcels, MB)
+      ids.push(entityId)
+      advance(1000)
+    }
+    await sweep()
+    expect([...fake.scenes.keys()]).toEqual(['owner-scene', ids[1]])
+  })
+
+  it('keeps an idle lease whose zone turns out to have a scene', async () => {
+    const { call, fake, sweep, advance } = await setup({ idleLeaseHours: 1 })
+    const parcels = zoneParcels(await zoneOf(call, GUEST), [0, 0])
+    fake.deploy('landed-unseen', parcels, MB)
+    advance(2 * 3_600_000)
+    await sweep()
+    expect(fake.scenes.has('landed-unseen')).toBe(true)
+    expect((await call(GUEST, 'GET', '/pool')).body.lease.scene).toMatchObject({ base: parcels[0], bytes: MB })
+  })
+
+  it('lends a clean zone however many before it have scenes left in them', async () => {
+    const { call, fake } = await setup()
+    for (let i = 0; i < 7; i++) fake.deploy(`left-${i}`, [`${-150 + i * 10},-150`], MB)
+    expect(await zoneOf(call, GUEST)).toMatchObject({ x: -80, y: -150 })
+  })
+
+  it('gives a zone back once when asked twice at the same time', async () => {
+    const { call } = await setup()
+    await zoneOf(call, GUEST)
+    const answers = await Promise.all([call(GUEST, 'DELETE', '/pool/scene'), call(GUEST, 'DELETE', '/pool/scene')])
+    expect(answers.map((answer) => answer.status)).toEqual([200, 409])
+  })
+
+  it('counts a wallet\'s unused signatures as one upload and one scene\'s space', async () => {
+    const { call, sign } = await setup({ pendingDeploys: 2 }, { allowed: 130 * MB })
+    const guest = await zoneOf(call, GUEST)
+    const other = await zoneOf(call, OTHER)
+    for (const x of [0, 1, 2]) expect((await sign(GUEST, zoneParcels(guest, [x, 0]), 50 * MB)).status).toBe(200)
+    expect((await sign(OTHER, zoneParcels(other, [0, 0]), 50 * MB)).status).toBe(200)
+  })
+
+  it('keeps a guest in the zone it was lent when the zone size changes', async () => {
+    const { call, sign, restart } = await setup()
+    const zone = await zoneOf(call, GUEST)
+    await zoneOf(call, OTHER)
+    await restart([NAME], { zoneSize: 20 })
+    expect((await sign(GUEST, zoneParcels(zone, [10, 0]))).body.error).toBe('outside-zone')
+    expect(await zoneOf(call, '0x4444444444444444444444444444444444444444')).toMatchObject({ x: -130, y: -150, size: 20 })
+  })
+
+  it('goes on with the leases a file from before signatures and zone sizes holds', async () => {
+    const { call, sign, fake, sweep, restart, dir } = await setup({ idleLeaseHours: 1 })
+    const scene = { entityId: 'live', parcels: ['-150,-150'], base: '-150,-150', title: 'live', bytes: MB, publishedAt: 0 }
+    const lease = (wallet: string, x: number, standing: unknown) => ({ wallet, name: NAME, zone: { x, y: -150 }, ip: null, leasedAt: 0, scene: standing })
+    await writeFile(path.join(dir, 'pool.json'), JSON.stringify({ leases: { [GUEST]: lease(GUEST, -150, scene), [OTHER]: lease(OTHER, -140, null) }, blocked: {} }))
+    fake.deploy('live', scene.parcels, MB)
+    await restart()
+    await sweep()
+    expect(fake.scenes.has('live')).toBe(true)
+    expect((await call(GUEST, 'GET', '/pool')).body.lease).toMatchObject({ zone: { x: -150, y: -150, size: 10 }, scene: { title: 'live' } })
+    expect((await call(OTHER, 'GET', '/pool')).body.lease).toBeNull()
+    expect((await sign(GUEST, scene.parcels)).status).toBe(200)
+  })
+
+  it('does not sign for a NAME taken out of the pool', async () => {
+    const { call, sign, restart } = await setup()
+    const zone = await zoneOf(call, GUEST)
+    await restart(['another.dcl.eth'])
+    expect((await sign(GUEST, zoneParcels(zone, [0, 0]))).body.error).toBe('pool-unavailable')
+  })
+
+  it('limits the zones one address holds at a time', async () => {
+    const { call, advance } = await setup({ leasesPerAddress: 2 })
+    await zoneOf(call, GUEST)
+    await zoneOf(call, OTHER)
+    advance(25 * 3_600_000)
+    const third = '0x4444444444444444444444444444444444444444'
+    expect((await call(third, 'POST', '/pool/lease')).body.error).toBe('pool-full')
+    expect((await call(third, 'POST', '/pool/lease', null, '10.0.0.2')).status).toBe(200)
   })
 })
 

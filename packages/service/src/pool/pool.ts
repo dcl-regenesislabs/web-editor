@@ -12,12 +12,13 @@
 // Every pool NAME's owner shares one storage allowance across all its NAMEs, and every
 // guest deploys as the same pool wallet, so most limits below are pool-wide.
 import { createLock } from '../store.ts'
-import { checkEntity } from './entity.ts'
+import { cached, createWindow } from './counters.ts'
+import { checkEntity, SIGNATURE_LIFE_MS } from './entity.ts'
 import type { PoolSigner } from './signer.ts'
 import { openState } from './state.ts'
-import type { GuestScene, Lease } from './state.ts'
+import type { GuestScene, Lease, Signature } from './state.ts'
 import type { StandingScene, WorldsClient } from './worlds.ts'
-import { createZoneGrid } from './zones.ts'
+import { contains, createZones, overlaps, parcelsOf, sameZone } from './zones.ts'
 import type { Zone } from './zones.ts'
 
 const MINUTE = 60_000
@@ -25,6 +26,7 @@ const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 // a guest's own upload may come out a little larger than it said (the entity file, rounding)
 const DECLARED_SLACK_BYTES = 1024 * 1024
+const ZONES_AT_ONCE = 4
 
 export interface PoolLimits {
   zoneSize: number
@@ -37,9 +39,11 @@ export interface PoolLimits {
   signsPerDay: number
   /** New leases one client address may take a day: wallets are free to make, addresses less so. */
   leasesPerAddressPerDay: number
+  /** Leases one client address may hold at a time. */
+  leasesPerAddress: number
   /** New leases the whole pool hands out an hour, so a farm of wallets cannot drain it at once. */
   leasesPerHour: number
-  /** Signed deployments not yet seen landed. Worlds holds at most 10 pending per deployer, and every guest is one deployer. */
+  /** Wallets with a signed deployment not yet seen landed. Worlds holds at most 10 pending per deployer, and every guest is one deployer. */
   pendingDeploys: number
   pendingSeconds: number
   /** A lease that never got a scene goes back after this long. */
@@ -54,6 +58,7 @@ export const DEFAULT_POOL_LIMITS: PoolLimits = {
   signsPerMinute: 4,
   signsPerDay: 60,
   leasesPerAddressPerDay: 3,
+  leasesPerAddress: 10,
   leasesPerHour: 60,
   pendingDeploys: 8,
   pendingSeconds: 120,
@@ -82,7 +87,7 @@ export interface PoolStatus {
 export interface PoolService {
   handle(request: PoolRequest): Promise<Response>
   status(): Promise<PoolStatus>
-  /** Settles signatures whose upload was never reported, and frees idle leases. */
+  /** Checks what landed for every signature that can still be used, and frees idle leases. */
   sweep(): Promise<void>
 }
 
@@ -107,18 +112,6 @@ export interface PoolOptions {
   log?: (message: string) => void
 }
 
-interface Pending {
-  entityId: string
-  wallet: string
-  name: string
-  owner: string
-  bytes: number
-  parcels: string[]
-  base: string
-  title: string
-  at: number
-}
-
 class Refused extends Error {
   status: number
   code: string
@@ -137,36 +130,6 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers }
   })
 
-/** A fixed window per key, in this process's memory. */
-function createWindow(windowMs: number) {
-  const windows = new Map<string, { start: number; count: number }>()
-  return {
-    /** The seconds until the window resets when `limit` is spent, else 0 (and the call is counted). */
-    take(key: string, now: number, limit: number): number {
-      if (windows.size > 10_000) for (const [other, w] of windows) if (now - w.start >= windowMs) windows.delete(other)
-      let window = windows.get(key)
-      if (window === undefined || now - window.start >= windowMs) {
-        window = { start: now, count: 0 }
-        windows.set(key, window)
-      }
-      if (window.count >= limit) return Math.max(1, Math.ceil((window.start + windowMs - now) / 1000))
-      window.count++
-      return 0
-    }
-  }
-}
-
-function cached<T>(ttlMs: number, now: () => number) {
-  const entries = new Map<string, { value: T; at: number }>()
-  return async (key: string, load: () => Promise<T>): Promise<T> => {
-    const hit = entries.get(key)
-    if (hit !== undefined && now() - hit.at < ttlMs) return hit.value
-    const value = await load()
-    entries.set(key, { value, at: now() })
-    return value
-  }
-}
-
 export async function createPoolService(options: PoolOptions): Promise<PoolService> {
   const limits: PoolLimits = { ...DEFAULT_POOL_LIMITS, ...options.limits }
   const now = options.now ?? Date.now
@@ -176,11 +139,10 @@ export async function createPoolService(options: PoolOptions): Promise<PoolServi
   const whitelisted = new Set((options.whitelisted ?? []).map((name) => name.toLowerCase()))
   // A whitelisted world is exempt from the owner's allowance, so the owner's free space is not a gate.
   const quotaExempt = (name: string) => whitelisted.has(name)
-  const grid = createZoneGrid(limits.zoneSize, limits.keepClear)
-  const file = await openState(options.stateDir)
+  const zones = createZones(limits.zoneSize, limits.keepClear)
+  const file = await openState(options.stateDir, limits.zoneSize)
   const { state } = file
   const lock = createLock()
-  const pending = new Map<string, Pending>()
   const signsPerMinute = createWindow(MINUTE)
   const signsPerDay = createWindow(DAY)
   const leasesPerAddress = createWindow(DAY)
@@ -190,6 +152,12 @@ export async function createPoolService(options: PoolOptions): Promise<PoolServi
   const spaces = cached<{ used: number; allowed: number }>(30_000, now)
 
   const blocked = (wallet: string) => options.blocked?.has(wallet) === true || state.blocked[wallet] !== undefined
+  // a zone's lease, its signatures and what stands in it change under this lock only
+  const inZone = <T>(name: string, zone: Zone, run: () => Promise<T>) => lock(`zone:${name}:${zone.x},${zone.y}`, run)
+  const signaturesIn = (name: string, zone: Zone) => Object.values(state.signatures).filter((sign) => sign.name === name && sameZone(sign.zone, zone))
+  const ours = (standing: StandingScene[], zone: Zone) =>
+    standing.filter((s) => s.deployer === signer.address && s.parcels.every((parcel) => contains(zone, parcel)))
+  const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
   const leasesOn = (name: string) => Object.values(state.leases).filter((lease) => lease.name === name)
   const ownerOf = async (name: string) => (await permissions(name, () => worlds.permissions(name))).owner
   const canDeploy = async (name: string) => {
@@ -201,10 +169,20 @@ export async function createPoolService(options: PoolOptions): Promise<PoolServi
     const own = (await worlds.firstScenes(name)).find((scene) => scene.deployer !== signer.address && scene.worldConfiguration !== null)
     return { ...(own?.worldConfiguration ?? {}), name }
   })
-  const freeSpace = async (owner: string) => {
+  // The largest upload each wallet may still be making: it keeps one scene, however many it signs.
+  const uploading = () => {
+    const at = now()
+    const largest = new Map<string, Signature>()
+    for (const sign of Object.values(state.signatures)) {
+      if (sign.landed || at - sign.at > limits.pendingSeconds * 1000) continue
+      if (sign.bytes >= (largest.get(sign.wallet)?.bytes ?? 0)) largest.set(sign.wallet, sign)
+    }
+    return largest
+  }
+  const freeSpace = async (owner: string, wallet?: string) => {
     const { used, allowed } = await spaces(owner, () => worlds.space(owner))
     let reserved = 0
-    for (const sign of pending.values()) if (sign.owner === owner) reserved += sign.bytes
+    for (const sign of uploading().values()) if (sign.owner === owner && sign.wallet !== wallet) reserved += sign.bytes
     return allowed - used - reserved
   }
 
@@ -212,7 +190,7 @@ export async function createPoolService(options: PoolOptions): Promise<PoolServi
   async function leaseView(lease: Lease) {
     return {
       world: lease.name,
-      zone: { ...lease.zone, size: grid.size },
+      zone: lease.zone,
       maxSceneBytes: limits.maxSceneBytes,
       worldConfiguration: await worldConfiguration(lease.name),
       scene: lease.scene === null ? null : scene(lease.scene)
@@ -230,26 +208,46 @@ export async function createPoolService(options: PoolOptions): Promise<PoolServi
     return lease
   }
 
-  // A zone nobody holds and nothing stands on: a pool scene left from an earlier lease, or
-  // the owner's own, would be replaced by the first publish there.
+  // empty on Worlds too: whatever stands there would be replaced by the first publish
   async function freeZone(name: string): Promise<Zone | null> {
-    const held = new Set(leasesOn(name).map((lease) => grid.anchor(lease.zone)))
-    let tried = 0
-    for (const zone of grid.zones) {
-      if (held.has(grid.anchor(zone))) continue
-      if (++tried > 5) return null
-      if ((await worlds.scenesOn(name, grid.parcels(zone))).length === 0) return zone
+    const taken = [...leasesOn(name), ...Object.values(state.signatures).filter((sign) => sign.name === name)].map(({ zone }) => zone)
+    const candidates = zones.filter((zone) => !taken.some((other) => overlaps(zone, other)))
+    for (let i = 0; i < candidates.length; i += ZONES_AT_ONCE) {
+      const some = candidates.slice(i, i + ZONES_AT_ONCE)
+      const standing = await Promise.all(some.map((zone) => worlds.scenesOn(name, parcelsOf(zone))))
+      const empty = standing.findIndex((scenes) => scenes.length === 0)
+      if (empty !== -1) return some[empty]
     }
     return null
   }
 
+  // Ends a lease without a scene, unless Worlds has one the pool never saw land.
+  const release = (lease: Lease) => inZone(lease.name, lease.zone, async () => {
+    if (state.leases[lease.wallet] !== lease || lease.scene !== null || signaturesIn(lease.name, lease.zone).length > 0) return
+    const standing = ours(await worlds.scenesOn(lease.name, parcelsOf(lease.zone)), lease.zone)
+    const theirs = blocked(lease.wallet) ? undefined : standing.find((s) => s.bytes <= limits.maxSceneBytes)
+    if (theirs !== undefined) {
+      lease.scene = { entityId: theirs.entityId, parcels: theirs.parcels, base: theirs.parcels[0], title: '', bytes: theirs.bytes, publishedAt: now() }
+    } else {
+      for (const s of standing) await worlds.undeploy(lease.name, s.parcels[0])
+      delete state.leases[lease.wallet]
+    }
+    await file.save()
+  })
+
   async function lease(wallet: string, ip: string | null) {
     mustBeAllowed(wallet)
     return lock('leases', async () => {
+      const current = state.leases[wallet]
+      if (current !== undefined && !names.includes(current.name)) await release(current)
       const held = state.leases[wallet]
       if (held !== undefined) return json(200, { lease: await leaseView(held) })
       const at = now()
       if (ip !== null) {
+        if (Object.values(state.leases).filter((lease) => lease.ip === ip).length >= limits.leasesPerAddress) {
+          log(`Pool lease refused: one address holds ${limits.leasesPerAddress} already`)
+          throw new Refused(503, 'pool-full')
+        }
         const wait = leasesPerAddress.take(ip, at, limits.leasesPerAddressPerDay)
         if (wait > 0) throw new Refused(429, 'rate-limited', { retryAfter: wait })
       }
@@ -276,7 +274,6 @@ export async function createPoolService(options: PoolOptions): Promise<PoolServi
 
   async function sign(wallet: string, body: Uint8Array) {
     mustBeAllowed(wallet)
-    const lease = mustHoldLease(wallet)
     let request: { entity?: unknown; bytes?: unknown }
     try {
       request = JSON.parse(new TextDecoder().decode(body)) as typeof request
@@ -288,65 +285,83 @@ export async function createPoolService(options: PoolOptions): Promise<PoolServi
     if (typeof declared !== 'number' || !Number.isSafeInteger(declared) || declared < 0) throw new Refused(400, 'invalid-size')
     if (declared > limits.maxSceneBytes) throw new Refused(413, 'scene-too-large', { limit: limits.maxSceneBytes })
 
+    const { name, zone } = mustHoldLease(wallet)
+    if (!names.includes(name)) throw new Refused(503, 'pool-unavailable')
     const at = now()
     for (const [window, limit] of [[signsPerMinute, limits.signsPerMinute], [signsPerDay, limits.signsPerDay]] as const) {
       const wait = window.take(wallet, at, limit)
       if (wait > 0) throw new Refused(429, 'rate-limited', { retryAfter: wait })
     }
-    const owner = await ownerOf(lease.name)
-    return lock(`owner:${owner}`, async () => {
-      for (const sign of pending.values()) if (at - sign.at > limits.pendingSeconds * 1000) pending.delete(sign.entityId)
-      if (pending.size >= limits.pendingDeploys) throw new Refused(429, 'pool-busy', { retryAfter: 30 })
+    const owner = await ownerOf(name)
+    return inZone(name, zone, () => lock(`owner:${owner}`, async () => {
+      mustBeAllowed(wallet)
+      const lease = mustHoldLease(wallet)
+      if (lease.name !== name || !sameZone(lease.zone, zone)) throw new Refused(409, 'no-lease')
 
       const checked = await checkEntity(new TextEncoder().encode(request.entity as string), {
-        world: lease.name, worldConfiguration: await worldConfiguration(lease.name)
+        world: name, worldConfiguration: await worldConfiguration(name)
       }, at)
       if ('error' in checked) throw new Refused(400, checked.error)
-      const zone = { ...lease.zone, size: grid.size }
-      if (!checked.parcels.every((parcel) => grid.contains(lease.zone, parcel))) throw new Refused(400, 'outside-zone', { zone })
+      if (!checked.parcels.every((parcel) => contains(zone, parcel))) throw new Refused(400, 'outside-zone', { zone })
 
-      const standing = await worlds.scenesOn(lease.name, checked.parcels)
+      const standing = await worlds.scenesOn(name, checked.parcels)
       // never sign over a scene that is not this guest's: Worlds would replace it without a word
-      const foreign = standing.filter((s) => s.deployer !== signer.address || !s.parcels.every((parcel) => grid.contains(lease.zone, parcel)))
-      if (foreign.length > 0) throw new Refused(409, 'parcels-taken')
+      if (ours(standing, zone).length < standing.length) throw new Refused(409, 'parcels-taken')
       // the scenes this one replaces give their space back
       const credited = standing.reduce((sum, s) => sum + s.bytes, 0)
-      if (!quotaExempt(lease.name) && declared > (await freeSpace(owner)) + credited) throw new Refused(507, 'pool-full')
+      if (!quotaExempt(name) && declared > (await freeSpace(owner, wallet)) + credited) throw new Refused(507, 'pool-full')
 
-      pending.set(checked.entityId, { ...checked, wallet, name: lease.name, owner, bytes: declared, at })
-      return json(200, { world: lease.name, entityId: checked.entityId, authChain: signer.signEntity(checked.entityId) })
-    })
+      const others = uploading()
+      others.delete(wallet)
+      if (others.size >= limits.pendingDeploys) throw new Refused(429, 'pool-busy', { retryAfter: 30 })
+      const { entityId, parcels, base, title, timestamp } = checked
+      state.signatures[entityId] = {
+        entityId, wallet, name, owner, zone, bytes: declared, parcels, base, title, at, expiresAt: timestamp + SIGNATURE_LIFE_MS, landed: false
+      }
+      await file.save()
+      return json(200, { world: name, entityId, authChain: signer.signEntity(entityId) })
+    }))
   }
 
-  // What landed for a signature: the scene is recorded, or, when it is larger than allowed
-  // or than the guest said, taken down and the wallet blocked.
-  async function settle(sign: Pending): Promise<'landed' | 'waiting' | 'missing' | 'refused'> {
-    const lease = state.leases[sign.wallet]
-    const landed: StandingScene | undefined = (await worlds.scenesOn(sign.name, [sign.base])).find((s) => s.entityId === sign.entityId)
-    if (landed === undefined) {
-      if (now() - sign.at <= limits.pendingSeconds * 1000) return 'waiting'
-      pending.delete(sign.entityId)
-      return 'missing'
-    }
-    pending.delete(sign.entityId)
-    spaces(sign.owner, () => worlds.space(sign.owner)).catch(() => {})
-    if (landed.bytes > limits.maxSceneBytes || landed.bytes > sign.bytes + DECLARED_SLACK_BYTES) {
-      await worlds.undeploy(sign.name, sign.base)
-      state.blocked[sign.wallet] = { reason: `declared ${sign.bytes} bytes, deployed ${landed.bytes}`, at: now() }
-      if (lease !== undefined) lease.scene = null
-      await file.save()
-      log(`Pool scene of ${sign.wallet} taken down: ${landed.bytes} bytes against ${sign.bytes} declared`)
-      return 'refused'
-    }
-    if (lease !== undefined && lease.name === sign.name) {
-      // a scene moved within the zone leaves the last one standing beside it: one scene per guest
-      for (const old of await worlds.scenesOn(sign.name, grid.parcels(lease.zone))) {
-        if (old.entityId !== sign.entityId && old.deployer === signer.address) await worlds.undeploy(sign.name, old.parcels[0])
+  // Leaves the holder's newest scene in the zone, or nothing without a holder that may publish. Needs the zone's lock.
+  async function settle(name: string, zone: Zone): Promise<void> {
+    const at = now()
+    const standing = ours(await worlds.scenesOn(name, parcelsOf(zone)), zone)
+    const signatures = signaturesIn(name, zone)
+    const holder = leasesOn(name).find((lease) => sameZone(lease.zone, zone))
+    const bytesOf = new Map(standing.map((s) => [s.entityId, s.bytes]))
+    let newest: Signature | undefined
+    let changed = false
+    for (const sign of signatures) {
+      const bytes = bytesOf.get(sign.entityId)
+      if (bytes === undefined) continue
+      changed ||= !sign.landed
+      sign.landed = true
+      const recorded = holder?.scene?.entityId === sign.entityId
+      if (!recorded && (bytes > limits.maxSceneBytes || bytes > sign.bytes + DECLARED_SLACK_BYTES)) {
+        state.blocked[sign.wallet] ??= { reason: `declared ${sign.bytes} bytes, deployed ${bytes}`, at }
+        if (holder !== undefined) holder.scene = null
+        changed = true
+        log(`Pool scene of ${sign.wallet} taken down: ${bytes} bytes against ${sign.bytes} declared`)
+      } else if (newest === undefined || sign.at >= newest.at) {
+        newest = sign
       }
-      lease.scene = { entityId: sign.entityId, parcels: sign.parcels, base: sign.base, title: sign.title, bytes: landed.bytes, publishedAt: now() }
-      await file.save()
     }
-    return 'landed'
+
+    const mayPublish = holder !== undefined && !blocked(holder.wallet)
+    if (mayPublish && newest !== undefined && holder.scene?.entityId !== newest.entityId) {
+      const { entityId, parcels, base, title } = newest
+      holder.scene = { entityId, parcels, base, title, bytes: bytesOf.get(entityId) ?? 0, publishedAt: at }
+      changed = true
+    }
+    if (changed) await file.save()
+
+    if (!mayPublish || newest !== undefined) {
+      for (const s of standing) if (s.entityId !== holder?.scene?.entityId) await worlds.undeploy(name, s.parcels[0])
+    }
+    const expired = signatures.filter((sign) => at > sign.expiresAt)
+    for (const sign of expired) delete state.signatures[sign.entityId]
+    if (expired.length > 0) await file.save()
   }
 
   async function published(wallet: string, body: Uint8Array) {
@@ -356,34 +371,35 @@ export async function createPoolService(options: PoolOptions): Promise<PoolServi
     } catch {
       throw new Refused(400, 'invalid-json')
     }
-    const sign = typeof entityId === 'string' ? pending.get(entityId) : undefined
-    if (sign === undefined || sign.wallet !== wallet) {
-      // already settled by the sweep
+    const recorded = () => {
       const current = state.leases[wallet]?.scene ?? null
-      if (current !== null && current.entityId === entityId) return json(200, { scene: scene(current) })
-      throw new Refused(404, 'not-signed')
+      return current !== null && current.entityId === entityId ? json(200, { scene: scene(current) }) : null
     }
-    const outcome = await settle(sign)
-    if (outcome === 'waiting') return json(202, { waiting: true })
-    if (outcome === 'missing') throw new Refused(404, 'not-deployed')
-    if (outcome === 'refused') throw new Refused(403, 'pool-blocked')
+    const known = recorded()
+    if (known !== null) return known
+    const sign = typeof entityId === 'string' ? state.signatures[entityId] : undefined
+    if (sign === undefined || sign.wallet !== wallet) throw new Refused(404, 'not-signed')
+    await inZone(sign.name, sign.zone, () => settle(sign.name, sign.zone))
+    if (sign.landed && blocked(wallet)) throw new Refused(403, 'pool-blocked')
+    if (!sign.landed) {
+      if (now() - sign.at <= limits.pendingSeconds * 1000) return json(202, { waiting: true })
+      throw new Refused(404, 'not-deployed')
+    }
     const lease = mustHoldLease(wallet)
-    return json(200, { scene: lease.scene === null ? null : scene(lease.scene) })
+    // landed, but a newer scene of theirs took its place
+    return recorded() ?? json(200, { scene: lease.scene === null ? null : scene(lease.scene) })
   }
 
   async function remove(wallet: string) {
-    const lease = mustHoldLease(wallet)
-    return lock('leases', async () => {
-      const standing = await worlds.scenesOn(lease.name, grid.parcels(lease.zone))
-      let removed = 0
-      for (const s of standing) {
-        if (s.deployer !== signer.address || !s.parcels.every((parcel) => grid.contains(lease.zone, parcel))) continue
-        await worlds.undeploy(lease.name, s.parcels[0])
-        removed++
-      }
+    const { name, zone } = mustHoldLease(wallet)
+    return inZone(name, zone, async () => {
+      const lease = mustHoldLease(wallet)
+      if (lease.name !== name || !sameZone(lease.zone, zone)) throw new Refused(409, 'no-lease')
+      const standing = ours(await worlds.scenesOn(name, parcelsOf(zone)), zone)
+      for (const s of standing) await worlds.undeploy(name, s.parcels[0])
       delete state.leases[wallet]
       await file.save()
-      return json(200, { removed })
+      return json(200, { removed: standing.length })
     })
   }
 
@@ -394,7 +410,7 @@ export async function createPoolService(options: PoolOptions): Promise<PoolServi
       return json(200, {
         available: !blocked(wallet) && (options.wallets === null || options.wallets.has(wallet)),
         worldsContent: options.worldsContent,
-        zoneSize: grid.size,
+        zoneSize: lease?.zone.size ?? limits.zoneSize,
         maxSceneBytes: limits.maxSceneBytes,
         lease: lease === undefined ? null : await leaseView(lease)
       })
@@ -415,12 +431,11 @@ export async function createPoolService(options: PoolOptions): Promise<PoolServi
           const retryAfter = error.detail.retryAfter
           return json(error.status, { error: error.code, ...error.detail }, typeof retryAfter === 'number' ? { 'retry-after': String(retryAfter) } : {})
         }
-        log(`Pool request failed: ${error instanceof Error ? error.message : String(error)}`)
+        log(`Pool request failed: ${message(error)}`)
         return json(502, { error: 'worlds-unavailable' })
       }
     },
     async status() {
-      const at = now()
       return {
         signer: signer.address,
         worldsContent: options.worldsContent,
@@ -442,27 +457,21 @@ export async function createPoolService(options: PoolOptions): Promise<PoolServi
           wallet: lease.wallet, name: lease.name, zone: lease.zone, leasedAt: new Date(lease.leasedAt).toISOString(),
           scene: lease.scene === null ? null : scene(lease.scene)
         })),
-        pending: [...pending.values()].filter((sign) => at - sign.at <= limits.pendingSeconds * 1000).length,
+        pending: uploading().size,
         blocked: Object.entries(state.blocked).map(([wallet, block]) => ({ wallet, reason: block.reason, at: new Date(block.at).toISOString() }))
       }
     },
     async sweep() {
-      for (const sign of [...pending.values()]) {
-        await lock(`owner:${sign.owner}`, () => settle(sign)).catch((error: unknown) =>
-          log(`Pool could not check ${sign.entityId}: ${error instanceof Error ? error.message : String(error)}`))
+      const signed = new Map(Object.values(state.signatures).map((sign) => [`${sign.name}:${sign.zone.x},${sign.zone.y}`, sign]))
+      for (const { name, zone } of signed.values()) {
+        await inZone(name, zone, () => settle(name, zone)).catch((error: unknown) =>
+          log(`Pool could not check ${name} ${zone.x},${zone.y}: ${message(error)}`))
       }
       const at = now()
-      const waiting = new Set([...pending.values()].map((sign) => sign.wallet))
-      await lock('leases', async () => {
-        let freed = 0
-        for (const lease of Object.values(state.leases)) {
-          if (lease.scene !== null || waiting.has(lease.wallet) || at - lease.leasedAt < limits.idleLeaseHours * HOUR) continue
-          delete state.leases[lease.wallet]
-          freed++
-        }
-        if (freed > 0) await file.save()
-      })
+      for (const lease of Object.values(state.leases)) {
+        if (lease.scene !== null || at - lease.leasedAt < limits.idleLeaseHours * HOUR) continue
+        await release(lease).catch((error: unknown) => log(`Pool could not free ${lease.name} ${lease.zone.x},${lease.zone.y}: ${message(error)}`))
+      }
     }
   }
 }
-
