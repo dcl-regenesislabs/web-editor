@@ -164,10 +164,12 @@ export function createTunnelComponent(
     const size = cost(path, answer)
     if (size > limits.cacheBytes / 4 || tunnel.cache.has(path)) return
     // oldest first, this tunnel's own entries: one creator's scene cannot evict another's
+    let own = [...tunnel.cache].reduce((sum, [key, entry]) => sum + cost(key, entry), 0)
     for (const [key, entry] of tunnel.cache) {
-      if (cached + size <= limits.cacheBytes) break
+      if (cached + size <= limits.cacheBytes && own + size <= limits.cacheBytes / 2) break
       tunnel.cache.delete(key)
       forget(key, entry)
+      own -= cost(key, entry)
     }
     if (cached + size > limits.cacheBytes) return
     tunnel.cache.set(path, answer)
@@ -370,7 +372,10 @@ export function createTunnelComponent(
     ticket(wallet, origin, client) {
       if (stopped) return { status: 503, body: { error: 'tunnel-unavailable' } }
       if (!options.allowedOrigins.includes(origin)) return { status: 403, body: { error: 'origin-not-allowed' } }
-      if (liveTickets() >= MAX_TICKETS || full(wallet, client)) return { status: 429, body: { error: 'too-many-tunnels' } }
+      const waiting = liveTickets()
+      const unused = (own: (ticket: { wallet: string; client?: string }) => boolean) => [...tickets.values()].filter(own).length
+      if (waiting >= MAX_TICKETS || full(wallet, client) || unused((ticket) => ticket.wallet === wallet) >= 4 ||
+        (client !== undefined && unused((ticket) => ticket.client === client) >= 8)) return { status: 429, body: { error: 'too-many-tunnels' } }
       const token = randomUUID()
       tickets.set(token, { wallet, origin, client, expires: Date.now() + TICKET_MS })
       return { status: 200, body: { token } }
