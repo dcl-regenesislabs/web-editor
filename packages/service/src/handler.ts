@@ -48,8 +48,8 @@ const refuse = (status: number, error: string, detail: Record<string, unknown> =
   new Refusal(fail(status, error, detail))
 
 /** Exactly `size` bytes of body; null for any other length, 'timeout' past `deadlineMs`. */
-async function readExactly(request: Request, size: number, deadlineMs: number): Promise<Uint8Array | null | 'timeout'> {
-  const bytes = await readUpTo(request, size, deadlineMs)
+async function readExactly(request: Request, size: number, deadlineMs: number, pace: Parameters<typeof readUpTo>[3]): Promise<Uint8Array | null | 'timeout'> {
+  const bytes = await readUpTo(request, size, deadlineMs, pace)
   if (bytes === null || bytes === 'timeout') return bytes
   return bytes.length === size ? bytes : null
 }
@@ -195,6 +195,10 @@ async function getManifest(run: Runtime, wallet: string, id: string): Promise<Re
   return deletedAt == null ? json(200, manifest) : fail(404, 'deleted', { deletedAt })
 }
 
+// A wallet waits for its own turn first, so it holds one place in the queue everyone shares.
+const mutate = <T>(run: Runtime, wallet: string, work: () => Promise<T>): Promise<T> =>
+  run.lock(`wallet:${wallet}`, () => run.lock(STORAGE_LOCK, work))
+
 async function requestUploads(run: Runtime, env: Env, wallet: string, request: Request): Promise<Response> {
   const { files } = await readJson(request)
   if (!Array.isArray(files)) return fail(400, 'invalid-files')
@@ -205,6 +209,8 @@ async function requestUploads(run: Runtime, env: Env, wallet: string, request: R
     wanted.set(hash, size)
   }
   const owned = await ownedBlobs(run.store, wallet)
+  // the last of the space is for creators who already keep something here
+  if (owned.size === 0 && run.store.nearlyFull?.() === true) return retry(503, 'storage-full', 300)
   const needed = [...wanted].filter(([hash]) => !owned.has(hash))
   const used = total(owned.values()) + await manifestBytes(run.store, wallet)
   const adding = total(needed.map(([, size]) => size))
@@ -224,7 +230,7 @@ async function requestUploads(run: Runtime, env: Env, wallet: string, request: R
   return json(200, { uploads, expiresAt: expires })
 }
 
-async function putBlob(run: Runtime, env: Env, request: Request, hash: string): Promise<Response> {
+async function putBlob(run: Runtime, env: Env, request: Request, hash: string, client: string | undefined): Promise<Response> {
   if (!HASH.test(hash)) return fail(400, 'invalid-hash')
   const ticket = await readTicket(env.ticketSecret, hash, new URL(request.url).searchParams.get('ticket') ?? '', run.now)
   if (ticket == null) return fail(403, 'invalid-ticket')
@@ -235,12 +241,12 @@ async function putBlob(run: Runtime, env: Env, request: Request, hash: string): 
   const declared = request.headers.get('content-length')
   if (declared != null && Number(declared) !== ticket.size) return fail(422, 'size-mismatch', { expected: ticket.size })
 
-  const release = run.uploads.acquire(ticket.wallet, ticket.size, run.limits)
+  const release = run.uploads.acquire(ticket.wallet, ticket.size, run.limits, client)
   if (release === 'wallet') return retry(429, 'too-many-uploads', 1)
   if (release === 'service') return retry(503, 'busy', 5)
   try {
     // spent before the body is read, so one ticket cannot carry parallel uploads
-    const spent = await run.lock(STORAGE_LOCK, async () => {
+    const spent = await mutate(run, ticket.wallet, async () => {
       const key = keys.ticket(ticket.expires, ticket.wallet, ticket.id)
       if (await run.store.head(key) !== null) return null
       let spentKeys = await run.store.list(keys.tickets)
@@ -257,7 +263,8 @@ async function putBlob(run: Runtime, env: Env, request: Request, hash: string): 
     if (spent == null) return fail(403, 'ticket-used')
     // a trickled body would otherwise hold its share of the upload budget until the socket dies
     const deadline = run.limits.uploadTimeoutSeconds * 1000 + (ticket.size / run.limits.uploadMinBytesPerSecond) * 1000
-    const bytes = await readExactly(request, ticket.size, deadline)
+    const bytes = await readExactly(request, ticket.size, deadline,
+      { graceMs: run.limits.uploadTimeoutSeconds * 1000, bytesPerSecond: run.limits.uploadMinBytesPerSecond })
     if (bytes === 'timeout') return fail(408, 'upload-timeout')
     if (bytes == null) return fail(422, 'size-mismatch', { expected: ticket.size })
     if (!(await matchesHash(bytes, hash))) return fail(422, 'hash-mismatch')
@@ -268,10 +275,10 @@ async function putBlob(run: Runtime, env: Env, request: Request, hash: string): 
 }
 
 function storeBlob(run: Runtime, wallet: string, hash: string, size: number, bytes: Uint8Array): Promise<Response> {
-  return run.lock(STORAGE_LOCK, async () => {
+  return mutate(run, wallet, async () => {
     const owned = await ownedBlobs(run.store, wallet)
     if (!owned.has(hash)) {
-      const used = total(owned.values())
+      const used = total(owned.values()) + await manifestBytes(run.store, wallet)
       if (used + size > run.limits.maxWalletBytes) {
         return fail(413, 'quota-exceeded', { used, needed: size, limit: run.limits.maxWalletBytes })
       }
@@ -323,7 +330,7 @@ async function pruneHistory(run: Runtime, wallet: string, id: string, version: n
 
 async function putManifest(run: Runtime, wallet: string, id: string, request: Request): Promise<Response> {
   const body = checkManifestBody(await readJson(request), run.limits)
-  return run.lock(STORAGE_LOCK, async () => {
+  return mutate(run, wallet, async () => {
     const current = await loadManifest(run.store, wallet, id)
     const stale = (latest: Manifest) => ({ version: latest.version, updatedAt: latest.updatedAt })
     if (current?.manifest.deletedAt != null) {
@@ -417,7 +424,7 @@ async function getShare(run: Runtime, wallet: string, id: string): Promise<Respo
 
 // The flag that lets another account copy the project. Turning it on again answers the token it has.
 function putShare(run: Runtime, wallet: string, id: string): Promise<Response> {
-  return run.lock(STORAGE_LOCK, async () => {
+  return mutate(run, wallet, async () => {
     const current = await loadManifest(run.store, wallet, id)
     if (current == null) return fail(404, 'not-found')
     if (current.manifest.deletedAt != null) return fail(409, 'deleted', { deletedAt: current.manifest.deletedAt })
@@ -439,7 +446,7 @@ function putShare(run: Runtime, wallet: string, id: string): Promise<Response> {
 
 // Revokes the link for good: sharing again makes a new token.
 function deleteShare(run: Runtime, wallet: string, id: string): Promise<Response> {
-  return run.lock(STORAGE_LOCK, async () => {
+  return mutate(run, wallet, async () => {
     const share = await readShare(run.store, keys.share(wallet, id))
     if (share != null) {
       await run.store.delete(keys.share(wallet, id))
@@ -469,7 +476,7 @@ async function getShared(run: Runtime, token: string, hash: string | undefined):
 }
 
 function setDeleted(run: Runtime, wallet: string, id: string, deleted: boolean): Promise<Response> {
-  return run.lock(STORAGE_LOCK, async () => {
+  return mutate(run, wallet, async () => {
     const current = await loadManifest(run.store, wallet, id)
     if (current == null) return fail(404, 'not-found')
     const { deletedAt, ...rest } = current.manifest
@@ -501,7 +508,7 @@ async function listPrefabs(run: Runtime, wallet: string): Promise<Response> {
 
 async function putPrefab(run: Runtime, wallet: string, name: string, request: Request): Promise<Response> {
   const files = checkFiles((await readJson(request)).files, run.limits)
-  return run.lock(STORAGE_LOCK, async () => {
+  return mutate(run, wallet, async () => {
     const key = keys.prefab(wallet, name)
     if ((await run.store.head(key)) != null) return fail(409, 'exists')
     if ((await run.store.list(keys.prefabs(wallet))).length >= run.limits.maxPrefabs) {
@@ -529,7 +536,7 @@ async function getPrefabFile(run: Runtime, wallet: string, name: string, hash: s
 
 // For good: the files go with the next purge once nothing else names them.
 function deletePrefab(run: Runtime, wallet: string, name: string): Promise<Response> {
-  return run.lock(STORAGE_LOCK, async () => {
+  return mutate(run, wallet, async () => {
     const key = keys.prefab(wallet, name)
     if ((await run.store.head(key)) == null) return fail(404, 'not-found')
     await run.store.delete(key)
@@ -564,7 +571,7 @@ async function route(request: Request, env: Env, client: string | undefined): Pr
   if (method === 'OPTIONS') return preflight(request)
   if (path === '/health') return json(200, { ok: true, ...(env.version === undefined ? {} : { version: env.version }) })
   const blob = /^\/blobs\/([^/]+)$/.exec(path)
-  if (blob != null) return method === 'PUT' ? putBlob(run, env, request, blob[1]) : fail(405, 'method-not-allowed')
+  if (blob != null) return method === 'PUT' ? putBlob(run, env, request, blob[1], client) : fail(405, 'method-not-allowed')
   if (path.startsWith('/assistant/')) {
     const auth = await signedBy(request, env, run)
     if ('error' in auth) return fail(auth.status, auth.error)
