@@ -23,6 +23,14 @@ export function directChildren(id: string): string[] {
   )
 }
 
+// Everything under `id`, parents before children; each entity once, whatever cycle its parents make.
+export function descendants(id: string): string[] {
+  const found = new Set([id])
+  for (const cur of found) for (const child of directChildren(cur)) found.add(child)
+  found.delete(id)
+  return [...found]
+}
+
 // Express `child` (currently local to `parent`) in `parent`'s parent frame, so
 // it keeps its world placement when `parent` is removed: parent ∘ child.
 export function composeIntoGrandparent(
@@ -56,13 +64,5 @@ export function childCount(id: string): number {
 
 // Everything under it, at any depth — what the Delete key takes.
 export function descendantCount(id: string): number {
-  let n = 0
-  const stack = [id]
-  while (stack.length > 0) {
-    for (const child of directChildren(stack.pop() as string)) {
-      n++
-      stack.push(child)
-    }
-  }
-  return n
+  return descendants(id).length
 }
