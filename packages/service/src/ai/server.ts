@@ -203,8 +203,12 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
       if (binary) { socket.close(1003, 'Text messages required'); return }
       let message: unknown
       try { message = JSON.parse(raw.toString()) } catch { socket.close(1008, 'Invalid message'); return }
-      if (connection !== null) connection.receive(message)
-      else socket.close(1008, 'Wait for session readiness')
+      if (connection === null) { socket.close(1008, 'Wait for session readiness'); return }
+      // an exception that left this listener would stop the process, for every creator
+      try { connection.receive(message) } catch (error) {
+        logger.error('Assistant message failed', { error: error instanceof Error ? error.message : String(error) })
+        socket.close(1011, 'Message failed')
+      }
     })
     void factory.providers().then((providers) => {
       if (socket.readyState !== WebSocket.OPEN) return

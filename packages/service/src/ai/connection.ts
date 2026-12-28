@@ -192,7 +192,7 @@ interface ActiveTurn {
 const MAX_STEPS_LOGGED = 2000
 
 export function parsePrompt(value: unknown): AiSendParams | null {
-  if (!object(value) || !['claude', 'codex'].includes(String(value.provider))) return null
+  if (!object(value) || (value.provider !== 'claude' && value.provider !== 'codex')) return null
   if (typeof value.text !== 'string' || !value.text.trim()) return null
   if (value.context !== undefined && typeof value.context !== 'string') return null
   if (value.model !== undefined && (typeof value.model !== 'string' || value.model.length > 120)) return null
