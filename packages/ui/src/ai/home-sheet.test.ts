@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { around, castOf, castProblems, plainMiddle } from './home-sheet'
+import { around, castOf, castProblems, plainMiddle, wordProblems } from './home-sheet'
 
 const hero = { x: 40, y: 20, w: 600, h: 980 }, friend = { x: 860, y: 40, w: 520, h: 560 }, button = { x: 760, y: 740, w: 740, h: 200 }
 
@@ -24,6 +24,15 @@ describe('the home screen\'s characters and button', () => {
     paint(8, 5, 92, 25, [70, 45, 30])
     paint(40, 25, 60, 40, [200, 20, 20])
     expect(plainMiddle({ data, width, height })).toBe(15)
+  })
+
+  it('refuses a button the word does not read on from end to end', () => {
+    const width = 100, height = 30
+    const face = (colorAt: (x: number) => number[]) => ({ width, height, data: new Uint8ClampedArray(Array.from({ length: width * height }, (_, i) => colorAt(i % width)).flat()) })
+    const dark = [70, 20, 30, 255], pale = [250, 240, 200, 255], none = [0, 0, 0, 0]
+    expect(wordProblems(face(() => dark), '#FFFFFF')).toEqual([])
+    expect(wordProblems(face((x) => x > 38 && x < 62 ? dark : pale), '#FFFFFF').join(' ')).toContain('do not read across')
+    expect(wordProblems(face((x) => x > 33 && x < 67 ? dark : none), '#FFFFFF').join(' ')).toContain('wider')
   })
 
   it('takes a logo of several parts as one', () => {

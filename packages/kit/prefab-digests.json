@@ -65,7 +65,7 @@
   },
   "home-screen": {
     "version": "1.0.0",
-    "digest": "45aedc5ce05a6ae8213d1bd2620c12a2f307ddef33d3c0c8a5025214e6c60561"
+    "digest": "e23e9c9354571c41826d214638acab6922a26a1d1ff97df31394533a74425eb6"
   },
   "inventory": {
     "version": "1.0.4",
@@ -129,7 +129,7 @@
   },
   "living-hud": {
     "version": "1.0.0",
-    "digest": "b39fa6aac212a62c16509e319ae700c850c944c22cce4593d5d4a680c15e893c"
+    "digest": "a227f7b1e3e9f40b0110a1fef717791877fe5d643a64d6de2a0179e959dcb934"
   },
   "loveseat": {
     "version": "1.2.0",

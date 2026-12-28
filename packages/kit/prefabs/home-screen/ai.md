@@ -28,7 +28,8 @@ The game shows it from its own client script. Import from `scripts/home` in the 
 - In a multiplayer game it is each player's own: `onPlay` is where that player asks the server to join. A round in progress goes on without them.
 - It covers every HUD, so nothing has to be hidden; a window opened with `addHudItem('modal')` shows over it.
 - Keep `play` to one or two short words and `line` under 60 characters, in the creator's language.
-- In a playtest, press the element `home-play` first, then wait 2 seconds.
+- In a playtest the game starts only after a press on the button: `click` at x 0.5, y 0.78, then `wait` 2 seconds.
+- It needs this prefab placed: without it `showHomeScreen` logs an error and runs `onPlay` after 2 seconds.
 - Do not copy or edit its scripts to change the look: call the tool again with `revise`.
 
 ## Example

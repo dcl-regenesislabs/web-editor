@@ -9,11 +9,14 @@ const TRIES = 2
  *  and why there is no result when a sheet never passed. */
 export async function drawSheets<Sheet extends string>(sheets: readonly Sheet[], promptOf: (sheet: Sheet, problems: string[]) => string,
   check: (sheet: Sheet, picture: PictureData) => Promise<string[]>, images: Pick<WalletImages, 'refusal' | 'generate'>, signal?: AbortSignal): Promise<{ drawings: number; failed?: string }> {
+  // they are drawn at the same time, so the day has to have room for all of them before the first
+  const short = await images.refusal(sheets.length)
+  if (short !== null) return { drawings: 0, failed: `${short} ${TELL}` }
   let drawings = 0
   const draw = async (sheet: Sheet): Promise<string | undefined> => {
     let problems: string[] = []
     for (let attempt = 1; attempt <= TRIES; attempt++) {
-      const refused = await images.refusal()
+      const refused = attempt > 1 ? await images.refusal() : null
       if (refused !== null) return `${refused} ${TELL}`
       let picture: PictureData
       drawings++

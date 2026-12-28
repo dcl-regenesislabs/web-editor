@@ -45,14 +45,16 @@ export function castProblems({ hero, friend, button }: Record<'hero' | 'friend' 
   return problems
 }
 
+// the word's place on the button, as the prefab draws it (buttonPlace and words in home.tsx)
+const WORD = { from: 0.17, to: 0.83 }
 const PLAIN = 110
 const PLAIN_LINE = 0.7
 
 /** The height of the middle of the button's plain face: a seal under it or a crest over it is not where the word goes. */
 export function plainMiddle({ data, width, height }: Pixels): number {
-  const near = Math.round(width * 0.32), far = Math.round(width * 0.68)
+  const near = Math.round(width * WORD.from), far = Math.round(width * WORD.to)
   const channels: [number[], number[], number[]] = [[], [], []]
-  for (let y = Math.round(height * 0.35); y < height * 0.65; y += 2) for (let x = near; x < far; x += 3) {
+  for (let y = Math.round(height * 0.35); y < height * 0.65; y += 2) for (let x = Math.round(width * 0.32); x < width * 0.68; x += 3) {
     const at = (y * width + x) * 4
     if (data[at + 3] > 200) channels.forEach((channel, i) => channel.push(data[at + i]))
   }
@@ -73,6 +75,26 @@ export function plainMiddle({ data, width, height }: Pixels): number {
   }
   // a busy face has no plain run to go by
   return foot - top < height * 0.3 ? height / 2 : (top + foot) / 2
+}
+
+/** What is wrong with the button's face where the word goes: its left, its middle and its right. */
+export function wordProblems({ data, width, height }: Pixels, text: string): string[] {
+  const third = (WORD.to - WORD.from) / 3, problems = new Set<string>()
+  for (let part = 0; part < 3; part++) {
+    const sum = [0, 0, 0]
+    let count = 0, seen = 0
+    for (let y = Math.round(height * 0.35); y < height * 0.65; y++) for (let x = Math.round(width * (WORD.from + third * part)); x < width * (WORD.from + third * (part + 1)); x++) {
+      const at = (y * width + x) * 4
+      count++
+      if (data[at + 3] <= 200) continue
+      seen++
+      for (let channel = 0; channel < 3; channel++) sum[channel] += data[at + channel]
+    }
+    if (seen < count * 0.6) { problems.add('The button must be wider, about four times as wide as it is tall, with its flat face across most of it.'); continue }
+    const [r, g, b] = sum.map((total) => total / seen / 255)
+    if (contrastOf(hexColor(text), { r, g, b, a: 1 }) < MIN_WORD_CONTRAST) problems.add(`Words in ${text} do not read across the button's face: give it one even colour from side to side, unlike the words.`)
+  }
+  return [...problems]
 }
 
 function cutOut(sheet: Pixels, things: Thing[], piece: HomePiece): Cut {
@@ -114,12 +136,15 @@ function cutSheet(name: HomeSheet, sheet: ImageBitmap, text: string): { cuts: Cu
   if (cast === null) return { cuts: {}, problems: [`Only ${found.length} separate things were drawn, not 3: draw both characters and the button, with a wide gap of flat magenta between them.`] }
   const cuts: Cuts = { hero: cutOut(whole, [cast.hero], 'hero'), friend: cutOut(whole, [cast.friend], 'friend'), button: cutOut(whole, [cast.button], 'button') }
   const problems = castProblems(cast)
-  if (cuts.button !== undefined && contrastOf(hexColor(text), hexColor(middleOf(cuts.button.pixels))) < MIN_WORD_CONTRAST) problems.push(`Words in ${text} do not read on the button's middle: change the colour of the button.`)
+  if (cuts.button !== undefined) problems.push(...wordProblems(cuts.button.pixels, text))
   return { cuts, problems }
 }
 
 /** The pieces of the sheets that passed, of the drawing being made now. */
 let passed: { drawing: string; cuts: Cuts } = { drawing: '', cuts: {} }
+// a drawing given up on is never saved, and nothing says so: its pictures are let go this long after its last check
+const KEPT_MS = 10 * 60_000
+let letGo: ReturnType<typeof setTimeout> | undefined
 
 function askedFor(request: Record<string, unknown>): { drawing: string; text: string } {
   if (!isDrawing(request.drawing)) throw new Error('A Home Screen needs the id of its drawing.')
@@ -138,6 +163,8 @@ export async function checkHomeSheet(request: Record<string, unknown>): Promise<
     const { cuts, problems } = cutSheet(name, sheet, text)
     if (passed.drawing !== drawing) passed = { drawing, cuts: {} }
     if (problems.length === 0) Object.assign(passed.cuts, cuts)
+    clearTimeout(letGo)
+    letGo = setTimeout(() => { passed = { drawing: '', cuts: {} } }, KEPT_MS)
     return { problems }
   } finally { sheet.close() }
 }

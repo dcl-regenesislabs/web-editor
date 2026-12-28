@@ -4,7 +4,7 @@ import { state } from '@scene/state'
 import { entityName } from '@scene/custom-components'
 import { object } from '@dcl-editor/contract'
 import { cmd } from '../engine/cmd'
-import { autoHideSceneUi, resetSceneUi } from '../engine/scene-ui'
+import { autoHideSceneUi, cancelAutoHideSceneUi, resetSceneUi } from '../engine/scene-ui'
 import { previewServerLogReader } from '../engine/hosted'
 import { pauseScene, reloadSnapshot, resetGameView, syncFrozenState } from '@scene/inspector'
 import { errorLines, isServerError } from '../features/editor/log-roles'
@@ -141,6 +141,7 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record
   if (hash !== undefined && sceneNeedsReload() && !state.frozen) {
     reason = 'The scene is playing, so the new build was not loaded. Retry the build once.'
   } else if (hash !== undefined && sceneNeedsReload()) {
+    cancelAutoHideSceneUi()
     try {
       await cmd.reload(hash)
       noteSceneUpToDate()

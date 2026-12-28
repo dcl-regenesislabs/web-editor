@@ -33,6 +33,8 @@ interface Color { r: number; g: number; b: number; a: number }
 const BLACK = 0.85
 const GONE = 1.35
 const DROP = 0.42
+// the game's script may run before the prefab's; past this there is no Home Screen in the scene to draw one
+const UNPLACED = 2
 
 interface State {
   prefab: string
@@ -43,11 +45,12 @@ interface State {
   started: boolean
   release: (() => void) | null
   mounted: boolean
+  ticking: boolean
 }
 const KEY = '__dclHomeScreen_v1'
 const store = globalThis as unknown as Record<string, State | undefined>
 const s: State = store[KEY] ??= {
-  prefab: '', art: { drawing: '', text: '#FFFFFF', rim: '#000000', spark: '#FFFFFF', drift: 'up' }, view: null, at: 0, pressedAt: null, started: false, release: null, mounted: false
+  prefab: '', art: { drawing: '', text: '#FFFFFF', rim: '#000000', spark: '#FFFFFF', drift: 'up' }, view: null, at: 0, pressedAt: null, started: false, release: null, mounted: false, ticking: false
 }
 
 const now = (): number => Date.now() / 1000
@@ -179,8 +182,28 @@ function close(): void {
   s.release = null
 }
 
+/** Only a screen that is drawn holds the player: nothing else would let go. */
+function hold(): void {
+  if (s.mounted && s.view !== null && !s.started) s.release ??= lockTravel({ disableJump: true })
+}
+
+function startTicking(): void {
+  if (s.ticking) return
+  s.ticking = true
+  engine.addSystem(tick)
+}
+
 function tick(): void {
-  if (s.view === null || s.pressedAt === null) return
+  if (s.view === null) return
+  if (!s.mounted) {
+    if (now() - s.at < UNPLACED) return
+    const { onPlay } = s.view
+    close()
+    console.error('showHomeScreen: there is no Home Screen prefab in the scene, so the game starts without it. Place one.')
+    onPlay()
+    return
+  }
+  if (s.pressedAt === null) return
   const since = now() - s.pressedAt
   if (!s.started && since >= BLACK) {
     s.started = true
@@ -192,13 +215,14 @@ function tick(): void {
   if (s.started && since >= GONE) close()
 }
 
-/** Covers the game with its home screen; the player stands still until the button is pressed. */
+/** Covers the game with its home screen; the player stands still until the button is pressed. With no Home Screen in the scene the game just starts. */
 export function showHomeScreen(view: HomeScreenView): void {
   if (s.view === null || s.pressedAt !== null) s.at = now()
   s.view = view
   s.pressedAt = null
   s.started = false
-  s.release ??= lockTravel({ disableJump: true })
+  hold()
+  startTicking()
 }
 
 /** Takes the screen away at once, without starting the game. */
@@ -213,8 +237,10 @@ export function mountHomeScreen(prefab: string, art: HomeArt): void {
   s.art = art
   if (s.mounted) return
   s.mounted = true
+  if (s.view !== null) s.at = now()
+  hold()
   // over every HUD and under the shared layout's windows (10), where the button is
   ReactEcsRenderer.addUiRenderer(engine.addEntity(), HomeBackdrop, { virtualWidth: 1920, virtualHeight: 1080, screenInset: 'none', zIndex: 9 })
   addHudItem('modal', () => <HomeButton />, { open: () => s.view !== null, centred: true })
-  engine.addSystem(tick)
+  startTicking()
 }

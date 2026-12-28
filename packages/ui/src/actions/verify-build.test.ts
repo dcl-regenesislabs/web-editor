@@ -3,8 +3,9 @@ import type { PrefabSnapshot } from '../prefabs/format'
 import type { SceneCheckContext } from '../features/editor/scene-checks'
 import { context, entityScripts, scriptRow, transform } from '../features/editor/scene-check-fixtures'
 
-const { state, cmd, pauseScene, reloadSnapshot, autoHideSceneUi, resetSceneUi } = vi.hoisted(() => ({
+const { state, cmd, pauseScene, reloadSnapshot, autoHideSceneUi, cancelAutoHideSceneUi, resetSceneUi } = vi.hoisted(() => ({
   autoHideSceneUi: vi.fn(),
+  cancelAutoHideSceneUi: vi.fn(),
   resetSceneUi: vi.fn(),
   state: { scene: { hash: 'b64-scene' } as { hash: string } | null, frozen: true, snapshot: {} as Record<string, Record<string, unknown>> },
   cmd: { reload: vi.fn(async (_hash: string) => {}), setScene: vi.fn(async () => {}), sceneLogs: vi.fn(async () => '') },
@@ -17,7 +18,7 @@ const server = vi.hoisted(() => ({
   enabled: false, restartedAt: 0,
   logs: [] as { seq: number; msg: string }[]
 }))
-vi.mock('../engine/scene-ui', () => ({ autoHideSceneUi, resetSceneUi }))
+vi.mock('../engine/scene-ui', () => ({ autoHideSceneUi, cancelAutoHideSceneUi, resetSceneUi }))
 vi.mock('../engine/hosted', () => ({
   hostV1: () => null,
   previewServerLogReader: () => server.enabled ? (after: number) => server.logs.filter(l => l.seq > after) : undefined
@@ -50,6 +51,7 @@ describe('running a fresh build', () => {
     pauseScene.mockResolvedValue(true)
     reloadSnapshot.mockClear()
     autoHideSceneUi.mockClear()
+    cancelAutoHideSceneUi.mockClear()
     resetSceneUi.mockClear()
   })
   afterEach(() => {
@@ -72,6 +74,7 @@ describe('running a fresh build', () => {
     const run = runFreshBuild()
     await vi.advanceTimersByTimeAsync(5_000)
     await run
+    expect(cancelAutoHideSceneUi.mock.invocationCallOrder[0]).toBeLessThan(cmd.reload.mock.invocationCallOrder[0])
     expect(resetSceneUi).toHaveBeenCalledTimes(1)
     expect(autoHideSceneUi).toHaveBeenCalledTimes(1)
     expect(autoHideSceneUi.mock.invocationCallOrder[0]).toBeGreaterThan(reloadSnapshot.mock.invocationCallOrder[0])

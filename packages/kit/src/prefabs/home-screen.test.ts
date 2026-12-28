@@ -124,6 +124,30 @@ describe('home screen', () => {
     }
   })
 
+  it('waits for the prefab when the game\'s script runs first, and starts the game without it when there is none', () => {
+    const state = (globalThis as unknown as Record<string, { mounted: boolean }>).__dclHomeScreen_v1
+    const onPlay = vi.fn(), error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    state.mounted = false
+    showHomeScreen({ title: 'A', play: 'Play', onPlay })
+    expect(host.held).toBe(0)
+    pass(1000)
+    mountHomeScreen('custom/home_screen', art)
+    expect(host.held).toBe(1)
+    pass(3000)
+    expect(onPlay).not.toHaveBeenCalled()
+    expect(homeScreenOpen()).toBe(true)
+    hideHomeScreen()
+    state.mounted = false
+    showHomeScreen({ title: 'A', play: 'Play', onPlay })
+    pass(3000)
+    expect(onPlay).toHaveBeenCalledTimes(1)
+    expect(host.held).toBe(0)
+    expect(homeScreenOpen()).toBe(false)
+    expect(error).toHaveBeenCalledTimes(1)
+    error.mockRestore()
+    state.mounted = true
+  })
+
   it('shows a sample to the mobile check while it is closed', () => {
     expect(HomeButton()).toBeNull()
     host.still = true
