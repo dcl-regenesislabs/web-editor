@@ -13,7 +13,8 @@ export async function main({ components, startComponents }: Lifecycle.EntryPoint
   components.server.use(async ({ request }) => fromNativeResponse(await components.projectStorage.handle(request)))
   await startComponents()
   const server = await getUnderlyingServer<Server>(components.server)
-  server.maxConnections = 256
+  // above every socket the assistant (32) and the phone tunnel (64 tabs, 256 phones) admit, so they cannot starve requests
+  server.maxConnections = 1024
   server.headersTimeout = 10_000
   server.requestTimeout = 15 * 60_000
   server.keepAliveTimeout = 5000

@@ -213,6 +213,84 @@ describe('phone tunnel', () => {
     expect((await pending).status).toBe(502)
   })
 
+  it('refuses an answer sent in empty or tiny frames', async () => {
+    const { open, get } = setup()
+    const { editor, token } = open()
+    for (const frames of [[''], Array.from({ length: 100 }, () => 'x')]) {
+      const asked = editor!.json().length
+      const response = get(token!, '/about')
+      await vi.waitFor(() => expect(editor!.json().length).toBe(asked + 1))
+      const { id } = editor!.json()[asked] as { id: number }
+      editor!.text({ kind: 'response', id, status: 200, size: 1000, cache: false })
+      for (const frame of frames) editor!.binary(id, Buffer.from(frame))
+      expect((await response).status).toBe(502)
+    }
+  })
+
+  it('gives back the bytes of an answer that was announced and never sent', async () => {
+    const { open, get } = setup({ stallMs: 20, bufferedBytes: 100 })
+    const { editor, token } = open()
+    const stalled = get(token!, '/about')
+    await vi.waitFor(() => expect(editor!.json().length).toBe(2))
+    editor!.text({ kind: 'response', id: editor!.json()[1].id, status: 200, size: 100, cache: false })
+    expect((await stalled).status).toBe(502)
+    const next = get(token!, '/scene.json')
+    await vi.waitFor(() => expect(editor!.json().length).toBe(3))
+    const { id } = editor!.json()[2] as { id: number }
+    editor!.text({ kind: 'response', id, status: 200, size: 100, cache: false })
+    editor!.binary(id, Buffer.alloc(100))
+    expect((await next).status).toBe(200)
+  })
+
+  it('gives two tabs of one wallet one share of the bytes in flight', async () => {
+    const { open, get } = setup({ bufferedBytes: 100 })
+    const announce = async (tab: ReturnType<typeof open>) => {
+      const response = get(tab.token!, '/about')
+      await vi.waitFor(() => expect(tab.editor!.json().length).toBe(2))
+      tab.editor!.text({ kind: 'response', id: tab.editor!.json()[1].id, status: 200, size: 80, cache: false })
+      return response
+    }
+    void announce(open())
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect((await announce(open())).status).toBe(502)
+  })
+
+  it('keeps no more empty answers than its cache has room for', async () => {
+    const { open, get } = setup({ cacheBytes: 8 * 1024 })
+    const { editor, token } = open()
+    const fetchPath = async (path: string) => {
+      const asked = editor!.json().length
+      const response = get(token!, path)
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      const sent = editor!.json()
+      if (sent.length > asked) editor!.text({ kind: 'response', id: sent[asked].id, status: 200, size: 0, cache: true })
+      await response
+      return sent.length > asked
+    }
+    for (let i = 0; i < 50; i++) await fetchPath(`/content/contents/hash${i}`)
+    expect(await fetchPath('/content/contents/hash0')).toBe(true)
+  })
+
+  it('stops reading a request body at its limit', async () => {
+    const { open, tunnel } = setup()
+    const { editor, token } = open()
+    let pulled = 0
+    const body = new ReadableStream({ pull(controller) { controller.enqueue(new Uint8Array(256 * 1024)); if (++pulled === 40) controller.close() } })
+    const init = { method: 'POST', body, duplex: 'half' } as RequestInit
+    const response = await tunnel.handle(new Request(`${SERVICE}/t/${token}/content/entities/active`, init), token!, '/content/entities/active')
+    expect(response.status).toBe(413)
+    expect(pulled).toBeLessThan(10)
+    expect(editor!.json()).toHaveLength(1)
+  })
+
+  it('drops a tab that stops reading what it is asked', async () => {
+    const { open, get } = setup()
+    const { editor, token } = open()
+    Object.assign(editor!, { bufferedAmount: 5 * 1024 * 1024 })
+    expect((await get(token!, '/about')).status).toBe(502)
+    expect(editor!.closed).not.toBeNull()
+  })
+
   it('limits tunnels per address and per wallet', () => {
     const { open, ticket } = setup({ tunnelsPerAddress: 1, tunnelsPerWallet: 2 })
     expect(open().status).toBe(101)

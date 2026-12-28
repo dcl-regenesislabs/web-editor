@@ -4,10 +4,10 @@ import { STOP_COMPONENT } from '@well-known-components/interfaces'
 import type { IBaseComponent } from '@well-known-components/interfaces'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { WebSocketServer, WebSocket } from 'ws'
-import { ASSISTANT_MAX_MESSAGE_BYTES, ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX, object } from '../../../contract/src/assistant.ts'
-import { PHONE_TUNNEL_PROTOCOL } from '../../../contract/src/phone-tunnel.ts'
+import { WebSocket } from 'ws'
+import { ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX, object } from '../../../contract/src/assistant.ts'
 import { createRateLimiter } from '../config.ts'
+import { ServiceSockets } from '../sockets.ts'
 import { createConnection } from './connection.ts'
 import type { AssistantMemory } from './memory.ts'
 import type { Operations } from './operations.ts'
@@ -29,7 +29,7 @@ function json(status: number, value: unknown): Response {
 }
 
 export interface AssistantComponent extends AssistantService, IBaseComponent {
-  ws: WebSocketServer
+  ws: ServiceSockets
   upgrade(request: Request, client?: string): IHttpServerComponent.IResponse
 }
 
@@ -122,14 +122,7 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
   sweep()
   const sweeper = memory === undefined && sessions === undefined ? undefined : setInterval(sweep, 60 * 60_000)
   sweeper?.unref()
-  const socketOptions = {
-    noServer: true, maxPayload: ASSISTANT_MAX_MESSAGE_BYTES, perMessageDeflate: false,
-    maxFragments: 4096, maxBufferedChunks: 16384, closeTimeout: 5000,
-    // the server is shared with the phone tunnel: answer the protocol the client asked for, and only a known one
-    handleProtocols: (protocols: Set<string>) =>
-      protocols.has(ASSISTANT_PROTOCOL) ? ASSISTANT_PROTOCOL : protocols.has(PHONE_TUNNEL_PROTOCOL) ? PHONE_TUNNEL_PROTOCOL : false
-  }
-  const ws = new WebSocketServer(socketOptions)
+  const ws = new ServiceSockets()
   const path = `${options.basePath ?? ''}/assistant/socket`
   function liveTickets(): { all: number; held: (wallet: string) => number } {
     for (const [token, ticket] of tickets) if (ticket.expires < Date.now()) tickets.delete(token)
@@ -315,7 +308,7 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
       while ([...connections.values()].some((connection) => connection.isRunning()) && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 500))
       }
-      for (const socket of ws.clients) socket.terminate()
+      ws.terminateAll()
       await new Promise<void>((resolve) => ws.close(() => resolve()))
       await Promise.all(closing)
     }

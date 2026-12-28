@@ -10,6 +10,7 @@ import type { BlobStore } from './store.ts'
 import { issueTicket, readTicket } from './tickets.ts'
 import { StorageFull } from './quota-store.ts'
 import { purgeTickets } from './purge.ts'
+import { readUpTo } from './body.ts'
 import { MAX_ENTITY_BYTES } from './pool/entity.ts'
 
 import { PHONE_TUNNEL_CONNECT_PATH } from '../../contract/src/phone-tunnel.ts'
@@ -45,37 +46,6 @@ const fail = (status: number, error: string, detail: Record<string, unknown> = {
 
 const refuse = (status: number, error: string, detail: Record<string, unknown> = {}): Refusal =>
   new Refusal(fail(status, error, detail))
-
-/** At most `cap` bytes of body; null once it is longer, 'timeout' past `deadlineMs`. */
-async function readUpTo(request: Request, cap: number, deadlineMs: number): Promise<Uint8Array | null | 'timeout'> {
-  if (request.body == null) return new Uint8Array(0)
-  const reader = request.body.getReader()
-  const out = new Uint8Array(cap)
-  let late = false
-  const timer = setTimeout(() => {
-    late = true
-    void reader.cancel().catch(() => console.warn('[project-storage] Request cancellation failed'))
-  }, deadlineMs)
-  try {
-    let offset = 0
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (late) return 'timeout'
-      if (done) return out.subarray(0, offset)
-      if (offset + value.length > cap) {
-        await reader.cancel()
-        return null
-      }
-      out.set(value, offset)
-      offset += value.length
-    }
-  } catch (error) {
-    if (late) return 'timeout'
-    throw error
-  } finally {
-    clearTimeout(timer)
-  }
-}
 
 /** Exactly `size` bytes of body; null for any other length, 'timeout' past `deadlineMs`. */
 async function readExactly(request: Request, size: number, deadlineMs: number): Promise<Uint8Array | null | 'timeout'> {
