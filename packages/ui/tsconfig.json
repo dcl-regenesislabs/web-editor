@@ -5,7 +5,8 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": {
-      "@scene/*": ["../scene/src/*"]
+      "@scene/*": ["../scene/src/*"],
+      "~runtime/*": ["../kit/runtime-modules/*"]
     }
   },
   "include": ["src"]

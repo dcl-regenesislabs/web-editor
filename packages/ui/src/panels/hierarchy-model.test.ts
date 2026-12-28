@@ -66,6 +66,11 @@ describe('buildHierarchyModel', () => {
     expect(m.counts.code).toBe(0)
   })
 
+  it('roots an entity whose dropped parents hold each other', () => {
+    const snapshot: Snapshot = { '512': unnamed(513), '513': unnamed(512), '514': named('Bench', 512) }
+    expect(buildHierarchyModel(snapshot, null, false).staticRoots).toEqual(['514'])
+  })
+
   it('excludes entity 0, component-less ids, and engine/UI ids unless asked', () => {
     const snapshot: Snapshot = {
       '0': { 'inspector::Nodes': {} },

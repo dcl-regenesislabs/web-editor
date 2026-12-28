@@ -51,6 +51,11 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
+// A field of a deployed scene's metadata, which its deployer wrote: rendering anything but text would throw.
+export function textOrNull(value: unknown): string | null {
+  return typeof value === 'string' ? value : null
+}
+
 // What a scene with no title is called, everywhere it is named.
 export function sceneTitle(title: string | null | undefined): string {
   return title ?? 'Untitled scene'

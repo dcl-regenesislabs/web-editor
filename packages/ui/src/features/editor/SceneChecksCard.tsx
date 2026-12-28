@@ -6,6 +6,7 @@ import { IconBot, IconFolder, IconFrame, IconPrefab } from '../../icons'
 import { useUnusedFiles } from '../../unused-files'
 import { REVIEW_UNUSED_ACTION, reviewUnusedFiles, unusedFilesFinding } from './unused-finding'
 import { useStore } from '../../core/store'
+import { oneLine } from '../../ai/kit-context'
 import { revealPrefab } from '../../panels/prefab-store'
 import { askAssistant, canAskAssistant, prefillAssistant } from '../../panels/ai-store'
 import { THUMBNAIL_FIX_ACTION } from './scene-check-thumbnail'
@@ -65,8 +66,10 @@ function assistantFixable(finding: SceneFinding): boolean {
 }
 
 export function fixRequest(findings: SceneFinding[]): string {
-  if (findings.length === 1) return `Fix this problem the scene check found: ${findings[0].title}. ${findings[0].detail}`
-  return `Fix these problems the scene check found:\n${findings.map((f) => `- ${f.title}. ${f.detail}`).join('\n')}`
+  // a title can hold an entity's name, which the scene's author wrote and this sends as the creator's words
+  const lines = findings.map((f) => `${oneLine(f.title, 200)}. ${oneLine(f.detail, 1000)}`)
+  if (lines.length === 1) return `Fix this problem the scene check found: ${lines[0]}`
+  return `Fix these problems the scene check found:\n${lines.map((line) => `- ${line}`).join('\n')}`
 }
 
 function signatureOf(findings: SceneFinding[]): string {

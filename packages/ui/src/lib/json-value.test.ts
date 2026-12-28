@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { inlineJson, parseLoose, prettyJson, valueHint } from './json-value'
+import { TOO_DEEP, inlineJson, parseLoose, prettyJson, valueHint } from './json-value'
 
 describe('parseLoose', () => {
   it('parses valid JSON to its typed value', () => {
@@ -43,6 +43,11 @@ describe('json stringifiers', () => {
   it('prettyJson indents; inlineJson is compact', () => {
     expect(prettyJson({ a: 1 })).toBe('{\n  "a": 1\n}')
     expect(inlineJson({ a: 1 })).toBe('{"a":1}')
+  })
+  it('says so when a value is nested too deeply, instead of throwing in a render', () => {
+    let deep: unknown = 0
+    for (let i = 0; i < 100_000; i++) deep = [deep]
+    expect(inlineJson(deep)).toBe(TOO_DEEP)
   })
   it('undefined stringifies to empty string, not the literal "undefined"', () => {
     expect(prettyJson(undefined)).toBe('')

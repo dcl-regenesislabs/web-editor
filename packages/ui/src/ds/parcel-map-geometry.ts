@@ -16,26 +16,17 @@ export const MIN_GAP = 3
 
 export function axisTracks(occupied: number[], minGap: number = MIN_GAP): Track[] {
   if (occupied.length === 0) return []
-  const taken = new Set(occupied)
-  const lo = Math.min(...occupied) - 1
-  const hi = Math.max(...occupied) + 1
+  const taken = [...new Set(occupied)].sort((a, b) => a - b)
   const out: Track[] = []
-  let run: number[] = []
-  const flush = (): void => {
-    if (run.length === 0) return
-    if (run.length >= minGap) out.push({ kind: 'gap', span: run.length })
-    else for (const at of run) out.push({ kind: 'coord', at })
-    run = []
+  const empty = (from: number, span: number): void => {
+    if (span >= minGap) out.push({ kind: 'gap', span })
+    else for (let at = from; at < from + span; at++) out.push({ kind: 'coord', at })
   }
-  for (let v = lo; v <= hi; v++) {
-    if (taken.has(v)) {
-      flush()
-      out.push({ kind: 'coord', at: v })
-    } else {
-      run.push(v)
-    }
-  }
-  flush()
+  empty(taken[0] - 1, 1)
+  taken.forEach((at, i) => {
+    out.push({ kind: 'coord', at })
+    empty(at + 1, i + 1 < taken.length ? taken[i + 1] - at - 1 : 1)
+  })
   return out
 }
 
@@ -50,7 +41,7 @@ export function axesFor(parcels: string[]): MapAxes {
   const ys: number[] = []
   for (const p of parcels) {
     const [x, y] = p.split(',').map(Number)
-    if (Number.isFinite(x) && Number.isFinite(y)) {
+    if (Number.isSafeInteger(x) && Number.isSafeInteger(y)) {
       xs.push(x)
       ys.push(y)
     }

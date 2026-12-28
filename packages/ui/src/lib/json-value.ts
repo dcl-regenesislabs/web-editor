@@ -2,8 +2,18 @@
 // and parsing creator input. Kept dependency-free so the display/parse rules
 // are unit-tested (StorageTab.tsx, a .tsx, can't run in the node test env).
 
-export const prettyJson = (v: unknown): string => JSON.stringify(v, null, 2) ?? ''
-export const inlineJson = (v: unknown): string => JSON.stringify(v) ?? ''
+export const TOO_DEEP = '(nested too deeply to show)'
+
+function json(v: unknown, indent?: number): string {
+  try {
+    return JSON.stringify(v, null, indent) ?? ''
+  } catch {
+    return TOO_DEEP
+  }
+}
+
+export const prettyJson = (v: unknown): string => json(v, 2)
+export const inlineJson = (v: unknown): string => json(v)
 
 // what a value "is", at a glance
 export function valueHint(v: unknown): string {

@@ -4,6 +4,7 @@
 // Only a build is blocked, and only by a script the assistant wrote this turn or since its last clean build: a script the
 // creator removed from its entity in the inspector keeps its file, and neither their Play nor a later turn should wait on it.
 import { ambiguousAttachedExports } from '../../prefabs/codegen'
+import { escapeName, importsOf, namedImports } from '../../prefabs/script-source'
 import { baseName } from '../../script/project-files'
 import { allScriptRows } from './scene-check-model'
 import type { SceneCheck, SceneFinding } from './scene-checks'
@@ -16,10 +17,6 @@ const MODIFIERS = '(?:(?:public|private|protected|readonly)\\s+)*'
 const SCRIPT_CONSTRUCTOR = new RegExp(`constructor\\s*\\(\\s*${MODIFIERS}\\w+\\s*:\\s*string\\s*,\\s*${MODIFIERS}\\w+\\s*:\\s*Entity\\b`)
 const EXPORTED_CLASS = /^export\s+(?:default\s+)?class\s+(\w+)/
 const EXPORTED_FUNCTION = /^export\s+(?:async\s+)?function\s+(\w+)/
-// matched part by part: one pattern spanning a whole import backtracks for seconds over a long run of spaces, and the
-// editor runs this over every script on its main thread
-const IMPORT_PART = /import\s|;|\sfrom\s+['"]([^'"]+)['"]/g
-const SPECIFIER = /^\s*(type\s+)?(\w+)(?:\s+as\s+(\w+))?\s*$/
 const NAMESPACE = /^\s*(?:\w+\s*,\s*)?\*\s*as\s+(\w+)\s*$/
 
 function normalized(path: string): string {
@@ -44,64 +41,42 @@ function importedPath(from: string, spec: string): string | null {
   return withoutExtension(parts.join('/'))
 }
 
-// each import's clause with the path it names: an import runs to the first `from '<path>'` after it, unless a `;` ends it
-function importsOf(text: string): Array<[clause: string, spec: string]> {
-  const out: Array<[string, string]> = []
-  let start = -1
-  for (const part of text.matchAll(IMPORT_PART)) {
-    const [token, spec] = part
-    if (token === ';') {
-      start = -1
-    } else if (spec === undefined) {
-      if (start < 0) start = part.index + token.length
-    } else if (start >= 0) {
-      out.push([text.slice(start, part.index), spec])
-      start = -1
-    }
-  }
-  return out
+// the names a text builds or extends, with both halves of `new hud.Hud()`: read once, not once per class
+function builtIn(text: string): Set<string> {
+  return new Set([...text.matchAll(/\b(?:new|extends)\s+(\w+)(?:\.(\w+))?/g)].flatMap(([, first, second]) => second === undefined ? [first] : [first, second]))
 }
-
-// read by index: a pattern for `{...}` is retried from every `{`, which is quadratic on a clause of them
-function bracedNames(clause: string): string[] {
-  const open = clause.indexOf('{')
-  const close = open < 0 ? -1 : clause.indexOf('}', open)
-  return close < 0 ? [] : clause.slice(open + 1, close).split(',')
-}
-
-const builds = (name: string): RegExp => new RegExp(`\\b(?:new|extends)\\s+${name}\\b`)
 // passed as a value (`attach(Hud, entity)`), or a static of it called: what runs it then is out of sight
-const handsOn = (name: string): RegExp => new RegExp(`[(\\[,=]\\s{0,40}${name}\\s{0,40}[,)\\];\\n]|\\b${name}\\.\\w+\\s*\\(`)
+const handsOn = (name: string): RegExp => new RegExp(`[(\\[,=]\\s{0,40}${escapeName(name)}\\s{0,40}[,)\\];\\n]|\\b${escapeName(name)}\\.\\w+\\s*\\(`)
 
 // Another script runs the file's entry when it builds or extends one of its classes, or imports its start() or a
 // function that builds one, under any name or through a namespace import. Importing its state (a HUD reading the
 // game's store) runs nothing. A script that hands the class or the module on where this cannot follow is returned.
 function usedElsewhere(path: string, scripts: Record<string, string>): 'runs' | { by: string } | null {
   const parts = exportsOf(scripts[path])
-  const classes = parts.flatMap((part) => EXPORTED_CLASS.exec(part)?.[1] ?? [])
+  const classes = new Set(parts.flatMap((part) => EXPORTED_CLASS.exec(part)?.[1] ?? []))
+  const buildsOne = (text: string): boolean => [...builtIn(text)].some((name) => classes.has(name))
   const entries = parts.flatMap((part) => {
     const name = EXPORTED_FUNCTION.exec(part)?.[1]
     if (name === undefined) return []
-    return name === 'start' || classes.some((cls) => builds(cls).test(part)) ? [name] : []
+    return name === 'start' || buildsOne(part) ? [name] : []
   })
   const members = [...classes, ...entries].join('|')
   const self = withoutExtension(path)
   let by: string | undefined
   for (const [other, text] of Object.entries(scripts)) {
     if (other === path) continue
-    if (classes.some((cls) => builds(`(?:\\w+\\.)?${cls}`).test(text))) return 'runs'
-    for (const [clause, spec] of importsOf(text)) {
-      if (importedPath(other, spec) !== self || /^\s*type\s/.test(clause)) continue
+    if (buildsOne(text)) return 'runs'
+    let built: Set<string> | undefined
+    for (const { clause, path: spec } of importsOf(text)) {
+      if (importedPath(other, spec) !== self || /^type\s/.test(clause)) continue
       const ns = NAMESPACE.exec(clause)?.[1]
       if (ns !== undefined && members !== '') {
         if (entries.length > 0 && new RegExp(`\\b${ns}\\.(?:${entries.join('|')})\\s*\\(`).test(text)) return 'runs'
         if (handsOn(ns).test(text) || new RegExp(`\\b${ns}\\.(?:${members})\\b`).test(text)) by ??= other
       }
-      for (const name of bracedNames(clause)) {
-        const [, type, imported, local = imported] = SPECIFIER.exec(name) ?? []
-        if (type !== undefined || imported === undefined) continue
-        if (entries.includes(imported) || (classes.includes(imported) && builds(local).test(text))) return 'runs'
-        if (classes.includes(imported) && handsOn(local).test(text)) by ??= other
+      for (const [imported, local] of namedImports(clause)) {
+        if (entries.includes(imported) || (classes.has(imported) && (built ??= builtIn(text)).has(local))) return 'runs'
+        if (by === undefined && classes.has(imported) && handsOn(local).test(text)) by = other
       }
     }
   }

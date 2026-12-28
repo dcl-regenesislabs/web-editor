@@ -46,3 +46,8 @@ describe('parseServerLogLine', () => {
     expect(line?.timestamp).toBe(4242)
   })
 })
+
+it('shows a line of any JSON shape instead of ending the stream', () => {
+  expect(parseServerLogLine('data: null', 0, 1000)?.message).toBe('null')
+  expect(parseServerLogLine('data: {"message":{"toString":0},"level":{"toString":0}}', 0, 1000)).toMatchObject({ level: 'info', message: '{"toString":0}' })
+})

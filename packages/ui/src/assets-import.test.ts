@@ -1,14 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createEntities } from '@scene/inspector'
-import { importFiles, placeLocalSound } from './assets'
+import { importCatalogFile, importFiles, placeLocalSound, type ModelAsset } from './assets'
+import { cmd } from './engine/cmd'
 
 const saved = vi.hoisted((): string[] => [])
 vi.mock('./engine/datalayer', () => ({
   dataLayerAvailable: () => true,
-  dataLayerListFiles: async () => ['assets/images/brick.png'],
+  dataLayerListFiles: async () => ['assets/images/brick.png', 'models/Chair.glb'],
+  dataLayerReadFileBytes: async () => new Uint8Array([1, 2, 3]),
   dataLayerSaveFileBytes: async (path: string) => { saved.push(path) }
 }))
-vi.mock('./engine/cmd', () => ({ cmd: {} }))
+vi.mock('./engine/cmd', () => ({ cmd: { sceneContent: vi.fn() } }))
 vi.mock('./engine/bus', () => ({ sceneRpc: async () => null }))
 vi.mock('@scene/inspector', () => ({ createEntities: vi.fn(async () => []) }))
 vi.mock('@scene/state', () => ({ state: { snapshot: {} }, setSelected: () => {} }))
@@ -30,6 +32,18 @@ describe('importing files', () => {
     expect(saved).toEqual(added)
     expect(result.skipped).toEqual(['huge.png (over 50 MB, which Worlds refuse)', 'song.flac (not a model, image, sound, video or data file)'])
     expect(createEntities).not.toHaveBeenCalled()
+  })
+})
+
+describe('importing a catalog model', () => {
+  const asset = { id: 'catalog-0000-1234abcd', name: 'Chair', filename: 'chair.glb', url: 'https://models.dclregenesislabs.xyz/chair.glb' } as ModelAsset
+
+  it('keeps the project file of the same name, and refuses a name that is not a model in models/', async () => {
+    vi.stubGlobal('fetch', async () => new Response(new Uint8Array([9])))
+    vi.mocked(cmd.sceneContent).mockResolvedValue(['models/chair-1234abcd.glb'])
+    await expect(importCatalogFile(asset)).resolves.toBe('models/chair-1234abcd.glb')
+    await expect(importCatalogFile({ ...asset, filename: 'src/terrain.js' })).rejects.toThrow('not a model')
+    vi.unstubAllGlobals()
   })
 })
 

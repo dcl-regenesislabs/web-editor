@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { spawnerCalls } from '../features/editor/scene-check-model'
+import { spawnCallsIn } from '../prefabs/guarantees'
 import { gameUse, hasServerRegion } from './runs-on'
+import { scriptUsesGame } from './uses-game'
 
 const IMPORT = "import { game } from './runtime/game'\n"
 const SDK = "import { isServer } from '@dcl/sdk/network'\n"
@@ -169,5 +172,19 @@ describe('gameUse', () => {
     const use = gameUse(`${IMPORT}game.onBroadcast('announce', () => {})\ngame.broadcast('roundOver', {})`)
     expect(use.listens).toEqual(['announce'])
     expect(use.broadcasts).toEqual(['roundOver'])
+  })
+})
+
+describe('a script written to stall the checks', () => {
+  it.each([
+    ['spaces after an import', `import${' '.repeat(3000)}`],
+    ['an alias that is a pattern', `import { isServer as (x+)+y } from '@dcl/sdk/network'\n${'x'.repeat(28)}`]
+  ])('reads %s without backtracking', (_, text) => {
+    const start = performance.now()
+    gameUse(text)
+    scriptUsesGame(text)
+    spawnCallsIn(text)
+    spawnerCalls(`${text}\nimport { pool } from './spawner'\npool(${' '.repeat(300)}`)
+    expect(performance.now() - start).toBeLessThan(500)
   })
 })

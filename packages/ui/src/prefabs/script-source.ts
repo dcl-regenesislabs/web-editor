@@ -67,6 +67,54 @@ export function scanScriptSource(text: string): ScriptSource {
   return { code: out.join(''), inString }
 }
 
+// matched part by part: one pattern spanning a whole import backtracks for seconds over a long run of spaces, and the
+// editor runs this over every script on its main thread
+const IMPORT_PART = /import\s|;|\sfrom\s*['"]([^'"]+)['"]/g
+const IDENTIFIER = '[\\p{ID_Start}$_][\\p{ID_Continue}$]*'
+const SPECIFIER = new RegExp(`^\\s*(type\\s+)?(${IDENTIFIER})(?:\\s+as\\s+(${IDENTIFIER}))?\\s*$`, 'u')
+
+export interface ScriptImport {
+  clause: string
+  path: string
+  /** where its `import` starts */
+  at: number
+}
+
+/** Each import's clause with the path it names: it runs to the first `from '<path>'` after it, unless a `;` ends it. */
+export function importsOf(code: string): ScriptImport[] {
+  const out: ScriptImport[] = []
+  let at = -1
+  for (const part of code.matchAll(IMPORT_PART)) {
+    const [token, path] = part
+    if (token === ';') {
+      at = -1
+    } else if (path === undefined) {
+      if (at < 0) at = part.index
+    } else if (at >= 0) {
+      out.push({ clause: code.slice(at + 'import'.length, part.index).trim(), path, at })
+      at = -1
+    }
+  }
+  return out
+}
+
+/** `{ a, b as c }` → the imported/local pairs, type-only entries dropped. Only real identifiers: callers build patterns from them. */
+export function namedImports(clause: string): Array<[imported: string, local: string]> {
+  // read by index: a pattern for `{...}` is retried from every `{`, which is quadratic on a clause of them
+  const open = clause.indexOf('{')
+  const close = open < 0 ? -1 : clause.indexOf('}', open)
+  if (close < 0) return []
+  return clause.slice(open + 1, close).split(',').flatMap((entry): Array<[string, string]> => {
+    const [, type, imported, local = imported] = SPECIFIER.exec(entry) ?? []
+    return type !== undefined || imported === undefined ? [] : [[imported, local]]
+  })
+}
+
+/** An identifier as pattern source. */
+export function escapeName(name: string): string {
+  return name.replace(/\$/g, '\\$')
+}
+
 /** Every `this.<name>` the script reads in code — never one written in prose. */
 export function paramMentions(source: ScriptSource): string[] {
   const names: string[] = []

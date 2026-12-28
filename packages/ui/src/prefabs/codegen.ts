@@ -192,7 +192,7 @@ function isFunctionValued(type: string): boolean {
 // tells a prefab reference from an ordinary string param.
 export function prefabRefParams(text: string): string[] {
   const names: string[] = []
-  for (const m of text.matchAll(/\b([A-Za-z_$][\w$]*)\s*[?]?\s*:\s*PrefabRef\b/g)) {
+  for (const m of text.matchAll(/(?<![\w$])([A-Za-z_$][\w$]*)\s*(?:\?\s*)?:\s*PrefabRef\b/g)) {
     if (!names.includes(m[1])) names.push(m[1])
   }
   return names

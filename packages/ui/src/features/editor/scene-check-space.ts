@@ -3,8 +3,9 @@
 // world-pos.ts multiplies scales per axis, which turns a stretched box once a parent over it is turned.
 // Everything here is in scene metres, the frame of the root entities' Transforms.
 import { isReservedEntity } from '@dcl-editor/contract'
-import { INERT_COMPONENT, TRANSFORM_COMPONENT, isRecord, type PrefabSnapshot } from '../../prefabs/format'
+import { TRANSFORM_COMPONENT, isRecord, type PrefabSnapshot } from '../../prefabs/format'
 import type { ParcelCoord } from '@scene/bridge-protocol'
+import { inertSubtree } from '@scene/inert'
 
 export interface Vec3 { x: number; y: number; z: number }
 interface Quat { x: number; y: number; z: number; w: number }
@@ -128,19 +129,10 @@ export function isHidden(snapshot: PrefabSnapshot, id: string): boolean {
   return false
 }
 
-/** Left out of the built scene: "When spawned" on it or on a parent. */
-export function isInert(snapshot: PrefabSnapshot, id: string): boolean {
-  const seen = new Set<string>()
-  for (let current: string | null = id; current !== null && !seen.has(current); current = parentOf(snapshot, current)) {
-    seen.add(current)
-    if (snapshot[current]?.[INERT_COMPONENT] !== undefined) return true
-  }
-  return false
-}
-
-/** The scene's own entities, as the built scene has them. */
+/** The scene's own entities, as the built scene has them: without what is "When spawned", itself or by a parent. */
 export function builtEntities(snapshot: PrefabSnapshot): string[] {
-  return Object.keys(snapshot).filter((id) => !isReservedEntity(id) && !isInert(snapshot, id))
+  const inert = inertSubtree(snapshot)
+  return Object.keys(snapshot).filter((id) => !isReservedEntity(id) && !inert.has(id))
 }
 
 /** 'box', 'sphere', … for a MeshRenderer or MeshCollider, as stored either way: `{$case:'box', box}` or `{box}`. */

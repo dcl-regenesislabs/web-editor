@@ -50,6 +50,15 @@ describe('paused UI theme preview', () => {
     expect(state.frozen).toBe(true)
   })
 
+  it('leaves alone a binding to something of the theme that is not a colour', async () => {
+    state.status = 'ready'
+    state.frozen = true
+    state.snapshot = { '600': { UiText: { value: 'x' }, 'editor::UiThemeBinding': { value: JSON.stringify({ text: { token: 'art', fallbackAccent: '#FF2D55' } }) } } }
+    stop = startThemePreview()
+    await settle()
+    expect(host.setComponent).not.toHaveBeenCalled()
+  })
+
   it('cancels queued writes when play starts or the editor closes', async () => {
     let release!: (value: string) => void
     host.setComponent.mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
