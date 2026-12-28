@@ -55,7 +55,7 @@ function cutOut(sheet: Pixels, thing: Thing, piece: LivingPiece, like?: Thing): 
 const hex = ([r, g, b]: [number, number, number]): string => hexOf({ r: r / 255, g: g / 255, b: b / 255, a: 1 })
 
 /** The colour of the middle of a picture. */
-function middleOf({ data, width, height }: Pixels): string {
+export function middleOf({ data, width, height }: Pixels): string {
   const sum: [number, number, number] = [0, 0, 0]
   let count = 0
   for (let y = Math.round(height * 0.35); y < height * 0.65; y++) for (let x = Math.round(width * 0.3); x < width * 0.7; x++, count++) {
@@ -157,7 +157,7 @@ async function previewOf(cuts: Cuts): Promise<string> {
 }
 
 /** A darker or lighter shade of a colour, for the rim round words. */
-const shade = (color: string, share: number): string => { const { r, g, b } = hexColor(color); return hexOf({ r: r * share, g: g * share, b: b * share, a: 1 }) }
+export const shade = (color: string, share: number): string => { const { r, g, b } = hexColor(color); return hexOf({ r: r * share, g: g * share, b: b * share, a: 1 }) }
 /** The colour, darkened or lightened until a title in it reads on the face. */
 function readable(color: string, face: string): string {
   const goal = contrastOf(hexColor('#000000'), hexColor(face)) > contrastOf(hexColor('#FFFFFF'), hexColor(face)) ? 0 : 1
