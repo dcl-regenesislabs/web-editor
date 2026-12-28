@@ -965,6 +965,11 @@ project copy filed to the library cannot vanish with it.
   opens. Its own pictures are candy; the assistant's `draw_living_hud` draws others for a game and
   `art` names them. Client only; the game drives it with `setLivingHud`, `flyToken` and
   `showLivingResult` from its `scripts/hud.tsx`.
+- **home-screen** ("Home Screen") — the screen a game opens on: a background, the logo, two characters
+  and a button that starts the game, all gently moving. Its own pictures are ice cream in space, with the
+  title in words; the assistant's `draw_home_screen` draws others for a game and `art` names them. Client
+  only; the game shows it with `showHomeScreen` from its `scripts/home.tsx`, which holds the player still
+  until the button is pressed.
 - **window** ("Window") — a window on each player's screen, in the "Scene UI"
   group beside the UI Theme and self-driving: a title, text, optional image and
   up to three buttons, drawn by `runtime/screenWindow.tsx` as dcl-one's Modal

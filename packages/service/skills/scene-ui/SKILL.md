@@ -245,7 +245,9 @@ called, and its panel carries a `uiTransform` `elementId`. Style panels with
 `sceneUiTheme` from `./runtime/uiTheme` and components from `./runtime/uiComponents`.
 The HUD kit, windows and `DclModal` share Decentraland's purple by default. Place a UI Theme
 to restyle them together. When the creator wants a HUD that is special, alive or surprising, not one with bars and
-boxes, use the Living HUD prefab, drawn for the game with `draw_living_hud` if you have it; its ai.md has the calls. Size lists for their longest state.
+boxes, use the Living HUD prefab, drawn for the game with `draw_living_hud` if you have it; its ai.md has the calls. For the
+screen a game opens on (home, title, start, welcome, a logo), use the Home Screen prefab the same way, drawn with
+`draw_home_screen`: the game then starts in its `onPlay`. Size lists for their longest state.
 `UiButton` is `uiSizes('window').button` tall (80 on a phone). Give a window's main action
 `uiTransform={{ height: uiSizes('window').primary }}`.
 

@@ -291,6 +291,11 @@ components; see the [service README](../packages/service/README.md).
   (every thing there, pairs of one size, a calm face for the words) and measures where the vessel's contents are, so any shape
   can empty. It keeps the pieces that passed until all three did, then saves them as `assets/images/living-hud/<id>-*.png` and
   answers with the prefab's `art`. If a sheet fails, nothing is saved and the game keeps the kit's HUD.
+- `draw_home_screen` (same model and same daily count as `draw_ui_style`): the pictures of a Home Screen. It draws three
+  sheets at once: the background, the title as a logo, and two characters with the button. Each gets two tries. The browser
+  (`packages/ui/src/ai/home-sheet.ts`) cuts and checks them (the logo fills its sheet, the characters are whole, the button's
+  word reads) and saves them as `assets/images/home-screen/<id>-*`. Nothing checks the logo's spelling: the assistant is
+  shown the screen and told to read it letter by letter.
 - `make_sounds` (runs on the service, where the image sign-in may use ChatGPT's Sound tool): effects, ambience
   loops or instrumental tracks, as many as the scene needs, for what the library lacks or when the creator asks for sounds of their own.
   It answers with their paths at once (`scene_request soundPaths`) and makes them in the background, six at a time, while

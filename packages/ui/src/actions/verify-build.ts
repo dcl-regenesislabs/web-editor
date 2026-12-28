@@ -4,6 +4,7 @@ import { state } from '@scene/state'
 import { entityName } from '@scene/custom-components'
 import { object } from '@dcl-editor/contract'
 import { cmd } from '../engine/cmd'
+import { autoHideSceneUi, cancelAutoHideSceneUi, resetSceneUi } from '../engine/scene-ui'
 import { previewServerLogReader } from '../engine/hosted'
 import { pauseScene, reloadSnapshot, resetGameView, syncFrozenState } from '@scene/inspector'
 import { errorLines, isServerError } from '../features/editor/log-roles'
@@ -140,10 +141,12 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record
   if (hash !== undefined && sceneNeedsReload() && !state.frozen) {
     reason = 'The scene is playing, so the new build was not loaded. Retry the build once.'
   } else if (hash !== undefined && sceneNeedsReload()) {
+    cancelAutoHideSceneUi()
     try {
       await cmd.reload(hash)
       noteSceneUpToDate()
       resetGameView()
+      resetSceneUi()
       flushServerRestart()
       watchingSince = Date.now()
       await sleep(RUN_SETTLE_MS)
@@ -152,8 +155,11 @@ export async function runFreshBuild(stopPlay?: () => Promise<void>, args: Record
       const paused = await pauseFresh()
       await syncFrozenState()
       await reloadSnapshot()
-      if (paused) reloaded = true
-      else reason = 'The new build is running but the editor could not pause it. Retry the build once.'
+      if (paused) {
+        reloaded = true
+        // the new instance ran for a moment and drew its UI over the world being edited
+        autoHideSceneUi()
+      } else reason = 'The new build is running but the editor could not pause it. Retry the build once.'
     } catch (e) {
       log.warn('could not run the fresh build', e)
       reason = `The scene did not come back within ${Math.round((RUN_SETTLE_MS + REATTACH_TIMEOUT_MS) / 1000)} s of the reload ` +

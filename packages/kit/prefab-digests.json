@@ -63,6 +63,10 @@
     "version": "1.2.0",
     "digest": "56d761754ad3f2d9b201c65b6cac6f0f319a6c9690007c8e39905df8b447b56a"
   },
+  "home-screen": {
+    "version": "1.0.0",
+    "digest": "e23e9c9354571c41826d214638acab6922a26a1d1ff97df31394533a74425eb6"
+  },
   "inventory": {
     "version": "1.0.4",
     "digest": "b58932c6efca04e091bfe855f3f2494500006511a7a74dadddfa03132fd15084"

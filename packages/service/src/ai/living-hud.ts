@@ -2,13 +2,11 @@ import { randomBytes } from 'node:crypto'
 import { Type } from 'typebox'
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent'
 import { object } from '../../../contract/src/assistant.ts'
-import type { PictureData } from './images.ts'
+import { drawSheets } from './draw-sheets.ts'
 import type { WalletImages } from './thumbnail.ts'
 import type { BrowserCall } from './types.ts'
-import { dark, FINISHES, FINISH_NAMES, said, TELL, text, type Finish, type UiStyleResult } from './ui-style.ts'
+import { dark, FINISHES, FINISH_NAMES, said, text, type Finish, type UiStyleResult } from './ui-style.ts'
 
-/** Drawings one sheet may spend: each one after the first is told what the checks found wrong. */
-const TRIES = 2
 const SHEETS = ['things', 'strips', 'end'] as const
 type Sheet = typeof SHEETS[number]
 
@@ -84,32 +82,11 @@ export async function drawLivingHud(args: unknown, call: BrowserCall, images: Pi
   const brief = briefOf(args)
   if (brief === null) throw new Error(`draw_living_hud needs theme, finish (${FINISH_NAMES.join(', ')}), ${PARTS.join(', ')} and text (#RRGGBB).`)
   const drawing = randomBytes(4).toString('hex')
-  // the sheets are drawn at the same time, so the day has to have room for all of them before the first
-  const short = await images.refusal(SHEETS.length)
-  if (short !== null) return said(`Nothing was saved. ${short} ${TELL} ${FALLBACK}`)
-  let drawings = 0
-  // one sheet, drawn until it passes; the browser keeps its pieces. Answers with why there is none, or null
-  const draw = async (sheet: Sheet): Promise<string | null> => {
-    let problems: string[] = []
-    for (let attempt = 1; attempt <= TRIES; attempt++) {
-      const refused = attempt > 1 ? await images.refusal() : null
-      if (refused !== null) return `${refused} ${TELL}`
-      let picture: PictureData
-      drawings++
-      try {
-        picture = await images.generate({ prompt: livingHudPrompt(sheet, brief, problems), references: [], format: 'png' }, signal)
-      } catch (error) {
-        if (signal?.aborted === true) throw error
-        return `${error instanceof Error ? error.message : String(error)} ${TELL}`
-      }
-      const checked: unknown = JSON.parse(await call('scene_request', { request: { type: 'checkLivingSheet', drawing, sheet, image: picture.data, mimeType: picture.mimeType, text: brief.text }, label: 'Checking the living HUD' }, signal))
-      problems = object(checked) && Array.isArray(checked.problems) ? checked.problems.filter((p): p is string => typeof p === 'string') : ['The browser did not check the drawing.']
-      if (problems.length === 0) return null
-    }
-    return `No drawing passed the checks: ${problems.join(' ')}`
-  }
-  const failed = (await Promise.all(SHEETS.map(draw))).find((sheet) => sheet !== null)
-  if (failed != null) return said(`Nothing was saved. ${failed} ${FALLBACK}`)
+  const { drawings, failed } = await drawSheets(SHEETS, (sheet, problems) => livingHudPrompt(sheet, brief, problems), async (sheet, picture) => {
+    const checked: unknown = JSON.parse(await call('scene_request', { request: { type: 'checkLivingSheet', drawing, sheet, image: picture.data, mimeType: picture.mimeType, text: brief.text }, label: 'Checking the living HUD' }, signal))
+    return object(checked) && Array.isArray(checked.problems) ? checked.problems.filter((p): p is string => typeof p === 'string') : ['The browser did not check the drawing.']
+  }, images, signal)
+  if (failed !== undefined) return said(`Nothing was saved. ${failed} ${FALLBACK}`)
   const saved: unknown = JSON.parse(await call('scene_request', { request: { type: 'saveLivingHud', drawing, text: brief.text }, label: 'Saving the living HUD' }, signal))
   if (!object(saved) || !object(saved.art)) throw new Error('The browser did not save the drawings.')
   const summary = { type: 'text' as const, text: `Drawn and saved (${drawings} drawings). Place the Living HUD prefab (living-hud) and set its art to exactly: ${JSON.stringify(saved.art)}\n` +
