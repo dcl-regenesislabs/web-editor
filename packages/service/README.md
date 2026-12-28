@@ -216,7 +216,8 @@ differs is refused before reading), hashes it and stores it only when it matches
 `UPLOADS_PER_WALLET` uploads per wallet (`429 too-many-uploads`) and `UPLOAD_BYTES_IN_FLIGHT`
 bytes in all (`503 busy`; one upload always gets through) are buffered at once. A body that
 takes longer than `UPLOAD_TIMEOUT_SECONDS` plus its size at `UPLOAD_MIN_BYTES_PER_SECOND` is
-dropped with `408 upload-timeout`, so a trickled upload cannot hold that budget.
+dropped with `408 upload-timeout`, so a trickled upload cannot hold that budget;
+the same rate is checked while the body arrives. One address holds at most half of the budget.
 
 Presigned R2 urls were not built, for three reasons:
 
@@ -271,7 +272,7 @@ removed too. A sweep holds the mutation lock while checking references and delet
 
 Node rebuilds global byte and object accounting from storage at startup. Both limits apply
 across wallets, including failed-upload ticket files and manifest history; full storage returns
-`503 storage-full`. Tickets also have a separate cap, per wallet (`429 too-many-tickets`) and global (`503 ticket-capacity`), and expired
+`503 storage-full`, and past 90% a wallet that stores nothing yet gets it too. Tickets also have a separate cap, per wallet (`429 too-many-tickets`) and global (`503 ticket-capacity`), and expired
 tickets are reclaimed when admission reaches that cap. Deletion and purge retain room to run
 at the logical quota. Filesystem writes keep a 256 MiB free-space reserve. Account for filesystem
 block and directory overhead when sizing the volume; logical byte limits are not disk quotas.
@@ -463,9 +464,10 @@ a plan limit (`anthropic-ratelimit-unified-status: rejected`, or a window at 100
 until its reset time, a burst for `retry-after` or a minute. Codex sends no such headers, so a Codex 429
 parks its account for `retry-after` or a minute, and the next one takes over. pi then retries the request (3 times,
 from 2 seconds) and the retry reads the next ready account, so a running turn carries on. Each turn's
-requests run in their own async context, so a response is credited to the account that request was given
+requests, and each model writer's, run in their own async context, so a response is credited to the account that request was given
 even while other turns switch accounts. A token
-Claude refuses (401/403) is skipped until it answers again or the service restarts. When every
+Claude refuses (401) is skipped until it answers again or the service restarts; a refused request (403) rests
+the account for five minutes. When every
 account is limited the turn stops at once with "Try again after <first reset>". Limits are in memory:
 after a restart the first request to a still-limited account finds out again.
 
@@ -586,7 +588,8 @@ sessions/<wallet>/<conversation>/session.jsonl  the pi session entries after the
 ```
 
 `<conversation>` is the browser's memory id, so it matches the creator's chat; a chat without one gets a
-random id per agent. Writes stop at 4 GB in total; a transcript over 64 MB is not rewritten.
+random id per agent. Writes stop at 4 GB in total, and past a tenth of
+that a wallet's oldest conversations go first; a transcript over 64 MB is not rewritten.
 
 The dashboard lists the 200 most recent under "Recorded sessions", refreshed every 30 seconds:
 
@@ -662,7 +665,7 @@ docker compose -f packages/service/compose.yaml logs -f
 
 Compose binds to localhost and keeps data in the named `editor-data` volume.
 It runs with a read-only root filesystem, dropped capabilities, no privilege escalation,
-a 1 GiB memory limit, two CPUs, 128 processes and bounded container logs. Only `/data`
+a 2.5 GiB memory limit, two CPUs, 128 processes and bounded container logs. Only `/data`
 and a 64 MiB temporary filesystem are writable. These limits contain resource abuse;
 monitor rejected requests, free disk space and restarts.
 Stop it with `docker compose -f packages/service/compose.yaml down`; omitting
