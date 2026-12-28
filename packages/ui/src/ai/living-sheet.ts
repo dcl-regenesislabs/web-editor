@@ -106,6 +106,9 @@ function cutSheet(name: LivingSheet, sheet: ImageBitmap, text: string): { cuts: 
 
 /** The pieces of the sheets that passed, of the drawing being made now. */
 let passed: { drawing: string; cuts: Cuts } = { drawing: '', cuts: {} }
+// a drawing given up on is never saved, and nothing says so: its pictures are let go this long after its last check
+const KEPT_MS = 10 * 60_000
+let letGo: ReturnType<typeof setTimeout> | undefined
 
 const drawingOf = (request: Record<string, unknown>): string => {
   if (!isDrawing(request.drawing)) throw new Error('A Living HUD needs the id of its drawing.')
@@ -129,6 +132,8 @@ export async function checkLivingSheet(request: Record<string, unknown>): Promis
     const { cuts, problems } = cutSheet(name, sheet, text)
     if (passed.drawing !== drawing) passed = { drawing, cuts: {} }
     if (problems.length === 0) Object.assign(passed.cuts, cuts)
+    clearTimeout(letGo)
+    letGo = setTimeout(() => { passed = { drawing: '', cuts: {} } }, KEPT_MS)
     return { problems }
   } finally { sheet.close() }
 }

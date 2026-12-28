@@ -13,6 +13,7 @@ import { isMobile } from '@dcl/sdk/platform'
 import { DclText } from '~runtime/dclText'
 import { addHudItem } from '~runtime/hudLayout'
 import { edgesAt, livingPicture, readFace, readLevel, type Face, type LivingPiece, type VesselLevel } from '~runtime/pure/livingArt'
+import { PHONE_SCREEN_INSET } from '~runtime/pure/phoneControls'
 import { lineRoom } from '~runtime/pure/textFit'
 import { motionStill } from '~runtime/uiMotion'
 import { sceneUiTheme } from '~runtime/uiTheme'
@@ -46,6 +47,9 @@ const HIT = 0.04
 const LOW = 0.4
 // more marks than this do not fit in a row: one mark and "3/40" instead
 const MOST_MARKS = 12
+// on a phone: clear of the notch at the top, and the results also below the explorer's buttons
+const PHONE_TOP = PHONE_SCREEN_INSET.top + 8
+const PHONE_RESULT_DOWN = 48
 // the results' moments, in seconds: the parcel lands, shakes, bursts open
 const LANDED = 0.45
 const OPENED = 1.35
@@ -189,7 +193,7 @@ function rowOf(of: number): Row {
   const phone = isMobile(), marks = of > MOST_MARKS ? 1 : of, timed = s.hud?.time !== undefined
   const step = phone ? Math.min(62, 480 / marks) : Math.min(104, 832 / marks)
   const wide = of > MOST_MARKS ? step * 2.6 : step * marks
-  return { left: middle() - wide / 2, top: timed ? phone ? 142 : 218 : phone ? 52 : 64, size: step * 0.92, step }
+  return { left: middle() - wide / 2, top: timed ? phone ? PHONE_TOP + 124 : 218 : phone ? PHONE_TOP + 24 : 64, size: step * 0.92, step }
 }
 const slotOf = (row: Row, slot: number, of: number): number => row.left + row.step * ((of > MOST_MARKS ? 0 : slot) + 0.5)
 
@@ -199,7 +203,7 @@ function Marks(props: { got: number; of: number }) {
   return <Group id="living-marks">
     {Array.from({ length: many ? 1 : of }, (_, i) => {
       const last = many ? Math.max(0, got - 1) : i
-      const full = many || (i < got && !flying.has(i)), since = t - (s.gotAt[last] ?? -9)
+      const full = many ? got > s.flights.length : i < got && !flying.has(i), since = t - (s.gotAt[last] ?? -9)
       const size = full ? 1 + 0.55 * Math.max(0, jolt(since, 14, 5)) : 0.92
       const x = row.left + row.step * (i + 0.5), y = row.top + 4 * Math.sin(t * 2 + i * 0.8)
       const box = { left: x - row.size * size / 2, top: y - high * size / 2, width: row.size * size, height: high * size }
@@ -215,8 +219,6 @@ function Marks(props: { got: number; of: number }) {
 
 function Flights(props: { of: number }) {
   const t = now(), row = rowOf(props.of)
-  for (const flight of s.flights) if (t - flight.at >= FLIGHT) s.gotAt[flight.slot] = t
-  s.flights = s.flights.filter((flight) => t - flight.at < FLIGHT)
   return <Group id="living-flights">
     {s.flights.map((flight) => [0.12, 0.06, 0].map((late, ghost) => {
       const p = clamp((t - flight.at) / FLIGHT - late), eased = p * p * (3 - 2 * p)
@@ -243,7 +245,7 @@ export function LivingScreen() {
   const goal = hud.goal !== undefined && hud.goal.of > 0 ? hud.goal : undefined
   return <UiEntity uiTransform={{ positionType: 'absolute', width: '100%', height: '100%', pointerFilter: 'none' }}>
     {hud.health !== undefined && <Vessel left={phone ? 195 : 44} top={phone ? 190 : 36} width={phone ? 150 : 210} />}
-    {hud.time !== undefined && <Strip centre={middle()} top={14} long={phone ? 380 : 620} left={hud.time.left} total={hud.time.total} />}
+    {hud.time !== undefined && <Strip centre={middle()} top={phone ? PHONE_TOP : 14} long={phone ? 380 : 620} left={hud.time.left} total={hud.time.total} />}
     {goal !== undefined && <Marks got={goal.got} of={goal.of} />}
     {goal !== undefined && <Flights of={goal.of} />}
   </UiEntity>
@@ -256,7 +258,7 @@ export function LivingResults() {
   // the editor's mobile check measures the window without a run having ended
   const still = motionStill(), result = s.result ?? (still ? SAMPLE : null)
   if (result === null) return null
-  const t = still ? 60 : now() - s.resultAt, k = isMobile() ? 0.78 : 1, cx = RESULT.width / 2, cy = 390
+  const t = still ? 60 : now() - s.resultAt, k = isMobile() ? 0.78 : 1, cx = RESULT.width / 2, cy = 390 + (isMobile() ? PHONE_RESULT_DOWN : 0)
   const box = { elementId: 'living-result', width: RESULT.width * k, height: RESULT.height * k, flexShrink: 0, pointerFilter: 'none' } as const
   if (t < OPENED) {
     const land = outBack(t / LANDED), rage = clamp((t - LANDED) / (OPENED - LANDED)), high = 580 * land * (1 + 0.16 * rage * rage), wide = high * 380 / 570
@@ -265,12 +267,12 @@ export function LivingResults() {
     </UiEntity>
   }
   const open = t - OPENED, unfold = outBack(open / 0.4), wide = 1180 * mix(0.35, 1, unfold), high = 599 * mix(0.55, 1, unfold), top = cy - high / 2
-  const of = result.of === undefined || result.of > MOST_MARKS ? 0 : result.of, got = result.got ?? 0
+  const goal = result.of ?? 0, many = goal > MOST_MARKS, of = many ? 0 : goal, got = result.got ?? 0
   const counted = Math.round((result.score ?? 0) * clamp((open - 0.5) / 0.8)), inside = open > 0.28
   const side = 200, peek = outBack((open - 0.7) / 0.35), press = still ? 1 : 1 + 0.03 * Math.sin(open * 5)
   // the words, one line under the other, as large as the parcel's face lets them be; the button hangs over its foot
   const room = { left: cx - 590 + 1180 * s.face.left, top: cy - 299 + 599 * s.face.top, width: 1180 * (s.face.right - s.face.left), foot: Math.min(cy - 299 + 599 * s.face.foot, cy + 200) }
-  const lines = { title: 92, detail: result.detail === undefined ? 0 : 46, marks: of === 0 ? 0 : 84, score: result.score === undefined ? 0 : 80 }
+  const lines = { title: 92, detail: result.detail === undefined ? 0 : 46, marks: goal === 0 ? 0 : 84, score: result.score === undefined ? 0 : 80 }
   const all = lines.title + lines.detail + lines.marks + lines.score, fit = Math.min(1.15, (room.foot - room.top) / all)
   const middleX = room.left + room.width / 2, wideText = room.width * 0.94, first = (room.top + room.foot - all * fit) / 2
   const at = { title: first, detail: first + lines.title * fit, marks: first + (lines.title + lines.detail) * fit, score: first + (lines.title + lines.detail + lines.marks) * fit }
@@ -290,6 +292,8 @@ export function LivingResults() {
       const since = open - 0.55 - i * 0.09, full = i < got && since > 0, size = step * 0.92 * (full ? 1 + 0.5 * Math.max(0, jolt(since, 14, 6)) : 0.92)
       return <Art k={k} key={i} id={`living-result-mark-${i}-${full ? 'full' : 'empty'}`} name={full ? 'token' : 'token_empty'} left={middleX + (i + 0.5 - of / 2) * step - size / 2} top={at.marks + lines.marks * fit / 2 - size * 0.375} width={size} height={size * 0.75} />
     })}
+    {inside && many && <Art k={k} id="living-result-mark" name={got > 0 ? 'token' : 'token_empty'} left={middleX - 118 * fit} top={at.marks + 6 * fit} width={96 * fit} height={72 * fit} />}
+    {inside && many && <Words k={k} id="living-result-count" value={`${got}/${goal}`} size={52 * fit} left={middleX - 10 * fit} top={at.marks} width={200 * fit} height={lines.marks * fit} align="middle-left" />}
     {inside && result.score !== undefined && <Words k={k} id="living-result-score" value={`${counted}${result.unit === undefined ? '' : ` ${result.unit}`}`} size={62 * fit} left={middleX - wideText / 2} top={at.score} width={wideText} height={lines.score * fit} />}
     {open > 0.5 && <UiEntity uiTransform={{ elementId: 'living-result-again', positionType: 'absolute', position: { left: (cx - 250 * press) * k, top: (top + high - 92) * k }, width: 500 * press * k, height: 117 * press * k, alignItems: 'center', justifyContent: 'center', pointerFilter: 'block' }}
       uiBackground={{ texture: { src: livingPicture('button', s.drawing, s.prefab) }, textureMode: 'stretch' }} onMouseDown={() => { hideLivingResult(); result.onAgain() }}>
@@ -334,6 +338,13 @@ export function showLivingResult(result: LivingResult): void {
 
 export function hideLivingResult(): void { s.result = null }
 
+/** A flight that arrived fills its mark, whether or not anything is drawn. */
+function land(): void {
+  const t = now()
+  for (const flight of s.flights) if (t - flight.at >= FLIGHT) s.gotAt[flight.slot] = t
+  if (s.flights.some((flight) => t - flight.at >= FLIGHT)) s.flights = s.flights.filter((flight) => t - flight.at < FLIGHT)
+}
+
 /** The prefab's script calls this; a game's own scripts do not. */
 export function mountLivingHud(prefab: string, art: LivingArt): void {
   s.prefab = prefab
@@ -348,5 +359,8 @@ export function mountLivingHud(prefab: string, art: LivingArt): void {
   ReactEcsRenderer.addUiRenderer(engine.addEntity(), LivingCurtain, { ...canvas, zIndex: -1 })
   ReactEcsRenderer.addUiRenderer(engine.addEntity(), LivingScreen, canvas)
   addHudItem('modal', () => <LivingResults />, { open: () => s.result !== null, centred: true })
-  engine.addSystem((dt) => { s.shownHealth += (s.health - s.shownHealth) * Math.min(1, dt * 5) })
+  engine.addSystem((dt) => {
+    land()
+    s.shownHealth += (s.health - s.shownHealth) * Math.min(1, dt * 5)
+  })
 }

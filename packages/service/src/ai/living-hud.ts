@@ -84,12 +84,15 @@ export async function drawLivingHud(args: unknown, call: BrowserCall, images: Pi
   const brief = briefOf(args)
   if (brief === null) throw new Error(`draw_living_hud needs theme, finish (${FINISH_NAMES.join(', ')}), ${PARTS.join(', ')} and text (#RRGGBB).`)
   const drawing = randomBytes(4).toString('hex')
+  // the sheets are drawn at the same time, so the day has to have room for all of them before the first
+  const short = await images.refusal(SHEETS.length)
+  if (short !== null) return said(`Nothing was saved. ${short} ${TELL} ${FALLBACK}`)
   let drawings = 0
   // one sheet, drawn until it passes; the browser keeps its pieces. Answers with why there is none, or null
   const draw = async (sheet: Sheet): Promise<string | null> => {
     let problems: string[] = []
     for (let attempt = 1; attempt <= TRIES; attempt++) {
-      const refused = await images.refusal()
+      const refused = attempt > 1 ? await images.refusal() : null
       if (refused !== null) return `${refused} ${TELL}`
       let picture: PictureData
       drawings++

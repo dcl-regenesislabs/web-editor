@@ -61,6 +61,14 @@ describe('draw_living_hud', () => {
     await expect(drawLivingHud(args, down.call, down.images, AbortSignal.abort())).rejects.toThrow('busy')
   })
 
+  it('asks for room for its three sheets before the first, so a day with one left is not overspent', async () => {
+    const { call, generate, images } = setup()
+    const refusal = vi.fn(async (wanted = 1) => wanted > 1 ? 'Fewer than that are left.' : null)
+    expect(words(await drawLivingHud(args, call, { ...images, refusal }))).toContain('Fewer than that are left.')
+    expect(refusal).toHaveBeenCalledWith(3)
+    expect(generate).not.toHaveBeenCalled()
+  })
+
   it('refuses a brief with a part missing', async () => {
     const { call, images } = setup()
     await expect(drawLivingHud({ ...args, eater: '' }, call, images)).rejects.toThrow('eater')
