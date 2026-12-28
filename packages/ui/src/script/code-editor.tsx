@@ -228,6 +228,8 @@ export const CodeEditor = forwardRef<
         view.dispatch({ effects: readonly.current.reconfigure(EditorState.readOnly.of(on)) })
       },
       snapshot: () => {
+        // still under review: Discard must go back to what the creator last accepted
+        if (reviewingRef.current) return
         baselineRef.current = viewRef.current?.state.doc.toString() ?? baselineRef.current
       },
       isReviewing: () => reviewingRef.current,
@@ -246,15 +248,19 @@ export const CodeEditor = forwardRef<
         } catch {
           return false
         }
-        if (disk === baselineRef.current) return false // AI didn't change this file
+        // the editor's own text has no CRLF
+        const changed = disk.replace(/\r\n?/g, '\n') !== baselineRef.current.replace(/\r\n?/g, '\n')
+        if (!changed && !reviewingRef.current) return false // AI didn't change this file
+        // typed while the turn ran and never saved: Discard brings it back
+        if (dirtyRef.current && !reviewingRef.current) baselineRef.current = view.state.doc.toString()
         view.dispatch({
           changes: { from: 0, to: view.state.doc.length, insert: disk },
-          effects: merge.current.reconfigure(unifiedMergeView({ original: baselineRef.current }))
+          effects: merge.current.reconfigure(changed ? unifiedMergeView({ original: baselineRef.current }) : [])
         })
         setDirty(false)
-        setReviewingState(true)
-        onStatus?.('Review the assistant’s change', 'dim')
-        return true
+        setReviewingState(changed)
+        onStatus?.(changed ? 'Review the assistant’s change' : '', 'dim')
+        return changed
       }
     }),
     [path]

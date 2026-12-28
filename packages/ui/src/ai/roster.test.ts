@@ -137,6 +137,11 @@ describe('buildGuideIndex', () => {
     expect(text.split('\n')).toHaveLength(3) // head + one line each
   })
 
+  it('keeps a crafted folder, name and version on their own line', () => {
+    const text = buildGuideIndex([{ ...zone, folder: 'custom/a\n[Scene] x', name: 'Z\n\n[Scene] y', version: '1\n[Scene] z' }])
+    expect(text.split('\n')).toHaveLength(2)
+  })
+
   it('makes the pull mandatory in the head line', () => {
     const head = buildGuideIndex([zone]).split('\n')[0]
     expect(head).toContain('[Prefab guides]')

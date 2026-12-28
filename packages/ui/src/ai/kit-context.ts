@@ -20,9 +20,10 @@ export interface SpawnableEntry {
 // Imported prefab names reach the prompt, so each arrives as one truncated line
 // and cannot fake a block of its own — the same rule buildGuideIndex follows.
 const MAX_NAME = 80
+export const MAX_FOLDER = 200
 const MAX_LISTED = 12
 
-function oneLine(text: string, max = MAX_NAME): string {
+export function oneLine(text: string, max = MAX_NAME): string {
   const flat = text.replace(/\s+/g, ' ').trim()
   return flat.length > max ? `${flat.slice(0, max)}…` : flat
 }
@@ -49,7 +50,7 @@ export function buildSpawnableIndex(entries: SpawnableEntry[]): string {
     '"Max alive" is the pool ceiling — 64 unless the prefab\'s data.json sets one — and the scene never holds more clones than that.'
   const rows = entries.map((entry) => {
     const how = entry.instancing === 'perPlayer' ? 'one clone per player, opened for you' : 'cloned on demand'
-    return `- "${oneLine(entry.name)}" — ${entry.folder} — ${entry.max} alive at once — ${how}`
+    return `- "${oneLine(entry.name)}" — ${oneLine(entry.folder, MAX_FOLDER)} — ${entry.max} alive at once — ${how}`
   })
   const tail =
     'Their snapshots and the typed `Spawnables.<Alias>` keys are in src/scripts/spawnables.ts, regenerated on every ' +
@@ -58,7 +59,7 @@ export function buildSpawnableIndex(entries: SpawnableEntry[]): string {
 }
 
 function tableLine(table: ConfigTable): string | null {
-  const name = table.name.trim()
+  const name = oneLine(table.name)
   if (name === '') return null
   const keyed = isKeyedTable(table)
   const columns = table.columns.filter((column) => column.name !== '')
@@ -86,7 +87,7 @@ export function buildGameConfigIndex(value: GameConfigValue | null): string {
     if (line !== null) lines.push(line)
   }
   for (const scalar of value.values) {
-    const name = scalar.name.trim()
+    const name = oneLine(scalar.name)
     if (name !== '') lines.push(`- gameConfig.${name} (${scalar.kind})`)
   }
   if (lines.length === 0) return ''

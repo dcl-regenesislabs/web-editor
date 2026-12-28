@@ -21,7 +21,7 @@ import { type CodeEditorHandle } from '../script/code-editor'
 import { IconBot, IconChevron, IconNewChat } from '../icons'
 import { onBuiltModel } from '../features/ai/built-models'
 import { onThumbnail } from '../features/ai/built-thumbnails'
-import { aiStore, canAskAssistant, clearRevealLine, closeDoc, leaveStudio, openDoc, openStudio, refreshFileRail, setMode, setSelection, setStudioChordHandler, setStudioFile, toggleAssistantCollapsed, vendorRuntimeAfterTurn } from './ai-store'
+import { aiStore, canAskAssistant, clearRevealLine, closeDoc, leaveStudio, openDoc, openStudio, refreshFileRail, setMode, setLeaveGuard, setSelection, setStudioChordHandler, setStudioFile, toggleAssistantCollapsed, vendorRuntimeAfterTurn } from './ai-store'
 import { uiSelectEntity } from '../actions/selection'
 import { QuickOpen } from '../features/ai/QuickOpen'
 import { StudioShell } from '../features/ai/StudioShell'
@@ -29,7 +29,7 @@ import { Composer } from '../features/ai/Composer'
 import { ErrorDetails } from '../features/ai/ErrorDetails'
 import { AiEmpty, AiSetup, MessageList, type ChatMsg } from '../features/ai/transcript'
 import { type ToolUse } from '../features/ai/activity'
-import { keptTranscript, MAX_ATTACH, readImages, restoredTranscript, sameFile } from '../features/ai/chat-helpers'
+import { keptTranscript, MAX_ATTACH, readImages, restoredTranscript } from '../features/ai/chat-helpers'
 import { buildContext, entityScriptFiles, selectedEntities } from '../ai/context'
 import { ensurePrefabsLoaded } from './prefab-store'
 import { isPrimaryMod } from '../lib/keys'
@@ -93,7 +93,6 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
   const lastPrompt = useRef<string | null>(null)
   const activeTurn = useRef<string | null>(null)
   const editorRef = useRef<CodeEditorHandle>(null)
-  const openFileTouched = useRef(false)
   const stopRef = useRef<() => void>(() => {}) // latest stop(), for the Escape handler
   useStore(() => state.activeEntity)
   useStore(() => state.selected)
@@ -122,7 +121,6 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
       if (e.kind === 'started') activeTurn.current = e.turnId
       else if (e.turnId !== activeTurn.current) return
       if (e.kind === 'tool' && (e.tool === 'Edit' || e.tool === 'Write')) {
-        if (aiStore.file !== null && sameFile(e.detail, aiStore.file)) openFileTouched.current = true
         if (e.tool === 'Write') refreshFileRail()
       }
       setMessages((prev) => {
@@ -154,9 +152,9 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
         const ed = editorRef.current
         if (ed !== null && aiStore.mode === 'studio' && aiStore.file !== null) {
           ed.freeze(false)
-          if (openFileTouched.current) void ed.reviewAgainstDisk()
+          // whatever was reported: a turn stopped right after a write never says it wrote
+          void ed.reviewAgainstDisk()
         }
-        openFileTouched.current = false
         if (e.ok) void finishTurn(e.turnId)
       }
     })
@@ -186,6 +184,14 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
     setHistory([])
     // another wallet signed in: what is on screen is not theirs
     if (lastOwner.current !== owner) setMessages([])
+    // nor what the last one was writing; a draft from before signing in is
+    if (lastOwner.current !== owner && lastOwner.current !== null) {
+      setInput('')
+      setAttachments([])
+      lastPrompt.current = null
+      aiStore.prefill = null
+      aiStore.ask = null
+    }
     lastOwner.current = owner
     const handle = shell?.aiTranscript?.()
     if (handle == null || handle.owner !== owner) return
@@ -332,6 +338,10 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
   }
   const leaveTabRef = useRef(leaveTab)
   leaveTabRef.current = leaveTab
+  useEffect(() => {
+    setLeaveGuard((then) => leaveTabRef.current(then))
+    return () => setLeaveGuard(null)
+  }, [])
 
   // Studio keys handled in this window: ⌘⇧[ / ⌘⇧] tab cycling, and ⌘P quick
   // open. e.code, not e.key — shifted brackets produce different characters per
@@ -427,7 +437,6 @@ export function AiPanel(props: { shown: boolean; fill: boolean; height: number; 
     const sel = aiStore.selection
     const imgs = resuming ? [] : attachments
     const run = (): void => {
-      openFileTouched.current = false
       setMessages((prev) => [
         ...prev,
         { role: 'user', text: asked, images: imgs.length > 0 ? imgs.map((i) => i.dataUrl) : undefined },
