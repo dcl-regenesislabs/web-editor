@@ -180,7 +180,15 @@ export function createSessionLog(dir: string, limits = DEFAULT_SESSION_LOG_LIMIT
         record(turn, transcript) {
           return serial(async () => {
             if (!CONVERSATION_ID.test(turn.conversation)) return
-            const total = (await conversations()).reduce((sum, c) => sum + c.bytes, 0)
+            const all = await conversations()
+            let mine = all.filter((c) => c.wallet === wallet).reduce((sum, c) => sum + c.bytes, 0)
+            let total = all.reduce((sum, c) => sum + c.bytes, 0)
+            for (const old of all.filter((c) => c.wallet === wallet && c.conversation !== turn.conversation).sort((a, b) => a.mtimeMs - b.mtimeMs)) {
+              if (mine <= limits.totalBytes / 10) break
+              await rm(folder(wallet, old.conversation), { recursive: true, force: true })
+              mine -= old.bytes
+              total -= old.bytes
+            }
             if (total > limits.totalBytes) return
             const target = folder(wallet, turn.conversation)
             await mkdir(target, { recursive: true, mode: 0o700 })

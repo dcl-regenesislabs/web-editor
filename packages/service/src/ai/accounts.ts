@@ -74,6 +74,8 @@ export interface AccountPool {
   reorder(ids: string[]): Promise<void>
 }
 
+const FORBIDDEN_REST_MS = 5 * 60_000
+
 interface Account {
   id: string
   provider: PooledProvider
@@ -276,6 +278,7 @@ export async function createAccountPool(options: {
       }
       const file = account.file
       return queueFor(account.id)(async () => {
+        if (!accounts.includes(account)) return undefined
         const next = await change(account.credential)
         if (next === undefined) return account.credential
         await writePrivate(file, { provider: account.provider, label: account.label, addedAt: account.addedAt, credential: next })
@@ -325,7 +328,11 @@ export async function createAccountPool(options: {
       if (status === 429) {
         account.limitedUntil = limitedUntil(headers, at)
         options.logger?.warn(`${name} account "${account.label}" is limited until ${new Date(account.limitedUntil).toISOString()}`)
-      } else if (status === 401 || status === 403) {
+      } else if (status === 403) {
+        // a refusal can be about one request, so the account rests instead of leaving the pool
+        account.limitedUntil = Math.max(account.limitedUntil, at + FORBIDDEN_REST_MS)
+        options.logger?.warn(`${name} refused a request of account "${account.label}"; it rests until ${new Date(account.limitedUntil).toISOString()}`)
+      } else if (status === 401) {
         account.rejected = true
         options.logger?.warn(`${name} refused the token of account "${account.label}"; replace it`)
       } else if (status < 400) {
@@ -384,8 +391,13 @@ export async function createAccountPool(options: {
       if (account === undefined) throw new AccountError('not-found')
       if (account.file === null) throw new AccountError('not-removable')
       const file = account.file
-      await queueFor(id)(() => rm(file, { force: true }))
-      accounts.splice(accounts.indexOf(account), 1)
+      const at = accounts.indexOf(account)
+      // out of the pool first, so a refresh waiting behind this does not write the file back
+      accounts.splice(at, 1)
+      try { await queueFor(id)(() => rm(file, { force: true })) } catch (error) {
+        accounts.splice(at, 0, account)
+        throw error
+      }
       accountQueues.delete(id)
       if (active.get(account.provider) === id) active.delete(account.provider)
       options.logger?.info(`${PROVIDER_NAME[account.provider]} account "${account.label}" removed`)

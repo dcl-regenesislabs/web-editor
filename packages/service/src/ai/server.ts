@@ -63,6 +63,9 @@ export const DEFAULT_ASSISTANT_LIMITS: AssistantLimits = {
 const MAX_SOCKETS = 32
 const SOCKETS_PER_WALLET = 3
 const SOCKETS_PER_IP = 8
+// per socket; a busy turn sends a few hundred results and pictures
+const MESSAGES_PER_MINUTE = 1200
+const BYTES_PER_MINUTE = 256 * 1024 * 1024
 const TURNS_PER_MINUTE_PER_WALLET = 10
 const TURNS_PER_MINUTE_PER_IP = 20
 const CONNECTS_PER_MINUTE_PER_IP = 30
@@ -191,8 +194,15 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
       if (socket.bufferedAmount > 1024 * 1024) { socket.close(1008, 'Client too slow'); return }
       socket.send(JSON.stringify(value))
     }
+    let minute = 0
+    let received = { messages: 0, bytes: 0 }
     socket.on('message', (raw, binary) => {
       idle.refresh()
+      const now = Math.floor(Date.now() / 60_000)
+      if (now !== minute) { minute = now; received = { messages: 0, bytes: 0 } }
+      received.messages++
+      received.bytes += Buffer.isBuffer(raw) ? raw.length : 0
+      if (received.messages > MESSAGES_PER_MINUTE || received.bytes > BYTES_PER_MINUTE) { socket.close(1008, 'Too many messages'); return }
       if (binary) { socket.close(1003, 'Text messages required'); return }
       let message: unknown
       try { message = JSON.parse(raw.toString()) } catch { socket.close(1008, 'Invalid message'); return }
@@ -285,7 +295,8 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
       if (typeof origin !== 'string' || !options.allowedOrigins.includes(origin)) return json(403, { error: 'origin-not-allowed' })
       if (!allowed) return json(403, { error: 'assistant-not-allowed' })
       const live = liveTickets()
-      if (live.all >= 100 || live.held(wallet) >= SOCKETS_PER_WALLET || limiter.take(`connect:${wallet}`, Date.now(), 10) > 0 ||
+      if (live.all >= 100 || live.held(wallet) >= SOCKETS_PER_WALLET ||
+        (client !== undefined && [...tickets.values()].filter((ticket) => ticket.client === client).length >= SOCKETS_PER_IP) || limiter.take(`connect:${wallet}`, Date.now(), 10) > 0 ||
         (client !== undefined && limiter.take(`connect-ip:${client}`, Date.now(), CONNECTS_PER_MINUTE_PER_IP) > 0)) {
         return json(429, { error: 'rate-limited' })
       }

@@ -31,16 +31,17 @@ export const IMAGES_UNAVAILABLE = 'Making thumbnails is not set up on this assis
 
 export function createWalletImages(provider: ImageProvider | undefined, usage: WalletUsage | undefined, perDay: number,
   avatar: (signal?: AbortSignal) => Promise<PictureData | null> = async () => null, made = 'thumbnail images'): WalletImages {
+  const spent = async (of: WalletUsage) => `This account has made today's ${perDay} ${made}. More can be made after ${(await of.balance()).dailyResetAt}.`
   return {
     async refusal(wanted = 1) {
       if (provider === undefined || usage === undefined) return IMAGES_UNAVAILABLE
       if (!(await usage.exhausted(wanted))) return null
       if (!(await usage.exhausted())) return `This needs ${wanted} ${made}, and fewer than that are left of today's ${perDay}. More can be made after ${(await usage.balance()).dailyResetAt}.`
-      return `This account has made today's ${perDay} ${made}. More can be made after ${(await usage.balance()).dailyResetAt}.`
+      return spent(usage)
     },
     async generate(request, signal) {
       if (provider === undefined || usage === undefined) throw new Error(IMAGES_UNAVAILABLE)
-      await usage.record(1)
+      if (!(await usage.reserve(1))) throw new Error(await spent(usage))
       return provider.generate(request, signal)
     },
     avatar

@@ -126,7 +126,7 @@ describe('assistant live operations', () => {
     limited.prompt('one')
     limited.connection.receive({ kind: 'prompt', turnId: 'two', projectId: 'scene', params: { provider: 'claude', text: '' } })
     const exhausted = connect(scriptedFactory(async () => {}), operations, WALLET_A, {
-      usage: { exhausted: async () => true, balance: async () => ({ dailyPercent: 100, dailyResetAt: '', weeklyPercent: 0, weeklyResetAt: '' }), record: vi.fn() }
+      usage: { reserve: async () => true, exhausted: async () => true, balance: async () => ({ dailyPercent: 100, dailyResetAt: '', weeklyPercent: 0, weeklyResetAt: '' }), record: vi.fn() }
     })
     exhausted.prompt('three')
     await vi.waitFor(() => expect(operations.snapshot().sinceStart.rejected.allowance).toBe(1))
