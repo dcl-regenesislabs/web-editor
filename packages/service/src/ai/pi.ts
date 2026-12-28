@@ -22,6 +22,8 @@ import { backgroundSounds } from './make-sounds.ts'
 import { checkSoundCues, plannedSounds, recordedVoices, retainedAudio, type PlannedSound } from './sound-plan.ts'
 import { createWalletImages, thumbnailTool } from './thumbnail.ts'
 import { uiStyleTool } from './ui-style.ts'
+import { homeScreenTool } from './home-screen.ts'
+import { livingHudTool } from './living-hud.ts'
 import { backgroundModules, includesOperation, MODULE_PROMPT, moduleTool } from './module-writer.ts'
 import { CRAFT_API, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts'
 import { createModelBuilds, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
@@ -499,7 +501,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
         }
       })
       tools.push(thumbnailTool(call, images ?? createWalletImages(undefined, undefined, 0)))
-      if (images?.styles !== undefined) tools.push(uiStyleTool(call, images.styles))
+      if (images?.styles !== undefined) tools.push(uiStyleTool(call, images.styles), livingHudTool(call, images.styles), homeScreenTool(call, images.styles))
       if (sounds.find) tools.push(sounds.find)
       if (sounds.tool !== undefined) tools.push(sounds.tool)
       const reviewer = sessionWriter(runtime, model, () => current, CODE_REVIEW_PROMPT)

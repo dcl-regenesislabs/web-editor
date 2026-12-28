@@ -130,6 +130,7 @@ Outside a Decentraland Studio project, a scene sets up its own renderer. A Studi
 "Decentraland Studio projects" below.
 
 ```tsx
+// UiEntity, Label and Button are imports of their own: <ReactEcs.UiEntity> is undefined, and drawing it stops the whole scene
 import ReactEcs, { ReactEcsRenderer, UiEntity, InteractableArea, ScreenInsetArea } from '@dcl/sdk/react-ecs'
 import { isMobile } from '@dcl/sdk/platform'
 
@@ -163,6 +164,10 @@ import { mountCompactHud } from './runtime/hudKit'
 
 mountCompactHud(() => ({ timer: secondsLeft(), objective: 'Deliver the soup', score: myScore(), status: holding() }))
 ```
+
+Health, energy or progress on screen is a `HudBar` in a side column and what the player collects a
+`<HudChip mark="goal" …/>`, each an item of its own with `addHudItem`: do not put them in a `HudPanel`, since a drawn
+style gives them a shape of their own.
 
 For messages, rules, results or up to three choices you can place the built-in Window
 prefab (`placePrefab` slug `"window"`, its title, text and buttons as params; its guide is the API), set text known
@@ -239,7 +244,10 @@ from the editor's icon catalog: `references/icons.md`. A modal's render draws th
 called, and its panel carries a `uiTransform` `elementId`. Style panels with
 `sceneUiTheme` from `./runtime/uiTheme` and components from `./runtime/uiComponents`.
 The HUD kit, windows and `DclModal` share Decentraland's purple by default. Place a UI Theme
-to restyle them together. Size lists for their longest state.
+to restyle them together. When the creator wants a HUD that is special, alive or surprising, not one with bars and
+boxes, use the Living HUD prefab, drawn for the game with `draw_living_hud` if you have it; its ai.md has the calls. For the
+screen a game opens on (home, title, start, welcome, a logo), use the Home Screen prefab the same way, drawn with
+`draw_home_screen`: the game then starts in its `onPlay`. Size lists for their longest state.
 `UiButton` is `uiSizes('window').button` tall (80 on a phone). Give a window's main action
 `uiTransform={{ height: uiSizes('window').primary }}`.
 

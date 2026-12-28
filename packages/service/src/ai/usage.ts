@@ -16,7 +16,8 @@ export interface UsageBalance {
 
 export interface WalletUsage {
   balance(): Promise<UsageBalance>
-  exhausted(): Promise<boolean>
+  /** Whether the day or the week is spent, or has no room for `wanted` more. */
+  exhausted(wanted?: number): Promise<boolean>
   record(cost: number): Promise<UsageBalance>
 }
 
@@ -69,9 +70,9 @@ export function createUsageMeter(dir: string, limits = DEFAULT_USAGE_LIMITS, now
       if (!WALLET.test(wallet)) throw new Error('Invalid wallet')
       return {
         balance: async () => view(await load(wallet)),
-        exhausted: async () => {
+        exhausted: async (wanted = 0) => {
           const s = await load(wallet)
-          return s.daily >= limits.daily || s.weekly >= limits.weekly
+          return s.daily >= limits.daily || s.weekly >= limits.weekly || s.daily + wanted > limits.daily || s.weekly + wanted > limits.weekly
         },
         async record(cost) {
           const s = await load(wallet)

@@ -1,0 +1,29 @@
+{
+  "id": "293a6545-8228-45c1-bbbf-d69b20502491",
+  "name": "Home Screen",
+  "description": "The screen a game opens on: a background, the game's logo, two characters and a button that starts it, all gently moving. Ice cream in space by default, or drawn for your game by the assistant.",
+  "category": "custom",
+  "group": "Scene UI",
+  "tags": [
+    "home",
+    "title",
+    "start",
+    "menu",
+    "ui"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "A moving home screen with ice cream art, or a background, logo, characters and button the assistant draws for the game."
+    }
+  ],
+  "drivenBy": {
+    "rule": "A script of your game shows it and says what the button starts.",
+    "code": "showHomeScreen({ title: 'My game', play: 'Play', onPlay: startGame })",
+    "next": "Ask the assistant to connect it to your game, or call this line when your scene starts."
+  },
+  "origin": {
+    "source": "builtin"
+  }
+}

@@ -38,6 +38,9 @@ describe("an Own style's pictures", () => {
   it('include the pieces of play only where the drawing has them', () => {
     const names = (recipe: object) => ownStylePlan(snapshot('Own', { ...christmas, drawing: '0badc0de', window: 'Frame', ...recipe }), []).missing.map((file) => JSON.stringify(file)).join()
     expect(names({ hud: true })).toMatch(/timer[\s\S]*medal|timer[\s\S]*gold/)
+    const shaped = names({ hud: true, shapes: true })
+    for (const piece of ['clock', 'gauge', 'ribbon', 'score', 'gold']) expect(shaped).toContain(`-${piece}.png`)
+    expect(shaped).not.toContain('timer')
     expect(names({})).not.toContain('timer')
   })
 

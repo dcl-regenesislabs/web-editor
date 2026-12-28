@@ -571,7 +571,9 @@ describe('the window', () => {
 describe('the line a placed item says it is driven by', () => {
   const DRIVEN: Record<string, string> = {
     'trigger-zone': 'onZone(',
-    'health-respawn': 'damage('
+    'health-respawn': 'damage(',
+    'living-hud': 'setLivingHud(',
+    'home-screen': 'showHomeScreen('
   }
   // Placed and it runs: nothing to drive, so nothing to say. A row here would be
   // an empty row on every one of these cards. Furniture is the bulk of it — you

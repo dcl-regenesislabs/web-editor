@@ -1,0 +1,29 @@
+{
+  "id": "84070e89-e0af-447f-b4ea-c1aa5bae3200",
+  "name": "Living HUD",
+  "description": "A HUD made of things instead of bars: a vessel that empties for health, a strip something eats for time, marks that fill as the player collects, a curtain that comes down in danger and a parcel that opens into the results. Candy by default, or drawn for your game by the assistant.",
+  "category": "custom",
+  "group": "Scene UI",
+  "tags": [
+    "hud",
+    "ui",
+    "health",
+    "timer",
+    "results"
+  ],
+  "version": "1.0.0",
+  "changelog": [
+    {
+      "version": "1.0.0",
+      "notes": "Health, time, collected things, danger and results as living objects, with candy art or pictures the assistant draws for the game."
+    }
+  ],
+  "drivenBy": {
+    "rule": "A script of your game tells it the health, the time and what was collected.",
+    "code": "setLivingHud({ health: { now: 75, max: 100 }, time: { left: 42, total: 90 }, goal: { got: 3, of: 8 } })",
+    "next": "Ask the assistant to connect it to your game, or call this line every frame from your script."
+  },
+  "origin": {
+    "source": "builtin"
+  }
+}

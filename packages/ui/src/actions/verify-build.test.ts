@@ -3,7 +3,10 @@ import type { PrefabSnapshot } from '../prefabs/format'
 import type { SceneCheckContext } from '../features/editor/scene-checks'
 import { context, entityScripts, scriptRow, transform } from '../features/editor/scene-check-fixtures'
 
-const { state, cmd, pauseScene, reloadSnapshot } = vi.hoisted(() => ({
+const { state, cmd, pauseScene, reloadSnapshot, autoHideSceneUi, cancelAutoHideSceneUi, resetSceneUi } = vi.hoisted(() => ({
+  autoHideSceneUi: vi.fn(),
+  cancelAutoHideSceneUi: vi.fn(),
+  resetSceneUi: vi.fn(),
   state: { scene: { hash: 'b64-scene' } as { hash: string } | null, frozen: true, snapshot: {} as Record<string, Record<string, unknown>> },
   cmd: { reload: vi.fn(async (_hash: string) => {}), setScene: vi.fn(async () => {}), sceneLogs: vi.fn(async () => '') },
   pauseScene: vi.fn(async () => true),
@@ -15,6 +18,7 @@ const server = vi.hoisted(() => ({
   enabled: false, restartedAt: 0,
   logs: [] as { seq: number; msg: string }[]
 }))
+vi.mock('../engine/scene-ui', () => ({ autoHideSceneUi, cancelAutoHideSceneUi, resetSceneUi }))
 vi.mock('../engine/hosted', () => ({
   hostV1: () => null,
   previewServerLogReader: () => server.enabled ? (after: number) => server.logs.filter(l => l.seq > after) : undefined
@@ -46,6 +50,9 @@ describe('running a fresh build', () => {
     pauseScene.mockReset()
     pauseScene.mockResolvedValue(true)
     reloadSnapshot.mockClear()
+    autoHideSceneUi.mockClear()
+    cancelAutoHideSceneUi.mockClear()
+    resetSceneUi.mockClear()
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -61,6 +68,21 @@ describe('running a fresh build', () => {
     await expect(run).resolves.toMatchObject({ reloaded: true })
     expect(pauseScene).toHaveBeenCalled()
     expect(reloadSnapshot).toHaveBeenCalled()
+  })
+
+  it('hides the UI the new instance drew, once it is paused', async () => {
+    const run = runFreshBuild()
+    await vi.advanceTimersByTimeAsync(5_000)
+    await run
+    expect(cancelAutoHideSceneUi.mock.invocationCallOrder[0]).toBeLessThan(cmd.reload.mock.invocationCallOrder[0])
+    expect(resetSceneUi).toHaveBeenCalledTimes(1)
+    expect(autoHideSceneUi).toHaveBeenCalledTimes(1)
+    expect(autoHideSceneUi.mock.invocationCallOrder[0]).toBeGreaterThan(reloadSnapshot.mock.invocationCallOrder[0])
+    pauseScene.mockResolvedValue(false)
+    const stuck = runFreshBuild()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await stuck
+    expect(autoHideSceneUi).toHaveBeenCalledTimes(1)
   })
 
   it('watches client and server startup together and preserves late errors', async () => {

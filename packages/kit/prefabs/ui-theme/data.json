@@ -11,8 +11,12 @@
     "hud",
     "design"
   ],
-  "version": "1.10.0",
+  "version": "1.11.0",
   "changelog": [
+    {
+      "version": "1.11.0",
+      "notes": "A style drawn for the game has pieces with shapes of their own on screen during play: a clock that looks like one, a health bar with an ornament at its end, and counters as a large mark and number with no box behind them."
+    },
     {
       "version": "1.10.0",
       "notes": "A style drawn for the game also has its own health and progress bars, clock, coin, medals for the first three places and a banner for wins. They move: a hit flashes the bar and drains it, an earned coin hops, the medals pop in, the clock beats in its last seconds and the banner drops in."

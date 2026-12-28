@@ -63,6 +63,10 @@
     "version": "1.2.0",
     "digest": "56d761754ad3f2d9b201c65b6cac6f0f319a6c9690007c8e39905df8b447b56a"
   },
+  "home-screen": {
+    "version": "1.0.0",
+    "digest": "e23e9c9354571c41826d214638acab6922a26a1d1ff97df31394533a74425eb6"
+  },
   "inventory": {
     "version": "1.0.4",
     "digest": "b58932c6efca04e091bfe855f3f2494500006511a7a74dadddfa03132fd15084"
@@ -122,6 +126,10 @@
   "leaderboard": {
     "version": "1.11.0",
     "digest": "1d9c5cecd0a9bbad881c5c99e33210a01bcbedfeef83e24c918a93daa3696829"
+  },
+  "living-hud": {
+    "version": "1.0.0",
+    "digest": "a227f7b1e3e9f40b0110a1fef717791877fe5d643a64d6de2a0179e959dcb934"
   },
   "loveseat": {
     "version": "1.2.0",
@@ -232,8 +240,8 @@
     "digest": "1ee5d3205340d3b60b98597b86cb901df611cb3f6b2f22d0418c91902b3be502"
   },
   "ui-theme": {
-    "version": "1.10.0",
-    "digest": "32e697e2dac1086ba02840028a7422a3bfa1569b65cd43af892c0cfc6e5b7259"
+    "version": "1.11.0",
+    "digest": "475d332a577e33a972bcf2f9cd757f8d837ea33bfe36ef17e0b80703684a20e5"
   },
   "video-screen": {
     "version": "1.0.0",

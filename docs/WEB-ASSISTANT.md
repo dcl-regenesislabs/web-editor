@@ -270,17 +270,32 @@ components; see the [service README](../packages/service/README.md).
 - `draw_ui_style` (runs on the service, where an image model is signed in): the image model
   draws a UI style of the game's own (window, banner, buttons, chip, close button, emblem, two objects) as one
   sheet over a layout template the browser sends. The assistant picks the window's shape (Frame, Scroll, Sign or
-  Shield), which has a template of its own. The browser (`packages/ui/src/ai/ui-sheet.ts`) cuts it into the kit's
+  Shield), which has a template of its own, and a finish (Cartoon, Painted, Clean, Soft, Neon or Paper): references for how
+  to draw it, chosen from the game and the creator's words, which win where they differ. The browser (`packages/ui/src/ai/ui-sheet.ts`) cuts it into the kit's
   nine-slices, evens the sides that stretch and checks it: pieces in place, a calm solid middle, text that
   reads, a main button that stands out. A failed sheet saves nothing and is drawn again with the problems
   named, three times at most; then the assistant falls back to a baked Own style. The pictures are saved as
   `assets/images/ui-styles/drawn-<id>-*.png` and the UI Theme's `ownStyle.drawing` names them, with
   the shape in `ownStyle.window`. A second sheet (`ui-hud-sheet.ts`), drawn to match the first, holds what stays on
-  screen during play: a health bar and its fill, a clock, a coin, a health mark, three medals, a win's banner and a score
-  board's title plaque. It gets two tries; with it `ownStyle.hud` is true, and without it the style is saved as it is
+  screen during play: a health bar and its fill, a clock, a coin, marks for health, what the player collects and the score,
+  a round button, three medals, a ribbon, a win's banner and a score board's title plaque. Each has a silhouette of its own
+  (`ownStyle.shapes`), so counters stand on the world with no box; a clock and a win's banner are cut round the empty face
+  they were drawn with (`fitFace`). It gets two tries; with it `ownStyle.hud` is true, and without it the style is saved as it is
   and those pieces stay the kit's own. Each drawing
   counts against `ASSISTANT_UI_STYLES_PER_DAY` (default 30 per wallet, 0 turns the tool off), apart from
   thumbnails.
+- `draw_living_hud` (same model and same daily count as `draw_ui_style`): the pictures of a Living HUD, whose pieces are things
+  of the game's world. It draws three sheets at once: the full and empty vessel, what eats the strip in two poses and the collected
+  thing with its empty mark; the strip, the curtain and the button; the closed and the opened parcel. Each gets two tries. The
+  browser (`packages/ui/src/ai/living-sheet.ts`) tells the things on a sheet apart by the magenta between them, checks them
+  (every thing there, pairs of one size, a calm face for the words) and measures where the vessel's contents are, so any shape
+  can empty. It keeps the pieces that passed until all three did, then saves them as `assets/images/living-hud/<id>-*.png` and
+  answers with the prefab's `art`. If a sheet fails, nothing is saved and the game keeps the kit's HUD.
+- `draw_home_screen` (same model and same daily count as `draw_ui_style`): the pictures of a Home Screen. It draws three
+  sheets at once: the background, the title as a logo, and two characters with the button. Each gets two tries. The browser
+  (`packages/ui/src/ai/home-sheet.ts`) cuts and checks them (the logo fills its sheet, the characters are whole, the button's
+  word reads) and saves them as `assets/images/home-screen/<id>-*`. Nothing checks the logo's spelling: the assistant is
+  shown the screen and told to read it letter by letter.
 - `make_sounds` uses ChatGPT's Sound tool through the image sign-in for original effects, ambience
   loops, instrumental tracks and spoken dialogue. See [Game audio](#game-audio) for the fields.
   After any new voice approvals and saves it reserves paths (`scene_request soundPaths`) and makes clips in the background, six at a time, while

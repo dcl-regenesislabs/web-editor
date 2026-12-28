@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HUD_ART, capWidth, faceSpot, fillSpot, isClock, medalOf, plaqueHeight, plaqueSpot } from '../../runtime-modules/pure/hudArt'
+import { HUD_ART, capWidth, faceSpot, fillSpot, gaugeSpot, isClock, medalOf, plaqueHeight, plaqueSpot } from '../../runtime-modules/pure/hudArt'
 
 describe('the drawn pieces of play', () => {
   it('fills a bar from nothing to its whole channel, and never past it', () => {
@@ -17,8 +17,18 @@ describe('the drawn pieces of play', () => {
     for (const width of [10, 41, 300]) expect(capWidth('bar', width, 40) * 2).toBeLessThanOrEqual(width)
   })
 
+  it('draws a shaped bar past its rim the same on every side, its ends apart', () => {
+    for (const width of [20, 120, 340]) {
+      const { spot, end } = gaugeSpot(width, 44)
+      expect(spot.left).toBe(spot.top)
+      expect(spot.left).toBeLessThan(0)
+      expect(spot.width + 2 * spot.left).toBe(width)
+      expect(end * 2).toBeLessThanOrEqual(spot.width)
+    }
+  })
+
   it('puts words inside a plaque, and its picture past it on every side', () => {
-    for (const piece of ['timer', 'award'] as const) {
+    for (const piece of ['timer', 'clock', 'award'] as const) {
       const height = plaqueHeight(piece, 240)
       const face = faceSpot(piece, 240, height)
       expect(face.left + face.width).toBeLessThan(240)
