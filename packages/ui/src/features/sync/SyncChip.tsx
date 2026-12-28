@@ -18,7 +18,7 @@ function chipState(state: ProjectSync['state']): 'ok' | 'err' | 'dim' {
 
 // Where the open scene's copy on the account stands. Nothing is shown when no
 // copy is kept (a guest, or a page without the project service).
-export function SyncChip(props: { project: string }): JSX.Element | null {
+export function SyncChip(props: { project: string; pill?: boolean }): JSX.Element | null {
   const sync = useSyncStatus()?.projects[props.project]
   const label = syncLabel(sync)
   if (sync === undefined || label === null) return null
@@ -32,6 +32,7 @@ export function SyncChip(props: { project: string }): JSX.Element | null {
   return (
     <AutoSaveChip
       state={chipState(sync.state)}
+      pill={props.pill}
       tip={sync.state === 'error' ? sync.message : TIPS[sync.state]}
       role={sync.state === 'error' ? 'alert' : undefined}
     >

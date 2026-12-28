@@ -726,9 +726,16 @@ export function Toast(props: { alert?: boolean; children: ReactNode }): JSX.Elem
     </div>
   )
 }
-export function AutoSaveChip(props: { state?: 'ok' | 'dim' | 'err'; tip?: string; role?: 'alert' | 'status'; children: ReactNode }): JSX.Element {
+export function AutoSaveChip(props: {
+  state?: 'ok' | 'dim' | 'err'
+  /** the design system's small pill, for a row of buttons it must not be taken for one of */
+  pill?: boolean
+  tip?: string
+  role?: 'alert' | 'status'
+  children: ReactNode
+}): JSX.Element {
   return (
-    <span className={cx('eui-autosave', props.state)} data-tip={props.tip} role={props.role}>
+    <span className={cx('eui-autosave', props.state, props.pill === true && 'pill')} data-tip={props.tip} role={props.role}>
       <span className="dot" />
       {props.children}
     </span>

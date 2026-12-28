@@ -470,6 +470,7 @@ function Badges(): JSX.Element {
       <Story title="autosave — saved"><AutoSaveChip state="ok">Saved</AutoSaveChip></Story>
       <Story title="autosave — unsaved"><AutoSaveChip state="dim">Unsaved</AutoSaveChip></Story>
       <Story title="autosave — failed"><AutoSaveChip state="err">Save failed</AutoSaveChip></Story>
+      <Story title="autosave — pill"><AutoSaveChip pill state="ok">Synced</AutoSaveChip></Story>
       <Story title="Spinner">
         <Spinner size="md" />
         <Spinner />

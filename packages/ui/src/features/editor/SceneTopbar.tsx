@@ -141,7 +141,7 @@ export function SceneTopbar(props: {
         <span className="eui-title">{title}</span>
       </div>
       <span style={{ flex: 1 }} />
-      {project !== null && <SyncChip project={project} />}
+      {project !== null && <SyncChip project={project} pill={entry} />}
       {!entry && window.editorShell !== undefined && project !== null && (
         <button className="eui-topbar-btn wide" data-tip="Browse and edit your scene's code" onClick={openCodeEditor}>
           <IconCode /> Code
