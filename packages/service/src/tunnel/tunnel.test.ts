@@ -277,7 +277,8 @@ describe('phone tunnel', () => {
     let pulled = 0
     const body = new ReadableStream({ pull(controller) { controller.enqueue(new Uint8Array(256 * 1024)); if (++pulled === 40) controller.close() } })
     const init = { method: 'POST', body, duplex: 'half' } as RequestInit
-    const response = await tunnel.handle(new Request(`${SERVICE}/t/${token}/content/entities/active`, init), token!, '/content/entities/active')
+    const path = '/content/entities/active'
+    const response = await tunnel.handle(new Request(`${SERVICE}/t/${token}${path}`, init), token!, path)
     expect(response.status).toBe(413)
     expect(pulled).toBeLessThan(10)
     expect(editor!.json()).toHaveLength(1)
