@@ -7,13 +7,14 @@ import { createMobilePreviewHandler } from './server.ts'
 
 const directories: string[] = []
 afterEach(async () => { for (const path of directories.splice(0)) await rm(path, { recursive: true, force: true }) })
-async function fixture(ready = true) {
+async function fixture(ready = true, editorOrigins?: string[]) {
   const dir = await mkdtemp(join(tmpdir(), 'mobile-preview-'))
   directories.push(dir)
   await writeFile(join(dir, 'index.wasm'), new Uint8Array([0, 97, 115, 109]))
   await writeFile(join(dir, 'private.txt'), 'unlisted')
-  if (ready) await writeFile(join(dir, 'manifest.json'), JSON.stringify({ files: { 'index.wasm': {} } }))
-  return createMobilePreviewHandler(pathToFileURL(dir + '/'))
+  await writeFile(join(dir, 'index.html'), '<!doctype html>')
+  if (ready) await writeFile(join(dir, 'manifest.json'), JSON.stringify({ files: { 'index.wasm': {}, 'index.html': {} } }))
+  return createMobilePreviewHandler(pathToFileURL(dir + '/'), undefined, editorOrigins)
 }
 
 it('streams runtime assets with isolation, correct MIME, HEAD and revalidation', async () => {
@@ -30,6 +31,18 @@ it('streams runtime assets with isolation, correct MIME, HEAD and revalidation',
   expect(head.headers.get('Content-Length')).toBe('4')
   const cached = await handle(new Request(url, { headers: { 'If-None-Match': response.headers.get('ETag') ?? '' } }))
   expect(cached.status).toBe(304)
+})
+
+it('serves the page only inside an editor it knows', async () => {
+  const handle = await fixture(true, ['https://editor.example'])
+  const open = (origin: string, dest: string) => handle(new Request(
+    'https://service.example/mobile-preview/index.html?editorOrigin=' + encodeURIComponent(origin), { headers: { 'Sec-Fetch-Dest': dest } }))
+  const framed = await open('https://editor.example', 'iframe')
+  expect(framed.status).toBe(200)
+  expect(framed.headers.get('Content-Security-Policy')).toBe('frame-ancestors https://editor.example')
+  expect((await open('https://editor.example', 'document')).status).toBe(403)
+  expect((await open('https://other.example', 'iframe')).status).toBe(403)
+  expect((await handle(new Request('https://service.example/mobile-preview/index.html', { method: 'HEAD' }))).status).toBe(200)
 })
 
 it('rejects files outside the manifest and unavailable runtime installs', async () => {

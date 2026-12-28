@@ -2,14 +2,15 @@ import { fromNativeResponse, Router } from '@dcl/http-server'
 import { createMobilePreviewHandler } from '@dcl-editor/mobile-preview/server'
 import { PHONE_TUNNEL_REALM_PREFIX, PHONE_TUNNEL_SOCKET_PATH } from '../../../contract/src/phone-tunnel.ts'
 import { clientAddress } from '../client-ip.ts'
-import { clientIpHeader } from '../config.ts'
+import { clientIpHeader, originList } from '../config.ts'
 import type { GlobalContext } from '../types.ts'
 
 export async function setupRouter({ components }: GlobalContext): Promise<Router<GlobalContext>> {
   const base = (await components.config.getString('BASE_PATH') ?? '').replace(/\/$/, '')
   const ipHeader = clientIpHeader(await components.config.getString('CLIENT_IP_HEADER'))
   const router = new Router<GlobalContext>()
-  const mobile = createMobilePreviewHandler(undefined, `${base}/mobile-preview/`)
+  const mobile = createMobilePreviewHandler(undefined, `${base}/mobile-preview/`,
+    originList(await components.config.getString('ALLOWED_ORIGINS')))
   router.all(`${base}/mobile-preview/:path(.*)`, async ({ request }) => {
     const response = await mobile(request)
     // Local artifact bytes are streamed unchanged; preserve their declared length.

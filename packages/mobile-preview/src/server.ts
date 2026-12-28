@@ -4,7 +4,8 @@ import { Readable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 
 const TYPES: Record<string, string> = { html: 'text/html', js: 'text/javascript', json: 'application/json', wasm: 'application/wasm', png: 'image/png' }
-export function createMobilePreviewHandler(directory = new URL('../dist/', import.meta.url), prefix = '/mobile-preview/') {
+/** `editorOrigins`: the only pages that may show the preview, which runs their scene code on this origin; unset, any page may. */
+export function createMobilePreviewHandler(directory = new URL('../dist/', import.meta.url), prefix = '/mobile-preview/', editorOrigins?: readonly string[]) {
   const manifest = readFile(new URL('manifest.json', directory), 'utf8').then(text => {
     const parsed: unknown = JSON.parse(text)
     if (typeof parsed !== 'object' || parsed === null || !('files' in parsed) || typeof parsed.files !== 'object' || parsed.files === null) throw new Error('Invalid mobile runtime manifest')
@@ -30,6 +31,11 @@ export function createMobilePreviewHandler(directory = new URL('../dist/', impor
     const allowed = await manifest
     if (!allowed) return new Response('Mobile preview runtime is not installed. Build or install its npm package.', { status: 503, headers })
     if (!url.pathname.startsWith(prefix) || !allowed.has(name) || name.includes('/') || name.includes('..')) return new Response(null, { status: 404, headers })
+    if (name === 'index.html' && editorOrigins !== undefined) {
+      headers.set('Content-Security-Policy', `frame-ancestors ${editorOrigins.join(' ') || "'none'"}`)
+      const framed = request.headers.get('Sec-Fetch-Dest') === 'iframe' && editorOrigins.includes(url.searchParams.get('editorOrigin') ?? '')
+      if (request.method === 'GET' && !framed) return new Response('Open this mobile preview from the editor.', { status: 403, headers })
+    }
     const file = new URL(name, directory)
     try {
       const info = await stat(file)
