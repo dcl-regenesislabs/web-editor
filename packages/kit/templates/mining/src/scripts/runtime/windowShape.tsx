@@ -17,11 +17,13 @@ export function Picture(props: { id: string; art: StyleArt; piece: UiStylePiece;
 
 /** A long picture whose ends, a `cap` share of it each and `end` units wide, keep their shape at any width: only the
  *  middle between them stretches. */
+// The mobile client hides a box with no width or no height, and all that is in it: a box that only places others has
+// the size of what it holds.
 export function Strip(props: { id: string; art: StyleArt; piece: UiStylePiece; cap: number; end: number; spot: Spot }) {
   const { id, art, piece, cap, end, spot } = props
   const part = (name: string, left: number, size: number, across: [number, number]) =>
     <Picture id={`${id}-${name}`} art={art} piece={piece} spot={{ left: spot.left + left, top: spot.top, width: size, height: spot.height }} across={across} />
-  return <UiEntity uiTransform={{ elementId: id, positionType: 'absolute', position: { left: 0, top: 0 }, width: spot.left + spot.width, height: 0, pointerFilter: 'none' }}>
+  return <UiEntity uiTransform={{ elementId: id, positionType: 'absolute', position: { left: 0, top: 0 }, width: Math.max(1, spot.left + spot.width), height: Math.max(1, spot.top + spot.height), pointerFilter: 'none' }}>
     {spot.width > 2 * end && part('rod', end, spot.width - 2 * end, [cap, 1 - cap])}
     {part('left', 0, end, [0, cap])}
     {part('right', spot.width - end, end, [1 - cap, 1])}
@@ -40,7 +42,7 @@ export function Chains(props: { id: string; art: StyleArt; width: number; apart:
   const height = props.bottom - props.top
   const thick = Math.max(16, Math.min(30, Math.round(height / 6)))
   const spot = (at: number): Spot => ({ left: Math.round(at - thick / 2), top: props.top, width: thick, height })
-  return <UiEntity uiTransform={{ elementId: props.id, positionType: 'absolute', position: { left: 0, top: 0 }, width: props.width, height: 0, opacity: props.opacity ?? 1, pointerFilter: 'none' }}>
+  return <UiEntity uiTransform={{ elementId: props.id, positionType: 'absolute', position: { left: 0, top: 0 }, width: props.width, height: Math.max(1, props.bottom), opacity: props.opacity ?? 1, pointerFilter: 'none' }}>
     <Picture id={`${props.id}-left`} art={props.art} piece="chain" spot={spot((props.width - props.apart) / 2)} />
     <Picture id={`${props.id}-right`} art={props.art} piece="chain" spot={spot((props.width + props.apart) / 2)} />
   </UiEntity>
@@ -50,7 +52,7 @@ export function Chains(props: { id: string; art: StyleArt; width: number; apart:
 export function WindowProps(props: { id: string; art: StyleArt; box: WindowShapeBox; width: number; height: number; size: number; opacity?: number }) {
   const [left, right] = propSpots(props.box, props.width, props.height, props.size)
   const spot = (at: { left: number; top: number }): Spot => ({ ...at, width: props.size, height: props.size })
-  return <UiEntity uiTransform={{ elementId: props.id, positionType: 'absolute', position: { left: 0, top: 0 }, width: props.width, height: 0, opacity: props.opacity ?? 1, pointerFilter: 'none' }}>
+  return <UiEntity uiTransform={{ elementId: props.id, positionType: 'absolute', position: { left: 0, top: 0 }, width: props.width, height: props.height, opacity: props.opacity ?? 1, pointerFilter: 'none' }}>
     <Picture id={`${props.id}-left`} art={props.art} piece="left" spot={spot(left)} />
     <Picture id={`${props.id}-right`} art={props.art} piece="right" spot={spot(right)} />
   </UiEntity>

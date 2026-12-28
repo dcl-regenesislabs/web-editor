@@ -36,12 +36,12 @@ import ReactEcs, { Dropdown, Input, UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { dclColor, dclPalette, type DclColor } from './pure/dclUi'
-import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, dclModalLayout, fitText, labelHeight, type DclModalSize, type DclModalSizes } from './pure/dclModalLayout'
+import { DCL_MODAL_SIZES, DCL_MODAL_WIDTHS, dclModalLayout, fitText, labelHeight, roomiest, tightSizes, type DclModalSize, type DclModalSizes } from './pure/dclModalLayout'
 import { hasSceneUiTheme, sceneUiShape, sceneUiTheme } from './uiTheme'
 import { actionIcon } from './actionIcons'
 import { HUD_COLUMN_WIDTH, addHudItem, markFixedWidthWindow } from './hudLayout'
-import { leavingFor, markMotion, motionNow, motionSince, motionStill, shownFor } from './uiMotion'
-import { fontWidth, hexColor, styledSize, uiStylePicture, type StyleArt, type StyleFont } from './pure/uiTheme'
+import { leavingFor, markMotion, motionNow, motionSince, motionStill, noteFixedWindow, shownFor } from './uiMotion'
+import { fontWidth, hexColor, styledSize, uiStylePicture, type StyleArt, type StyleFont, type UiWindowShape } from './pure/uiTheme'
 import { DclText, leastText } from './dclText'
 import { LABEL_SIDES, fitLabel, lineRoom } from './pure/textFit'
 import { PICTURE, ribbonText } from './pure/styleRoom'
@@ -332,20 +332,25 @@ function modalLayout(props: DclModalProps, size: DclModalSize, phone: boolean) {
   // a caller that picks a width for rows of its own lays them out in it, so its window is never a shield
   const kind = windowKind(art?.window, { title: title !== '', image: (props.image ?? '') !== '',
     message: (title !== '' || (props.description ?? '') !== '') && (props.size === undefined || props.size === 'small' || props.size === 'medium' && props.contentHeight === undefined) })
-  const styled = art === undefined ? kitSizes : shapedSizes(kind, kitSizes, art.rims, phone, styleScale())
-  // a ribbon hangs over the frame's top border; any other title, or an image, starts under it
-  const hangs = art === undefined || (art.heading === 'ribbon' && title !== '' && (props.image ?? '') === '')
-  const sizes = hangs || kind === 'Scroll' ? styled : { ...styled, top: Math.max(styled.pad, Math.round(art.rims.top / styleScale()) + 4) }
   const width = DCL_MODAL_WIDTHS[size][phone ? 'phone' : 'desktop']
-  const needs = (props.actions ?? []).slice(0, MAX_ACTIONS).map((action) => dclButtonNeed(action.label, sizes, art))
-  const lay = (across: number, sizes: DclModalSizes) => dclModalLayout({ title: art?.upper.title === true ? title.toUpperCase() : title, description: props.description ?? '', imageAspect: (props.image ?? '') === '' ? 0 : props.imageAspect ?? 9 / 16,
-    buttons: needs.length, divider: props.divider === true, closeButton: props.onClose !== undefined,
-    maxLines: props.maxLines ?? (phone ? 6 : 10), content: props.contentHeight ?? 0, titleWide: fontWidth(art?.fonts.title), bodyWide: fontWidth(art?.fonts.body),
-    ...(art?.heading === 'ribbon' ? { titleMax: ribbonText(art.rims, ribbonMax(across, sizes, props.onClose !== undefined), styleScale()) - Math.round(sizes.title * 0.6) } : {}),
-    buttonNeeds: needs }, across, sizes)
-  const shield = kind === 'Shield' ? shieldLayout(sizes, needs, DCL_MODAL_WIDTHS.small[phone ? 'phone' : 'desktop'] - (phone ? 80 : 0), DCL_MODAL_WIDTHS.large[phone ? 'phone' : 'desktop'], lay) : null
-  const layout = shield ?? lay(width, sizes)
-  return { needs, layout, box: shapeBox(kind === 'Shield' && shield === null ? 'Frame' : kind, layout, phone) }
+  const across = (kind: UiWindowShape, kitSizes: DclModalSizes) => {
+    const styled = art === undefined ? kitSizes : shapedSizes(kind, kitSizes, art.rims, phone, styleScale())
+    // a ribbon hangs over the frame's top border; any other title, or an image, starts under it
+    const hangs = art === undefined || (art.heading === 'ribbon' && title !== '' && (props.image ?? '') === '')
+    const sizes = hangs || kind === 'Scroll' ? styled : { ...styled, top: Math.max(styled.pad, Math.round(art.rims.top / styleScale()) + 4) }
+    const needs = (props.actions ?? []).slice(0, MAX_ACTIONS).map((action) => dclButtonNeed(action.label, sizes, art))
+    const lay = (across: number, sizes: DclModalSizes) => dclModalLayout({ title: art?.upper.title === true ? title.toUpperCase() : title, description: props.description ?? '', imageAspect: (props.image ?? '') === '' ? 0 : props.imageAspect ?? 9 / 16,
+      buttons: needs.length, divider: props.divider === true, closeButton: props.onClose !== undefined,
+      maxLines: props.maxLines ?? (phone ? 6 : 10), content: props.contentHeight ?? 0, titleWide: fontWidth(art?.fonts.title), bodyWide: fontWidth(art?.fonts.body),
+      ...(art?.heading === 'ribbon' ? { titleMax: ribbonText(art.rims, ribbonMax(across, sizes, props.onClose !== undefined), styleScale()) - Math.round(sizes.title * 0.6) } : {}),
+      buttonNeeds: needs }, across, sizes)
+    const shield = kind === 'Shield' ? shieldLayout(sizes, needs, DCL_MODAL_WIDTHS.small[phone ? 'phone' : 'desktop'] - (phone ? 80 : 0), DCL_MODAL_WIDTHS.large[phone ? 'phone' : 'desktop'], lay) : null
+    const layout = shield ?? lay(width, sizes)
+    return { needs, layout, box: shapeBox(kind === 'Shield' && shield === null ? 'Frame' : kind, layout, phone) }
+  }
+  // closing up its gaps comes first; then a sign or a scroll gives up its shape, so the title and the buttons stay on screen
+  const own = phone && (props.contentHeight ?? 0) > 0
+  return roomiest([() => across(kind, kitSizes), ...(own ? [() => across(kind, tightSizes(kitSizes, 0.6)), () => across(kind, tightSizes(kitSizes, 0.3)), () => across('Frame', tightSizes(kitSizes, 0.3))] : [])], kitSizes.maxHeight)
 }
 
 export function dclModalSize(props: DclModalProps, phone = isMobile()) {
@@ -378,6 +383,7 @@ export function DclModal(props: DclModalProps) {
   const { layout, box } = modalLayout(props, modalSizeOf(props, isMobile()), isMobile())
   const { sizes, inner } = layout
   setWindowInner(inner)
+  noteFixedWindow()
   const palette = props.palette ?? dclKitPalette()
   const actions = (props.actions ?? []).slice(0, MAX_ACTIONS)
   // opening: brackets fly out to the corners, the panel unfolds from a line to its height, then the title lands and

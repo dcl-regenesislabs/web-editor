@@ -8,28 +8,35 @@ export type HudFace = [left: number, top: number, right: number, bottom: number]
  *  round a plaque its picture reaches, for the ornaments that stand out of it: a plaque's size and `face` leave it out. */
 export const HUD_ART: {
   bar: { width: number; height: number; cap: number; face: HudFace }
+  gauge: { width: number; height: number; cap: number; grow: number; face: HudFace }
   fill: { width: number; height: number; cap: number }
   timer: { width: number; height: number; grow: number; face: HudFace }
+  clock: { width: number; height: number; grow: number; face: HudFace }
+  ribbon: { width: number; height: number; cap: number }
   award: { width: number; height: number; grow: number; face: HudFace }
 } = {
   bar: { width: 600, height: 84, cap: 0.16, face: [0.095, 0.25, 0.095, 0.25] },
+  gauge: { width: 840, height: 110, cap: 0.18, grow: 46, face: [0.095, 0.25, 0.095, 0.25] },
   fill: { width: 560, height: 42, cap: 0.06 },
   timer: { width: 480, height: 220, grow: 56, face: [0.44, 0.27, 0.11, 0.27] },
+  clock: { width: 360, height: 240, grow: 90, face: [0.2, 0.31, 0.2, 0.31] },
+  ribbon: { width: 450, height: 100, cap: 0.24 },
   award: { width: 840, height: 270, grow: 56, face: [0.17, 0.34, 0.17, 0.2] }
 }
 
+export type HudPlaque = 'timer' | 'clock' | 'award'
 export interface HudSpot { left: number; top: number; width: number; height: number }
 
-/** The width of one end of a bar or a fill `height` tall, at most half of `width`. */
-export function capWidth(piece: 'bar' | 'fill', width: number, height: number): number {
+/** The width of one end of a bar, a fill or a ribbon `height` tall, at most half of `width`. */
+export function capWidth(piece: 'bar' | 'fill' | 'ribbon', width: number, height: number): number {
   const { cap, width: across, height: down } = HUD_ART[piece]
   return Math.min(Math.round(height * across / down * cap), Math.floor(width / 2))
 }
 
 /** Where a bar's fill goes for a `share` of it from 0 to 1: its channel, less what is missing on the right. The ends
  *  keep their shape at any width, so the channel starts as far in on a long bar as on a short one. */
-export function fillSpot(width: number, height: number, share: number): HudSpot | null {
-  const { width: across, height: down, face } = HUD_ART.bar
+export function fillSpot(width: number, height: number, share: number, piece: 'bar' | 'gauge' = 'bar'): HudSpot | null {
+  const { width: across, height: down, face } = HUD_ART[piece]
   const side = Math.min(Math.round(height * across / down * face[0]), Math.floor(width / 4))
   const top = Math.round(height * face[1])
   const tall = Math.max(1, height - 2 * top)
@@ -38,20 +45,28 @@ export function fillSpot(width: number, height: number, share: number): HudSpot 
   return part === 0 ? null : { left: side, top, width: Math.max(Math.min(tall, width - 2 * side), Math.round((width - 2 * side) * part)), height: tall }
 }
 
+/** Where a shaped bar's picture goes round its rim, `width` by `height`, and how wide each of its ends is. */
+export function gaugeSpot(width: number, height: number): { spot: HudSpot; end: number } {
+  const { width: across, height: down, grow, cap } = HUD_ART.gauge
+  const past = Math.round(height * grow / down)
+  const spot = { left: -past, top: -past, width: width + 2 * past, height: height + 2 * past }
+  return { spot, end: Math.min(Math.round(spot.height * (across + 2 * grow) / (down + 2 * grow) * cap), Math.floor(spot.width / 2)) }
+}
+
 /** The part of a plaque its words go in. */
-export function faceSpot(piece: 'timer' | 'award', width: number, height: number): HudSpot {
+export function faceSpot(piece: HudPlaque, width: number, height: number): HudSpot {
   const [left, top, right, bottom] = HUD_ART[piece].face
   return { left: Math.round(width * left), top: Math.round(height * top), width: Math.floor(width * (1 - left - right)), height: Math.floor(height * (1 - top - bottom)) }
 }
 
 /** Where a plaque's picture goes in its box: past it on every side. */
-export function plaqueSpot(piece: 'timer' | 'award', width: number): HudSpot {
+export function plaqueSpot(piece: HudPlaque, width: number): HudSpot {
   const art = HUD_ART[piece]
   const past = Math.round(art.grow * width / art.width)
   return { left: -past, top: -past, width: width + 2 * past, height: plaqueHeight(piece, width) + 2 * past }
 }
 
-export function plaqueHeight(piece: 'timer' | 'award', width: number): number {
+export function plaqueHeight(piece: HudPlaque, width: number): number {
   return Math.round(width * HUD_ART[piece].height / HUD_ART[piece].width)
 }
 

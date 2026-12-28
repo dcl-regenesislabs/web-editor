@@ -164,6 +164,10 @@ import { mountCompactHud } from './runtime/hudKit'
 mountCompactHud(() => ({ timer: secondsLeft(), objective: 'Deliver the soup', score: myScore(), status: holding() }))
 ```
 
+Health, energy or progress on screen is a `HudBar` in a side column and what the player collects a
+`<HudChip mark="goal" …/>`, each an item of its own with `addHudItem`: do not put them in a `HudPanel`, since a drawn
+style gives them a shape of their own.
+
 For messages, rules, results or up to three choices you can place the built-in Window
 prefab (`placePrefab` slug `"window"`, its title, text and buttons as params; its guide is the API), set text known
 only in play (a score, a time) with `setWindowText`, and react to a press with `onWindowButton` from

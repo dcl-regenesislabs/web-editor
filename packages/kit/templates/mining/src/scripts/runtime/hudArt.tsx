@@ -6,12 +6,13 @@ import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { DclText } from './dclText'
 import { inkColor } from './styleFace'
-import { barShown, changedFor, motionNow, motionStill, shownFor } from './uiMotion'
+import { barShown, changedFor, countedValue, motionNow, motionStill, raisedFor, shownFor } from './uiMotion'
 import { Picture, Strip } from './windowShape'
 import { dclPalette } from './pure/dclUi'
-import { HUD_ART, capWidth, faceSpot, fillSpot, medalOf, plaqueHeight, plaqueSpot, type HudSpot } from './pure/hudArt'
-import { kickScale, medalIn, shimmer } from './pure/uiMotion'
-import { hexColor, type StyleArt, type UiTheme } from './pure/uiTheme'
+import { LABEL_SIDES, lineRoom } from './pure/textFit'
+import { HUD_ART, capWidth, gaugeSpot, faceSpot, fillSpot, medalOf, plaqueHeight, plaqueSpot, type HudSpot } from './pure/hudArt'
+import { KICK, hop, kickScale, medalIn, shimmer } from './pure/uiMotion'
+import { contrastOf, hexColor, type StyleArt, type UiColor, type UiTheme } from './pure/uiTheme'
 
 // on a bar the words cross from the fill to the dark channel: white with a dark rim reads on both
 const ON_BAR = { color: hexColor('#FFFFFF'), outline: hexColor('#141414') }
@@ -43,17 +44,21 @@ export function ArtBar(props: { id: string; art: StyleArt; value: number; max: n
   const share = props.max > 0 ? props.value / props.max : 0
   const icon = props.mark === undefined ? 0 : Math.round(height * 1.25)
   const left = Math.round(icon * 0.6)
-  const long = width - left
+  const kind = art.shapes === true ? 'gauge' : 'bar'
+  // a shaped bar's ornaments reach past its rim, and stay inside its width
+  const past = kind === 'gauge' ? -gaugeSpot(width, height).spot.left : 0
+  const long = width - left - past
+  const frame = kind === 'gauge' ? gaugeSpot(long, height) : { spot: { left: 0, top: 0, width: long, height }, end: capWidth('bar', long, height) }
   const moving = barShown(id, share)
-  const fill = fillSpot(long, height, moving.share)
-  const trail = moving.trail > moving.share ? fillSpot(long, height, moving.trail) : null
+  const fill = fillSpot(long, height, moving.share, kind)
+  const trail = moving.trail > moving.share ? fillSpot(long, height, moving.trail, kind) : null
   const glint = motionStill() || fill === null || fill.width < 2 * height ? null : shimmer(motionNow(), GLINT_EVERY)
   // the mark jumps at a hit, and a low health beats once a second
   const beat = Math.max(1 + 0.25 * moving.flash, props.mark === 'life' && share <= LOW && !motionStill() ? kickScale(motionNow() % 1) : 1)
   const shown = Math.round(icon * beat)
   return <UiEntity uiTransform={{ elementId: id, width, height: Math.max(height, icon), flexShrink: 0, pointerFilter: 'none' }}>
     <UiEntity uiTransform={{ elementId: `${id}-track`, positionType: 'absolute', position: { left, top: Math.round((Math.max(height, icon) - height) / 2) }, width: long, height, pointerFilter: 'none' }}>
-      <Strip id={`${id}-frame`} art={art} piece="bar" cap={HUD_ART.bar.cap} end={capWidth('bar', long, height)} spot={{ left: 0, top: 0, width: long, height }} />
+      <Strip id={`${id}-frame`} art={art} piece={kind} cap={HUD_ART[kind].cap} end={frame.end} spot={frame.spot} />
       {trail !== null && <Glow id={`${id}-trail`} spot={trail} alpha={0.75} />}
       {fill !== null && <Strip id={`${id}-fill`} art={art} piece="fill" cap={HUD_ART.fill.cap} end={capWidth('fill', fill.width, fill.height)} spot={fill} />}
       {fill !== null && moving.flash > 0 && <Glow id={`${id}-flash`} spot={fill} alpha={0.55 * moving.flash} />}
@@ -65,23 +70,29 @@ export function ArtBar(props: { id: string; art: StyleArt; value: number; max: n
 }
 
 /** A drawn clock's usual width, and the least its digits read at. */
-export const artTimerWidth = (): number => isMobile() ? 220 : 210
-export const artTimerHeight = (width = artTimerWidth()): number => plaqueHeight('timer', width)
+export const artTimerWidth = (art?: StyleArt): number => art?.shapes === true ? 200 : isMobile() ? 220 : 210
+export const artTimerHeight = (art?: StyleArt, width = artTimerWidth(art)): number => plaqueHeight(clockOf(art), width) + crownOf(art, width) + footOf(art, width)
+// what stands on a shaped clock (a ring, a crown) has room of its own, so the first item of a column is not cut
+const crownOf = (art: StyleArt | undefined, width: number): number => art?.shapes === true ? Math.round(width * 0.17) : 0
+const footOf = (art: StyleArt | undefined, width: number): number => art?.shapes === true ? Math.round(width * 0.08) : 0
+const clockOf = (art: StyleArt | undefined): 'clock' | 'timer' => art?.shapes === true ? 'clock' : 'timer'
 
-/** A clock on its plaque; `warn` turns its digits red and has it all beat each second, the digits the most. */
+/** A clock on its plaque, or in the face of a shaped style's own; `warn` turns its digits red and has it all beat each second, the digits the most. */
 export function ArtTimer(props: { id: string; theme: UiTheme; art: StyleArt; value: string; width?: number; warn?: boolean }) {
   const { id, art, theme } = props
-  const width = props.width ?? artTimerWidth()
-  const height = artTimerHeight(width)
+  const piece = clockOf(art)
+  const width = props.width ?? artTimerWidth(art)
+  const height = artTimerHeight(art, width)
   const kick = props.warn === true ? kickScale(changedFor(id, props.value)) : 1
   const wide = Math.round(width * (1 + (kick - 1) * 0.35))
-  const tall = artTimerHeight(wide)
+  const tall = artTimerHeight(art, wide)
   const left = (width - wide) / 2
-  const top = (height - tall) / 2
-  const face = faceSpot('timer', wide, tall)
-  const plaque = plaqueSpot('timer', wide)
+  const crown = crownOf(art, wide)
+  const top = (height - tall) / 2 + crown
+  const face = faceSpot(piece, wide, plaqueHeight(piece, wide))
+  const plaque = plaqueSpot(piece, wide)
   return <UiEntity uiTransform={{ elementId: `${id}-plaque`, width, height, flexShrink: 0, pointerFilter: 'none' }}>
-    <Picture id={`${id}-face`} art={art} piece="timer" spot={{ ...plaque, left: left + plaque.left, top: top + plaque.top }} />
+    <Picture id={`${id}-face`} art={art} piece={piece} spot={{ ...plaque, left: left + plaque.left, top: top + plaque.top }} />
     <UiEntity uiTransform={{ positionType: 'absolute', position: { left: left + face.left, top: top + face.top }, width: face.width, height: face.height, pointerFilter: 'none' }}>
       <DclText id={id} value={props.value} size={Math.round(face.height * 0.72) * kick} width={face.width} height={face.height} font={art.fonts.button}
         {...(props.warn === true ? { color: theme.danger } : inkColor(art.title, theme.text))} />
@@ -106,5 +117,55 @@ export function RankMedal(props: { id: string; art: StyleArt | undefined; rank: 
   const wide = Math.round(tall * 0.75)
   return <UiEntity uiTransform={{ elementId: props.id, width: props.width, height: props.height, flexShrink: 0, pointerFilter: 'none' }}>
     <Picture id={`${props.id}-medal`} art={props.art} piece={medal} spot={{ left: Math.round((props.width - wide) / 2), top: Math.round((props.height - tall) / 2), width: wide, height: tall }} />
+  </UiEntity>
+}
+
+const BLACK = hexColor('#000000')
+const WHITE = hexColor('#FFFFFF')
+/** The colours of words that stand on the world with nothing behind them: the style's palest and darkest where they
+ *  are pale and dark enough, so a rimmed word reads on sky, grass and night alike. */
+export function worldInk(theme: UiTheme): { color: UiColor; accent: UiColor; outline: UiColor } {
+  const [dark, pale] = contrastOf(theme.panel, BLACK) < contrastOf(theme.text, BLACK) ? [theme.panel, theme.text] : [theme.text, theme.panel]
+  const outline = contrastOf(dark, BLACK) < 2 ? { ...dark, a: 1 } : hexColor('#141414')
+  return { outline, color: contrastOf(pale, WHITE) < 1.5 ? { ...pale, a: 1 } : WHITE, accent: contrastOf(theme.accent, outline) >= 5 ? theme.accent : WHITE }
+}
+
+export type HudMark = 'coin' | 'goal' | 'score' | 'life'
+
+const counterSizes = () => isMobile() ? { mark: 60, value: 32, small: 20, gap: 8 } : { mark: 56, value: 32, small: 16, gap: 8 }
+export const artCounterHeight = (): number => counterSizes().mark
+
+/** A round button's face, `size` across, with an icon in its middle. */
+export function Knob(props: { id: string; theme: UiTheme; art: StyleArt; icon: string; size: number }) {
+  const mark = Math.round(props.size * 0.46)
+  return <UiEntity uiTransform={{ width: props.size, height: props.size, flexShrink: 0, alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>
+    <Picture id={`${props.id}-knob`} art={props.art} piece="knob" spot={{ left: 0, top: 0, width: props.size, height: props.size }} />
+    <UiEntity uiTransform={{ width: mark, height: mark, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ texture: { src: props.icon }, textureMode: 'stretch', color: props.theme.text }} />
+  </UiEntity>
+}
+
+/** A shaped style's counter: its mark, large, and beside it the value over a small label, with no box behind them. */
+export function ArtCounter(props: { id: string; theme: UiTheme; art: StyleArt; value: string; label?: string; mark?: HudMark; icon?: string; color?: UiColor; width?: number; max: number; still?: boolean }) {
+  const { id, art, theme, still } = props
+  const size = counterSizes()
+  const ink = worldInk(theme)
+  const value = still === true ? props.value : countedValue(id, props.value)
+  const kick = still === true ? 1 : kickScale(changedFor(id, props.value))
+  const up = still === true ? 0 : Math.round(size.mark * hop(raisedFor(id)))
+  const start = props.mark === undefined && props.icon === undefined ? 0 : size.mark + size.gap
+  const label = props.label === undefined || props.label === '' ? 0 : size.small + 6
+  const need = Math.max(lineRoom(props.value, size.value * KICK.peak, { font: art.fonts.button }), label === 0 ? 0 : lineRoom(props.label ?? '', size.small, { font: art.fonts.body }))
+  // a display face runs a little wider than measured, and the engine centres a line that overflows its box
+  const room = Math.min(Math.round(need * 1.12) + LABEL_SIDES, (props.width ?? props.max) - start)
+  const align = start === 0 ? 'middle-center' : 'middle-left'
+  return <UiEntity uiTransform={{ elementId: `${id}-counter`, width: props.width ?? start + room, height: size.mark, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+    {start > 0 && <UiEntity uiTransform={{ width: size.mark, height: size.mark, flexShrink: 0, margin: { right: size.gap }, pointerFilter: 'none' }}>
+      {props.mark !== undefined ? <Picture id={`${id}-mark`} art={art} piece={props.mark} spot={{ left: 0, top: -up, width: size.mark, height: size.mark }} />
+        : <Knob id={id} theme={theme} art={art} icon={props.icon ?? ''} size={size.mark} />}
+    </UiEntity>}
+    <UiEntity uiTransform={{ width: room, height: size.mark, flexDirection: 'column', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+      <DclText id={id} value={value} size={size.value * kick} width={room} height={size.mark - label} align={align} font={art.fonts.button} color={props.color ?? ink.color} outline={ink.outline} rim={1 / 12} />
+      {label > 0 && <DclText id={`${id}-label`} value={props.label ?? ''} size={size.small} width={room} height={label} align={align} font={art.fonts.body} color={ink.accent} outline={ink.outline} />}
+    </UiEntity>
   </UiEntity>
 }
