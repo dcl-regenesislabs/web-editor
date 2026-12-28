@@ -10,6 +10,7 @@
 // which are copied into the project before they can be placed.
 import { reactive } from '../core/store'
 import { log } from '../log'
+import { getAccount } from '../features/account/auth'
 import { prefabFoldersIn, readPrefabFolder } from '../prefabs/storage'
 import {
   dataLayerAvailable,
@@ -229,27 +230,34 @@ async function loadProjectThumbnails(folders: string[], present: Set<string>, ge
   })
 }
 
+let libraryWallet: string | null = null // whose library the store holds
+
 export async function refreshLibrary(): Promise<LibraryEntry[]> {
   const generation = projectGeneration
   if (!libraryAvailable()) {
     prefabStore.libraryLoaded = true
     return []
   }
+  const wallet = getAccount()
+  if (wallet !== libraryWallet) {
+    libraryWallet = wallet
+    prefabStore.library = prefabStore.library.filter((entry) => entry.scope !== 'user') // never show another wallet's prefabs
+  }
   prefabStore.libraryLoading = true
   try {
     const library = await listLibrary()
-    if (generation !== projectGeneration) return []
+    if (generation !== projectGeneration || libraryWallet !== wallet) return []
     prefabStore.library = library
     prefabStore.libraryError = null
     prefabStore.libraryLoaded = true
     recomputeOutdated()
     return prefabStore.library
   } catch (e) {
-    if (generation !== projectGeneration) return []
+    if (generation !== projectGeneration || libraryWallet !== wallet) return []
     prefabStore.libraryError = e instanceof Error ? e.message : String(e)
     return prefabStore.library
   } finally {
-    if (generation === projectGeneration) prefabStore.libraryLoading = false
+    if (generation === projectGeneration && libraryWallet === wallet) prefabStore.libraryLoading = false
   }
 }
 
@@ -257,7 +265,7 @@ export async function refreshLibrary(): Promise<LibraryEntry[]> {
 // even when the Prefabs tab has never been opened.
 export function ensurePrefabsLoaded(): void {
   if (!prefabStore.loaded && !prefabStore.loading) void refreshPrefabs()
-  if (!prefabStore.libraryLoaded && !prefabStore.libraryLoading) void refreshLibrary()
+  if (getAccount() !== libraryWallet || (!prefabStore.libraryLoaded && !prefabStore.libraryLoading)) void refreshLibrary()
 }
 
 export function revealPrefab(folder: string): void {

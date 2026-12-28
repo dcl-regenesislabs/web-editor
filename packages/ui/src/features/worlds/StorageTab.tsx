@@ -34,7 +34,7 @@ import { OnDecentralandOnly, publishFirstNote, PublishFirst } from './common'
 import { signedServicesOutOfReach } from './endpoints'
 import { sceneLabelSentence, sceneListShort, sceneTotalOf } from './scene-label'
 import { ScenePick } from './ScenePick'
-import { inlineJson, parseLoose, prettyJson, valueHint } from '../../lib/json-value'
+import { TOO_DEEP, inlineJson, parseLoose, prettyJson, valueHint } from '../../lib/json-value'
 
 export function StorageTab(props: { w: WorldEntry; picked: string[]; onPick: (key: string) => void }): JSX.Element {
   const [sub, setSub] = useState<'values' | 'players' | 'env'>('values')
@@ -292,7 +292,7 @@ function ValueRow(props: {
                 <Button variant="ghost" size="sm" onClick={() => copyText(prettyJson(full), () => flagCopied('value'))}>
                   {copied === 'value' ? 'Copied ✓' : 'Copy value'}
                 </Button>
-                <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(true)}>Edit</Button>
+                <Button variant="ghost" size="sm" disabled={busy || prettyJson(full) === TOO_DEEP} onClick={() => setEditing(true)}>Edit</Button>
                 <ConfirmButton
                   label="Delete"
                   confirm="Delete for real?"

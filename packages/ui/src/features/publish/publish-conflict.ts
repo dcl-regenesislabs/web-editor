@@ -8,6 +8,7 @@
 // resolved by replacement. So the whole question is one request: which deployed
 // scenes sit on the parcels we are about to occupy.
 import type { ParcelRegion } from '../../ds'
+import { textOrNull } from '../../lib/format'
 import { canonCoords, parseCoords } from '../../lib/parse-coords'
 
 export interface OccupyingScene {
@@ -91,8 +92,8 @@ async function askBatch(server: string, world: string, coordinates: string[]): P
     .map((s) => ({
       entityId: s.entityId ?? null,
       deployer: s.deployer?.toLowerCase() ?? null,
-      title: s.entity?.metadata?.display?.title ?? null,
-      base: s.entity?.metadata?.scene?.base ?? null,
+      title: textOrNull(s.entity?.metadata?.display?.title),
+      base: textOrNull(s.entity?.metadata?.scene?.base),
       parcels: footprintOf(s.parcels ?? s.entity?.metadata?.scene?.parcels ?? []),
       timestamp: s.entity?.timestamp ?? null
     }))

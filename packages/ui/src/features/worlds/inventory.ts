@@ -6,6 +6,7 @@
 // scene — the one field that used to stand in for the world named the scene a
 // creator is least likely to be looking at, under a heading that said "world".
 // Anything about one scene is read off that scene.
+import { textOrNull } from '../../lib/format'
 import { canonCoords, parseCoords } from '../../lib/parse-coords'
 import { marketplaceSubgraph, placesApi, worldsServer } from './endpoints'
 import { signedFetch } from './signed-fetch'
@@ -103,23 +104,27 @@ function thumbnailOf(s: WorldSceneRaw): string | null {
 }
 
 function parcelsOf(s: WorldSceneRaw): string[] {
-  return s.parcels ?? s.entity?.metadata?.scene?.parcels ?? []
+  const parcels: unknown = s.parcels ?? s.entity?.metadata?.scene?.parcels
+  return Array.isArray(parcels) ? parcels.filter((p) => typeof p === 'string') : []
 }
 
 // Locate the scene the way the server does: base first, falling back to the
-// first parcel (extractSpawnCoordinates does the same, and base is not required
-// to be a member of parcels). Only a scene with no readable coordinate at all is
+// first parcel (extractSpawnCoordinates does the same). A base outside the
+// footprint is skipped too: it is another scene's ground, and would give this
+// scene that one's identity. Only a scene with no readable coordinate at all is
 // dropped — it is still one of the world's scenes, so it is still counted.
 function mapScene(s: WorldSceneRaw): WorldScene | null {
   const meta = s.entity?.metadata
   const parcels = parcelsOf(s)
-  const at = parseCoords(meta?.scene?.base ?? null) ?? parseCoords(parcels[0] ?? null)
+  const base = parseCoords(meta?.scene?.base ?? null)
+  const stands = parcels.length === 0 || (base !== null && parcels.some((p) => canonCoords(p) === `${base.x},${base.y}`))
+  const at = (stands ? base : null) ?? parseCoords(parcels[0] ?? null) ?? base
   if (at === null) return null
   return {
     x: at.x,
     y: at.y,
     parcels,
-    title: meta?.display?.title ?? null,
+    title: textOrNull(meta?.display?.title),
     deployer: s.deployer?.toLowerCase() ?? null,
     timestamp: s.entity?.timestamp ?? null,
     thumbnail: thumbnailOf(s),
