@@ -28,7 +28,7 @@ import { foliage, leafMaterial, leavesFor, scatteredTreeSize, tree, treeKind, ty
 import { terrainTheme, type TerrainColor } from './terrain-themes'
 import { terrain, type TerrainOptions } from './model-terrain'
 import { palette } from './model-palette'
-import { renderModelPreview } from './model-preview'
+import { offlineLoader, renderModelPreview } from './model-preview'
 import { modelStudio } from './model-studio'
 import { modelCanvas, mergeParts, mergeStatic, packPaint, partNamer, singleSided, stripVertexColors, toSceneAxes } from './build-passes'
 
@@ -333,17 +333,13 @@ function show(request: Extract<ThreeRequest, { kind: 'view' }>): void {
   // a preview fetches nothing: a model naming outside files would make the editor's origin request them
   const given = request.files ?? {}
   if (externalUris(request.bytes, given)) throw new Error('the model refers to files outside it')
-  // the files it names are served from blobs made here, so the loader still fetches nothing outside
-  const blobs = new Map(Object.entries(given).map(([uri, bytes]) => [uri, URL.createObjectURL(new Blob([bytes]))]))
-  const manager = new THREE.LoadingManager()
-  manager.setURLModifier((url) => blobs.get(url) ?? url)
   const renderer = new THREE.WebGLRenderer({ canvas: request.canvas, antialias: true, alpha: true })
   renderer.setPixelRatio(request.dpr)
   renderer.setSize(request.width, request.height, false)
   const scene = new THREE.Scene()
   modelStudio(renderer, scene)
   const camera = new THREE.PerspectiveCamera(40, request.width / request.height, 0.01, 2000)
-  new GLTFLoader(manager).parse(request.bytes, '', (gltf) => {
+  offlineLoader(given).loader.parse(request.bytes, '', (gltf) => {
     // Decentraland never draws *_collider meshes; they would wrap the model in a dark shell
     const colliders: THREE.Object3D[] = []
     gltf.scene.traverse((node) => { if (/_collider$/i.test(node.name)) colliders.push(node) })

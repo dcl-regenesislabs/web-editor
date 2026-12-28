@@ -8,6 +8,7 @@ import {
   fileKind,
   looksBinary,
   mimeFor,
+  previewUrl,
   isHidden,
   dirName,
   baseName,
@@ -91,6 +92,12 @@ describe('file kinds', () => {
     expect(mimeFor('a.mp3')).toBe('audio/mpeg')
     expect(mimeFor('a.ogg')).toBe('audio/ogg')
     expect(mimeFor('a.mp4')).toBe('video/mp4')
+  })
+
+  it('never gives an SVG a URL that would run it as the editor when opened', () => {
+    const url = previewUrl('assets/logo.svg', new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'))
+    expect(url).toMatch(/^data:image\/svg\+xml,/)
+    expect(decodeURIComponent(url)).toContain('<script>alert(1)</script>')
   })
 
   it('marks tree nodes with their kind', () => {

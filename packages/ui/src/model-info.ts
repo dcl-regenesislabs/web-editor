@@ -48,11 +48,13 @@ export function binChunk(bytes: Uint8Array): Uint8Array {
   return end <= bytes.length ? bytes.subarray(at + 8, end) : new Uint8Array(0)
 }
 
+const MAX_MEASURED_IMAGES = 4096
+
 // The sizes of the images embedded in the file that can be read.
 function embeddedImageSizes(gltf: Record<string, unknown>, bin: Uint8Array): { width: number; height: number }[] {
   const views = rows(gltf.bufferViews)
   const sizes: { width: number; height: number }[] = []
-  for (const image of rows(gltf.images)) {
+  for (const image of rows(gltf.images).slice(0, MAX_MEASURED_IMAGES)) {
     if (typeof image.bufferView !== 'number') continue
     const view = views[image.bufferView]
     if (view === undefined || typeof view.byteLength !== 'number') continue
