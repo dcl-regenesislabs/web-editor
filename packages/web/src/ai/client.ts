@@ -87,6 +87,7 @@ export function createBrowserAssistant(options: {
         if (request.type === 'saveThumbnail') return { tool: 'Thumbnail', detail: 'New version' }
         if (request.type === 'uiSheetTemplate') return { tool: 'UI style', detail: 'Drawing' }
         if (request.type === 'saveUiStyle') return { tool: 'UI style', detail: 'Cutting and checking' }
+        if (request.type === 'checkLivingSheet' || request.type === 'saveLivingHud') return { tool: 'Living HUD', detail: 'Cutting and checking' }
         if (request.type === 'soundPaths') return { tool: 'Sound', detail: Array.isArray(request.names) ? `Making ${request.names.length}` : '' }
         if (request.type === 'saveSound') return { tool: 'Sound', detail: String(request.path ?? '').replace(/^.*\//, '') }
         if (request.type === 'readThumbnail') return { tool: 'Thumbnail', detail: 'Current' }

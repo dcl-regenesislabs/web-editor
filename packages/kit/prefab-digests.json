@@ -123,6 +123,10 @@
     "version": "1.11.0",
     "digest": "1d9c5cecd0a9bbad881c5c99e33210a01bcbedfeef83e24c918a93daa3696829"
   },
+  "living-hud": {
+    "version": "1.0.0",
+    "digest": "a227f7b1e3e9f40b0110a1fef717791877fe5d643a64d6de2a0179e959dcb934"
+  },
   "loveseat": {
     "version": "1.2.0",
     "digest": "4d6847d39cc89121cba73495c45fd9e2b6410025d4e8e9a62d74e9d6517587e1"

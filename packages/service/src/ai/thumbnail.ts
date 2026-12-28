@@ -12,7 +12,7 @@ export const DEFAULT_IMAGES_PER_DAY = 10
 /** The image model as one wallet may use it. */
 export interface WalletImages {
   /** null when an image can be made now, else what to tell the creator */
-  refusal(): Promise<string | null>
+  refusal(wanted?: number): Promise<string | null>
   /** Counts one image against the wallet's day, whether or not the model delivers it. */
   generate(request: ImageRequest, signal?: AbortSignal): Promise<PictureData>
   /** The creator's own avatar, or null without one */
@@ -32,9 +32,10 @@ export const IMAGES_UNAVAILABLE = 'Making thumbnails is not set up on this assis
 export function createWalletImages(provider: ImageProvider | undefined, usage: WalletUsage | undefined, perDay: number,
   avatar: (signal?: AbortSignal) => Promise<PictureData | null> = async () => null, made = 'thumbnail images'): WalletImages {
   return {
-    async refusal() {
+    async refusal(wanted = 1) {
       if (provider === undefined || usage === undefined) return IMAGES_UNAVAILABLE
-      if (!(await usage.exhausted())) return null
+      if (!(await usage.exhausted(wanted))) return null
+      if (!(await usage.exhausted())) return `This needs ${wanted} ${made}, and fewer than that are left of today's ${perDay}. More can be made after ${(await usage.balance()).dailyResetAt}.`
       return `This account has made today's ${perDay} ${made}. More can be made after ${(await usage.balance()).dailyResetAt}.`
     },
     async generate(request, signal) {

@@ -149,6 +149,7 @@ describe('per-prefab AI guides', () => {
       'health-respawn',
       'inventory',
       'leaderboard',
+      'living-hud',
       'pickup-item',
       'prop-hunt',
       'resource-node',

@@ -1,13 +1,14 @@
-// The scene_request types that carry an image model's pictures: the scene thumbnail, and a drawn UI style's sheet.
+// The scene_request types that carry an image model's pictures: the scene thumbnail, a drawn UI style's sheet and a Living HUD's.
 import { announceThumbnail, announceThumbnailUsed } from '../features/ai/built-thumbnails'
 import { invalidateSceneCheckCache } from '../features/editor/scene-check-context'
 import { dataLayerListFiles, dataLayerReadFile, dataLayerReadFileBytes, dataLayerSaveFileBytes } from '../engine/datalayer'
 import type { SceneSettingsEditor } from './scene'
 import { readThumbnail, saveThumbnail, THUMBNAIL_VERSION, thumbnailPath } from './thumbnail'
+import { checkLivingSheet, saveLivingHud } from './living-sheet'
 import { saveUiHud, uiHudTemplate } from './ui-hud-sheet'
 import { saveUiSheet, uiSheetTemplate } from './ui-sheet'
 
-const TYPES = ['saveThumbnail', 'readThumbnail', 'useThumbnail', 'uiSheetTemplate', 'saveUiStyle', 'uiHudTemplate', 'saveUiHud']
+const TYPES = ['saveThumbnail', 'readThumbnail', 'useThumbnail', 'uiSheetTemplate', 'saveUiStyle', 'uiHudTemplate', 'saveUiHud', 'checkLivingSheet', 'saveLivingHud']
 export const isPictureRequest = (type: unknown): boolean => typeof type === 'string' && TYPES.includes(type)
 
 export async function pictureRequest(request: Record<string, unknown>, signal: AbortSignal, settings?: SceneSettingsEditor): Promise<unknown> {
@@ -26,6 +27,8 @@ export async function pictureRequest(request: Record<string, unknown>, signal: A
   if (request.type === 'saveUiStyle') return saveUiSheet(request, dataLayerSaveFileBytes, signal)
   if (request.type === 'uiHudTemplate') return uiHudTemplate()
   if (request.type === 'saveUiHud') return saveUiHud(request, dataLayerSaveFileBytes, signal)
+  if (request.type === 'checkLivingSheet') return checkLivingSheet(request)
+  if (request.type === 'saveLivingHud') return saveLivingHud(request, dataLayerSaveFileBytes, signal)
   if (request.type === 'readThumbnail') return readThumbnail(await dataLayerReadFile('scene.json'), dataLayerReadFileBytes)
   if (request.type === 'useThumbnail') {
     if (settings === undefined) throw new Error('The thumbnail cannot be changed here.')
