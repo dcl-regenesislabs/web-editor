@@ -2,7 +2,9 @@
 import { plainBytes } from '../preview-ids'
 import { isRecord } from '../vfs'
 import { validPackageName } from './lock'
-import { PackageResolveError } from './types'
+import { MB, PackageResolveError } from './types'
+
+const MAX_PACKUMENT_BYTES = 50 * MB
 
 export interface Manifest {
   tarball: string
@@ -146,8 +148,9 @@ export function openRegistry(options: {
     if (!response.ok) throw new PackageResolveError('network', `${name}: the registry answered ${response.status}`, name)
     let json: unknown
     try {
-      json = await response.json()
+      json = JSON.parse(new TextDecoder().decode(await bodyOf(response, name, MAX_PACKUMENT_BYTES)))
     } catch (err) {
+      if (err instanceof PackageResolveError) throw err
       throw new PackageResolveError('network', `${name}: ${describe(err)}`, name)
     }
     if (!isRecord(json) || !isRecord(json.versions)) throw new PackageResolveError('invalid', `${name}: the registry sent no versions`, name)
@@ -155,7 +158,7 @@ export function openRegistry(options: {
   }
 
   async function bodyOf(response: Response, key: string, maxBytes: number): Promise<Uint8Array> {
-    const tooLarge = new PackageResolveError('limit', `${key}: the tarball is larger than ${maxBytes} bytes`, key)
+    const tooLarge = new PackageResolveError('limit', `${key}: the registry's answer is larger than ${maxBytes} bytes`, key)
     if (Number(response.headers.get('content-length')) > maxBytes) throw tooLarge
     try {
       const reader = response.body?.getReader()

@@ -12,7 +12,12 @@ export interface PackageStore {
   write(pkgKey: string, path: string, bytes: Uint8Array): MaybePromise<void>
   // drops every file of the package; called before one is unpacked again
   remove(pkgKey: string): MaybePromise<void>
+  // runs `work` while nothing else reads or replaces the package, where the store is shared
+  exclusive?<T>(pkgKey: string, work: () => Promise<T>): Promise<T>
 }
+
+export const exclusively = <T>(store: PackageStore, pkgKey: string, work: () => Promise<T>): Promise<T> =>
+  store.exclusive === undefined ? work() : store.exclusive(pkgKey, work)
 
 export const PACKAGE_RECEIPT = '.dcl-package.json'
 

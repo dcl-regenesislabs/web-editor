@@ -3,7 +3,7 @@ import type { BuildEvent, BuildOptions, BuildResult, ProjectFiles, WorkerRequest
 import type { PackageLock } from './packages/lock'
 import type { PackageFiles } from './packages/mount'
 import type { SnapshotPackages } from './packages/types'
-import { PACKAGE_RECEIPT, type PackageStore, readReceipt } from './packages/store'
+import { PACKAGE_RECEIPT, type PackageStore, exclusively, readReceipt } from './packages/store'
 import { fetchVerified } from './verified-fetch'
 
 export interface SceneBuilderOptions {
@@ -160,15 +160,17 @@ export function createSceneBuilder(options: SceneBuilderOptions): SceneBuilder {
       const files: PackageFiles = []
       let bytes = 0
       for (const [key, entry] of Object.entries(lock?.packages ?? {})) {
-        const receipt = store === undefined ? undefined : await readReceipt(store, key)
-        if (store === undefined || receipt?.integrity !== entry.integrity) throw new Error(`${key} is not in the package store`)
-        for (const path of await store.list(key)) {
-          if (!BUILD_INPUT.test(path) || DECLARATION.test(path) || path === PACKAGE_RECEIPT) continue
-          const content = await store.read(key, path)
-          if (content === undefined) throw new Error(`${key} is incomplete in the package store: ${path}`)
-          files.push([key, path, content])
-          bytes += content.length
-        }
+        if (store === undefined) throw new Error(`${key} is not in the package store`)
+        await exclusively(store, key, async () => {
+          if ((await readReceipt(store, key))?.integrity !== entry.integrity) throw new Error(`${key} is not in the package store`)
+          for (const path of await store.list(key)) {
+            if (!BUILD_INPUT.test(path) || DECLARATION.test(path) || path === PACKAGE_RECEIPT) continue
+            const content = await store.read(key, path)
+            if (content === undefined) throw new Error(`${key} is incomplete in the package store: ${path}`)
+            files.push([key, path, content])
+            bytes += content.length
+          }
+        })
       }
       const requestId = nextRequestId++
       const shadowed = await new Promise<string[]>((resolve, reject) => {

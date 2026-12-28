@@ -52,14 +52,31 @@ export const packageNameOf = (specifier: string): string =>
 
 const inNodeModules = (path: string): boolean => (path + '/').includes('/node_modules/')
 
-function globToRegExp(glob: string): RegExp {
+const MAX_GLOB = 1000
+
+// `next[at]`: whether the tokens after this one match the path from `at` on. One pass per token, last to first,
+// so a glob costs its length times the path's however many wildcards it has.
+function globMatches(glob: string, path: string): boolean {
+  // too long to be a real one: the file is kept
+  if (glob.length > MAX_GLOB) return true
   const pattern = glob.replace(/^\.\//, '')
-  const body = (pattern.includes('/') ? pattern : '**/' + pattern)
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*\*\/|\*\*|\*|\?/g, (token) =>
-      token === '**/' ? '(?:.*/)?' : token === '**' ? '.*' : token === '*' ? '[^/]*' : '[^/]'
-    )
-  return new RegExp('^' + body + '$')
+  const tokens = (pattern.includes('/') ? pattern : '**/' + pattern).match(/\*\*\/|\*\*|[^]/g) ?? []
+  let next = Array.from({ length: path.length + 1 }, (_, at) => at === path.length)
+  for (const token of tokens.reverse()) {
+    const row = new Array<boolean>(path.length + 1).fill(false)
+    let afterSlash = false
+    for (let at = path.length; at >= 0; at--) {
+      const inName = at < path.length && path[at] !== '/'
+      if (token === '**/') {
+        afterSlash ||= path[at] === '/' && next[at + 1]
+        row[at] = next[at] || afterSlash
+      } else if (token === '**') row[at] = next[at] || (at < path.length && row[at + 1])
+      else if (token === '*') row[at] = next[at] || (inName && row[at + 1])
+      else row[at] = at < path.length && (token === '?' ? inName : path[at] === token) && next[at + 1]
+    }
+    next = row
+  }
+  return next[0]
 }
 
 export class Resolver {
@@ -306,6 +323,6 @@ export class Resolver {
     if (owner === null || declared === undefined || declared === true) return true
     if (!Array.isArray(declared)) return declared !== false
     const relative = file.slice(owner.dir.length + 1)
-    return declared.some((glob) => typeof glob === 'string' && globToRegExp(glob).test(relative))
+    return declared.some((glob) => typeof glob === 'string' && globMatches(glob, relative))
   }
 }

@@ -16,6 +16,7 @@ export interface PackageLayout {
 }
 
 const MAX_NESTING = 12
+const MAX_PLACEMENTS = 5000
 
 export function layoutPackages(lock: PackageLock, snapshotNames: ReadonlySet<string> = new Set()): PackageLayout {
   const placed = new Map<string, string>()
@@ -23,6 +24,7 @@ export function layoutPackages(lock: PackageLock, snapshotNames: ReadonlySet<str
   const shadowed = new Set<string>()
   const queue: PackagePlacement[] = []
   const place = (dir: string, key: string): void => {
+    if (placements.length >= MAX_PLACEMENTS) throw new Error('The packages need too many copies of conflicting versions')
     placed.set(dir, key)
     placements.push({ dir, key })
     queue.push({ dir, key })

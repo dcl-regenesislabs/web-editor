@@ -5,7 +5,7 @@ import { inspectPackage } from './inspect'
 import { type LockedPackage, lockedKey, lockedRef, splitPackageKey, validPackageName } from './lock'
 import { compareVersions, maxSatisfying, parseVersion, satisfies, validRange } from './semver'
 import { type Manifest, base64, compareKeys, digest, hex, openRegistry, parseSpec, readManifest, sorted } from './registry'
-import { PACKAGE_RECEIPT, type PackageReceipt, readReceipt, writeReceipt } from './store'
+import { PACKAGE_RECEIPT, type PackageReceipt, exclusively, readReceipt, writeReceipt } from './store'
 import { TarError, type UnpackedTarball, gunzip, readTar } from './tar'
 import {
   DEFAULT_LIMITS,
@@ -75,6 +75,7 @@ export async function resolveDependencies(input: ResolveInput): Promise<ResolveR
       const shared = newest(packages.keys()) ?? newest(Object.keys(previous?.packages ?? {}))
       if (shared !== undefined) return shared
     }
+    if (registry.requests() >= 5 * limits.packages) throw new PackageResolveError('limit', `the packages name too many others (at ${name})`, name)
     const doc = await registry.packument(name)
     const latest = doc.tags.latest
     const version = tag
@@ -106,7 +107,7 @@ export async function resolveDependencies(input: ResolveInput): Promise<ResolveR
   // asks for a package document ahead of its turn, unless something already picked or pinned may do
   function prefetch(alias: string, raw: string): void {
     const spec = parseSpec(alias, raw)
-    if (input.frozen === true || provided[alias] !== undefined || spec.kind !== 'registry') return
+    if (input.frozen === true || provided[alias] !== undefined || spec.kind !== 'registry' || registry.requests() >= limits.packages) return
     const fits = (key: string): boolean =>
       key.startsWith(spec.name + '@') && validRange(spec.range) && satisfies(key.slice(spec.name.length + 1), spec.range)
     if ([...packages.keys(), ...Object.keys(previous?.packages ?? {})].some(fits)) return
@@ -165,7 +166,7 @@ export async function resolveDependencies(input: ResolveInput): Promise<ResolveR
       if (kind !== 'peer' && bundled(alias)) continue
       if (fromSnapshot(alias, raw, key)) continue
       const spec = parseSpec(alias, raw)
-      if (spec.kind !== 'registry') {
+      if (spec.kind !== 'registry' || !validPackageName(alias)) {
         warn('unsupported-spec', `${key} depends on ${alias} as "${raw}", which is not a registry version; it was left out.`, key)
         continue
       }
@@ -214,7 +215,12 @@ export async function resolveDependencies(input: ResolveInput): Promise<ResolveR
   }
   for (let key = queue.shift(); key !== undefined; key = queue.shift()) await expand(key)
 
-  const account = (key: string, bytes: number): void => {
+  let fileCount = 0
+  const account = (key: string, bytes: number, files: number): void => {
+    fileCount += files
+    if (fileCount > limits.files) {
+      throw new PackageResolveError('limit', `the packages hold more than ${limits.files} files (at ${key})`, key)
+    }
     stats.unpackedBytes += bytes
     if (stats.unpackedBytes > limits.unpackedBytes) {
       throw new PackageResolveError('limit', `the packages unpack to more than ${limits.unpackedBytes} bytes (at ${key})`, key)
@@ -247,11 +253,13 @@ export async function resolveDependencies(input: ResolveInput): Promise<ResolveR
     files.delete(PACKAGE_RECEIPT)
     let bytes = 0
     for (const content of files.values()) bytes += content.length
-    account(key, bytes)
+    account(key, bytes, files.size)
     const receipt: PackageReceipt = { integrity: entry.integrity, files: files.size, bytes, ...inspectPackage(key.slice(0, key.lastIndexOf('@')), files) }
-    await input.store.remove(key)
-    for (const [path, content] of files) await input.store.write(key, path, content)
-    await writeReceipt(input.store, key, receipt)
+    await exclusively(input.store, key, async () => {
+      await input.store.remove(key)
+      for (const [path, content] of files) await input.store.write(key, path, content)
+      await writeReceipt(input.store, key, receipt)
+    })
     if (unpacked.skipped.length > 0) warn('links-skipped', `${key}: ${unpacked.skipped.length} links in the tarball were left out.`, key)
     stats.downloaded++
     stats.tarballBytes += tarball.length
@@ -271,7 +279,7 @@ export async function resolveDependencies(input: ResolveInput): Promise<ResolveR
         const stored = await readReceipt(input.store, key)
         const reused = stored !== undefined && stored.integrity === entry.integrity
         if (reused) {
-          account(key, stored.bytes)
+          account(key, stored.bytes, stored.files)
           stats.reused++
         }
         receipts.set(key, reused ? stored : await download(key, entry))
