@@ -110,7 +110,7 @@ export class ProjectStore {
   private queue: Promise<unknown> = Promise.resolve()
 
   // shared by the projects of this device; never among a project's own files
-  readonly packages = new OpfsPackageStore(async () => (await this.base()).getDirectoryHandle('packages', { create: true }))
+  readonly packages = new OpfsPackageStore(async () => (await this.base()).getDirectoryHandle('packages', { create: true }), () => this.backend.locks)
 
   constructor(private readonly backend: StoreBackend) {}
 
@@ -125,6 +125,12 @@ export class ProjectStore {
   private async dir(id: string, create = false): Promise<DirEntry> {
     if (!PROJECT_ID_PATTERN.test(id)) throw new Error(`Invalid project id "${id}"`)
     return (await this.projects()).getDirectoryHandle(id, { create })
+  }
+
+  private async removeFolder(id: string): Promise<void> {
+    await (await this.projects()).removeEntry(id, { recursive: true }).catch((error: unknown) => {
+      if (!isNotFound(error)) throw error
+    })
   }
 
   private async records(): Promise<ProjectRecord[]> {
@@ -208,11 +214,14 @@ export class ProjectStore {
       while (as.id === undefined && taken.has(id)) id = `${base}-${idTail()}`
       await this.writeJson('sync', id, null)
       // a folder with no record is what an interrupted create left behind
-      await (await this.projects()).removeEntry(id, { recursive: true }).catch((error: unknown) => {
-        if (!isNotFound(error)) throw error
-      })
-      const dir = await this.dir(id, true)
-      for (const [path, bytes] of files) if (storablePath(path)) await this.put(dir, path, bytes)
+      await this.removeFolder(id)
+      try {
+        const dir = await this.dir(id, true)
+        for (const [path, bytes] of files) if (storablePath(path)) await this.put(dir, path, bytes)
+      } catch (error) {
+        await this.removeFolder(id).catch((left: unknown) => console.warn(`[editor] could not remove the unfinished project ${id}`, left))
+        throw error
+      }
       const created = Date.now()
       const record: ProjectRecord = { id, name: name.trim(), createdAt: created, lastOpened: created, deletedAt: null }
       projects.push(record)
@@ -324,9 +333,7 @@ export class ProjectStore {
     return this.mutate(async (projects) => {
       const gone = projects.filter((project) => project.deletedAt !== null && project.deletedAt < before)
       for (const { id } of gone) {
-        await (await this.projects()).removeEntry(id, { recursive: true }).catch((error: unknown) => {
-          if (!isNotFound(error)) throw error
-        })
+        await this.removeFolder(id)
         await this.writeJson('sync', id, null)
         await this.removeTranscripts(id)
         projects.splice(projects.findIndex((project) => project.id === id), 1)

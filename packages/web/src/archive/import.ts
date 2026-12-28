@@ -13,7 +13,7 @@ export interface ImportEntry {
 }
 
 // the project service's own limits: a scene past them could not sync anyway
-const IMPORT_LIMITS = { files: 2000, fileBytes: 50 * 1024 * 1024, totalBytes: 500 * 1024 * 1024 }
+export const IMPORT_LIMITS = { files: 2000, fileBytes: 50 * 1024 * 1024, totalBytes: 500 * 1024 * 1024 }
 const MB = 1024 * 1024
 
 export interface ImportPlan {

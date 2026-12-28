@@ -1,6 +1,7 @@
 // Sharing a scene for another account to copy, and making that copy.
 import type { EditorShell } from '@dcl-editor/contract'
 import { externalDependencies } from '../archive/dependencies'
+import { IMPORT_LIMITS } from '../archive/import'
 import type { ProjectStore } from '../store/project-store'
 import { type SignedFetch, createSharesApi } from '../sync/api'
 import { fetchFiles } from '../sync/transfer'
@@ -31,11 +32,18 @@ export function shareLink(token: string, page: string): string {
   return link.href
 }
 
+// Each path becomes a file of its own, so a content listed twice counts twice.
+function checkSize(sizes: number[]): void {
+  const total = sizes.reduce((sum, size) => sum + size, 0)
+  const fits = sizes.length <= IMPORT_LIMITS.files && total <= IMPORT_LIMITS.totalBytes && sizes.every((size) => size >= 0 && size <= IMPORT_LIMITS.fileBytes)
+  if (!fits) throw new Error('This shared scene is too large to copy.')
+}
+
 export function createSharing(deps: {
   base: string
   signedFetch: SignedFetch
   store: ProjectStore
-  sync: Pick<SyncEngine, 'flush' | 'remoteIds' | 'touched'>
+  sync: Pick<SyncEngine, 'flush' | 'remoteIds' | 'status' | 'touched'>
   wallet: () => string | null
   prepareCopy: (id: string) => Promise<void>
   install: (id: string, files: Map<string, Uint8Array>) => Promise<void>
@@ -53,6 +61,10 @@ export function createSharing(deps: {
         if (shared) {
           await deps.prepareCopy(id)
           await sync.flush(id)
+          const state = sync.status().projects[id]?.state
+          if (state !== undefined && state !== 'synced') {
+            throw new Error("This scene's latest changes are not on your account yet. Wait until it says Synced, then create the link.")
+          }
         }
         return link(await api.setShared(id, shared))
       }
@@ -65,7 +77,9 @@ export function createSharing(deps: {
       if (made !== undefined) return { id: made.id, created: false }
       const shared = await api.read(token)
       if (shared === null) throw new Error('This link no longer opens a scene: its owner stopped sharing it, or moved it to the trash.')
+      checkSize(Object.values(shared.files).map((file) => file.size))
       const files = await fetchFiles({ blob: (_id, hash) => api.blob(token, hash) }, '', Object.entries(shared.files), () => {})
+      checkSize([...files.values()].map((bytes) => bytes.length))
       const record = await store.create(shared.name, files, { taken: sync.remoteIds() })
       await store.patch(record.id, { copiedFrom: token })
       sync.touched(record.id, 'scene.json')
