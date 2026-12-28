@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import * as T from 'three'
-import { MODEL_LIMITS } from './protocol'
 import { planDistrict, districtSample } from '@dcl-editor/contract'
 import { terrainField } from './model-terrain'
 import { architecture } from './district-architecture'
@@ -228,7 +227,7 @@ it.each(['flowers', 'ferns', 'fans', 'crystals'])(
       if (child instanceof T.Mesh)
         triangles += (child.geometry.index?.count ?? child.geometry.attributes.position.count) / 3
     })
-    expect(triangles).toBeLessThanOrEqual(MODEL_LIMITS.triangles)
+    expect(triangles).toBeLessThanOrEqual(100_000)
   }
 )
 

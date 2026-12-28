@@ -49,8 +49,11 @@ specific prompt. The mood should survive when the HUD is hidden.
   and `rim` (0–14 m). Shape the skyline with up to 12 `features` given as
   `{kind,x,z,radius,height}`. Choose mesa, spire, crater or volcano.
   Areas flatten the land beneath them. Use `edge` rim for an enclosing slope,
-  open for plains, drop for plateaus or sea for islands. On sea edges keep
+  open for walkable exits, drop for plateaus or sea for islands. On sea edges keep
   play above 3.3 m and the spawn inland.
+- Use `world.skyline` for distant silhouettes beyond the play boundary.
+  Choose `coast` for headlands, `ridges` for hills, `city` for rooftops or
+  `none` for a clear view. Sea defaults to coast. Drop and open stay clear.
 - In the same plan, give each family of tall forms a model with `site:"trees"`.
   Choose `world.canopy` up to 30 spots, shared across those models. Use
   `site:"cover"` for groups along paths and around places. Tie variants to

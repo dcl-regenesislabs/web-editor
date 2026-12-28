@@ -16,13 +16,15 @@ import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh
 import { modelVertexLimit, type ModelDetail, type ThreeReply, type ThreeRequest } from './protocol'
 import { scriptError } from './script-error'
 import { runScript } from './run-script'
+import { observeDesign } from './design-inputs'
+import { makeCourse } from '../../../kit/runtime-modules/pure/course'
 import { lockDown, refusedSyntax } from './sandbox'
 import { isLibraryName, LIBRARY, libraryMaterialName, metresPerTile, surface, type LibraryName, type MaterialMap } from './materials'
 import { libraryProjection, externalizeLibraryImages, grainUVs } from './library-glb'
 import { expandVectorTracks } from './vector-tracks'
 import { geometryAudit, supplyMissingUVs } from './geometry-audit'
 import { keepUVs, lathe, rock, seededRandom, tube } from './model-geometry'
-import { foliage, leafMaterial, leavesFor, scatteredTree, scatteredTreeSize, tree, treeKind, type TreeOptions } from './model-nature'
+import { foliage, leafMaterial, leavesFor, scatteredTreeSize, tree, treeKind, type TreeOptions } from './model-nature'
 import { terrainTheme, type TerrainColor } from './terrain-themes'
 import { terrain, type TerrainOptions } from './model-terrain'
 import { palette } from './model-palette'
@@ -156,7 +158,7 @@ function note(...values: unknown[]): void {
 let ground: DistrictSurfaces | undefined
 
 const addons = {
-  note, craft,
+  note, craft, makeCourse,
   architecture: (input: unknown) => architecture(input, libraryMaterial),
   district: (root: THREE.Group, clips: unknown[], input: unknown, layer: DistrictLayer, looks?: Looks): ReturnType<typeof generateDistrict> =>
     generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial, looks, custom => { ground = districtSurfaces(custom) }),
@@ -186,12 +188,12 @@ const addons = {
       lava: new THREE.MeshStandardMaterial({ color: '#ff5a1f', emissive: colors.lava ?? '#ff4a10', emissiveIntensity: 2.5 }),
       foam: foamMaterial(),
       haze: hazeMaterial(colors.horizon ?? (edge === 'sea' ? '#cfe6ee' : '#d9d4c8')),
-      tree: (o, triangles) => {
+      tree: (o) => {
         trunk ??= libraryMaterial('bark', { color: theme?.bark })
         leaves ??= kind === 'broadleaf' ? leafMaterial(theme?.leaves, 'sprig') : leavesFor(kind, theme?.leaves)
-        const variant = scatteredTree({
+        const variant = tree({
           ...o, kind, width: o.width * canopyWidth, height: o.height * tall, trunkMaterial: trunk, leafMaterial: leaves
-        }, triangles)
+        })
         mergeStatic(variant, [], 2)
         return variant
       }
@@ -229,7 +231,7 @@ function capGeometry(detail?: ModelDetail): void {
   }
 }
 
-async function build({ code, name: model, surface, detail, avatar }: Extract<ThreeRequest, { kind: 'build' }>): Promise<void> {
+async function build({ code, name: model, surface, detail, avatar, sceneDesign }: Extract<ThreeRequest, { kind: 'build' }>): Promise<void> {
   // a build worker runs one script and is thrown away, so it is locked for good
   const now = performance.now.bind(performance)
   const started = now()
@@ -246,7 +248,8 @@ async function build({ code, name: model, surface, detail, avatar }: Extract<Thr
   namer = partNamer(model)
   const root = new THREE.Group()
   const clips: unknown[] = []
-  runScript(code, { ...addons, canvas: modelCanvas(detail) }, root, clips)
+  const inputs = observeDesign(sceneDesign)
+  runScript(code, { ...addons, sceneDesign: inputs.design, canvas: modelCanvas(detail) }, root, clips)
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
   expandVectorTracks(root, animations)
@@ -274,7 +277,8 @@ async function build({ code, name: model, surface, detail, avatar }: Extract<Thr
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
   const { glb, used } = externalizeLibraryImages(exported)
   const times = { geometry: Math.max(0, Math.round(ready - started - surfaces)), surfaces: Math.round(surfaces), glb: Math.round(now() - ready) }
-  reply({ kind: 'built', glb, times, atmosphere: surrounds, surfaces: ground, clips: animations.map((clip) => clip.name), library: used, warnings, notes }, [glb])
+  reply({ kind: 'built', glb, times, atmosphere: surrounds, surfaces: ground, clips: animations.map((clip) => clip.name), library: used, warnings, notes,
+    designInputs: [...inputs.keys] }, [glb])
 }
 
 function externalUris(glb: ArrayBuffer, given: Record<string, ArrayBuffer>): boolean {

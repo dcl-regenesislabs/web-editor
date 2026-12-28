@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { count, keepUVs, type Point3 } from './model-geometry'
+import { bounded, count, keepUVs, type Point3 } from './model-geometry'
 import { flipped, mergeParts } from './build-passes'
 
 export type Section = readonly [number, number, number, number, number?]
@@ -33,7 +33,8 @@ function grid(rows: number, cols: number, sample: (u: number, v: number) => T.Ve
   return keepUVs(g)
 }
 
-export function shell(sections: Section[], sides = 24, steps = 4): T.BufferGeometry {
+export function shell(sections: Section[], sides = 24, steps = 4, profile = 2): T.BufferGeometry {
+  bounded(profile, 'loft profile', 2, 6)
   count(sections.length, 'sections', 2, 96)
   count(sides, 'sides', 4, 80)
   count(steps, 'steps', 1, 12)
@@ -60,10 +61,17 @@ export function shell(sections: Section[], sides = 24, steps = 4): T.BufferGeome
       b: next.clone().cross(up).multiplyScalar(Math.max(0.0001, size.y))
     }
   })
+  const rim = Array.from({ length: sides }, (_, i) => {
+    const angle = (i / sides) * 2 * Math.PI
+    const x = Math.cos(angle), y = Math.sin(angle)
+    // Radial superellipse sampling keeps the cardinal radii and rounds the shoulders.
+    const scale = profile === 2 ? 1 : (Math.abs(x) ** profile + Math.abs(y) ** profile) ** (-1 / profile)
+    return [x * scale, y * scale]
+  })
   const g = grid(rows, sides, (u, v) => {
-    const f = frames[Math.round(v * rows)],
-      a = u * 2 * Math.PI
-    return f.p.clone().addScaledVector(f.a, Math.cos(a)).addScaledVector(f.b, Math.sin(a))
+    const f = frames[Math.round(v * rows)]
+    const [a, b] = rim[Math.round(u * sides) % sides]
+    return f.p.clone().addScaledVector(f.a, a).addScaledVector(f.b, b)
   })
   const n = g.getAttribute('normal')
   const tex = g.getAttribute('uv')
@@ -105,6 +113,27 @@ export function shell(sections: Section[], sides = 24, steps = 4): T.BufferGeome
   g.setAttribute('normal', new T.Float32BufferAttribute(normals, 3))
   g.setAttribute('uv', new T.Float32BufferAttribute(coords, 2))
   return g.setIndex(faces)
+}
+
+export function loftSurface(geometry: T.BufferGeometry, rows: number, sides: number) {
+  const positions = geometry.getAttribute('position')
+  const normals = geometry.getAttribute('normal')
+  return (around: number, along: number, offset = 0): Point3 => {
+    const u = bounded(around, 'around', 0, 1) * sides
+    const v = bounded(along, 'along', 0, 1) * rows
+    if (!Number.isFinite(offset)) throw Error('Use a finite surface offset')
+    const i = Math.min(sides - 1, Math.floor(u)), j = Math.min(rows - 1, Math.floor(v))
+    const x = u - i, y = v - j
+    // Follow the diagonal used by grid so a stripe stays on the actual faces.
+    const a = j * (sides + 1) + i, b = a + (x >= y ? 1 : sides + 1), c = a + sides + 2
+    const sample = (values: typeof positions) => new T.Vector3().fromBufferAttribute(values, a)
+      .multiplyScalar(1 - Math.max(x, y))
+      .addScaledVector(new T.Vector3().fromBufferAttribute(values, b), Math.abs(x - y))
+      .addScaledVector(new T.Vector3().fromBufferAttribute(values, c), Math.min(x, y))
+    const p = sample(positions)
+    if (offset) p.addScaledVector(sample(normals).normalize(), offset)
+    return p.toArray()
+  }
 }
 
 export function canopy(left: Point3[], ridge: Point3[], right: Point3[]) {

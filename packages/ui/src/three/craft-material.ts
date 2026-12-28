@@ -21,6 +21,30 @@ const presets = {
 } as const
 type Finish = keyof typeof presets
 type Relief = Map<string, ReturnType<typeof reliefMaps>>
+let minerals: Float32Array | undefined
+
+function mineralField(size: number) {
+  if (minerals?.length === size * size) return minerals
+  const rng = seededRandom(927)
+  const field = new Float32Array(size * size)
+  for (const cells of [4, 8, 16, 32, 64]) {
+    const samples = Float32Array.from({ length: cells * cells }, () => rng() * 2 - 1)
+    const at = (x: number, y: number) => samples[(y % cells) * cells + (x % cells)]
+    const weight = (4 / cells) ** 0.75
+    for (let y = 0; y < size; y++) {
+      const v = y * cells / size, j = Math.floor(v), fy = T.MathUtils.smoothstep(v - j, 0, 1)
+      for (let x = 0; x < size; x++) {
+        const u = x * cells / size, i = Math.floor(u), fx = T.MathUtils.smoothstep(u - i, 0, 1)
+        const top = T.MathUtils.lerp(at(i, j), at(i + 1, j), fx)
+        const bottom = T.MathUtils.lerp(at(i, j + 1), at(i + 1, j + 1), fx)
+        field[y * size + x] += weight * T.MathUtils.lerp(top, bottom, fy)
+      }
+    }
+  }
+  minerals = field
+  return field
+}
+
 const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accent: T.Color | undefined, cache: Relief) {
   const size = kind === 'steel' && !accent ? 128 : 256,
     tau = 2 * Math.PI,
@@ -37,6 +61,7 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
     map.wrapS = map.wrapT = T.RepeatWrapping
     return map
   }
+  const mineral = kind === 'stone' ? mineralField(size) : undefined
   const heights = new Float32Array(size * size)
   const main = base.clone().convertLinearToSRGB(),
     alt = (accent ?? base).clone().convertLinearToSRGB()
@@ -48,23 +73,27 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
       for (let x = 0; x < size; x++) {
         const u = x / size,
           i = x + y * size
-        const wave =
+        const wave = mineral?.[i] ?? (
           Math.sin(tau * (u * 3 + v * 2) + Math.sin(tau * v * 4)) +
           0.65 * Math.cos(tau * (u * 5 - v * 4) + Math.sin(9 * tau * u)) +
-          0.28 * Math.sin(tau * (u * 13 + v * 7))
+          0.28 * Math.sin(tau * (u * 13 + v * 7)))
         let mix = T.MathUtils.clamp((wave - 0.29) * 7 + 0.5, 0, 1)
         let shade = 1 + (rng() - 0.5) * 0.025,
           relief = 0
         if (kind === 'wood') {
-          const ridge = Math.sin(tau * (u * 13 + 0.26 * wave) + 0.5 * Math.sin(2 * tau * v))
-          shade += 0.09 * ridge - 0.1 * Math.pow(Math.max(0, ridge), 6)
-          relief = 0.13 * ridge
-          mix = 0.35 + 0.31 * ridge
+          const cut = u + 0.012 * Math.sin(tau * (2 * u - v)) + 0.004 * Math.cos(tau * (5 * u + 2 * v))
+          const ring = tau * 23 * cut + 2.6 * Math.sin(tau * 4 * cut) + 1.1 * Math.sin(tau * (7 * cut + v))
+          const latewood = (0.5 + 0.5 * Math.cos(ring)) ** 5
+          const fibre = Math.sin(tau * 81 * cut + Math.cos(ring + 2 * tau * v))
+          shade += 0.022 * fibre - 0.09 * latewood + 0.015 * Math.sin(ring)
+          relief = 0.009 * fibre - 0.038 * latewood
+          mix = 0.33 + 0.1 * Math.sin(tau * 3 * cut) - 0.11 * latewood + 0.045 * Math.sin(ring)
         } else if (kind === 'stone') {
           const pore = rng() ** 8
-          relief = 0.13 * wave - 0.33 * pore
-          mix = T.MathUtils.clamp((wave + pore * 0.7 - 0.35) * 1.5, 0, 1)
-          shade += 0.06 * wave - 0.18 * pore
+          const vein = 1 - T.MathUtils.smoothstep(Math.abs(wave - 0.18), 0, 0.12)
+          relief = 0.16 * wave - 0.24 * pore + 0.06 * vein
+          mix = T.MathUtils.clamp(0.22 + 0.22 * wave + 0.42 * vein + 0.26 * pore, 0, 1)
+          shade += 0.09 * wave - 0.16 * pore + 0.045 * vein
         } else if (kind === 'scales') {
           const a = ((u * 22 + row * 0.5) % 1) - 0.5,
             b = (v * 30) % 1
@@ -98,14 +127,15 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
   return { map, ...maps }
 })
 
-const tiled = new WeakSet<T.Material>()
+const tiled = new WeakMap<T.Material, { mapping: 'wood' | 'stone' | 'surface'; map: T.Texture }>()
 
 export function tiledFinish(material: T.Material) {
-  return tiled.has(material)
+  const entry = tiled.get(material)
+  return entry && material instanceof T.MeshStandardMaterial && material.map === entry.map ? entry.mapping : undefined
 }
 
 export function wrapFinish(geometry: T.BufferGeometry, material: T.Material, circumference: number) {
-  if (!(circumference > 0) || !tiled.has(material)) return
+  if (!(circumference > 0) || !tiledFinish(material)) return
   const uv = geometry.getAttribute('uv')
   const repeats = Math.max(1, Math.round(circumference / 0.5))
   const density = repeats / circumference
@@ -127,13 +157,17 @@ export function wrapFinish(geometry: T.BufferGeometry, material: T.Material, cir
   }
 }
 
+function colorKey(value: T.ColorRepresentation | undefined) {
+  return value instanceof T.Color ? value.toArray() : value
+}
+
 export function finishes() {
   const relief: Relief = new Map()
   const textures = new Map<string, ReturnType<typeof bakedSurface>>()
   const cache = new Map<string, T.MeshStandardMaterial>()
   return (color: T.ColorRepresentation, kind: Finish = 'enamel', accent?: T.ColorRepresentation) => {
     if (!Object.prototype.hasOwnProperty.call(presets, kind)) throw Error('Unknown finish ' + kind)
-    const key = [color, kind, accent].join(':')
+    const key = JSON.stringify([colorKey(color), kind, colorKey(accent)])
     const known = cache.get(key)
     if (known) return known
     const [roughness, metalness] = presets[kind]
@@ -150,7 +184,7 @@ export function finishes() {
       ['brass', 'steel', 'silk', 'leather', 'scales', 'wood', 'stone', 'patina'].includes(kind)
     ) {
       const pattern = kind === 'brass' ? 'steel' : kind === 'patina' ? 'stone' : kind
-      const surfaceKey = accent === undefined ? pattern : [color, pattern, accent].join(':')
+      const surfaceKey = accent === undefined ? pattern : JSON.stringify([colorKey(color), pattern, colorKey(accent)])
       let maps = textures.get(surfaceKey)
       if (!maps) {
         maps =
@@ -160,7 +194,7 @@ export function finishes() {
         textures.set(surfaceKey, maps)
       }
       Object.assign(material, maps)
-      tiled.add(material)
+      tiled.set(material, { mapping: kind === 'wood' || kind === 'stone' ? kind : 'surface', map: maps.map })
       if (accent !== undefined) material.color.set(0xffffff)
     }
     cache.set(key, material)

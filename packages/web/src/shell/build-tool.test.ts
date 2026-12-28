@@ -16,6 +16,27 @@ function project() {
 }
 
 describe('the assistant build tool', () => {
+  it('refreshes geometry before saving and compiling the edited scene, reporting the specific scripts', async () => {
+    const events: string[] = []
+    const build = createBuildTool({
+      refreshModels: async (_, edited) => {
+        if (edited) events.push('geometry')
+        return ['models/src/bridge.js']
+      },
+      saveScene: async () => { events.push('save') },
+      fileWrites: async () => {},
+      vendorRuntime: async () => {},
+      compile: async () => { events.push('compile'); return { ok: true, diagnostics: [] } },
+      publish: async () => true,
+      publishFailure: () => null,
+      run: async () => run,
+      mobilePreview: () => 'closed'
+    })
+    expect(await build(new AbortController().signal, { written: ['src/scripts/sceneDesign.ts'] }))
+      .toMatchObject({ ok: true, rebuiltModels: ['models/src/bridge.js'] })
+    expect(events).toEqual(['geometry', 'save', 'compile'])
+  })
+
   it('compiles the edit the autosave was still holding', async () => {
     const { files, write, writes } = project()
     let built = ''

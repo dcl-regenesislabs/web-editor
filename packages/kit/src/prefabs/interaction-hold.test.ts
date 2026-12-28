@@ -5,6 +5,7 @@ const input = vi.hoisted(() => ({
   frame: () => {},
   hint: (): string => '',
   notice: (): string => '',
+  timestamp: 0,
   down: '',
   held: '',
   up: ''
@@ -14,10 +15,13 @@ vi.mock('@dcl/sdk/ecs', () => ({
   InputAction: { IA_PRIMARY: 'primary', IA_SECONDARY: 'secondary' },
   PointerEventType: { PET_DOWN: 'down', PET_UP: 'up' },
   inputSystem: {
+    getInputCommand: (button: string, event: 'down' | 'up') =>
+      input[event] === button ? { timestamp: input.timestamp } : null,
     isTriggered: (button: string, event: 'down' | 'up') => input[event] === button,
     isPressed: (button: string) => input.held === button
   }
 }))
+vi.mock('@dcl/sdk/network', () => ({ isServer: () => false }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => false }))
 vi.mock('../../runtime-modules/actionIcons', () => ({}))
 vi.mock('../../runtime-modules/hudLayout', () => ({}))
@@ -32,6 +36,7 @@ it.each(['primary', 'secondary'] as const)('cancels %s work on release, lost foc
   const item: PromptCandidate = { key: 'bench', position: null, actions: [{ button, verb: 'Repair', hold: true, run }] }
   const remove = addInteractions(() => [item])
   for (const stop of ['release', 'lost', 'leave']) {
+    input.timestamp++
     input.held = input.down = button
     input.frame()
     input.down = ''
@@ -44,6 +49,28 @@ it.each(['primary', 'secondary'] as const)('cancels %s work on release, lost foc
     input.frame()
     expect(run.mock.calls).toEqual([[true], [false]])
     run.mockClear()
+  }
+})
+
+it('requires a new press to drop a load after taking control', () => {
+  const run = vi.fn()
+  const remove = addInteractions(() => [{
+    key: 'lever', position: null,
+    actions: [{ button: 'primary', verb: run.mock.calls.length ? 'Drop' : 'Take controls', run }]
+  }])
+  try {
+    input.down = 'primary'
+    input.timestamp++
+    input.frame()
+    input.frame()
+    expect(input.hint()).toBe('[E] Drop')
+    expect(run).toHaveBeenCalledTimes(1)
+    input.timestamp++
+    input.frame()
+    expect(run).toHaveBeenCalledTimes(2)
+  } finally {
+    input.down = ''
+    remove()
   }
 })
 

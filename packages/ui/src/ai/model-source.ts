@@ -1,4 +1,4 @@
-import { isModelScriptPath } from '@dcl-editor/contract'
+import { isModelScriptPath, readSceneDesign, SCENE_DESIGN_PATH } from '@dcl-editor/contract'
 import { dataLayerReadFileBytes, dataLayerSaveFile } from '../engine/datalayer'
 import { readOptionalProjectFile } from '../engine/read-project-file'
 import { modelScriptExclusion } from './model-scripts'
@@ -10,7 +10,9 @@ export async function modelSource({ code, script }: Record<string, unknown>) {
     code = new TextDecoder('utf-8', { fatal: true }).decode(await dataLayerReadFileBytes(script))
   }
   if (typeof code !== 'string' || code.length > 60_000) throw new Error('buildModel needs code or a saved script under 60,000 characters.')
-  return { code, script }
+  const data = code.includes('sceneDesign') ? await readOptionalProjectFile(SCENE_DESIGN_PATH) : undefined
+  const sceneDesign = data ? readSceneDesign(new TextDecoder().decode(data)) : undefined
+  return { code, script, sceneDesign }
 }
 
 // model scripts are for editing, not for players: keep them out of the published scene

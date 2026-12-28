@@ -30,7 +30,9 @@ it('keeps added accounts in their own private files across a restart, and only t
   await expect(accounts.remove('primary')).rejects.toThrow(new AccountError('not-removable'))
   expect(await readFile(primaryPath, 'utf8')).not.toContain('sk-ant-oat-second')
   const [file] = await readdir(options.dir)
-  expect((await stat(join(options.dir, file))).mode & 0o777).toBe(0o600)
+  const saved = await stat(join(options.dir, file))
+  expect(saved.isFile()).toBe(true)
+  if (process.platform !== 'win32') expect(saved.mode & 0o777).toBe(0o600)
 
   const restarted = await createAccountPool(options)
   expect((await restarted.list()).map(({ label, hint }) => ({ label, hint }))).toEqual([

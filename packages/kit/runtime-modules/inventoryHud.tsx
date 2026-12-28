@@ -9,12 +9,13 @@
 //
 //   mountInventoryHud({ title: 'Bag', storeVerb: 'Store', takeVerb: 'Take out', emptyText: 'Nothing here yet' })
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
-import { InputAction, PointerEventType, PointerLock, engine, inputSystem } from '@dcl/sdk/ecs'
+import { InputAction, PointerLock, engine } from '@dcl/sdk/ecs'
 import { isMobile } from '@dcl/sdk/platform'
 import { actionIcon } from './actionIcons'
 import { heldBy } from './carry'
 import { addHudItem, declareTouchButtons } from './hudLayout'
 import { sayNotice } from './interactPrompt'
+import { createPressReader } from './playerControls'
 import { askInventory, bagOf, myWallet, onInventory, roomFor, type InventoryAct } from './inventory'
 import { bagTotal, bagWindowLayout } from './pure/inventoryRules'
 import { fitLine } from './pure/textFit'
@@ -174,8 +175,9 @@ function BagWindow(props: { text: InventoryHudText; state: HudState }) {
 /** Mounts the Bag button, window, key and touch button; returns their removal. */
 export function mountInventoryHud(text: InventoryHudText): () => void {
   const state: HudState = { open: false, busy: false, relock: false, page: 0 }
+  const pressed = createPressReader()
   const toggle = () => {
-    if (!inputSystem.isTriggered(OPEN_KEY, PointerEventType.PET_DOWN)) return
+    if (!pressed(OPEN_KEY)) return
     if (state.open) closeBag(state)
     else openBag(state)
   }

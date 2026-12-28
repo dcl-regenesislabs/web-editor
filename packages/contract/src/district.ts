@@ -115,6 +115,7 @@ export function districtSurfaces(value: unknown) {
     relief: field(o.relief, 1.2, 0, 4, 'custom.relief'),
     ...(o.wear === undefined ? {} : { wear: field(o.wear, 0.8, 0, 1, 'custom.wear') }),
     rim: field(o.rim, 4, 0, 14, 'custom.rim'),
+    ...(o.skyline === undefined ? {} : { skyline: choice(o.skyline, SKYLINES, 'custom.skyline') }),
     ground: color(o.ground, ''),
     path: color(o.path, ''),
     ...(o.rock === undefined ? {} : { rock: color(o.rock, '') }),
@@ -137,6 +138,7 @@ export function districtLight({ hour, ambient, brightness, ...sky }: SceneLight 
 
 export const LANDMARK_SHAPES = ['volcano', 'mesa', 'spire', 'crater'] as const
 export const LAND_EDGES = ['rim', 'sea', 'drop', 'open'] as const
+export const SKYLINES = ['coast', 'ridges', 'city', 'none'] as const
 export const maxPathBend = (gap: number) => Math.min(Math.max(0, gap) * 0.2, 12)
 export const MAX_PATH_GRADE = 0.4
 export const DEFAULT_SEA_LEVEL = 3

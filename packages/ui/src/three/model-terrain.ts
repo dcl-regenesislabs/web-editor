@@ -2,7 +2,6 @@ import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
 import { DEFAULT_SEA_LEVEL, SEA_CLEARANCE, LAND_EDGES, LANDMARK_SHAPES, maxPathBend, MAX_CANOPY, MAX_PATH_GRADE } from '../../../contract/src/district'
-import { MODEL_LIMITS } from './protocol'
 import { treeKind, type TreeKind } from './model-nature'
 
 export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; through?: boolean; lake?: boolean; footprint?: { width: number; depth: number } }
@@ -42,7 +41,7 @@ export interface TerrainMaterials {
   lava: THREE.Material
   haze: THREE.Material
   foam: THREE.Material
-  tree: (options: { height: number; width: number; branches: number; leaves: number; seed: number }, triangles: number) => THREE.Object3D
+  tree: (options: { height: number; width: number; branches: number; leaves: number; seed: number }) => THREE.Object3D
 }
 export interface Terrain {
   group: THREE.Group
@@ -476,20 +475,12 @@ export function terrain(options: TerrainOptions, materials: TerrainMaterials): T
   const trees = count(options.trees ?? 0, 'trees', 0, MAX_CANOPY)
   const boulders = count(options.boulders ?? 0, 'boulders', 0, 80)
   if (trees > 0) {
-    let available = MODEL_LIMITS.triangles - 180 * boulders
-    group.traverse((part) => {
-      if (part instanceof THREE.Mesh) {
-        const faces = (part.geometry.index?.count ?? part.geometry.attributes.position.count) / 3
-        available -= part.material.side === THREE.DoubleSide ? faces * 2 : faces
-      }
-    })
-    const perTree = Math.floor(available / trees)
     const variants = [0, 1, 2, 3].map((k) => materials.tree({
       height: grove ? 6 + k * 1.6 : 5 + k, width: grove ? 4.4 + k * 0.6 : 3 + k * 0.4,
       branches: grove && trees > 28 ? 3 : 5,
       leaves: grove ? Math.min(480, Math.floor(7100 / trees)) : 110,
       seed: 17 + k * 31
-    }, perTree))
+    }))
     scatter(trees, 3, (x, y, z) => {
       const tree = variants[Math.floor(rand() * variants.length)].clone()
       const s = 0.8 + rand() * 0.5

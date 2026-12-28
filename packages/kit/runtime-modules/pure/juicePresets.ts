@@ -3,7 +3,13 @@
 // that behaves the same in the desktop, phone and Unity clients. Counts stay small: Unity keeps 1000 live particles
 // per scene and the phone's Low profile 500 per emitter, and the explorer flags more than 8 emitters at once.
 export interface Rgba { r: number; g: number; b: number; a: number }
+export const BURST_TEXTURES = {
+  glow: 'assets/images/particles/glow.png',
+  mist: 'assets/images/particles/mist.png'
+}
+
 export interface BurstPreset {
+  texture?: string
   count: number
   /** seconds each particle lives */
   lifetime: number
@@ -33,11 +39,11 @@ const SMOKE = rgba(0.35, 0.35, 0.38, 0.55)
 
 export const BURSTS: Record<BurstName, BurstPreset> = {
   // a hit or a shove landing: a quick spray of bright sparks
-  hit: { count: 16, lifetime: 0.35, gravity: 0.4, speed: { start: 3, end: 5 }, size: { start: 0.12, end: 0.08 },
+  hit: { texture: BURST_TEXTURES.glow, count: 16, lifetime: 0.35, gravity: 0.4, speed: { start: 3, end: 5 }, size: { start: 0.12, end: 0.08 },
     sizeOverTime: { start: 1, end: 0 }, color: { start: HIT, end: HIT }, fade: { start: HIT, end: clear(HIT) },
     shape: { kind: 'sphere', radius: 0.15 }, additive: true },
   // a pickup or a point: gold motes that drift up
-  sparkle: { count: 14, lifetime: 0.7, gravity: -0.15, speed: { start: 1, end: 2.5 }, size: { start: 0.1, end: 0.06 },
+  sparkle: { texture: BURST_TEXTURES.glow, count: 14, lifetime: 0.7, gravity: -0.15, speed: { start: 1, end: 2.5 }, size: { start: 0.1, end: 0.06 },
     sizeOverTime: { start: 1, end: 0 }, color: { start: GOLD, end: rgba(1, 1, 0.7) }, fade: { start: GOLD, end: clear(GOLD) },
     shape: { kind: 'sphere', radius: 0.3 }, additive: true },
   // a win: coloured paper thrown up from above the winner, falling slowly
@@ -45,15 +51,15 @@ export const BURSTS: Record<BurstName, BurstPreset> = {
     sizeOverTime: { start: 1, end: 0.8 }, color: { start: rgba(1, 0.3, 0.4), end: rgba(0.3, 0.6, 1) },
     fade: { start: rgba(1, 1, 1), end: rgba(1, 1, 1, 0) }, shape: { kind: 'box', size: { x: 1.5, y: 0.2, z: 1.5 } }, additive: false },
   // something blows up or is destroyed
-  explosion: { count: 40, lifetime: 0.7, gravity: 0.2, speed: { start: 4, end: 8 }, size: { start: 0.35, end: 0.2 },
+  explosion: { texture: BURST_TEXTURES.glow, count: 40, lifetime: 0.7, gravity: 0.2, speed: { start: 4, end: 8 }, size: { start: 0.35, end: 0.2 },
     sizeOverTime: { start: 1, end: 0 }, color: { start: FIRE, end: rgba(1, 0.85, 0.3) }, fade: { start: FIRE, end: rgba(0.2, 0.2, 0.2, 0) },
     shape: { kind: 'sphere', radius: 0.4 }, additive: true },
   // a landing, a placed block, a body hitting the floor
-  dust: { count: 12, lifetime: 0.8, gravity: -0.03, speed: { start: 0.8, end: 1.6 }, size: { start: 0.25, end: 0.18 },
+  dust: { texture: BURST_TEXTURES.mist, count: 12, lifetime: 0.8, gravity: -0.03, speed: { start: 0.8, end: 1.6 }, size: { start: 0.25, end: 0.18 },
     sizeOverTime: { start: 1, end: 1.6 }, color: { start: DUST, end: DUST }, fade: { start: DUST, end: clear(DUST) },
     shape: { kind: 'sphere', radius: 0.4 }, additive: false },
   // a player is out, something vanishes: a puff that grows and fades
-  smoke: { count: 18, lifetime: 1.4, gravity: -0.1, speed: { start: 0.5, end: 1.2 }, size: { start: 0.4, end: 0.3 },
+  smoke: { texture: BURST_TEXTURES.mist, count: 18, lifetime: 1.4, gravity: -0.1, speed: { start: 0.5, end: 1.2 }, size: { start: 0.4, end: 0.3 },
     sizeOverTime: { start: 1, end: 2.5 }, color: { start: SMOKE, end: SMOKE }, fade: { start: SMOKE, end: clear(SMOKE) },
     shape: { kind: 'sphere', radius: 0.5 }, additive: false }
 }
