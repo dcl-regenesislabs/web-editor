@@ -41,11 +41,235 @@ For a guided run pass `target: { x: turn * 4, z: 7 }` in place of `drive`. While
 
 Use `mountGear` from `./runtime/motion` for a collider-free visual at the soles. Run its cleanup, restore any input overrides and call `exit` on dismount or teardown. For a restart, reposition first and call `pilot.reset(heading)`. Keep standard movement available on clients without moving avatar poses. The server still owns rewards and shared outcomes.
 
-For a stationary countdown or results screen, keep writing movement each frame with
+If a round ends in midair, preserve velocity and keep writing movement through
+landing, even with results on screen. Use `pilot.update(dt, {})` when a custom
+`integrate` handles contacts or recovery. For built-in physics use
+`pilot.update(dt, { coast: 6 })`, which skips `integrate`.
+For a stationary countdown or result, keep writing movement each frame with
 `pilot.update(dt, { hold: true })`. Pass `jump` too if the button can stay down across
 the transition. This clears momentum and buffered jumps while keeping the camera.
 Reserve `stop()` for returning to ordinary movement. To test, cross the finish while
 holding forward, check the avatar stays on the platform, then retry and accelerate.
+
+Keep the active camera through results and retry. Release it when the player exits.
+For fast rebounds, use the controller's movement command even on a late frame.
+The engine can carry the previous velocity past a rail. The controller then steers
+the avatar back onto the simulated path.
+
+## Animated contact
+
+For a custom non-looping movement clip, add `reach` to its entry in
+`avatarMotions`. For example, `{joint:"RightHand",start:.13,end:.28,radius:.09}`
+sweeps a 9 cm sphere on the wrist during that interval in seconds.
+Use `LeftFootReach` or `RightFootReach` in a pose to aim the ankle.
+The editor samples the exported skeleton at 30 Hz and saves the active
+part in `sceneDesign.reaches` by **clip name**. Two sides of one action
+can have different paths. For target placement the brief gives
+`farthestXZ`, the joint's [right, up, forward] offset in metres from
+the feet at the point of greatest horizontal reach.
+
+```ts
+import { createStrike } from './runtime/pure/strike'
+import { sceneDesign } from './sceneDesign'
+
+const strike = createStrike(sceneDesign.reaches.Punch)
+// On press, strike.begin(feet). For each active step use the same world transforms as the visuals.
+const f = strike.advance(dt, feet)
+const contact = f.hit(opponentId, previousCenter, currentCenter, radius)
+if (contact) respond(contact.point, contact.time)
+AvatarMovement.createOrReplace(engine.PlayerEntity, {
+  ...frame.movement, animation: { src: punchPath, ...f.animation }
+})
+```
+
+Use the player's world position and rotation including lean for `feet`.
+Give each target a stable ID, and update both centers over the same tick.
+The sweep checks every crossed sample against the moving sphere and returns
+the first contact per ID in clip seconds. The sphere approximates the joint
+on the standard rig. Wearables and intervening walls need game-specific
+clearance checks. Gate damage and rewards on the server for shared games.
+Return to locomotion on `f.done`. Call `strike.reset()` on interruption.
+
+For a timed attack, start the local clip immediately and send the press
+time from `game.now()`. The server validates the timestamp, cooldown and
+round, then waits only for the remaining wind-up. Recheck contact before
+awarding damage. A delayed request must never start a second swing.
+
+## Rider collisions
+
+Use `rider: {gear: visual, offset}` for fixed equipment or an enclosed vehicle.
+The visual faces +Z with no collider. The offset defaults to the avatar's feet.
+The controller mounts the visual and restores its original transform on stop.
+For worn gear set `anchorPointId` from `AvatarAnchorPointType` in `@dcl/sdk/ecs`.
+The offset and optional rotation are then relative to the animated joint.
+For a pack model centred on its origin start with
+`rider: { gear: pack, anchorPointId: AvatarAnchorPointType.AAPT_SPINE2, offset: { x: 0, y: 0, z: -.25 } }`.
+Joint attachments stay with the avatar through a fall. Use either `anchorPointId`
+or `ejectSpeed`. Leave both out for fixed vehicles.
+
+For mounts the player can fall off, choose `settings.ejectSpeed` in m/s along the
+contact normal and give `playthrough.defeat` a movement clip and return rule.
+Spreading `...road` from `courseSurface` also supplies `cameraBounds` to keep
+the follow camera between the rails. For open terrain omit the bounds or
+provide your own `camera.bounds` to reposition the eye.
+
+```ts
+const pilot = createMotionController({
+  ...road,
+  rider: {
+    gear: vehicle, offset: { x: 0, y: .2, z: 0 },
+    ejectSpeed: sceneDesign.settings.ejectSpeed,
+    fallRoll: 75, canEject: () => life.vulnerable
+  }
+})
+```
+
+Sweeps and custom `integrate` calls that emit an `impact` with `speed` in
+closing m/s trigger ejection automatically. For a separate contact with
+`collideDisks`, pass its returned speed and the normal pointing away from that
+body to `pilot.impact(speed, normal)`. A glancing blow can leave the rider
+mounted even at high travel speed. The first hard hit sends the avatar away
+from the contact while the equipment slides on the same surface. `fallRoll`
+is in degrees and defaults to zero for flat gear.
+
+While `pilot.crashed`, interrupt attacks, skip scoring for that player and
+keep writing movement from `pilot.update(dt, {})` with the fall clip.
+Let moving scenery and effects continue independently or settle onto the
+collision surface so the camera can see both bodies through the fall.
+Follow the [return rule](#defeat-and-respawn) and call
+`pilot.reset(heading, .35)` after arrival to remount. Call `pilot.stop()` on
+exit even mid-fall. Use a custom solver for equipment with different physics.
+
+In shared play, give every rider a separate visual. For remote riders call
+`const release = mountGear(visual, offset, playerAddress)` from `./runtime/motion`
+when their server state shows a mount. Call `release()` on ejection, dismount or
+departure. For worn gear use `mountAvatar(visual, { avatarId, anchorPointId, position })`
+from `./runtime/avatarMount`. Each client controls only its own avatar and camera.
+
+## Momentum after contact
+
+During knockback, a fall or a dismount, preserve the resolved velocity.
+Pass `pilot.update(dt, {coast: 6})` for 6 m/s² of deceleration relative to
+the supporting surface. This overrides input, force and custom integration
+while retaining the surface, gravity and sweep. Use `hold` once stationary.
+If a custom solver maintains its own state, seed it from the final motion
+before resuming. Keep opponents and secondary bodies on the same clock.
+
+```ts
+import { createSurfaceMotion } from './runtime/pure/motion'
+
+const loose = createSurfaceMotion(world)
+let detached = false
+const pilot = createMotionController({
+  ...world,
+  afterStep(_, dt) { if (detached) loose.step(dt, {coast: 4}) },
+  camera: { focus: () => detached ? loose.body.position : undefined }
+})
+```
+
+Share gravity, surface and sweep through `world`. On release, unmount the
+visual and call `loose.reset(frame.position, frame.heading, frame.velocity, frame.time)`.
+Use `loose.impulse(change)` for any extra launch velocity. Set `detached` and
+draw the visual from `loose.sample()`, accounting for its pivot. Clear the
+flag and remount or remove the visual on recovery, reset and exit.
+Set `focus` only while a nearby second subject matters. For a whole arena,
+use the group camera. Call `pilot.reset(heading, .35)` on observed arrival at
+a checkpoint. The view starts close to the avatar at the destination and
+eases out along the clear camera arm. Omit the duration for a cut. For a
+custom view call `camera.settle(.35)` once and `camera.set(view, dt, target)`
+on each frame, with the target in scene coordinates.
+
+## Defeat and respawn
+
+Set `playthrough.defeat` to `false` when the avatar cannot be knocked out.
+Otherwise use an action ID from `bindings.actions` with an avatar reaction,
+for example `{ action: "spill", respawn: "checkpoint" }`. Use `checkpoint`
+or `start` for automatic return, `retry` for a manual restart and `out`
+for elimination. Place checkpoints where the player can resume from rest.
+Test a second fall after returning and verify the next objective is still reachable.
+
+For solid actors on a plane, use `createDiskArena` from `./runtime/pure/arena`.
+Step it once per fixed tick for the whole group. Its contacts include relative
+closing speed in m/s. The default motion solver also reports `speed` on rail
+impacts and landings. Use that for damage thresholds. The effect strength
+reaches its maximum at 9 m/s. Test a passive collision separately from a
+deliberate strike. Recheck the target at the contact frame of the strike.
+
+### Shared play
+
+Keep health, checkpoint and phase per player on the server. Check a hit
+against server positions or shared simulation and publish the change in
+`game.state` for late arrivals. A client can start its reaction immediately.
+Restore control on rejection. Keep other players' runs active during a retry.
+
+Use Health & Respawn or implement custom rules with `./runtime/respawn`.
+On the server, call `setRespawnPoint(player, floor)` at a valid checkpoint,
+`respawnPlayer(player)` after the reaction or accepted retry and
+`clearRespawnPoint(player)` on departure. Keep scoring paused for that player
+until the server observes arrival. For elimination keep them out until the next round.
+
+For custom movement register one `onLocalRespawn` handler on the client.
+Move the local player with `LocalRestart` and a safe destination, wait for
+`pending({ requireArrival: true })` to clear before resetting the controller,
+and offer retry if `failed`. Moving the player requires `ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE`.
+Test a second client joining mid-run and watch both views through a crash and retry.
+
+### Solo play
+
+Create one `LocalLife` from `./runtime/localLife`. On a lethal
+hit, `life.defeat(fallSeconds, checkpoint)` returns true once. Start the
+avatar's fall then. Keep the camera on the player and draw the reaction
+while `life.phase` is `down`. Pass a safe floor position for automatic respawn,
+or omit it to enter `out` and offer `life.respawn(start)` on retry. Both place
+the feet 5 cm above the floor so the first movement clears the collider.
+
+Call `life.update(dt)` each frame before input. It returns true once the
+player reaches the destination. Reset the controller, camera smoothing and
+any pending attacks then. Accept controls and scoring only while `active`.
+During `moving`, hold custom movement. On `failed`, offer retry or exit.
+`life.vulnerable` stays false for the first 0.6 seconds after arrival by
+default. Call `life.cancel()` on exit. Moving the player requires
+`ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE`.
+
+## Swinging between anchors
+
+Keep one controller across the entire flight. With `{anchor}` the line takes up
+slack as the player approaches a fixed world point. As the player swings away,
+tension turns their velocity along the arc. Release to continue with that
+velocity. Attach to the next anchor without resetting the controller.
+
+```ts
+const pilot = createMotionController({
+  tune: { gravity: 13, drag: 0 },
+  surface: (_x, z) => z <= 0 ? { height: 12 } : z >= 56 ? { height: 9 } : undefined
+})
+
+// Once on push-off from the edge, facing +Z.
+pilot.impulse({ x: 0, y: 0, z: 12 })
+
+function fly(dt: number, anchor?: { x: number; y: number; z: number }) {
+  return pilot.update(dt, { tether: anchor ? { anchor } : undefined })
+}
+```
+
+Try anchors at `(0,23,10)`, `(0,23,30)` and `(0,23,50)`. Release about five
+metres past each anchor and recast after 0.2 seconds. Check the predicted
+landing against the platform before signalling a good release. Adjust the
+layout or launch if the jump falls short.
+
+For a fixed rope, pass `{anchor, length}` with the length in metres. A fixed rope
+can go slack and catches the player when they reach its full length. Drop the
+line on defeat. A custom `integrate` owns all constraints and landing checks.
+
+## Predicting a landing
+
+Use `flightHeight(y, vy, gravity, seconds)` and `landingTime(y, vy, gravity, targetY)`
+from `./runtime/pure/motion` for a jump, a rope release or a thrown prop under
+constant gravity. Use metres and seconds, with velocity positive up and gravity
+positive down. The landing time is the descending crossing, or `undefined` if
+the target is unreachable. Without horizontal drag or steering, the landing
+point is `(x + vx * t, z + vz * t)`. Check that point against the actual platform
+before showing a release cue.
 
 ## Gravity on foot
 
@@ -289,12 +513,29 @@ Call `lever.start()` and play the clip on the press. Each tick use
 `const f = lever.advance(dt)`, apply `f.position` and `f.rotation`, and process
 `f.hit` once for contact. On exit stop the action and apply `lever.reset()`.
 Clip loading and playback are asynchronous. Check the first press in Play.
+For a remote tool, sample `lever.at((game.now() - startMs) / 1000)` while
+the accepted action is active. A late view can skip to the current pose
+without replaying the release or scoring a second hit.
+
+Use SDK coordinates directly in the model script. The exporter converts axes.
+For a timed stroke with a named tool, the editor passes fixed grip centers
+from the baked clip to the model writer. If the whole mesh is on the wrong
+side and reflecting the grip puts it inside the bounds, the editor requests
+a correction. This check cannot verify the tip of a tool that spans both sides.
+
+For a moving tool, give the model and collision code the same resting tip
+in avatar space. Sample `lever.at(t).point(neutralTip)` at both ends of each
+physics step and transform each point by the player's pose at that time.
+Sweep between them to catch fast contacts. A tip 1 m ahead of the avatar
+that slides forward 0.2 m reaches 1.2 m.
 
 For throws, put contact inside the swing. The ends of each eased segment
 have zero speed. On `f.hit`, release the hand attachment. Sample
 `const hand = lever.at(lever.contact)`, transform `hand.point(local)` and
 `hand.velocityAt(local)` into scene space, and simulate the projectile for
 `f.afterContact` seconds to account for the part of this tick after release.
+The frame's `point`, `direction` and `velocityAt` return the same shape you
+pass in. Use `{ x, y, z }` for SDK vectors or `[x, y, z]` for rig coordinates.
 
 ## Arena controls
 
@@ -320,15 +561,21 @@ pilot.impulse({ x: 0, y: 0, z: 9 })
 
 Use the actual canvas aspect on resize. Pass either play-area corners or live actors' feet to `targets`. The camera includes the player automatically. Remove eliminated actors. Use the same positions and radii for art and collision. A moving layout receives the start time of each sweep and returns barriers with horizontal velocity in m/s. Optional `bottom` and `top` filter by the simulated point's height. For a rotating rail, `a` is the pivot, `b` the tip and `spin` the angular velocity in radians per second from +X toward +Z. Supply both endpoints at the start of each interval. A tip transfers more speed than the hinge. Use the same angle function to draw the rail. For loops use a custom solver.
 
-`pilot.impulse` adds velocity once. For a multiplayer push, use `startShove` from `./runtime/shove` on both sides. Filter teammates or players out of play with `allow`, and line of sight with `clear(from,to)` on the server. Score from server positions. [Player physics](https://docs.decentraland.org/creator/scenes-sdk7/interactivity/player-physics) applies forces on the local player. The controller already consumes the reported impulse. Applying it again would double the push.
+`pilot.impulse` adds velocity once. For a multiplayer push, use `startShove` from `./runtime/shove` on both sides. Filter teammates or players out of play with `allow`, and line of sight with `clear(from,to,atMs)` on the server. Score from server positions. [Player physics](https://docs.decentraland.org/creator/scenes-sdk7/interactivity/player-physics) applies forces on the local player. The controller already consumes the reported impulse. Applying it again would double the push.
 
 ### Contact between players
+
+For lifts, gates and scripted hazards, share the path and server start time in
+`game.state`. Draw the path at `(game.now() - startMs) / 1000` seconds. For
+moving cover use `(atMs - startMs) / 1000` in `clear`. The server checks the
+path at the press and again before the effect. Clients estimate server time,
+so a shared path cannot eliminate remote avatar interpolation delay.
 
 Remote avatars move smoothly between packets. A shove sends the press time, local feet and positions of up to 16 reachable opponents with the action. The client reads the rendered positions of the eight closest nearby avatars with `RQT_NONE` (no collision tests) and falls back to SDK transforms for the rest. There is no extra movement stream.
 
 The server samples positions locally every 50 ms. It matches each reported opponent to a point on their recorded path before the press. If the attacker's movement packet is missing, the server can wait up to 250 ms within the request window. It checks range, angle and height and rejects a hit if the nearest eligible opponent was outside reach on screen. Keep `clear` free of side effects because it checks cover at contact and again before applying the effect. Cooldown starts on receipt.
 
-`rewindMs` allows up to 350 ms for the request and another 350 ms of playback history before the press. A modified client can choose favorable times and points along recent paths. Set `rewindMs: 0` for live checks. Unsynchronized clients and older requests use live positions. Give immediate feedback on input and wait for confirmation before scoring.
+`rewindMs` allows up to 350 ms for the request and another 350 ms of playback history before the press. A modified client can choose favorable times and points along recent paths. Set `rewindMs: 0` for live checks. Unsynchronized clients omit the view and use live positions. With rewind enabled, expired or future timestamps miss. Give immediate feedback on input and wait for confirmation before scoring.
 
 For other actions such as tag or a relay handoff, call `createContactHistory({ range })` from `./runtime/contactHistory` on both sides. All actions share one sampler. Send `capture(inReach)` with the action. On the server, `await resolve(sender, view)`, apply the game's rules to `atPress`, then check `confirmed(winner)` before awarding anything. Recheck eligibility after waiting. Use `game.onRequest(name, handler, 'player')` for independent actions so one player's missing movement packet doesn't delay others. Keep the default shared queue for operations that must run in order across players.
 
@@ -336,11 +583,17 @@ An unranked solo round can read the local avatar's `Transform` and run its oppon
 
 For pucks and bots, advance `createSurfaceMotion` instances together with `createFixedClock` from `./runtime/pure/fixedClock`. Call `collideDisks({body,radius,mass}, other, bounce)` once per overlapping pair in the same plane per step. Pairs use discrete contact. Use swept barriers for fast projectiles crossing a thin obstacle.
 
-To replace the movement law, supply `integrate(body,input,dt,emit)`. Update position, velocity, heading, lean and grounded directly. The controller advances time and presents the result. Emit contacts at the physical interaction. A custom camera can provide `update(frame,dt,surface)` returning `{position,yaw,pitch,roll,fov}` in metres and degrees, plus `reset()`. See the [swing and zero-gravity trials](../packages/kit/fixtures/motion-lab/games.ts).
+To replace the movement law, supply `integrate(body,input,dt,emit)`. Update position, velocity, heading, lean and grounded directly. The controller advances time and presents the result. Emit contacts at the physical interaction. A custom camera can provide `update(frame,dt,surface)` returning `{position,yaw,pitch,roll,fov}` in metres and degrees, plus `reset()`. See the [motion trials](../packages/kit/fixtures/motion-lab/games.ts).
 
 For a narrowing course, share the mesh’s width function with the controller.
 The rails follow the slope of the edge. A width of zero removes the floor and both
 rails, even when spreading `...road`. Use `road.deck` alone for open sides.
+
+The default motion solver preserves speed along a smooth wall. Set
+`tune.wallFriction` to a nonnegative coefficient for rough contact. At 0.5,
+a 4 m/s change in normal velocity removes up to 2 m/s of sideways slip.
+The limit uses the wall's own velocity so a moving barrier can carry the
+player along. The default is zero. Custom integrators handle their own friction.
 
 ### Fixed overviews
 
@@ -387,9 +640,15 @@ clock.advance(dt, seconds => {
 ```
 
 Contacts report disk indices `a` and `b`, or just `a` and a barrier material.
+Simultaneous free-body hits use their incoming speeds. Repeated pressure on
+one wall at the same instant produces one hit. A later rebound counts again.
 Constrain paddles to leave room for the puck. Keep game rules on the server
-for shared matches. Restore positions and velocities, then reset the clock
-and arena for replay. Run `npm test -- disk-arena arena-motion stroke`.
+for shared matches. On a snapshot restore all positions and velocities,
+including kinematic bodies. Reset the fixed clock and call
+`arena.reset((snapshotMs - startMs) / 1000)` before catching up. Exclude
+paused intervals. A single fixed-clock advance over 250 ms signals a
+discontinuity. Restore a recent snapshot in that case. A new round starts at `arena.reset()`.
+Run `npm test -- disk-arena arena-motion stroke`.
 
 Compare the same editor scene [before](game-quality/arena-before.jpg) and
 [after](game-quality/arena-after.jpg). On the left, the ball represents a player
@@ -399,7 +658,7 @@ six metres even while the others are trapped.
 
 ## Replaying the mechanics
 
-Run `npm test -- motion-games playable-course arena motion-runtime shove-runtime`. Each of the [24 trials](../packages/kit/fixtures/motion-lab/games.ts) has a scripted input, a rule for winning and a no-input control. The suite compares outcome, contact count, position and finish tick at 30, 60, 120 and 144 Hz and with 92 ms stalls. It exercises gameplay logic. It does not measure model generation time, visual quality or network latency.
+Run `npm test -- motion-games playable-course arena motion-runtime ride avatar-gravity`. Each of the [24 trials](../packages/kit/fixtures/motion-lab/games.ts) has a scripted input, a rule for winning and a no-input control. For skill challenges, add a `shortcut` input that should lose under the same rules. The suite compares outcome, contact count, position and finish tick at 30, 60, 120 and 144 Hz and with 92 ms stalls. It exercises gameplay logic. It does not measure model generation time, visual quality or network latency.
 
 To adapt a trial, start with the physical interaction you need.
 
@@ -503,7 +762,9 @@ const pilot = createMotionController({
 ```
 
 - Start with the player's feet `footHeight` metres above the road. The returned position follows the contact surface. Keep the board at the soles.
+- For manual steering, read progress with `road.locate(frame.position.x, frame.position.z)`. Use `track.at` for markers, resets and guided travel. Setting the rider's heading from the track each frame takes the turns for them.
 - Pass `drive`, `turn`, `brake`, `tuck` and `slide` to `pilot.update`. At full lean the radius is in metres. Available grip and `turnRate` limit cornering at speed. Reversing reverses steering. A stationary board cannot pivot.
+- Under power a rail deflects velocity while the driver controls heading. Coasting wheels realign after a glancing hit. Let a blocked driver reverse or return to a checkpoint.
 - Turn and slide together to swing out the deck and scrub speed. The default `slideAngle` is 42° and must be below 90°. Use `frame.sliding` to select the avatar's pose through recovery. The view follows `frame.travelHeading` while the deck faces `frame.heading`.
 - For marks on a solid surface, match the wheel spacing, rear axle offset and tyre width in metres to the model. The marks use up to 48 pooled, collider-free segments. They stop over gaps and disappear on reset or exit. Omit `skidMarks` for other surfaces.
 
@@ -535,6 +796,9 @@ Spread `...water` into the controller options. Use the frame time for the visibl
 Start with the [scripted trials](#replaying-the-mechanics). For a generated game,
 record the original prompt, time to the first playable build, total generation
 time and any manual fixes. Compare clean runs from Blank with the same model.
+For a skill challenge, try doing nothing, holding one control and repeating
+one move. Compare the result with a run that responds to the cues. Check
+the final score or finish order even if the shortcut incurs a penalty.
 
 In Play, press, hold, reverse and release. Check that the hand and prop meet
 when the action scores, the camera follows through a turn, and exiting restores
