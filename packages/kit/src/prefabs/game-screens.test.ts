@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import type { PBInputModifier } from '@dcl/sdk/ecs'
 import { createUiTheme, styleArt } from '../../runtime-modules/pure/uiTheme'
 import { LeaderboardScreen, ResultsScreen, RewardScreen, DialogScreen, closeCountdown, closeDialog, mountResults, showCountdown, showDialog } from '../../runtime-modules/gameScreens'
 import { HudBoard, HudObjective, hudLineHeight } from '../../runtime-modules/hudKit'
@@ -6,12 +7,19 @@ import { mountStatusHud } from '../../runtime-modules/statusHud'
 import { countdownStep, dialogLine, boardRows, resultsContentHeight, GAME_SCREEN_SIZES, COUNTDOWN_GO_SECONDS } from '../../runtime-modules/pure/gameScreens'
 
 const host = vi.hoisted(() => ({
+  modifier: null as PBInputModifier | null,
   mobile: false,
   fantasy: false,
   systems: [] as Array<(dt: number) => void>,
   items: [] as Array<{ slot: string; render: () => unknown; open?: () => boolean }>
 }))
+vi.mock('@dcl/sdk/network', () => ({ isServer: () => false }))
 vi.mock('@dcl/sdk/ecs', () => ({ UiCanvasInformation: { getOrNull: () => null },
+  InputModifier: {
+    getOrNull: () => host.modifier,
+    createOrReplace: (_player: number, value: PBInputModifier) => { host.modifier = value },
+    deleteFrom: () => { host.modifier = null }
+  },
   engine: { RootEntity: 0, addSystem: (fn: (dt: number) => void) => { host.systems.push(fn) }, removeSystem: () => {} } }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.mobile }))
 vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(),
@@ -66,6 +74,7 @@ function measurable(drawn: NodeProps[]): NodeProps[] {
 }
 
 beforeEach(() => {
+  host.modifier = null
   host.mobile = false
   host.fantasy = false
   host.items = []
@@ -113,6 +122,26 @@ it.each([false, true])('draws a results screen with its headline, stats and acti
   expect(drawn.map(node => node.value)).toEqual(expect.arrayContaining(['RUN COMPLETE', '0:42.3', 'COINS', '12', '3 / 3', 'RUN AGAIN']))
   drawn.find(node => node.uiTransform?.elementId === 'results-action-0')?.onMouseDown?.()
   expect(again).toHaveBeenCalledOnce()
+})
+
+it('prevents a held throttle from walking the player behind Retry and restores movement on close or removal', () => {
+  let open = false
+  const view = { title: 'Off track', actions: [{ label: 'Retry', onPress: () => { open = false } }] }
+  const remove = mountResults(() => open ? view : null, { sample: view })
+  const tick = () => host.systems.forEach(system => system(0))
+  expect(host.modifier).toBeNull()
+  open = true
+  tick()
+  tick()
+  expect(host.modifier?.mode?.standard).toMatchObject({ disableWalk: true, disableRun: true, disableJump: true })
+  view.actions[0].onPress()
+  tick()
+  expect(host.modifier).toBeNull()
+  open = true
+  tick()
+  expect(host.modifier?.mode?.standard?.disableJog).toBe(true)
+  remove()
+  expect(host.modifier).toBeNull()
 })
 
 it.each([false, true])('shows the new round totals as soon as the results reopen on mobile=%s', mobile => {

@@ -117,6 +117,8 @@ await builder.setPackages(lock, store) // every later build resolves imports fro
 `publishPreview` writes into Cache Storage `dcl-editor-preview-v1`:
 `<realm>__manifest` (`{ version, entity }`) and one `<realm>content/contents/<hash>`
 entry per deployable file. Ids are `b64-` ids the engine reads as a local scene.
+For `*_emote.glb`, the manifest uses a short fingerprint of the versioned file id
+so the scene and clip fit together in the 256-byte emote URN accepted by peers.
 
 ## Not done here
 

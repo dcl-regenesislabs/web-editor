@@ -33,19 +33,25 @@ function uiRoots(): string[] {
 }
 
 export async function toggleSceneUi(auto = false): Promise<void> {
+  const generation = hideGeneration
   // A hide/show the creator asked for outranks anything automatic for the rest
   // of the session — nothing should quietly undo a deliberate choice.
-  if (!auto) userOverride = true
+  if (!auto) {
+    userOverride = true
+    if (automaticHide) await automaticHide
+    if (generation !== hideGeneration) return
+  }
   try {
     if (sceneUi.hidden) {
       sceneUi.hidden = false
       await withHistorySuppressed(async () => {
         for (const [id, t] of saved) {
+          if (generation !== hideGeneration) return
           if (state.snapshot[id]?.[UI_TRANSFORM] === undefined) continue
           await writeComponent(id, UI_TRANSFORM, JSON.stringify(t))
         }
       })
-      saved.clear()
+      if (generation === hideGeneration) saved.clear()
       return
     }
     const roots = uiRoots()
@@ -58,14 +64,18 @@ export async function toggleSceneUi(auto = false): Promise<void> {
     sceneUi.hidden = true
     await withHistorySuppressed(async () => {
       for (const id of roots) {
+        if (generation !== hideGeneration) return
         const t = state.snapshot[id]?.[UI_TRANSFORM]
         if (t === undefined) continue
         saved.set(id, JSON.parse(JSON.stringify(t)))
         await writeComponent(id, UI_TRANSFORM, JSON.stringify({ ...(t as Record<string, unknown>), display: DISPLAY_NONE }))
       }
     })
-    state.saveStatus = `scene UI hidden (${saved.size} root${saved.size === 1 ? '' : 's'}) — runtime only, Stop restores it`
+    if (generation === hideGeneration) {
+      state.saveStatus = `scene UI hidden (${saved.size} root${saved.size === 1 ? '' : 's'}) — runtime only, Stop restores it`
+    }
   } catch (e) {
+    if (generation !== hideGeneration) return
     sceneUi.hidden = false
     saved.clear()
     state.saveStatus = `could not toggle the scene UI: ${String(e)}`
@@ -78,7 +88,7 @@ export function resetSceneUi(): void {
   hideGeneration++
   saved.clear()
   sceneUi.hidden = false
-  autoHidden = false
+  automaticHide = undefined
 }
 
 // A restart reloads the scene under the pending hide's feet: its stale snapshot ids name the
@@ -95,26 +105,29 @@ export function cancelAutoHideSceneUi(): void {
 let userOverride = false
 
 export async function releaseAutoHiddenSceneUi(): Promise<void> {
-  hideGeneration++
-  if (userOverride || !autoHidden || !sceneUi.hidden) return
-  autoHidden = false
-  await toggleSceneUi(true)
+  if (userOverride) return
+  const generation = ++hideGeneration
+  if (!automaticHide) return
+  // Let the in-flight panel write land before restoring it.
+  await automaticHide
+  if (generation !== hideGeneration || userOverride) return
+  automaticHide = undefined
+  if (sceneUi.hidden) await toggleSceneUi(true)
 }
 
 // The scene's own HUD covers the viewport while editing, so the editor starts
 // with it hidden. UI roots only exist once the scene's code has run, so poll
 // briefly rather than racing it.
-let autoHidden = false
+let automaticHide: Promise<void> | undefined
 let hideGeneration = 0
 export function autoHideSceneUi(): void {
-  if (userOverride || autoHidden || sceneUi.hidden) return
+  if (userOverride || automaticHide || sceneUi.hidden) return
   const generation = ++hideGeneration
   let tries = 0
   const tick = (): void => {
-    if (generation !== hideGeneration || !state.frozen || userOverride || autoHidden || sceneUi.hidden) return
+    if (generation !== hideGeneration || !state.frozen || userOverride || automaticHide || sceneUi.hidden) return
     if (uiRoots().length > 0) {
-      autoHidden = true
-      void toggleSceneUi(true)
+      automaticHide = toggleSceneUi(true)
       return
     }
     if (++tries < 20) setTimeout(tick, 500)
