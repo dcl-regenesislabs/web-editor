@@ -3,7 +3,7 @@ import { AvatarMovementInfo, engine, Transform, type AvatarAnchorPointType, type
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { mountAvatar } from './avatarMount'
 import { createFixedClock } from './pure/fixedClock'
-import { createSurfaceMotion, type MotionOptions } from './pure/motion'
+import { createSurfaceMotion, type Contact, type MotionOptions } from './pure/motion'
 
 export function createMovementClock() {
   const clock = createFixedClock()
@@ -49,7 +49,8 @@ export type RiderOptions = {
   ejectSpeed?: number
   /** Degrees the unoccupied gear tips onto its side. */
   fallRoll?: number
-  canEject?: () => boolean
+  /** Called at contact, before the next sweep. Explicit pilot.impact calls have no hit. */
+  canEject?: (hit?: Contact) => boolean
 })
 
 export function createRider(config: RiderOptions, sim: ReturnType<typeof createSurfaceMotion>, world: MotionOptions, footHeight = 0) {
@@ -59,8 +60,12 @@ export function createRider(config: RiderOptions, sim: ReturnType<typeof createS
   let release: ReturnType<typeof mountGear> | undefined
   let fall: { time: number; side: number; loose: ReturnType<typeof createSurfaceMotion> } | undefined
 
-  function impact(speed: number, normal: { x: number; z: number }) {
-    if (ejectSpeed === undefined || !release || fall || !Number.isFinite(speed) || speed < ejectSpeed || config.canEject?.() === false) return false
+  function canEject(speed: number, hit?: Contact) {
+    return ejectSpeed !== undefined && !!release && !fall && Number.isFinite(speed) &&
+      speed >= ejectSpeed && config.canEject?.(hit) !== false
+  }
+
+  function eject(speed: number, normal: { x: number; z: number }) {
     const length = Math.hypot(normal.x, normal.z)
     if (!Number.isFinite(length) || !length) return false
     const { position, velocity, heading, time } = sim.body
@@ -93,7 +98,7 @@ export function createRider(config: RiderOptions, sim: ReturnType<typeof createS
       release ??= mountAvatar(gear, { anchorPointId, position: offset, rotation: config.rotation, breakaway: ejectSpeed !== undefined })
     },
     get crashed() { return !!fall },
-    impact, render,
+    canEject, eject, render,
     step(dt: number) { fall?.loose.step(dt, { coast: 9 }) },
     reset() {
       release?.()

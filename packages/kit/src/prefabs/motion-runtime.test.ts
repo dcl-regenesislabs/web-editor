@@ -151,6 +151,29 @@ it.each([undefined, 6])('resolves a hard hit during a scrape cooldown with eject
   expect(gear.parent).toBe(0)
 })
 
+it('decides ejection at contact before the rebound sweeps the remaining distance', () => {
+  sdk.getProp.mockReturnValue({ parent: 0, position: Vector3.Zero(), rotation: Quaternion.Identity() })
+  let touching = false
+  const allowed = vi.fn(() => touching)
+  const pilot = createMotionController({
+    rider: { gear: 3 as Entity, ejectSpeed: 5, canEject: allowed },
+    sweep(from, to) {
+      touching = to.z >= .04
+      if (touching) return {
+        point: { ...to, z: .04 }, normal: Vector3.Backward(), material: 'stone',
+        fraction: (.04 - from.z) / (to.z - from.z), bounce: .2
+      }
+    },
+    camera: false
+  })
+  pilot.impulse(Vector3.create(0, 0, 10))
+  pilot.update(1 / 60, {})
+  expect(touching).toBe(false)
+  expect(pilot.crashed).toBe(true)
+  expect(allowed).toHaveBeenCalledWith(expect.objectContaining({ material: 'stone' }))
+  pilot.stop()
+})
+
 it('lets a hit interrupt a custom controller and follows the separation through respawn', () => {
   const drive = vi.fn()
   const pilot = createMotionController({

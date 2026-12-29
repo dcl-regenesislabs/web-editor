@@ -34,7 +34,7 @@ export interface ControllerOptions extends MotionOptions {
 
 /** One per local player. The scene selects the clip and writes frame.movement with AvatarMovement. */
 export function createMotionController(options: ControllerOptions = {}) {
-  const sim = createSurfaceMotion(options)
+  const sim = createSurfaceMotion(options, (hit): boolean => rider?.canEject(hit.speed ?? 0, hit) ?? true)
   const rider = options.rider && createRider(options.rider, sim, options, options.footHeight)
   const clock = createMovementClock()
   const marks = options.skidMarks && createSkidMarks(options.skidMarks, sim.surface)
@@ -97,7 +97,11 @@ export function createMotionController(options: ControllerOptions = {}) {
 
   /** For contacts resolved outside sweep, after applying collision impulses. */
   function impact(speed: number, normal: { x: number; z: number }) {
-    if (!rider?.impact(speed, normal)) return false
+    return !!rider?.canEject(speed) && eject(speed, normal)
+  }
+
+  function eject(speed: number, normal: { x: number; z: number }) {
+    if (!rider?.eject(speed, normal)) return false
     // Switch from the vehicle's contact plane to the avatar's feet without a velocity spike.
     if (options.footHeight) {
       sim.body.position.y += options.footHeight
@@ -156,7 +160,7 @@ export function createMotionController(options: ControllerOptions = {}) {
         rider.step(seconds)
       } else {
         const hit = sim.step(seconds, queuedJump ? { ...input, jump: true } : input)
-        if (hit && rider) impact(hit.speed ?? 0, hit.normal)
+        if (hit && rider) eject(hit.speed ?? 0, hit.normal)
       }
       options.afterStep?.(sim.body, seconds)
       queuedJump = false

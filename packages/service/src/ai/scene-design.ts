@@ -92,6 +92,7 @@ function recoveryBrief(plan: Record<string, unknown>) {
       ? 'Gate canEject on server phase. React locally at contact. A report can arrive before the server sees the movement. Treat it as pending until a fresh sweep confirms or rules it out. Clear stale notices on phase change. Restore control on rejection or timeout.'
       : 'Use canEject:()=>life.vulnerable with LocalLife.'
     return text + '\nPass rider:{gear,offset,ejectSpeed:sceneDesign.settings.ejectSpeed} to createMotionController. ' + gate +
+      ' For selective impacts use canEject:hit=>active && hit?.material!==excluded. Read the contact directly, never a last-sweep flag.' +
       ' Sweeps eject automatically. Use pilot.impact(speed,normal) only for separate collisions. While pilot.crashed stop attacks and scoring, play the fall once and keep calling pilot.update(dt,{}). Reset on arrival to remount.'
   }
   if (Array.isArray(plan.avatarClips) && plan.avatarClips.some(c => object(c) && c.playback === 'movement'))

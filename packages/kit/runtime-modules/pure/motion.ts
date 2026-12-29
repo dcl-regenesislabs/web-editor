@@ -135,7 +135,7 @@ function constrainLine(from: Vec3, p: Vec3, v: Vec3, dt: number, { anchor, lengt
   v.z -= outward * z
 }
 
-export function createSurfaceMotion(options: MotionOptions = {}) {
+export function createSurfaceMotion(options: MotionOptions = {}, acceptImpact?: (hit: Contact) => boolean) {
   const tune = { ...defaults, ...options.tune }
   for (const [key, value] of Object.entries(tune)) {
     if (!Number.isFinite(value) || value < 0) throw Error('Invalid motion tuning for ' + key)
@@ -179,7 +179,8 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
   let impact: Contact | undefined
   function record(contact: Contact, feedback = true) {
     if (feedback) contacts.push(contact)
-    if (contact.kind === 'impact' && (contact.speed ?? 0) > (impact?.speed ?? 0)) impact = contact
+    if (contact.kind === 'impact' && (contact.speed ?? 0) > (impact?.speed ?? 0) && acceptImpact?.(contact) !== false)
+      impact = contact
   }
   const customContact = (contact: Contact) => record(contact)
 
@@ -241,7 +242,7 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
     return here
   }
 
-  /** Strongest impact in this fixed step, independent of the feedback cooldown. */
+  /** Strongest eligible impact in this fixed step, independent of the feedback cooldown. */
   function step(dt: number, input: MotionInput): Contact | undefined {
     impact = undefined
     const coast = input.coast

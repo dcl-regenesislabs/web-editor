@@ -125,6 +125,9 @@ and call its release function on dismount or departure.
 For a breakaway mount, replace the joint with `ejectSpeed` in closing m/s.
 Sweeps and custom `impact` events with speed trigger ejection. For a separate
 body collision, call `pilot.impact(speed, normal)` with the outward normal.
+Filter contacts with `canEject: hit => active && hit?.material !== 'rail'`.
+The solver checks each candidate at contact, before any rebound, and uses
+the strongest eligible hit. Explicit `pilot.impact` calls supply no hit.
 A scrape preserves the ride. A hard hit separates the avatar and gear.
 Set `fallRoll` in degrees for equipment that tips over.
 
