@@ -6,6 +6,7 @@ function actionPaths(key: 'stroke' | 'control', plan?: Record<string, unknown>) 
   for (const rows of [plan?.avatarClips, plan?.avatarMotions]) {
     if (!Array.isArray(rows)) continue
     for (const row of rows) {
+      if (key === 'stroke' && row?.loop) continue
       if (typeof row?.action === 'string' && row[key]) entries.push([row.action, row[key]])
     }
   }
@@ -17,7 +18,13 @@ export function sharedDesign(plan?: Record<string, unknown>) {
   const { course, settings } = plan
   const strokes = actionPaths('stroke', plan)
   const controls = actionPaths('control', plan)
-  if (course || settings || strokes || controls) return { course, settings, strokes, controls }
+  function byClip(field: 'reach' | 'fixedHands') {
+    const clips = Array.isArray(plan?.avatarClips) ? plan.avatarClips.filter(c => c?.[field] && typeof c.name === 'string') : []
+    return clips.length ? Object.fromEntries(clips.map(c => [c.name, c[field]])) : undefined
+  }
+  const reaches = byClip('reach')
+  const fixedHands = byClip('fixedHands')
+  if (course || settings || strokes || controls || reaches || fixedHands) return { course, settings, strokes, controls, reaches, fixedHands }
 }
 
 export function encodeSceneDesign(plan: Record<string, unknown>) {

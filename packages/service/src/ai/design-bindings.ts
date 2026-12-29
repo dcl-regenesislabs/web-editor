@@ -5,10 +5,15 @@ const positive = Type.Number({ exclusiveMinimum: 0 })
 const count = Type.Integer({ minimum: 1 })
 const detail = Type.String({ minLength: 1, pattern: '\\S' })
 
-const clip = Type.String({ minLength: 1, maxLength: 64, pattern: '\\S' })
+const clip = Type.String({
+  minLength: 1, maxLength: 64, pattern: '\\S',
+  description: 'Target GLB animation. Use walk when native travel triggers it, world for automatic events. Direct interaction requires a player motion. Omit for ui.'
+})
 
 export const BINDINGS = Type.Object({
-  owner: Type.Union([Type.Literal('local'), Type.Literal('server')]),
+  owner: Type.Union([Type.Literal('server'), Type.Literal('local')], {
+    description: 'Who decides gameplay outcomes. Use server by default, even for one player arriving first. Use local only for explicitly solo play or a scene without authoritativeMultiplayer.'
+  }),
   targets: Type.Array(name, { uniqueItems: true, description: 'Exact scene, model or actor names including any equipment.' }),
   starter: Type.Optional(name),
   actions: Type.Array(Type.Object({
@@ -21,7 +26,7 @@ export const BINDINGS = Type.Object({
       description: 'Defaults to clip on the player, including direct equipment controls in an overhead view. Work Station supports chop/stir and Resource Node mine. Use walk for ordinary travel, ui for menu commands, world for automatic events. native is legacy only.'
     })),
     feedback: Type.Optional(detail), clip: Type.Optional(clip), cancel: Type.Optional(detail)
-  }), { minItems: 1, description: 'One per action, including implied physical steps. via names the kit slug, script or runtime:module. Give physical actions motion, contact, feedback and cancel. Name equipment as tool. clip animates only the target GLB.' }),
+  }), { minItems: 1, description: 'Each action or reaction needs id, target, input (trigger), via (kit slug, script or runtime:module) and result (game state change). For physical actions also give motion, contact, feedback (immediate cue) and cancel. Use avatar:clip for a wipeout or death. Name equipment as tool.' }),
   race: Type.Optional(Type.Object({
     payout: positive, goal: positive, sale: name, work: name,
     workSeconds: positive, tripSeconds: Type.Number({ minimum: 0 }),

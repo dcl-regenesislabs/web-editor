@@ -30,7 +30,7 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
     (upgradedWork !== undefined && upgradedWork === a.id))
   if (!actions.length) return spec
   const clips = actions.flatMap(a => (a.target === target || a.target === spec.into) && typeof a.clip === 'string' ? [a.clip] : [])
-  const { controls, strokes } = sharedDesign(design?.source) ?? {}
+  const { controls, strokes, fixedHands } = sharedDesign(design?.source) ?? {}
   const use = actions.map(({ id, target, tool, avatar, motion, contact, feedback, clip }) =>
     ({ id, target, tool: id === upgradedWork ? spec.into : tool, avatar, motion, contact, feedback, clip,
       control: typeof id === 'string' && controls && Object.hasOwn(controls, id) ? controls[id] : undefined,
@@ -38,13 +38,16 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
   const play = design?.source?.playthrough
   const cue = object(play) && actions.some(a => a.id === play.action) ? '\nMake this decision readable: ' + String(play.change) : ''
   const avatar = design?.source?.avatarClips
+  const holds = fixedHands && Array.isArray(avatar) ? avatar.filter(c => c.fixedHands && actions.some(a => a.id === c.action)).map(c => c.name) : []
+  const anchors = holds.length ? '\nUse addons.sceneDesign.fixedHands[clipName] for ' + JSON.stringify(holds) +
+    '. Each left/right at is in SDK metres from the feet. A grip marks the handle center, a wrist marks the joint.' : ''
   const tool = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a =>
     a.id === c.action && (a.tool === spec.into || a.tool === target || a.id === upgradedWork)))
-  const equipment = tool ? '\nModel the equipment alone without a body. Match the player avatar’s contact points.' : ''
+  const equipment = tool ? '\nModel the equipment without a body. Match the exact grip and pivot in SDK metres (+X right). Keep the same origin and scale for spawned copies. A gesture’s toward point is only an aim.' : ''
   const moving = use.some(a => a.control)
     ? '\nBuild the controlled part separately at its planned neutral placement. Read pivot and grip geometry from addons.sceneDesign.controls[actionId]. These coordinates are relative to the player’s feet (+X right, +Z forward). Subtract the model origin once. Leave the player path clear of colliders.'
     : use.some(a => a.stroke) ? '\nAuthor the moving part separately in the SDK frame (+X right, +Z forward, origin at the feet). The controller drives it. Leave clearance for the full stroke.' : ''
-  const brief = spec.brief + equipment + moving + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
+  const brief = spec.brief + equipment + moving + anchors + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
   return {
     ...spec, brief, ...(placement ? { placePrefab: placement } : {}),
     ...(clips.length ? { autoplay: false, requiredClips: [...new Set([...(spec.requiredClips ?? []), ...clips])] } : {})
@@ -79,8 +82,15 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     description: 'For games about travel, plan the entire journey here first. Map each encounter from the opening to the climax in its own playable area in route order, in metres. Use custom geometry for vertical spaces. Origin at the base parcel south-west corner. X east, Z north. For terrain paths allow at most 0.4 m climb per metre between edges.'
   })),
   playthrough: Type.Optional(Type.Object({
-    shortcut: section('Trace the fastest solution using all available abilities from the start. What stops a skilled player repeating it all the way to victory?'),
-    change: section('Visible cue and different technique that succeeds there. Include recovery.'),
+    shortcut: section('Trace the score from spawn through every reset with everyone idle, then with one input held or repeated. Include progress kept on retry. What deliberate move wins the challenge? Respect easy modes and free play.'),
+    change: section('Visible cue and different technique that succeeds there. In a contest, how can the opponent react in time to change the outcome? Trace a mistake through contact and recovery.'),
+    defeat: Type.Optional(Type.Union([
+      Type.Literal(false),
+      Type.Object({
+        action: section('ID of the avatar reaction to a lethal hit or fall.'),
+        respawn: Type.Union([Type.Literal('checkpoint'), Type.Literal('start'), Type.Literal('retry'), Type.Literal('out')])
+      })
+    ], { description: 'Include recoverable falls. When the player can fall off a mount, default to a fall action and checkpoint recovery on hard contact, even if only rivals are mentioned. Use start for short runs, retry for manual restart, out for elimination. Use false only when the avatar stays in control.' })),
     mastery: section('How does the player combine learned skills for a memorable payoff or revisit?'),
     action: section('ID in bindings.actions that implements this change.')
   }, { description: 'Required for new games. Work through the easiest solution before choosing the world size. For free play describe a discovery.' })),
@@ -92,7 +102,9 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   place: section('How the setting affects the avatar, objects and atmosphere from arrival through recovery. Include scale.'),
   screen: section(SECTIONS.screen),
   bindings: BINDINGS,
-  settings: Type.Optional(Type.Record(Type.String(), Type.Union([setting, Type.Array(Type.Record(Type.String(), setting))]), {
+  settings: Type.Optional(Type.Record(Type.String(), Type.Union([
+    setting, Type.Array(Type.Array(Type.Number())), Type.Array(Type.Record(Type.String(), setting))
+  ]), {
     description: 'Shared rules and dimensions. Use simple keys. Group repeated elements in one list of records, e.g. markers:[{name:"Arch",at:[8,1,3]}]. Replace a list in full with revise.'
   })),
   course: Type.Optional(Type.Object({
@@ -134,17 +146,23 @@ const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look an
   'Resolve avatarMotion.blockers after build. Check clip paths, permissions and action bindings in code. ' +
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
-export const PLAYER_RULE = `Use the player's own Decentraland avatar with wearables. Keep ordinary walking native. Run unranked solo play and CPU rivals locally from the avatar transform, even in a multiplayer game. Never gate practice on a server position. Keep shared results, records and rewards server-authoritative. Reconcile rejected actions without repeating effects. Drive camera, pose and contact from the same motion sample. Reset smoothing on teleport. Restore camera and input on exit, reset or failure.`
+export const PLAYER_RULE = `Show each player's own Decentraland avatar and wearables, even from overhead. Keep ordinary walking native. Apply input, movement and feedback locally every frame. Drive camera, pose and contact from the same motion sample.
+Use bindings.owner for outcomes. In shared play the server validates actions, simulates shared objects and opponents, and decides hits, checkpoints, defeats, respawns, scores and rewards. Keep per-player state separate. Reconcile rejection without repeating effects. Use serverLifeState() from ./runtime/serverLife for connection warnings.
+Use the same swept collision rules locally and on the server. Resolve solid contacts before scoring, even against a stationary defender. In createDiskArena use kinematic player disks. Restore moving barriers with arena.reset(elapsedSeconds) at the snapshot time. For body strikes set avatarMotions.reach on each clip and score only its swept joint contact. Check a near miss.
+Preserve momentum across transfers. For swings use the motion controller's tether through every catch and release. Fit gaps to the launch and gravity. A good release cue predicts a reachable landing and never steers or boosts the player to it.
+For travel equipment use createMotionController with rider:{gear,offset}. Gear worn on the body stays attached through falls. Set rider.anchorPointId to its animated joint (AvatarAnchorPointType.AAPT_SPINE2 for the upper back) and offset from that joint. Omit settings.ejectSpeed for worn gear, safe rides and enclosed vehicles.
+For mounts the player can fall off, default to settings.ejectSpeed (closing m/s) and a playthrough.defeat movement clip. Hard collisions with scenery or other bodies throw the player off. Glances stay rideable. Clear momentum on arrival and restore camera and input on exit or error.`
 
 export const GAME_PLAN_RULE = `Interpret each request in its language with the conversation, images and project. Set intent on the first tool call, including a read. Keep it through retries.
-Use "game" to create or redesign any playable experience, including exploration and free play without a win condition. Call plan_game before changes. Plan the experience and world together. Put camera requests in framing.
-Share dimensions, pacing and targets via settings and routes with tapers or gaps via course. Revise this design for changes to values, actions or poses. Preserve unrelated systems.
+Use "game" to create or replace a playable experience, including exploration and free play. Call plan_game before changes. Plan the experience and world together. Put camera requests in framing.
+Use "edit" to extend existing work, including adding mechanics. Revise changed values, actions or poses before starting model or script writers. Preserve unrelated systems and scenery.
+Share dimensions, pacing and targets via settings and routes with tapers or gaps via course.
 For custom gravity set settings.worldGravity (downward m/s²). For travel on foot include settings.jumpSpeed (m/s) and one avatar:walk action naming its controller.
 ${PLAYER_RULE}
-Read game-feel/avatar-motion.md for physical actions, including implied ones. Use avatarMotions[].control for continuous grips and .stroke for timed contact. Share contact points, axes, radii and origins. Model moving parts separately.
-Give each controller one client owner. Read the relevant ./runtime API. Use playerControls for input, gameCamera for aim, motion for travel, pure/arena for contacts, pure/groupCamera for groups and pure/travel for timed paths. Write custom mechanics as needed.
+Read game-feel/avatar-motion.md for physical actions. Include incoming hits, falls and crashes in bindings.actions where relevant. Give the player's reaction its own avatarMotions clip. Use .control for continuous grips and .stroke for timed contact. Share contact points, axes, radii and origins. Model moving parts separately.
+Give each controller one client owner. Read the relevant ./runtime API. Use playerControls for input, gameCamera for aim, motion for travel, pure/arena for contacts, pure/groupCamera for groups and pure/travel for timed paths. Extend these where needed.
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
-Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
+Use "asset" for a standalone item.
 Use "plan" for advice or design only. Keep the project read-only.
 Share one palette and direction across model jobs. Use direction.reference for a physical detail from life or a supplied image. Set referenceImage on relevant models.
 Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}, even for one area. Choose the light, weather and terrain for the requested mood. Use #rrggbb. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Tune mistColor, clouds, rim, stars and sun for the atmosphere. Use wear:0 for clean graphics.
@@ -214,7 +232,7 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   const art = artBrief('', { palette: readPalette(plan.palette), direction: readDirection(plan.direction) }).trim()
   if (art) sections.push(art)
   if (Array.isArray(plan.assumptions)) sections.push('ASSUMPTIONS. ' + JSON.stringify(plan.assumptions))
-  if (object(plan.playthrough)) sections.push('PLAYTHROUGH. Implement the change and payoff. Show the cue before the player commits. ' + JSON.stringify(plan.playthrough))
+  if (object(plan.playthrough)) sections.push('PLAYTHROUGH. Show the cue before commitment. In skill challenges require the intended move through physics or scoring. With all players idle, automatic starts and resets alone must never award a win. ' + JSON.stringify(plan.playthrough))
   if (object(plan.bindings)) sections.push('SHARED BINDINGS. Use these names and values for scripts and HUD. ' + JSON.stringify(plan.bindings))
   const clips = clipSummary(plan)
   if (clips) sections.push('PLAYER AVATAR. Use these exact clip paths. ' + JSON.stringify(clips))
@@ -302,8 +320,21 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
   const conflict = bindingIssue(bindings) ?? outOfReach(plan)
   if (conflict) throw Error(conflict)
   const play = plan.playthrough
+  if (object(plan.settings) && plan.settings.ejectSpeed !== undefined) {
+    const speed = plan.settings.ejectSpeed
+    if (typeof speed !== 'number' || !Number.isFinite(speed) || speed <= 0 || !object(play) || !object(play.defeat))
+      throw Error('settings.ejectSpeed needs positive closing m/s and playthrough.defeat with a fall action and recovery.')
+  }
   if (object(play)) {
     if (!bindings.actions.some(a => a.id === play.action)) throw Error('Link playthrough.action to an existing action ID in bindings.actions.')
+    if (newGame && play.defeat === undefined)
+      throw Error('Include playthrough.defeat with {action, respawn} or false when the avatar cannot be knocked out.')
+    if (object(play.defeat)) {
+      const { action } = play.defeat
+      const reaction = bindings.actions.find(a => a.id === action)
+      if (!reaction || (reaction.avatar && reaction.avatar !== 'clip'))
+        throw Error('Link playthrough.defeat.action ' + action + ' to an avatar:clip reaction in bindings.actions.')
+    }
     const steps = [play.shortcut, play.change, play.mastery].map(step => plain(String(step)))
     if (new Set(steps).size < steps.length) throw Error('Give the opening tactic, different decision and payoff distinct descriptions.')
   } else if (newGame) {
@@ -319,8 +350,6 @@ export function checkDesign(plan: Record<string, unknown>, design: RecordedDesig
     const points = plan.course.points as number[][]
     for (const [i, [x, y, z]] of points.entries()) {
       if (outside(x, z) || y < 0 || y > ceiling) throw Error('Course point ' + (i + 1) + ' is outside the planned build volume.')
-      const prev = points[i - 1]
-      if (prev && Math.hypot(x - prev[0], z - prev[2]) < 0.001) throw Error('Course points need horizontal separation.')
     }
   }
   if (object(plan.course)) makeCourse(plan.course as CourseDesign)

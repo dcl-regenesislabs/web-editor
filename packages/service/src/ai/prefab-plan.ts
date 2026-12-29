@@ -51,6 +51,7 @@ export const PART_PLAN_SCHEMA = Type.Object({
   })),
   modules: Type.Optional(MODULE_SCHEMA),
   defer: Type.Optional(Type.Object({
+    avatar: Type.Optional(Type.String({ pattern: '\\S', description: 'Only if the creator wants no in-world player, e.g. an interface-only game. Explain why.' })),
     surroundings: Type.Optional(Type.String({ pattern: '\\S', description: 'Only if existing scenery, custom terrain or intentional minimalism supplies the setting. Explain how.' })),
     models: Type.Optional(Type.String({ pattern: '\\S' })),
     modules: Type.Optional(Type.String({ pattern: '\\S' }))
@@ -86,6 +87,11 @@ export function checkAssignments(plan: Record<string, unknown>): void {
   if (Array.isArray(plan.models) && !plan.models.some(m => object(m) && (m.surroundings === true || m.site)) &&
     !(object(plan.defer) && plan.defer.surroundings)) {
     throw Error('Assign scenery with site or surroundings:true, or describe its existing coverage in defer.surroundings.')
+  }
+  const actions = object(plan.bindings) && plan.bindings.actions
+  if (Array.isArray(actions) && actions.length && actions.every(a => object(a) && (a.avatar === 'ui' || a.avatar === 'world')) &&
+    !(object(plan.defer) && plan.defer.avatar)) {
+    throw Error('Only menus and automatic events are assigned. Give the player direct controls with avatar:clip and avatarMotions, or walk for ordinary travel. Use defer.avatar only for a deliberately avatar-free game.')
   }
 }
 
@@ -139,17 +145,22 @@ export function planDraft(logger?: { info(message: string): void }, current?: ()
       if (input.revise !== undefined && (!base?.source || input.revise !== base.revision)) {
         throw Error('Stale design. Check the latest revision before editing.')
       }
-      if (input.revise && (input.models || input.modules || input.sounds || input.retry)) throw Error('Send design edits without jobs or retry.')
+      if (input.revise && input.retry) throw Error('Retry with only the corrected fields. Omit revise.')
+      if ((input.revise || (input.retry && failed?.revise)) && (input.models || input.modules || input.sounds || input.modelRows)) {
+        throw Error('Send design edits without jobs.')
+      }
       const candidate: Record<string, unknown> = input.revise ? updateFields(base?.source ?? {}, input)
         : input.modelRows !== undefined ? patchModels(failed, input)
         : input.retry === true ? updateFields(failed ?? {}, input) : input
       if (candidate.revise && candidate.revise !== base?.revision) throw Error('Stale design. Read the current revision.')
       if (input.retry && object(failed?.bindings) && Array.isArray(failed.bindings.actions) &&
           object(candidate.bindings) && Array.isArray(candidate.bindings.actions)) {
-        const physical = new Set(failed.bindings.actions.filter(object)
-          .filter(a => a.motion || a.tool || a.contact || a.avatar === 'clip').map(a => a.id))
+        const physical = new Map(failed.bindings.actions.filter(object)
+          .filter(a => a.motion || a.tool || a.contact || a.avatar === 'clip').map(a => [a.id, a]))
         for (const action of candidate.bindings.actions.filter(object)) {
-          if (physical.has(action.id) && ['ui','world','walk'].includes(String(action.avatar))) {
+          const before = physical.get(action.id)
+          if (before?.avatar === 'walk' && !before.tool && !before.clip && action.avatar === 'walk') continue
+          if (before && ['ui','world','walk'].includes(String(action.avatar))) {
             throw Error(physicalActionHint(String(action.id)))
           }
         }
