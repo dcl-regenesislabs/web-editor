@@ -191,13 +191,15 @@ it('keeps a writer running when an optional runtime reference does not exist', a
 
 it('gives each action owner its runtime, even when another file requests the same helper', async () => {
   const source = {
-    bindings: { actions: [
+    playthrough: { defeat: { action: 'fall', respawn: 'checkpoint' } },
+    bindings: { owner: 'local', actions: [
+      { id: 'fall', via: files[1].path },
       { id: 'turn', via: 'Rules' }, { id: 'jump', via: files[1].path },
       { id: 'raise', via: 'Rules.ts' }, { id: 'lower', via: 'Effects' }
     ] },
     avatarClips: [
       { action: 'turn', playback: 'movement', control: {} },
-      { action: 'jump', playback: 'movement' },
+      { action: 'jump', playback: 'movement', reach: { joint: 'LeftHand' } },
       { action: 'raise', playback: 'emote' }, { action: 'lower', playback: 'emote' }
     ]
   }
@@ -209,8 +211,15 @@ it('gives each action owner its runtime, even when another file requests the sam
   }, () => ({ ...design(), source }))
   await run([{ ...files[0], runtime: ['avatarAction.ts'] }, { ...files[1], runtime: [] }, files[2]])
   expect(prompts.get(files[0].path)).toEqual(['avatarAction.ts', 'control.ts'])
-  expect(prompts.get(files[1].path)).toEqual(['avatarAction.ts', 'motion.ts', 'pure/follow.ts', 'pure/motion.ts'])
+  expect(prompts.get(files[1].path)).toEqual(['avatarAction.ts', 'localLife.ts', 'motion.ts', 'pure/follow.ts', 'pure/motion.ts', 'pure/strike.ts'])
   expect(prompts.get(files[2].path)).toEqual(['game.ts'])
+  source.bindings.owner = 'server'
+  await run([files[0], { ...files[1], runtime: [] }, files[2]])
+  expect(prompts.get(files[1].path)).toContain('respawn.ts')
+  expect(prompts.get(files[1].path)).not.toContain('localLife.ts')
+  source.playthrough.defeat.respawn = 'out'
+  await run([files[0], { ...files[1], runtime: [] }, files[2]])
+  expect(prompts.get(files[1].path)).not.toContain('respawn.ts')
 })
 
 it('gives writers the shared mechanics once per file and reads each reference once per batch', async () => {

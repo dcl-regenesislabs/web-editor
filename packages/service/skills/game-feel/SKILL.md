@@ -36,8 +36,6 @@ following as implementation references where they fit. Preserve existing scene e
   checkpoints, to decide the moves the rules allow (InputModifier, AvatarLocomotionSettings), and for
   showing each player's team or role. The editor's own 3D view has no glide or double jump, so a rule that
   relies on them being off is checked in the code.
-- When the design has one player knock another back, use `./runtime/shove` (read its header) rather than writing
-  one. Pick the move from the game: a steal, a block, a tag or a capture can be the answer, and so can none.
 
 ## Held things
 
@@ -58,7 +56,9 @@ following as implementation references where they fit. Preserve existing scene e
 
 ## Feedback on every action
 
-Respond locally to input while the server confirms it. Match the response to what the player touched.
+Start the avatar's action, sound and effects on input. For player knockback use `./runtime/shove`.
+Let the server confirm the hit before moving the opponent or changing the score.
+Match the response to what the player touched.
 A turning valve can hiss, release water downstream and fall quiet when closed. A nervous animal may
 turn to watch footsteps, then settle as the player steps back. Tie sound, motion and any effects to those
 states. Stop loops and emitters when the state ends. Pair an important audio cue with a visible change.

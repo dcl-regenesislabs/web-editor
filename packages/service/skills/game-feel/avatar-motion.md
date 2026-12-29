@@ -5,7 +5,10 @@ Choose playback by what the body does, independent of theme or input.
 - The hands follow the position of equipment. Use a continuous control for the grip.
 - The player keeps walking while acting. Use emote with upperBody:true and keep hips and legs free.
 - The whole body performs a timed action in place. Use emote, including the bend, contact and recovery.
-At pickup call `const release = mountHand(visual, { hand: 'right', position, rotation })`
+- For a body strike add `reach:{joint:"RightHand",start:.14,end:.27,radius:.10}` to the custom non-looping movement clip. Pick the contacting joint, seconds and radius in metres. Animate with joint angles and step or lean for range. The baked joint path determines contact. Use `createStrike(sceneDesign.reaches[clipName])` from `./runtime/pure/strike` for hit testing and playback.
+- On impact blend into a non-looping reaction. Preserve velocity and frame loose gear with `camera.focus`. Resume from the actual landing or checkpoint.
+
+For a prop that follows a moving hand, call `const release = mountHand(visual, { hand: 'right', position, rotation })`
 from `./runtime/hand` once. Use a collider-free visual with its origin at the grip.
 Offsets are hand-local. Animate wrist `turn` as well as position through a swing.
 For two hands, anchor to one and pose the other on the same handle. Call `release()`
@@ -13,8 +16,8 @@ on cancel, reset or before placing a projectile at the release point.
 Use an exact animation match or write the choreography yourself.
 For a new game, use `plan_game.avatarMotions` with one
 `{action, name, playback:"movement"|"emote", loop, code}` per clip. The editor
-bakes them before sending their paths to writers. For a matching importable
-catalog clip replace `code` with its exact `ref`. Do not generate them twice.
+bakes them before sending their paths to writers. Replace `code` with a matching
+catalog `ref` only when `importable:true`. Built-in emotes have no clip file.
 For hands that follow a variable control, even when held or reversed, replace
 `code` with `control` and use `playback:"movement",loop:false`. Example slide
 `{axis:[1,0,0],range:[-.8,.8],travel:.85,grips:[{at:[.22,1.18,.42],axis:[0,1,0],back:[1,0,0],radius:.027}]}`.
@@ -45,9 +48,10 @@ bow(.85,.13,24)
 bow(1.6,.03,0)
 ```
 
-- Start at 0 seconds. Give 2–300 increasing keys through 9.96 s. The browser eases between
-  poses at 30 fps. Repeat a pose to hold it. With loop:true end exactly where you started.
-  Include anticipation, contact and recovery. Use intermediate keys for turns over 180°.
+- Start at 0 seconds. Give 2–300 increasing keys through 9.96 s at 30 fps. Carry motion
+  through intermediate keys. Repeat a pose to hold it. With loop:true end where you started.
+  Match the stance on entry and recovery. Time anticipation and follow-through around
+  actual contact. Use intermediate keys for turns over 180°.
 - Every pose is complete. Omitted joints are at rest with arms lowered
   (LeftArm [0,0,-78], RightArm [0,0,78]). offset is hip displacement in metres.
   +x is the avatar's left, +y up, +z forward. Rotations [x,y,z] are degrees in the
@@ -57,6 +61,7 @@ bow(1.6,.03,0)
 - Use Hips, Spine, Spine1, Spine2, Neck, Head. Prefix the following with Left or Right:
   Shoulder, Arm, ForeArm, Hand, UpLeg, Leg, Foot, ToeBase. Fingers use e.g. LeftHandIndex1
   (Thumb, Index, Middle, Ring, Pinky, segments 1–4).
+- Use `RightFootReach:{at:[-.18,.4,.43]}` or `LeftFootReach` for a moving ankle. Use the same optional `from` and `turn` as for hands. Omit plant and rotations for that leg. A hand on the same side can still grip a handle.
 - Optional plant() before the first pose holds both ankles in place and bends knees toward
   the toes. For a custom stance pass two [x,z,yawDegrees] arrays, left then right,
   e.g. plant([.2,.04,10],[-.2,-.04,-10]). With hip yaw +90°, left is at negative z.
@@ -64,26 +69,39 @@ bow(1.6,.03,0)
   Keep those feet on their sides for the whole clip. Lower the hips for a wide stance. If a foot
   is out of reach, reduce stance width or lower the hips at the reported time. Omit
   plant for steps, free feet in the air or manual leg rotations. Keep plant through jumps if strapped in. Animate travel in gameplay.
-- To close a hand around a round handle, use `LeftGrip` or `RightGrip`. For a horizontal bar use
+- For a free hand use `RightReach:{from:"Hips",toward:[-.6,.2,.35]}` or `LeftReach`.
+  The wrist aims at the point and eases into full extension. Use this for balance,
+  windup and follow-through. For a strike score the baked joint path, never the aim point.
+- For fixed contact use `at` instead of `toward`. To hold a handle use
+  `LeftGrip` or `RightGrip`. The shoulder rises for overhead grips unless you key
+  that shoulder yourself. When hanging, grip the support with both hands, e.g.
+  `LeftGrip:{at:[.09,1.96,.08]},RightGrip:{at:[-.09,1.96,.08]}`. For a horizontal bar use
   `pose(t,{LeftGrip:{at:[.23,1.31,.38],radius:.03},RightGrip:{at:[-.23,1.31,.38],radius:.03}})`.
   `at` is the center of the handle under the palm. Radius is in metres (default .025).
   `axis` points along the shaft toward the thumb (default across the body). Set `axis:[0,1,0]`
   for a vertical lever. Optional `back` points out of the back of the hand, normally up for
   a crossbar and outward for a vertical handle. Keep it perpendicular to the shaft.
   Use the same `from` frames as Reach. Keep the grip on each key until release. Let Grip control
-  the whole arm and fingers. Share the handle center, radius and direction with the model writer.
+  the whole arm and fingers. Share the handle radius and direction with the model writer.
+  For a point held throughout a clip, read `sceneDesign.fixedHands[clipName]`.
+  Each `left` or `right` entry gives `at` in SDK metres from the feet (+X right)
+  and `kind` identifies the handle center (`grip`) or hand joint (`wrist`).
+  For gear fixed to the player, spawn the visual and connected parts under
+  `engine.PlayerEntity`. Use `at` directly in that frame. Remove or detach on release.
   For a timed action, give its moving part a separate model with the origin at the player's
   feet, facing +Z. Stroke coordinates follow the SDK (+X right). Keep the mount fixed.
-  Use a non-looping emote with a `stroke` field such as
+  For a looping ready pose hold the grip still. A neutral stroke with every
+  key value zero can reuse `f.grip` without generating an impact.
+  For a moving stroke use a non-looping emote with a `stroke` field such as
   `{axis:[1,0,0],pivot:[.26,1.07,.4],keys:[[0,0],[.3,-30],[.5,-30],[.9,0]],contact:.3}`.
   Each key gives seconds and degrees about the pivot. Omit pivot for metres along the axis.
   In the pose script use the supplied stroke to move both the hand and its orientation:
   `plant(); stroke.poses((t,f)=>pose(t,{offset:[0,-.04,0],Spine:[6,0,0],...f.grip({at:[.26,1.27,.4],axis:[0,1,0],back:[1,0,0],radius:.027})}))`.
   Spread `...f.grip(...)` directly. It selects the hand from the resting X and converts to rig
   space. Set `hand:"right"` or `"left"` to override. For a wheel spread both grips.
-  For a throw, use the contact time
-  for release. Share the resting geometry with the model writer and leave room for the arc.
-- For open-hand contact, use the built-in arm solver. Inside a pose use
+  Keep both wrists within reach through the entire arc. Turn the torso or shorten the swing
+  if an elbow would lock. For throws release at contact time.
+- For exact open-hand contact use
   `RightReach:{from:"Ground",at:[-.2,1.18,.36],turn:[0,90,0]}` or LeftReach. Target the wrist,
   allowing another 9 cm to the knuckles. From Head or Hips, the offset in metres and turn
   follow that joint. From Ground (default), use absolute avatar coordinates from between
@@ -97,24 +115,19 @@ bow(1.6,.03,0)
 - Edit the returned models/src script and pass its path as script instead of code to rebuild.
   Rebind the returned animations/*_emote.glb path when it changes. Keep existing clips in use.
 
-## Keeping the hands low
+## Reaching low
 
-Plan shoulders and wrists as well as feet. Arms inherit the entire spine bend.
-Adding a large backward arm pitch to a deep bow can lift the hands above
-the head. For a speed tuck, anchor both wrists by the hips with Reach.
-Keep the eyes ahead. Reuse the same plant contacts while feet stay fixed.
-Adapt this example to the equipment and keep hand targets within reach.
+Lower the hips and lean before contact. Keep the feet planted. This reaches
+a wrist 16 cm above the ground at .54 s. Place the item at the palm and
+attach its visual at contact. Mirror X once when converting pose points to SDK space.
 
 ```js
-plant([.03,-.34,73],[-.03,.34,38])
-for (const t of [0,.4,.8]) {
-  pose(t, {
-    offset:[0,t===.4?-.41:-.39,-.08], Hips:[0,45,0],
-    Spine:[32,-33,0], Spine1:[27,0,0], Head:[-48,-12,0],
-    LeftReach:{from:"Hips",at:[.14,.16,-.07]},
-    RightReach:{from:"Hips",at:[-.14,.16,-.07]}
-  })
-}
+plant()
+pose(0,{})
+pose(.24,{offset:[0,-.25,-.08],Spine:[34,0,0]})
+pose(.54,{offset:[0,-.52,-.08],Hips:[27,0,0],Spine:[36,0,0],
+  Spine1:[26,0,0],Head:[-26,0,0],RightReach:{at:[-.19,.16,.42]}})
+pose(1.1,{})
 ```
 
 ## Playback
@@ -145,10 +158,23 @@ pass `move:{x,z}` every frame, including zero on release. Add launches with
 `pilot.impulse({x,y,z})` once. For obstacles request `pure/arena.ts` and
 sample the same poses for visible geometry and collisions. A rotating rail
 starts each sweep at `{a,b}` with `spin` in rad/s around `a` (+X toward +Z).
-Check that players can distinguish moving parts from the ground in the play camera.
+For solid rivals on one plane, step `createDiskArena` once per fixed tick with
+both bodies. It advances them and returns contact speeds. Keep the resulting
+velocities between ticks. Scale the reaction to closing speed. A shove or
+attack adds an impulse on a confirmed hit, separate from passive contact.
+Play the reaction on the actual avatar and keep rendering it while down.
+For shared play, the server decides each player's health and return. Use
+`./runtime/respawn` for targeted moves. On each client show gear for every
+mounted player and release it when that player falls or leaves.
+Use `LocalLife` from `./runtime/localLife` only for solo play.
 Use `surface` for the playable profile, `force` for
 extra acceleration and `sweep` for obstacles. The same controller handles
 steering, grip, braking, jump edges, recovery and a damped follow camera.
+For chained swings, put anchors above the travel corridor. Launch once and
+pass `tether: {anchor}` while attached. It takes up slack as you approach.
+Omit it to fly with the current velocity. Use `tune.drag: 0` for ballistic
+flight and `landingTime` from `./runtime/pure/motion` to check the landing.
+Tune the geometry until a well-timed release clears the gap on its own.
 For rolling gear use a full-lean radius in metres, e.g. `tune: {turnRadius:12, slideAngle:42}`.
 Use `footHeight` for sole clearance and match `skidMarks: {track, rear, width}` to
 wheel spacing, rear axle offset and tyre width in metres. Choose the slide pose
@@ -159,6 +185,11 @@ Use `camera:false` for an independent view. For a planned track, import
 `sceneDesign` from `./sceneDesign` and `makeCourse` from `./runtime/pure/course`.
 Share `const track = makeCourse(sceneDesign.course)` with scoring and placement.
 Use `courseSurface(track, track.widthAt)` from `./runtime/pure/courseSurface`.
+For manual steering let `pilot.update` move in world space. Read progress from
+`road.locate(frame.position.x, frame.position.z)`. Following the track heading
+automatically suits guided rides.
+For rough barriers set `tune.wallFriction` on the controller. Check a glancing
+hit and a hard corner. Avoid applying a second slowdown in the impact effect.
 For open edges pass `surface: road.deck` alone. A zero width removes the floor and rails.
 Align the start and recovery points to solid ground.
 
@@ -172,13 +203,23 @@ AvatarMovement.createOrReplace(engine.PlayerEntity, {
 })
 ```
 
-Use the actual clip paths for those constants. Match stance to speed and lean.
-Attach rigid gear at the soles with `mountGear(visual, offset)` from
-`./runtime/motion` once on entry. The visual faces +Z with no collider.
+Use the actual clip paths for those constants. For a quick strike, reach contact early in the clip.
+Select it with `loop:false` each frame through recovery, keeping the controller's velocity and steering.
+Return to the stance for the current speed and lean.
+Set `rider: {gear: visual, offset}` on the controller for fixed gear.
+For worn gear set `anchorPointId` to the animated joint and position the
+model relative to it. For the upper back use `AvatarAnchorPointType.AAPT_SPINE2`
+from `@dcl/sdk/ecs` and offset `{x:0,y:0,z:-0.25}` for a centred pack.
+For breakaway gear add `ejectSpeed` and `fallRoll` (75° on its side, 0° for flat gear).
+Sweeps and custom impacts with speed eject the rider automatically.
+For separate body contacts call `pilot.impact(closingSpeed, outwardNormal)`
+after resolution. During `pilot.crashed` keep updating, show the fall clip and
+disable scoring and attacks. Reset on recovery. Face +Z with no collider.
 Pick sound and particle cues from each contact's kind, material and strength.
-Keep rewards on the server. During stationary countdowns and results, keep
-writing movement from `pilot.update(dt, { hold: true })` so a held key cannot walk
-the player off the platform. On reset call `pilot.reset(heading)` after
+Keep rewards on the server. Continue physics through landing even with results open.
+Use `pilot.update(dt, {})` for custom `integrate` and handle recovery there.
+Use `pilot.update(dt, { coast: 6 })` for built-in physics. It skips `integrate`. Use `{ hold: true }`
+for stationary countdowns and results. On reset call `pilot.reset(heading)` after
 placement. On exit call `pilot.stop()`, `AvatarMovement.deleteFrom(engine.PlayerEntity)`
 and the gear cleanup. Restore inputs and keep ordinary travel available on
 unsupported clients. For unusual physics supply `integrate(body,input,dt,emit)` to
@@ -186,7 +227,8 @@ replace the default solver. Advance position, velocity, heading and grounded
 at each fixed step. The controller owns time, presentation and cleanup.
 For shared objects use a server-owned simulation and `createFixedClock` from
 `./runtime/pure/fixedClock`. Apply shoves through `./runtime/shove` once.
-Filter teams with `allow`, barriers with `clear`, and score ring-outs on the server.
+Filter teams with `allow`, sample barriers at the server time in `clear(from,to,atMs)`,
+and score ring-outs on the server.
 Check hand contact and actual playback on supported clients.
 
 ## On an NPC

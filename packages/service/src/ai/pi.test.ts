@@ -706,7 +706,7 @@ const DESIGN = {
     shortcut: 'Keep chopping the first order.',
     change: 'A steaming pot warns the cook to leave the board or lose the soup. Resume chopping after serving.',
     mastery: 'Prepare the next order while keeping two soups off the boil.',
-    action: 'chop'
+    action: 'chop', defeat: false
   },
   bindings: { owner: 'server', targets: ['Board'], actions: [{ id: 'chop', target: 'Board', input: 'hold', result: 'slice', via: 'work-station', avatar: 'chop', motion: 'knife stroke', contact: 'board height', feedback: 'tap on contact', cancel: 'release' }] },
   game: '"Mercado Rush": a street-food stall in a covered market at midday, run by 1 to 4 cooks. Everything is built from market things: counters are stacked fruit crates with a painted plank on top, stoves are cut oil drums with a grill, the sink is an enamel basin on a crate, the serving window is a striped awning with a brass bell.',
@@ -969,6 +969,21 @@ it('resolves a catalog action before script writing', async () => {
   ]), fauxAssistantMessage('Revised.')], answered, revised.snapshot)
   expect(removed.errors).toEqual([])
   expect(recordedDesign(removed.snapshot)?.source).not.toHaveProperty('avatarClips')
+})
+
+it('repairs a missing avatar pose without dropping other changes in the same edit', async () => {
+  const action = { ...DESIGN.bindings.actions[0], via: 'Prep', avatar: 'clip' }
+  const edit = { revise: designOf(DESIGN)!.revision!, look: 'Copper', bindings: { actions: [action] } }
+  const pose = { action: 'chop', name: 'Slice', playback: 'emote', loop: true, ref: 'editor:chop' }
+  const turn = await gameTurn([...asks([
+    ['plan_game', DESIGN], ['plan_game', edit], ['plan_game', { retry: true, avatarMotions: [pose] }]
+  ]), fauxAssistantMessage('Updated.')], (tool, args) =>
+    tool === 'asset_request' && args.action === 'import_animation'
+      ? JSON.stringify({ path: 'animations/Chop_emote.glb', seconds: 0.6 }) : answered(tool, args))
+  expect(turn.errors).toEqual([expect.stringContaining('needs avatarMotions')])
+  expect(recordedDesign(turn.snapshot)?.source).toMatchObject({
+    look: edit.look, avatarClips: [{ action: 'chop', path: 'animations/Chop_emote.glb' }]
+  })
 })
 
 it('retains implementation ownership and untouched values across three restored edits without relaunching writers', async () => {

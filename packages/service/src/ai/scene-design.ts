@@ -1,5 +1,7 @@
 import { object } from '../../../contract/src/assistant.ts'
 import { SCENE_DESIGN_PATH as path, encodeSceneDesign, sharedDesign } from '../../../contract/src/scene-design.ts'
+import { makeCourse, type CourseDesign } from '../../../kit/runtime-modules/pure/course.ts'
+import { courseSurface } from '../../../kit/runtime-modules/pure/courseSurface.ts'
 import type { BrowserCall } from './types.ts'
 
 export function checkSettingNames(value: unknown): void {
@@ -14,35 +16,100 @@ export function checkSettingNames(value: unknown): void {
 
 export async function prepareSceneDesign(plan: Record<string, unknown>, previous: Record<string, unknown> | undefined, call: BrowserCall, signal?: AbortSignal) {
   const last = sharedDesign(previous)
-  if (!sharedDesign(plan) && !(plan.revise && last) && !last?.strokes && !last?.controls) return
+  const baking = Array.isArray(plan.avatarMotions) && plan.avatarMotions.some(c => c.code)
+  const planned = sharedDesign(plan)
+  if (!baking && !planned && !(plan.revise && last) && !last?.strokes && !last?.controls && !last?.reaches && !last?.fixedHands) return
   const content = encodeSceneDesign(plan)
   const prior = encodeSceneDesign(previous ?? {})
   const current: unknown = JSON.parse(await call('read_file', { path }, signal))
   if (!object(current)) throw Error('Could not read ' + path)
-  if (current.content === content) return
+  if (!baking && current.content === content) return
   const { revision } = current
   const missing = current.content === null && revision === null
-  if (!missing && plan.revise && content === prior) return
-  if (!missing && (current.content !== prior || !previous || typeof revision !== 'string'))
-    throw Error(path + ' has separate edits. Read it and preserve those values before revising.')
-  return async () => {
-    const result: unknown = JSON.parse(await call('write_file', { path, content, revision }, signal))
+  if (!baking && !missing && plan.revise && content === prior) return
+  const conflict = !missing && (current.content !== prior || !previous || typeof revision !== 'string')
+  const message = path + ' has separate edits. Read it and preserve those values before revising.'
+  if (conflict && (planned || last)) throw Error(message)
+  return async (resolved = plan) => {
+    if (!last && !sharedDesign(resolved)) return
+    const saved = baking ? encodeSceneDesign(resolved) : content
+    if (saved === current.content) return
+    if (conflict) throw Error(message)
+    const result: unknown = JSON.parse(await call('write_file', { path, content: saved, revision }, signal))
     if (!object(result) || typeof result.revision !== 'string') throw Error('Unconfirmed update to ' + path)
   }
 }
 
+function reachSummary(reach: unknown) {
+  if (!object(reach) || !Array.isArray(reach.points) || !reach.points.length) return
+  const distance = ([x, , z]: number[]) => x * x + z * z
+  const farthestXZ = reach.points.reduce((a, b) => distance(a) >= distance(b) ? a : b)
+  return { joint: reach.joint, radius: reach.radius, start: reach.start, farthestXZ }
+}
+
 export function clipSummary(plan?: Record<string, unknown>): Record<string, unknown>[] | undefined {
   if (!Array.isArray(plan?.avatarClips)) return
-  return plan.avatarClips.filter(object).map(({ control, stroke, ...clip }) => ({
-    ...clip, control: control ? true : undefined, stroke: stroke ? true : undefined
+  return plan.avatarClips.filter(object).map(({ control, stroke, reach, ...clip }) => ({
+    ...clip, control: control ? true : undefined, stroke: stroke ? true : undefined, reach: reachSummary(reach)
   }))
 }
 
+const strikeUsage = 'Use createStrike(sceneDesign.reaches[clipName]) from "./runtime/pure/strike" per clip. farthestXZ is [right,up,forward] metres from the feet at maximum extension. On press strike.begin(feetTransform). Each tick f=strike.advance(dt,feetTransform). Use animation:{src,...f.animation}. Only f.hit(targetId,previousCenter,currentCenter,radius) returns {point,time} on first contact. Use scene space. Resume on f.done. Call strike.reset() on interrupt.'
+
+function courseEntry(course: CourseDesign, spawn: unknown) {
+  if (!Array.isArray(spawn) || spawn.length !== 2 || !spawn.every(Number.isFinite)) return ''
+  const track = makeCourse(course)
+  const road = courseSurface(track, track.widthAt)
+  const [x, z] = spawn
+  if (!road.deck(x, z)) return ''
+  const { distance, right } = road.locate(x, z)
+  const entry = { distance: +distance.toFixed(3), right: +right.toFixed(3) }
+  return '\nPlanned spawn on course (metres): ' + JSON.stringify(entry) +
+    '. For play starting here, initialize the simulation, avatar and equipment together at this point. Use the same start on retry.'
+}
+
+function serverOwned(plan?: Record<string, unknown>) {
+  return object(plan?.bindings) && plan.bindings.owner === 'server'
+}
+
+export function recoveryRuntime(plan?: Record<string, unknown>) {
+  const defeat = object(plan?.playthrough) && plan.playthrough.defeat
+  if (!object(defeat) || !object(plan?.bindings)) return
+  const { action, respawn } = defeat
+  if (plan.bindings.owner === 'local') return { action, name: 'localLife.ts' }
+  if (serverOwned(plan) && respawn !== 'out') return { action, name: 'respawn.ts' }
+}
+
+function recoveryBrief(plan: Record<string, unknown>) {
+  const shared = serverOwned(plan)
+  let text = shared ? '\nServer: validate game.onRequest(name,(data,player)=>...) using game.positionOf(player) or server simulation. Reserve separate starts. Release slots on exit. Use serverLifeState() from ./runtime/serverLife for connection warnings.' : ''
+  if (recoveryRuntime(plan)?.name === 'respawn.ts')
+    text += '\nServer: use setRespawnPoint(player,safeFloor) and respawnPlayer(player) from ./runtime/respawn. Clear on leave. Client: handle onLocalRespawn once via LocalRestart. Wait for pending({requireArrival:true}) to clear. Reset only on arrival, offer retry on failure.'
+  if (object(plan.settings) && typeof plan.settings.ejectSpeed === 'number') {
+    const gate = shared ? 'Gate canEject on server phase. Report once and restore on rejection.' : 'Use canEject:()=>life.vulnerable with LocalLife.'
+    return text + '\nPass rider:{gear,offset,ejectSpeed:sceneDesign.settings.ejectSpeed} to createMotionController. ' + gate +
+      ' Sweeps eject automatically. Use pilot.impact(speed,normal) only for separate collisions. While pilot.crashed stop attacks and scoring, play the fall once and keep calling pilot.update(dt,{}). Reset on arrival to remount.'
+  }
+  if (Array.isArray(plan.avatarClips) && plan.avatarClips.some(c => object(c) && c.playback === 'movement'))
+    text += '\nKeep simulating through falls and results. Use pilot.update(dt,{}) with custom integrate or pilot.update(dt,{coast:6}) with built-in physics. Hold only once settled.'
+  return text
+}
+
 export function designBrief(plan?: Record<string, unknown>, model = false) {
-  if (!plan || !sharedDesign(plan)) return ''
+  if (!plan) return ''
+  const recovery = model ? '' : recoveryBrief(plan)
+  const shared = sharedDesign(plan)
+  if (!shared) return recovery
   const target = model ? 'addons.sceneDesign' : 'sceneDesign'
-  let text = model ? '' : '\nImport { sceneDesign } from "./sceneDesign" for shared values. Never copy constants.'
+  const keys = Object.entries(shared).filter(([, value]) => value !== undefined).map(([key]) => key)
+  let text = model ? '' : `\nImport { sceneDesign } from "./sceneDesign". Only these fields exist: ${keys.join(', ')}. Never copy constants.`
   if (plan.settings) text += '\nRead relevant ' + target + '.settings fields directly. Current values: ' + JSON.stringify(plan.settings)
+  if (!model && shared.reaches) text += '\n' + strikeUsage
+  if (!model && shared.strokes) text += '\nCreate swing=makeStroke(sceneDesign.strokes[actionId]) from "./runtime/pure/stroke" once per actor. Keys give travel in metres or rotation in degrees. Sweep swing.at(seconds).point(neutralTip) from the model’s resting geometry in avatar space. ' +
+    'Call swing.start() with playAction. Apply position and rotation from f=swing.advance(dt). Seek remote tools with swing.at(elapsedSeconds(startMs)) from the accepted start. Skip finished strokes. For throws release once on f.hit using point(local) and velocityAt(local) from swing.at(swing.contact). Simulate f.afterContact seconds. Recover on f.done and cancel with swing.reset().'
+  if (!model && shared.fixedHands) text += '\nRead sceneDesign.fixedHands[clipName].left or .right when present. at is the grip center or wrist joint in SDK metres from the feet. Convert at to a Vector3 position. Use mountAvatar(visual,{position,avatarId}) from ./runtime/avatarMount for the holder. Omit avatarId for the local player. Detach on release or reset. ' +
+    'For a world endpoint, subtract player position and use Vector3.rotate(delta, Quaternion.create(-q.x,-q.y,-q.z,q.w)) with player rotation q. A runtime MeshRenderer.setCylinder(e,.5,.5) spans one metre along Y. Scale Y to the full length.'
+  text += recovery
   if (!model && object(plan.settings) && typeof plan.settings.worldGravity === 'number')
     text += '\nShare the active worldGravity across avatarGravity on foot, vehicle tune.gravity, falling props and burst options for debris. Keep it active after a crash or dismount and during free exploration.'
   if (object(plan.settings) && Object.values(plan.settings).some(v => Array.isArray(v) && object(v[0])))
@@ -53,13 +120,17 @@ export function designBrief(plan?: Record<string, unknown>, model = false) {
       'Angles in degrees from +Z, positive right, nose down, right edge down. grade is downhill gravity fraction, bend is signed radians/m (+right). ' +
       (model ? 'Subtract model placement. Keep riders and vehicles local facing +Z.' :
         'Import { makeCourse } from "./runtime/pure/course" and { courseSurface } from "./runtime/pure/courseSurface". ' +
-        'const road = courseSurface(track, track.widthAt). Spread ...road into createMotionController for banked heights, gravity and rails. ' +
-        'For open edges use surface:road.deck without rails. road.locate(x,z) gives distance and signed right. Choose overpasses by progress. Recover at a safe checkpoint.')
+        'const road = courseSurface(track, track.widthAt). For manual steering use createMotionController({...road,tune:{turnRadius,grip}}) and drive,turn,brake. ' +
+        'Keep heading in world space. Read progress and signed right from road.locate(x,z). Advancing distance and sampling track.at to move the player steers for them. Reserve that for guided travel. ' +
+        'Under power rails deflect velocity while the driver steers. Set tune.wallFriction (e.g. 0.5) for rough rails. Give a blocked driver reverse or a checkpoint reset. Use surface:road.deck alone for open edges. Choose overpasses by progress.')
+    if (object(plan.world)) text += courseEntry(plan.course as CourseDesign, plan.world.spawn)
   }
   return text
 }
 
 export function runtimeBrief(name: string, plan?: Record<string, unknown>): string | undefined {
+  if (name === 'pure/arena.ts')
+    return 'Use kinematic disks for driven bodies. On a snapshot restore all positions and velocities first. Then arena.reset(elapsedSeconds(startMs,snapshotMs)) and reset the fixed clock. Advance only active time. Refresh driven poses before catch-up.'
   if (name === 'carry.ts')
     return 'Use heldBy and stationActivity to show current work. Register a GLB with setKindLook before equipItemDisplay(kind,scale). For held props use createItemDisplay(kindOrEntity,parent,position,scale) on the client. Reuse the returned {root,remove} and remove it on replacement or reset.'
   if (name === 'playerControls.ts')
@@ -67,20 +138,28 @@ export function runtimeBrief(name: string, plan?: Record<string, unknown>): stri
   if (name === 'avatarGravity.ts')
     return 'Create walk=createAvatarGravity({jumpSpeed:sceneDesign.settings.jumpSpeed}) once on the client. On foot call walk.update(dt,worldGravity) every frame. It returns true in the air and owns AvatarMovement then. Call walk.stop() before boarding, teleporting or leaving the world.'
   if (name === 'gameCamera.ts')
-    return 'Keep one camera=createGameCamera(). For aiming call view=camera.aimOverShoulder(yaw,pitch) each tick in degrees, negative up. If defined use view.pointAt(distance) and aim from view.position along view.forward. Call camera.release() on exit.'
+    return 'Keep one camera=createGameCamera(). On teleport call camera.settle(.35) once then camera.set(view,dt,target) every tick. For aiming call view=camera.aimOverShoulder(yaw,pitch) each tick in degrees, negative up. If defined use view.pointAt(distance) and aim from view.position along view.forward. Call camera.release() on exit.'
   if (name === 'pure/cameraRig.ts')
     return 'Use fitView(points,width/height,{insets}) for field corners, avatar feet and head with fractional HUD insets.'
+  if (name === 'localLife.ts')
+    return 'Keep one LocalLife. Pass a safe floor position to life.defeat(fallSeconds, checkpoint) for automatic return. Omit it for manual retry or elimination. On true start the reaction. Tick life.update(dt) before input in every phase. On arrival reset the simulation and resume play. Gate controls and scoring on active. Honor life.vulnerable. Offer life.respawn(start) on retry or failed. Call life.cancel() on exit.'
+  if (name === 'pure/strike.ts' && !sharedDesign(plan)?.reaches) return strikeUsage
+  if (name === 'pure/motion.ts')
+    return 'For free flight use flightHeight(y, vy, gravity, seconds) and landingTime(y, vy, gravity, targetY). Gravity is positive down. For a release cue check the descending crossing x+vx*t, z+vz*t against the platform. Unreachable heights return undefined.'
   if (name === 'motion.ts')
-    return 'Create one pilot with createMotionController. After placement call pilot.reset(heading). Each tick use const f=pilot.update(dt,input) in seconds, waiting if absent. Use drive and turn to steer, target:{x,z} for guided m/s or move:{x,z} for free acceleration. For moving surfaces return {height,carry:{x,z},rise} in metres and m/s. A custom integrate(body,input,dt,emit) replaces the solver including carry.' + ' ' +
-      'Use camera:false for an independent view. Use f for stance and onContact for impacts. Write AvatarMovement.createOrReplace(engine.PlayerEntity,{...f.movement,animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}) even during pilot.update(dt,{hold:true}). For rigid gear use mountGear(visual, localOffset). On exit call pilot.stop(), AvatarMovement.deleteFrom(engine.PlayerEntity) and gear cleanup.'
+    return (serverOwned(plan)
+      ? 'Control only the local avatar. For mounts show a separate gear visual per rider from shared state. For remote riders use mountGear(entity,offset,playerAddress) from ./runtime/motion. Release on crash, dismount or leave. '
+      : '') +
+      'Create one pilot with createMotionController. After placement call pilot.reset(heading). Each tick use const f=pilot.update(dt,input) in seconds, waiting if absent. Use drive and turn to steer, target:{x,z} for guided m/s or move:{x,z} for free acceleration. For moving surfaces return {height,carry:{x,z},rise} in metres and m/s. ' +
+      'For chained swings use tune:{drag:0,gravity}, surface returning undefined in gaps, one pilot.impulse at launch and pilot.update(dt,{tether:held && anchor ? {anchor} : undefined}). This takes up slack. Set length only for a fixed rope. Keep the same pilot through flight and recasts. Custom integrate replaces the built-in tether and landing logic. ' +
+      'Write AvatarMovement.createOrReplace(engine.PlayerEntity,{...f.movement,animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}). Use hold:true for countdown and stationary results. On arrival ease out with pilot.reset(heading,.35). On exit call pilot.stop() and AvatarMovement.deleteFrom(engine.PlayerEntity).'
   if (name === 'control.ts' && sharedDesign(plan)?.controls)
     return 'Create station=createControl(sceneDesign.controls[actionId]) once. Frame with camera.set(station.view(neutralFeet,headingDegrees,field,{insets,obstacles})) on entry and resize. Supply world field points, fractional HUD insets and blocking spheres. Keep the path clear.' + ' ' +
       'After physics use f=station.sample(value,neutralFeet,headingDegrees). Call f.applyTo(movingEntity) even at rest on a scene-root prop in its neutral pose. When f.movement exists write AvatarMovement.createOrReplace(engine.PlayerEntity,{...f.movement,animation:{src,playbackTime:f.playbackTime,speed:0,loop:false,idle:false,transitionSeconds:.06,sounds:[]}}). Delete AvatarMovement on lost movement, release, reset or exit.'
-  if (name === 'avatarAction.ts') {
-    const emote = 'Use playAction("action ID","exact path",loop,upperBody) with literals. It handles triggerSceneEmote and AvatarMask.AM_UPPER_BODY. Stop with stopAction("action ID") on completion, interruption and reset. For an interrupted loop pass true as the fifth argument once on re-entry. Use release=mountHand(visual,{hand:"right",position,rotation}) from ./runtime/hand. Release on drop or cancel.'
-    if (!sharedDesign(plan)?.strokes) return emote
-    return emote + ' Create lever=makeStroke(sceneDesign.strokes[actionId]) once from ./runtime/pure/stroke. Pair lever.start() with playAction. Apply position and rotation from f=lever.advance(dt) in avatar space. On f.hit release once from lever.at(lever.contact) using point(local) and velocityAt(local). Simulate f.afterContact seconds. Recover on f.done and reset with lever.reset().'
-  }
+  if (name === 'hand.ts')
+    return 'Spawn a collider-free visual with its origin at the grip. At contact call const release = mountHand(visual,{hand:"right",avatarId}) once on the client. Omit avatarId for the local holder. Offsets are hand-local. Call release() on drop, cancellation, departure or reset.'
+  if (name === 'avatarAction.ts')
+    return 'Use playAction("action ID","exact path",loop,upperBody) with literals. It handles triggerSceneEmote and AvatarMask.AM_UPPER_BODY. Stop with stopAction("action ID") on completion, interruption and reset. For an interrupted loop pass true as the fifth argument once on re-entry. Use release=mountHand(visual,{hand:"right",position,rotation}) from ./runtime/hand. Release on drop or cancel.'
 }
 
 export function revisionReceipt(revision: string | undefined, plan: Record<string, unknown>, changedPoses: boolean) {

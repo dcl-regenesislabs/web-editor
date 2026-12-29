@@ -11,6 +11,10 @@ export const avatarMotions = Type.Optional(Type.Array(Type.Object({
   name: Type.String({ minLength: 1, maxLength: 44 }),
   playback: Type.Union([Type.Literal('movement'), Type.Literal('emote')]),
   loop: Type.Boolean(),
+  reach: Type.Optional(Type.Object({
+    joint: Type.String({ pattern: '^[A-Za-z][A-Za-z0-9]*$' }), radius: Type.Number({ exclusiveMinimum: 0 }),
+    start: Type.Number({ minimum: 0 }), end: Type.Number({ exclusiveMinimum: 0 })
+  }, { additionalProperties: false, description: 'For a body strike, sweep this bone of a custom non-looping movement clip. Use RightHand, LeftToeBase, etc. Radius in metres, active start and end in seconds.' })),
   control: Type.Optional(Type.Object({
     axis: xyz, pivot: Type.Optional(xyz),
     range: Type.Array(Type.Number(), { minItems: 2, maxItems: 2 }),
@@ -26,8 +30,8 @@ export const avatarMotions = Type.Optional(Type.Array(Type.Object({
     contact: Type.Number({ exclusiveMinimum: 0 })
   }, { description: 'For a timed action or release, one non-looping emote. SDK space (+X right). [seconds,value] keys, degrees about pivot or metres without it. Contact in seconds. Use stroke.poses((t,f)=>pose(t,{...f.grip({at,axis,back,radius})})).' })),
   upperBody: Type.Optional(Type.Boolean({ description: 'Overlay an emote while walking.' })),
-  ref: Type.Optional(Type.String({ pattern: '\\S', description: 'Exact importable search_animations ref when the pose fits. Omit code.' })),
-  code: Type.Optional(Type.String({ pattern: '\\S', maxLength: 60_000, description: 'Otherwise write a pose script from game-feel/avatar-motion.md.' }))
+  ref: Type.Optional(Type.String({ pattern: '\\S', description: 'Copy a matching search_animations ref only when importable:true. Otherwise write code.' })),
+  code: Type.Optional(Type.String({ pattern: '\\S', maxLength: 60_000, description: 'Pose script from game-feel/avatar-motion.md. Hold a support with LeftGrip/RightGrip and at. Use Reach with toward only for a free hand.' }))
 }, { additionalProperties: false }), {
   minItems: 1,
   description: 'One job for each custom player action. Use movement when controlling travel, emote with upperBody:true for actions during ordinary walking, or emote for full-body actions. Omit jobs when planning only.'
@@ -63,6 +67,14 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     if (!slug || names.has(slug)) throw Error('Give each avatar motion a distinct name with letters or numbers.')
     names.add(slug)
     if (!actions.some(action => action.id === motion.action)) throw Error('Unknown avatar motion action ID ' + motion.action)
+    if (motion.reach) {
+      if (!motion.code || motion.control || motion.stroke || motion.loop || motion.playback !== 'movement')
+        throw Error('A joint path needs a custom non-looping movement clip.')
+      if (motion.name === '__proto__' || retained.some(c => c.name === motion.name))
+        throw Error('Give each joint path a unique clip name.')
+      if (Math.round(motion.reach.start * 30) >= Math.round(motion.reach.end * 30))
+        throw Error('Contact needs at least one frame at 30 fps.')
+    }
     if (motion.control) {
       if (motion.stroke || motion.ref || motion.loop || motion.upperBody || motion.playback !== 'movement')
         throw Error('A continuous control needs non-looping movement without a stroke or ref.')
@@ -71,7 +83,8 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
       makeControl(motion.control)
     } else if (!!motion.code === !!motion.ref) throw Error(motion.name + ' needs exactly one catalog ref or custom pose code.')
     if (motion.stroke) {
-      if (!motion.code || motion.loop || motion.playback !== 'emote') throw Error('A stroke needs a custom, non-looping emote.')
+      if (!motion.code || motion.playback !== 'emote' || (motion.loop && motion.stroke.keys.some(([, value]) => value !== 0)))
+        throw Error('A moving stroke needs a custom, non-looping emote. Use a fixed grip for a looping stance.')
       if (motion.action === '__proto__' || jobs?.some(m => m !== motion && m.action === motion.action))
         throw Error('Use one unique action ID per stroke.')
       const { seconds } = makeStroke(motion.stroke)
@@ -85,7 +98,6 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     if (planningOnly) continue
     const ordered = jobs?.some(m => m.action === a.id)
     if (a.avatar === 'clip' && !ordered && !retained.some(c => c.action === a.id)) {
-      if (plan.revise) throw Error(a.id + ' needs avatarMotions for its new pose. Resend the revision with the changed clips or a full plan.')
       throw Error(a.id + ' needs avatarMotions with an exact catalog ref or custom pose code.')
     }
     if (!building && (!before.size || (samePose(a) && unchanged(a, ['via', 'clip', 'feedback', 'cancel'])))) continue
@@ -93,8 +105,12 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     if (a.avatar === 'native' && newGame)
       throw Error(a.id + ' needs avatarMotions for player actions. Use walk only for ordinary travel, ui for menus or world for automatic events.')
     if (a.avatar === 'native' || a.avatar === 'walk' || a.avatar === 'ui' || a.avatar === 'world') {
+      if (a.avatar === 'walk' && !a.tool && !a.clip && (a.motion || a.contact)) {
+        incomplete.push(a.id + ' needs avatar:clip and avatarMotions for physical work or a stance. For native travel keep the ID, put triggers in input and result, and omit motion and contact.')
+        continue
+      }
       if (a.tool || a.motion || a.contact) throw Error(physicalActionHint(a.id))
-      if (a.clip && (a.avatar === 'walk' || a.avatar === 'ui')) throw Error(a.id + ' has only a prop clip. Animate the player or separate an automatic world event.')
+      if (a.clip && a.avatar === 'ui') throw Error(a.id + ' has only a prop clip. Animate the player or separate an automatic world event.')
       continue
     }
     const missing = (['motion', 'contact', 'feedback', 'cancel'] as const).filter(key => !a[key])
@@ -118,14 +134,14 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
 export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCall, signal?: AbortSignal) {
   if (!Array.isArray(plan.avatarMotions)) return plan
   const avatarClips = Array.isArray(plan.avatarClips) ? [...plan.avatarClips] : []
-  for (const { action, playback, name, loop, code, ref, upperBody, stroke, control } of plan.avatarMotions as Motion[]) {
+  for (const { action, playback, name, loop, code, ref, upperBody, stroke, control, reach } of plan.avatarMotions as Motion[]) {
     signal?.throwIfAborted()
     const script = control ? 'const control = makeControl(' + JSON.stringify(control) + ');\n' + (code ?? 'control.poses()')
       : stroke ? 'const stroke = makeStroke(' + JSON.stringify(stroke) + ');\n' + code : code
     const result: unknown = JSON.parse(ref
       ? await call('asset_request', { action: 'import_animation', ref, label: 'Importing ' + name }, signal)
       : await call('scene_request', {
-          request: { type: 'buildModel', avatar: true, name, loop, code: script }, label: 'Animating ' + name
+          request: { type: 'buildModel', avatar: true, name, loop, code: script, ...(reach ? { joint: reach.joint } : {}) }, label: 'Animating ' + name
         }, signal))
     if (!object(result) || typeof result.seconds !== 'number' || typeof result.path !== 'string' || !/^animations\/[\w-]+_emote\.glb$/i.test(result.path)) {
       throw Error('Missing avatar clip for ' + name)
@@ -134,7 +150,28 @@ export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCa
       throw Error(name + ' must cover the whole range. Use control.poses().')
     if (stroke && Math.abs(result.seconds - makeStroke(stroke).seconds) > 1/60 + 1e-6)
       throw Error(name + ' must cover the whole stroke. Use stroke.poses((t,f)=>pose(t,{...})).')
-    avatarClips.push({ action, playback, name, loop, ...(upperBody ? { upperBody } : {}), ...(stroke ? { stroke } : {}), ...(control ? { control } : {}), path: result.path, seconds: result.seconds })
+    const timed = stroke && !loop
+    const strokeGrips = timed && object(result.fixedHands) ? Object.values(result.fixedHands).filter(object)
+      .filter(hand => hand.kind === 'grip' && Array.isArray(hand.at)).map(hand => hand.at) : []
+    const fixedHands = !control && !timed && object(result.fixedHands) ? result.fixedHands : undefined
+    if (fixedHands && (name === '__proto__' || avatarClips.some(c => c.name === name)))
+      throw Error('Give each clip with fixed contacts a unique name.')
+    const clip = {
+      action, playback, name, loop, path: result.path, seconds: result.seconds,
+      ...(upperBody ? { upperBody } : {}), ...(timed ? { stroke } : {}),
+      ...(strokeGrips.length ? { strokeGrips } : {}),
+      ...(control ? { control } : {}), ...(fixedHands ? { fixedHands } : {})
+    }
+    if (!reach) {
+      avatarClips.push(clip)
+      continue
+    }
+    const first = Math.round(reach.start * 30), last = Math.round(reach.end * 30)
+    if (!Array.isArray(result.trace) || result.trace.length !== Math.round(result.seconds * 30) + 1 ||
+        last >= result.trace.length || result.trace.some(p => !Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite)))
+      throw Error('Expected a joint path covering the active frames of ' + name)
+    avatarClips.push({ ...clip, reach: { joint: reach.joint, start: first / 30, seconds: result.seconds,
+      radius: reach.radius, points: result.trace.slice(first, last + 1) } })
   }
   const { avatarMotions: _jobs, ...rest } = plan
   return { ...rest, avatarClips }

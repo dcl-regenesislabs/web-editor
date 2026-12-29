@@ -1,6 +1,10 @@
 export const SCRIPT_DEFAULTS_RULE = 'Use typed literal defaults for editable inspector settings. Read shared or computed values inside methods instead of duplicating them as constructor parameters.'
 export const SCENE_NAME_RULE = "Resolve placed objects with namedEntity(label) from './runtime/sceneNames' (Entity or null). The SDK Name field is .value."
 
+export const GAME_SIDE_RULE = "Scripts run on both sides. Import { isServer } from '@dcl/sdk/network'. Inside start() and update(dt) use if (isServer()) { ...server work...; return } then client work. Register game.onReady, onRequest, onPlayerJoin and onPlayerLeave inside that branch and game.onBroadcast after it. Checking inside callbacks is too late. Never check at module scope."
+
+export const SHARED_MOTION_RULE = 'For predictable motion share a server startMs and path in game.state. Use elapsedSeconds(startMs,atMs=game.now()) from ./runtime/sharedMotion to sample visuals and collision together, including on late join. Use platformAt(origin,{axis,distance,periodSeconds},seconds) for moving floors. For interactive physics restore all bodies from a stamped snapshot before stepping. Local decor can tween.'
+
 export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); add meshes to root (THREE.Group).
   THREE is r180; addons has
   RoundedBoxGeometry, mergeGeometries, mergeVertices, Brush/Evaluator/ADDITION/SUBTRACTION/INTERSECTION
@@ -9,7 +13,7 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   Use power-of-two textures up to 1024 px per side, even for AAA models. Both modes export at that limit.
   Reserve larger high-detail canvases (up to 4096 px) for deliberate downsampling. Review the resized maps in the GLB.
   Use CanvasTexture with SRGBColorSpace for colour maps. No imports, lights, cameras or async.
-  Metres; base y=0, centred on x/z; unturned axes +x east, +y up, +z north. A model only ever held in a hand
+  Use SDK metres directly (+x east, +y up, +z north). The exporter converts axes. Default to base y=0, centred on x/z unless the plan sets an origin. A model only ever held in a hand
   (a heldModel, a "look only" Pickup Item) is centred on its origin instead, about 0.15-0.25 m across.
   MeshStandardMaterial only; emissiveIntensity at most 1. Decentraland draws only front faces: a thin part seen from both sides (a leaf card, a flag, a sign) gets side:THREE.DoubleSide, which the
   build turns into two faces (twice its triangles). Cut-outs (leaves, fences, grates, decals) use alphaTest:0.5 with transparent left
@@ -180,18 +184,15 @@ from the first plan, never for one player alone.
 
 MULTIPLAYER — the game API:
 Anything players share — scores, rounds, winners, what is open or locked — goes through the \`game\` module: import { game } from './runtime/game' (that path from a script in src/scripts/). One Multiplayer Server runs one shared copy of the scene; each player's client runs its own. Importing a prefab copies the runtime modules its scripts use to src/scripts/runtime/: read them there, never build or write a stub script to fetch them. Pickup Item, Work Station, Game Flow, Leaderboard, Run Progress, Health & Respawn and Announcer bring game.ts; read_file reads a module no imported prefab uses (such as hudKit) at that path before any script imports it, and the first build that imports it copies it in.
-- EVERY script runs on BOTH sides — constructor, start() AND update(). Say which side a line is on with the official check, never syncEntity, MessageBus or room.*: import { isServer } from '@dcl/sdk/network'.
-- The branch goes INSIDE a method, NEVER at module scope (isServer() answers false while modules load), and the same way round in both: \`start() { if (isServer()) { …server…; return } …client… }\`, identically in \`update(dt)\`. Never the inverted \`if (!isServer())\`.
+- ${GAME_SIDE_RULE} Use game instead of syncEntity, MessageBus or room.*.
 - Runs on the server, inside the branch: game.onReady(fn) — once when the server wakes, and the only place game.saved has loaded (read in start() it gives nothing); game.onRequest(name, (data, player) => answer) — answers a message a player sent, and \`player\` is server-verified; game.broadcast(name, data?, to?) — one-way to everyone, or to one player; game.onPlayerJoin(fn) / game.onPlayerLeave(fn); game.onEnterArea(name, fn) — name is a Trigger Area entity's Name, and the server re-checks the player's real position before it counts; game.onRoundStart(fn); game.every(seconds, fn). Only on this side may you call game.setState(patch), game.newRound(), game.saved.get/set (survives restarts), game.playerData(player).get/set (one record per wallet) and game.positionOf(player).
-- Runs on the client, after the branch returned: game.request(name, data?) — asks the server, resolves with what its onRequest returned; game.onBroadcast(name, fn) — hears a one-way message from the server; game.onStateChange(fn); game.layout(prefab, (rng, round) => positions) — the same layout everywhere with zero messages. game.state, game.round and game.now() (the shared clock) read the same on both sides.
+- Runs on the client, after the branch returned: game.request(name, data?) — asks the server, resolves with what its onRequest returned; game.onBroadcast(name, fn) — hears a one-way message from the server; game.onStateChange(fn); game.layout(prefab, (rng, round) => positions) — the same layout everywhere with zero messages. game.state, game.round and game.now() (shared time in milliseconds) read the same on both sides.
 - There is NO server→client request: the server broadcasts, it never asks a client. A broadcast is a moment, shown once, so lasting facts go in game.state.
 - game.request/game.onRequest and game.broadcast/game.onBroadcast are the Multiplayer Server's room.send/room.onMessage with the envelope handled for you.
 - The runtime also enforces: game.state.round is reserved (start rounds with game.newRound()); one name has one answer — a second script answering it with game.onRequest errors, while game.onBroadcast is many-listener and returns an unsubscribe; a message that carries too much data or arrives too often is refused, so send ids and numbers, never blobs.
 - Leaderboard can show boards. For game.onEnterArea, wire a placed Trigger Area by Name. Rounds and phases, enemies and waves, and health, damage and respawn decide how the game plays: read the game-systems skill first; its references are tested multiplayer code. Place the prefab only if the design is exactly it; otherwise copy it, cut what the design does not need and invent what it asks for.
 What this means for what you build:
-- Anything that moves and affects players (a spinning bar, a lift, a door) is the same for everyone:
-  set its pose from game.now() in update() (angle = speed × (game.now() − startMs) % 360, never raw epoch), never from a per-client tween
-  loop or an accumulator that starts when that client loaded. Decor may tween.
+- ${SHARED_MOTION_RULE}
 - Where a player steps, stands or leaves is a Trigger Area: TRIGGER AREAS below.
 - Progress everyone should see, a clock, a score, who won, what is open or locked, which level is live, is
   game.state written by the server and shown by every client through game.onStateChange; a run's time is measured

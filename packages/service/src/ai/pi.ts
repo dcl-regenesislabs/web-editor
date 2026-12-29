@@ -377,7 +377,6 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             world = gameWorld(args, planned, building)
             resolvedPlan = checkMotions(args, newGame, design?.source?.avatarClips, { prior: design?.source?.bindings, planningOnly: intent.planningOnly() })
           } catch (error) {
-            if (args.revise) throw error
             draft.reject(args)
             throw Error((error instanceof Error ? error.message : 'Invalid design.') +
               ' Retry plan_game with retry:true and corrected fields only. Nothing started.')
@@ -428,7 +427,7 @@ export async function createPiFactory(authPath: string, preferredModel?: string,
             }
           }
           signal?.throwIfAborted()
-          await saveDesign?.()
+          await saveDesign?.(resolvedPlan)
           const resolved = resolvedPlan === args ? planned : designOf(resolvedPlan)!
           review.plan()
           intent.accept()
