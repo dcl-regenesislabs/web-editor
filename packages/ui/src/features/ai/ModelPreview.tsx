@@ -55,6 +55,10 @@ function Details(props: { info: ModelInfo; playing: string | null; onPlay: (name
   )
 }
 
+// two names can be one file, and each gets its own copy
+const MAX_SHARED_IMAGES = 256
+const MAX_SHARED_BYTES = 256 * 1024 * 1024
+
 async function load(source: PreviewSource): Promise<{ bytes: ArrayBuffer; files: Record<string, ArrayBuffer>; info: ModelInfo | null }> {
   if ('url' in source) {
     if (!catalogUrl(source.url)) throw new Error('not a catalog model')
@@ -66,8 +70,14 @@ async function load(source: PreviewSource): Promise<{ bytes: ArrayBuffer; files:
   const bytes = await dataLayerReadFileBytes(source.path)
   const dir = source.path.slice(0, source.path.lastIndexOf('/') + 1)
   const files: Record<string, ArrayBuffer> = {}
-  for (const uri of inspectModel(bytes).sharedImages) {
-    files[uri] = (await dataLayerReadFileBytes(new URL(uri, `file:///${dir}`).pathname.slice(1))).slice().buffer
+  const images = new Set(inspectModel(bytes).sharedImages)
+  if (images.size > MAX_SHARED_IMAGES) throw new Error('the model names too many images')
+  let total = 0
+  for (const uri of images) {
+    const image = await dataLayerReadFileBytes(new URL(uri, `file:///${dir}`).pathname.slice(1))
+    total += image.byteLength
+    if (total > MAX_SHARED_BYTES) throw new Error('the images the model names are too big to preview')
+    files[uri] = image.slice().buffer
   }
   return { bytes: bytes.slice().buffer, files, info: describe(bytes) }
 }

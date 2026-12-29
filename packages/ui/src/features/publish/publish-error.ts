@@ -42,11 +42,14 @@ const DIAGNOSTIC =
 // A census of errors, not an error. tsc prints one per file and one per run.
 const CENSUS = /^\s*(Found \d+ errors?|\d+ errors? found)/i
 
+// DIAGNOSTIC is retried from every character, and an error can quote an import of any length
+const MAX_LINE = 2000
+
 const NOISE = /^(debug:|info:|\[?\d+\/\d+\]?$|bundle saved|running type checker|build succeeded)/i
 
 export function publishFailure(headline: string, log: string[]): PublishFailure {
   const clean = log
-    .map((l) => stripAnsi(l).trim())
+    .map((l) => stripAnsi(l).trim().slice(0, MAX_LINE))
     .filter((l) => l !== '' && !NOISE.test(l) && !CENSUS.test(l))
 
   const problems = new Map<string, BuildProblem>()

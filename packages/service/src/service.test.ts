@@ -160,6 +160,7 @@ describe('who may call', () => {
   it.each<[string, SignOverrides, number, string]>([
     ['a scene signed fetch', { metadata: sceneMetadata }, 403, 'scene-signed'],
     ['editor metadata carrying a scene id', { metadata: { ...editor, sceneId: 'bafkreiscene' } }, 403, 'scene-signed'],
+    ['a scene id under another case', { metadata: { ...editor, SCENEID: 'bafkreiscene' } }, 403, 'scene-signed'],
     ['no intent', { metadata: { signer: editor.signer, origin: ORIGIN } }, 403, 'wrong-intent'],
     ['the comms intent', { metadata: { ...editor, intent: 'dcl:explorer:comms-handshake' } }, 403, 'wrong-intent'],
     ['the explorer as signer', { metadata: { ...editor, signer: 'dcl:explorer' } }, 403, 'wrong-signer'],

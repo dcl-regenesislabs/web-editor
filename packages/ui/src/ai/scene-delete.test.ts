@@ -102,6 +102,12 @@ describe('the assistant deleting an entity', () => {
     expect(deleteRecursive.mock.calls).toEqual([['515'], ['514']])
   })
 
+  it('answers for an entity whose parents form a loop', async () => {
+    state.snapshot = { '512': named('A', 513), '513': named('B', 512) }
+    deleteRecursive.mockImplementation(async () => { state.snapshot = {} })
+    expect(await browserSceneRequest({ type: 'deleteEntity', entity: '512' }, signal)).toMatchObject({ deleted: [{ id: '512' }, { id: '513' }] })
+  })
+
   it('refuses a name two entities share, naming their ids', async () => {
     await expect(browserSceneRequest({ type: 'deleteEntity', entity: 'Crate' }, signal)).rejects.toThrow('ids 516, 517')
     expect(deleteRecursive).not.toHaveBeenCalled()

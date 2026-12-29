@@ -61,6 +61,8 @@ moves on its own. An explicit onLocalRespawn handler (including Health & Respawn
 takes precedence. Each player's destination overrides respawnAt;
 leaving clears it. The course owns resetting destinations at a new round or
 personal restart; Run Progress does both before requesting the move.
+A player who leaves and is back within 5 minutes in the same round keeps the hit
+points and deaths they left with.
 The owner also publishes game.state.healthLife and game.state.healthMax for HUDs.
 
 For a course, read Run Progress and Trigger Area too. Place the start and checkpoint

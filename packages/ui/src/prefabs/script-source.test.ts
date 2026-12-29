@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { paramMentions, scanScriptSource } from './script-source'
+import { paramMentions, namedImports, scanScriptSource } from './script-source'
 
 describe('scanScriptSource', () => {
   it('blanks comments without moving anything else', () => {
@@ -50,5 +50,11 @@ describe('paramMentions', () => {
   it('ignores one written in a comment or a string', () => {
     const source = scanScriptSource("// reads this.zombie\nconst tip = 'pass this.zombie'\nthis.arenas")
     expect(paramMentions(source)).toEqual(['arenas'])
+  })
+})
+
+describe('namedImports', () => {
+  it('reads only real identifiers, since callers build patterns from the names', () => {
+    expect(namedImports('{ pool as $open, type Pool, plan as (x+)+y, game }')).toEqual([['pool', '$open'], ['game', 'game']])
   })
 })

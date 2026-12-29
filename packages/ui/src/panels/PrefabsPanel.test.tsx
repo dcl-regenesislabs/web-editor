@@ -219,6 +219,7 @@ describe('fresh scene diagnostics', () => {
   it('still offers cleanup after the scene is ready and populated', () => {
     sceneState.empty = false
     prefabStore.items = [entry({ origin: { source: 'builtin' } })]
+    prefabStore.library = [{ ref: 'builtin:zombie', scope: 'builtin', data: entry().data }]
     const view = panel()
     expect(view.text()).toContain('built-in copy isn’t used')
     view.unmount()

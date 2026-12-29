@@ -176,4 +176,23 @@ describe('package.json entry rules', () => {
     expect(resolver.resolve('dual', '/app/src', 'import')).toMatchObject({ sideEffects: false })
     expect(resolver.resolve('plain', '/app/src', 'import')).toMatchObject({ sideEffects: true })
   })
+
+  it('matches the files a package says have side effects, however many wildcards name them', () => {
+    const sideEffects = (glob: string, file: string): boolean => {
+      const files = new Vfs()
+      files.set('/app/node_modules/pkg/package.json', JSON.stringify({ sideEffects: [glob] }))
+      files.set(`/app/node_modules/pkg/${file}`, '')
+      const found = new Resolver({ vfs: files }).resolve(`pkg/${file}`, '/app', 'import')
+      return found.kind === 'file' && found.sideEffects
+    }
+    expect(sideEffects('*.css', 'a/b/x.css')).toBe(true)
+    expect(sideEffects('./src/*.js', 'src/x.js')).toBe(true)
+    expect(sideEffects('./src/*.js', 'src/a/x.js')).toBe(false)
+    expect(sideEffects('src/**/x.js', 'src/x.js')).toBe(true)
+    expect(sideEffects('src/**/x.js', 'src/a/b/x.js')).toBe(true)
+    expect(sideEffects('src/**/x.js', 'src/a/yx.js')).toBe(false)
+    expect(sideEffects('src/**', 'src/a/b.js')).toBe(true)
+    expect(sideEffects('src/?.js', 'src/ab.js')).toBe(false)
+    expect(sideEffects('**/'.repeat(30) + 'x', 'a/'.repeat(60) + 'y.js')).toBe(false)
+  })
 })

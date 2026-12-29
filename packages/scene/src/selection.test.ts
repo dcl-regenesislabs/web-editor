@@ -6,6 +6,8 @@ import {
   setSelectionAndActive,
   selectionClick,
   applyBoxSelection,
+  selectEntityInTree,
+  topLevelSelected,
   type Snapshot
 } from './state'
 
@@ -71,4 +73,12 @@ describe('UI entities are tree-selectable but never viewport-pickable', () => {
     expect(state.selected.size).toBe(0)
     expect(state.activeEntity).toBeNull()
   })
+})
+
+it('an entity under a parent cycle can be selected and stays top level', () => {
+  state.snapshot = { '512': { Transform: { parent: 513 } }, '513': { Transform: { parent: 514 } }, '514': { Transform: { parent: 513 } } }
+  setSelected(['512'])
+  expect(topLevelSelected(state.snapshot)).toEqual(['512'])
+  selectEntityInTree(state.snapshot, '512')
+  expect([...state.expandedEntities].sort()).toEqual(['512', '513', '514'])
 })

@@ -12,7 +12,7 @@
 // before matching (script-source.ts), so a call written inside a doc block never
 // counts, and the game verbs are only read on a script that really imports the
 // module.
-import { scanScriptSource, type ScriptSource } from '../prefabs/script-source'
+import { escapeName, importsOf, namedImports, scanScriptSource, type ScriptSource } from '../prefabs/script-source'
 
 const GAME_MODULE = /(^|\/)game$/
 const SDK_NETWORK = '@dcl/sdk/network'
@@ -25,35 +25,15 @@ interface Bindings {
   server: string[]
 }
 
-const IMPORT_RE = /import\s+([\s\S]*?)\s+from\s*['"]([^'"]+)['"]/g
-
-/** `{ a, b as c }` → the imported/local pairs, type-only entries dropped. */
-function namedImports(clause: string): Array<[string, string]> {
-  const braces = /\{([\s\S]*)\}/.exec(clause)
-  if (braces === null) return []
-  const out: Array<[string, string]> = []
-  for (const part of braces[1].split(',')) {
-    const entry = part.trim()
-    if (entry === '' || entry.startsWith('type ')) continue
-    const [imported, alias] = entry.split(/\s+as\s+/).map((s) => s.trim())
-    out.push([imported, alias === undefined || alias === '' ? imported : alias])
-  }
-  return out
-}
-
-function escapeName(name: string): string {
-  return name.replace(/\$/g, '\\$')
-}
-
 // `isServer` is answered even when the file never imported it: the name has one
 // meaning in a scene, and a file that calls it without the import does not build
 // anyway. The import only widens the set, for the alias spelling.
 function bindings(code: string): Bindings {
   const found: Bindings = { game: null, server: [IS_SERVER] }
-  for (const m of code.matchAll(IMPORT_RE)) {
-    for (const [imported, local] of namedImports(m[1])) {
-      if (GAME_MODULE.test(m[2]) && imported === 'game') found.game = local
-      if (m[2] === SDK_NETWORK && imported === IS_SERVER && !found.server.includes(local)) found.server.push(local)
+  for (const { clause, path } of importsOf(code)) {
+    for (const [imported, local] of namedImports(clause)) {
+      if (GAME_MODULE.test(path) && imported === 'game') found.game = local
+      if (path === SDK_NETWORK && imported === IS_SERVER && !found.server.includes(local)) found.server.push(local)
     }
   }
   return found
@@ -88,6 +68,21 @@ function firstLiteral(source: ScriptSource, open: number, consts: Record<string,
 interface Region {
   start: number
   end: number
+}
+
+/** Where every `open` bracket closes, read in one pass. */
+export function bracketPairs(source: ScriptSource, open: string, close: string): Map<number, number> {
+  const pairs = new Map<number, number>()
+  const waiting: number[] = []
+  for (let i = 0; i < source.code.length; i++) {
+    if (source.inString[i] === 1) continue
+    if (source.code[i] === open) waiting.push(i)
+    else if (source.code[i] === close) {
+      const from = waiting.pop()
+      if (from !== undefined) pairs.set(from, i)
+    }
+  }
+  return pairs
 }
 
 export function matchingBracket(source: ScriptSource, open: number, close: string): number {
@@ -284,7 +279,7 @@ function scanGame(text: string): Scan {
 function callSites(scan: Scan, verbs: string[]): Array<{ verb: string; open: number }> {
   if (scan.bindings.game === null) return []
   const pattern = new RegExp(
-    `(?:^|[^\\w$.])${scan.bindings.game}\\s*\\.\\s*(${verbs.join('|')})\\s*(?:<[^<>()]*>)?\\s*\\(`,
+    `(?:^|[^\\w$.])${escapeName(scan.bindings.game)}\\s*\\.\\s*(${verbs.join('|')})\\s*(?:<[^<>()]*>)?\\s*\\(`,
     'g'
   )
   const out: Array<{ verb: string; open: number }> = []
@@ -334,9 +329,9 @@ const MESSAGE_BUS = 'MessageBus'
 /** The canonical names plus whatever this file imported them as. */
 function localNames(code: string, module: string, imported: string[]): string[] {
   const names = [...imported]
-  for (const m of code.matchAll(IMPORT_RE)) {
-    if (m[2] !== module) continue
-    for (const [name, local] of namedImports(m[1])) {
+  for (const { clause, path } of importsOf(code)) {
+    if (path !== module) continue
+    for (const [name, local] of namedImports(clause)) {
       if (imported.includes(name) && !names.includes(local)) names.push(local)
     }
   }

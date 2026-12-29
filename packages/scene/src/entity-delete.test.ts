@@ -48,6 +48,11 @@ describe('captureEntityDelete', () => {
     expect(step?.clip.components['512'].Visibility).toEqual({ visible: true })
   })
 
+  it('takes each entity of a parent cycle once', () => {
+    state.snapshot['512'] = T(515)
+    expect(captureEntityDelete('512', 'subtree')?.clip.order).toEqual(['512', '513', '514', '515'])
+  })
+
   it('is null for an entity that is not there', () => {
     expect(captureEntityDelete('999', 'subtree')).toBeNull()
   })

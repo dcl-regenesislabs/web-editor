@@ -1,7 +1,6 @@
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { VideoPlayer, type Entity } from '@dcl/sdk/ecs'
 import { copyToClipboard, openExternalUrl } from '~system/RestrictedActions'
-import { VideoControlState } from '../../components'
 import { generateStreamKey, getStreamKey, resetStreamKey } from './api'
 import { isLiveSource, LIVEKIT_STREAM_SRC, type VideoControls } from './controls'
 import type { VideoIcons } from './icons'
@@ -31,14 +30,7 @@ function formatRemaining(endsAt: number): string {
   return [hours, minutes, seconds].map((part) => part.toString().padStart(2, '0')).join(':')
 }
 
-function storeEndsAt(self: Entity, endsAt: number | undefined): void {
-  const state = VideoControlState.getMutableOrNull(self)
-  if (state === null) return
-  state.endsAt = endsAt
-}
-
 export function LiveStream(props: {
-  self: Entity
   entity: Entity
   icons: VideoIcons
   controls: VideoControls
@@ -55,7 +47,6 @@ export function LiveStream(props: {
       videoTab.streamKeyLoaded = true
       videoTab.hasStreamKey = failure === null
       videoTab.streamKeyEndsAt = failure === null ? data.endsAt : 0
-      storeEndsAt(props.self, failure === null ? data.endsAt : undefined)
       setLoading(false)
     })()
   }, [])
@@ -63,7 +54,7 @@ export function LiveStream(props: {
   const video = VideoPlayer.getOrNull(props.entity)
   const active = isLiveSource(video?.src ?? '')
   const visible = isKeyVisible()
-  const endsAt = VideoControlState.getOrNull(props.self)?.endsAt ?? videoTab.streamKeyEndsAt
+  const endsAt = videoTab.streamKeyEndsAt
 
   if (videoTab.confirmReset) {
     return (
@@ -104,7 +95,6 @@ export function LiveStream(props: {
                 hideKey()
                 videoTab.hasStreamKey = true
                 videoTab.streamKeyEndsAt = data.endsAt
-                storeEndsAt(props.self, data.endsAt)
                 videoTab.confirmReset = false
               })()
             }}
@@ -149,7 +139,6 @@ export function LiveStream(props: {
                 }
                 videoTab.hasStreamKey = true
                 videoTab.streamKeyEndsAt = data.endsAt
-                storeEndsAt(props.self, data.endsAt)
               })()
             }}
           />

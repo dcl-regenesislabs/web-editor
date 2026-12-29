@@ -30,6 +30,8 @@ export function createBrowserAssistant(options: {
   let socket: WebSocket | null = null
   let connecting: Promise<WebSocket> | null = null
   let connectionGeneration = 0
+  // whose ticket opened the connection
+  let connectedAs: string | null = null
   let active: {
     id: string; projectId: string; wallet: string; controller: AbortController; calls: Set<string>; execute: ReturnType<typeof createBrowserTools>
     ended: BrowserProject['turnEnded']
@@ -274,6 +276,8 @@ export function createBrowserAssistant(options: {
       if (active !== null) throw new Error('A turn is already running.')
       const wallet = options.wallet()
       if (wallet === null) throw new Error('Sign in to use the assistant.')
+      if (wallet !== connectedAs) void reset()
+      connectedAs = wallet
       paused = null
       const project = options.project()
       const of = `${wallet}/${project.id}`

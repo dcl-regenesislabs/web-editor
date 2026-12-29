@@ -51,7 +51,7 @@ health, disguise, winner }`, `hideUntil`/`huntUntil` as `game.now()` instants,
 never write it.
 
 Teams split at every round: half hunt (rounded down), the rest hide. A player
-alone is a hider, so a one-player playtest can try every disguise and the
+alone is a hider (their win is not saved), so a one-player playtest can try every disguise and the
 round runs to its time. While a match runs every avatar but the hunters' is
 hidden; a hider is only their prop.
 

@@ -347,18 +347,20 @@ function ComponentCard(props: {
 // Creator-facing names for components whose wire name is an implementation
 // detail (the Script component is "asset-packs::Script" only for Creator Hub
 // compatibility — to a creator it's just Script).
-const DISPLAY_NAMES: Record<string, string> = {
-  [SCRIPT_COMPONENT]: 'Script',
-  [ADMIN_TOOLS_COMPONENT]: 'Admin Tools',
-  [GAME_CONFIG_COMPONENT]: 'Game Config'
-}
+// Maps, here and in the registry: a scene can name a component `constructor`.
+const DISPLAY_NAMES = new Map([
+  [SCRIPT_COMPONENT, 'Script'],
+  [ADMIN_TOOLS_COMPONENT, 'Admin Tools'],
+  [GAME_CONFIG_COMPONENT, 'Game Config']
+])
 
 export function componentDisplayName(name: string): string {
-  return DISPLAY_NAMES[name] ?? name
+  return DISPLAY_NAMES.get(name) ?? name
 }
 
 function splitName(name: string): [string | null, string] {
-  if (DISPLAY_NAMES[name] !== undefined) return [null, DISPLAY_NAMES[name]]
+  const known = DISPLAY_NAMES.get(name)
+  if (known !== undefined) return [null, known]
   const i = name.indexOf('::')
   return i === -1 ? [null, name] : [name.slice(0, i), name.slice(i + 2)]
 }

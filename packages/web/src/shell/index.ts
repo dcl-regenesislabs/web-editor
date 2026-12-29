@@ -362,6 +362,7 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
     const now = wallet()
     if (now === signedInAs) return
     signedInAs = now
+    tunnel.close()
     assistant.reset()
     notify()
     void assistantOffer.probe()
@@ -579,8 +580,9 @@ export const createWebShell: CreateWebShell = ({ host, sceneCompiler }) => {
         const id = current.id
         return {
           owner: `${id}@${signedIn.toLowerCase()}`,
-          load: () => store.transcript(id, signedIn),
-          save: (messages) => store.setTranscript(id, signedIn, messages)
+          // the account may have changed since the last poll
+          load: async () => (wallet() === signedIn ? store.transcript(id, signedIn) : null),
+          save: async (messages) => (wallet() === signedIn ? store.setTranscript(id, signedIn, messages) : undefined)
         }
       }
     }),

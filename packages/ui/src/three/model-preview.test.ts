@@ -133,3 +133,21 @@ it('frames a subtle resting motion and the full transformation together without 
   expect(poses.every(f => f.camera.equals(poses[0].camera))).toBe(true)
   expect(child.scale.x).toBe(1)
 })
+
+it('fetches nothing a model names, even in a second JSON chunk the size check never read', async () => {
+  const chunk = (json: string): number[] => {
+    const text = new TextEncoder().encode(json.padEnd(Math.ceil(json.length / 4) * 4))
+    return [...new Uint8Array(new Uint32Array([text.length, 0x4e4f534a]).buffer), ...text]
+  }
+  const asset = { asset: { version: '2.0' } }
+  const chunks = [
+    ...chunk(JSON.stringify(asset)),
+    ...chunk(JSON.stringify({ ...asset, buffers: [{ uri: 'https://example.invalid/beacon.bin', byteLength: 4 }], bufferViews: [{ buffer: 0, byteLength: 4 }],
+      accessors: [{ bufferView: 0, componentType: 5126, count: 1, type: 'SCALAR' }], meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], nodes: [{ mesh: 0 }], scenes: [{ nodes: [0] }], scene: 0 }))
+  ]
+  const glb = new Uint8Array([...new Uint8Array(new Uint32Array([0x46546c67, 2, 12 + chunks.length]).buffer), ...chunks])
+  const fetched = vi.fn(async () => { throw new Error('went out') })
+  vi.stubGlobal('fetch', fetched)
+  await expect(renderModelPreview(glb.buffer, {})).rejects.toThrow()
+  expect(fetched).not.toHaveBeenCalled()
+})

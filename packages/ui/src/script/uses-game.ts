@@ -11,18 +11,17 @@
 // inside a string is skipped (script-source.ts), so prose never mints a game
 // scene. A type-only import is skipped too — it vanishes at build time and no
 // game runs because of it.
-import { scanScriptSource } from '../prefabs/script-source'
+import { importsOf, scanScriptSource } from '../prefabs/script-source'
 
 const GAME_MODULE = /(^|\/)game$/
-const IMPORT = /import\s+([\s\S]*?)\s+from\s*['"]([^'"]+)['"]/g
 
 /** True when this one script imports the game module for real. */
 export function scriptUsesGame(text: string): boolean {
   const source = scanScriptSource(text)
-  for (const m of source.code.matchAll(IMPORT)) {
-    if (source.inString[m.index ?? 0] === 1) continue
-    if (m[1].trim().startsWith('type ')) continue
-    if (GAME_MODULE.test(m[2])) return true
+  for (const { clause, path, at } of importsOf(source.code)) {
+    if (source.inString[at] === 1) continue
+    if (clause.startsWith('type ')) continue
+    if (GAME_MODULE.test(path)) return true
   }
   return false
 }

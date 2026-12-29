@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button, Modal, Spinner } from '../../ds'
 import { dataLayerReadFileBytes } from '../../engine/datalayer'
-import { baseName, fileKind, mimeFor, looksBinary, MAX_PREVIEW_BYTES } from '../../script/project-files'
+import { baseName, fileKind, looksBinary, previewUrl, MAX_PREVIEW_BYTES } from '../../script/project-files'
 import { threeAvailable } from '../../three/client'
 import { ModelView } from './ModelPreview'
 
@@ -19,12 +19,12 @@ function formatSize(bytes: number): string {
 function show(path: string, bytes: Uint8Array): { shown: Shown; url: string | null } {
   const kind = fileKind(path)
   if (kind === 'audio' || kind === 'video') {
-    const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mimeFor(path) }))
+    const url = previewUrl(path, bytes)
     return { shown: { kind, url }, url }
   }
   if (bytes.length > MAX_PREVIEW_BYTES) return { shown: { kind: 'none', why: `Too big to preview (${formatSize(bytes.length)}).` }, url: null }
   if (kind === 'image') {
-    const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mimeFor(path) }))
+    const url = previewUrl(path, bytes)
     return { shown: { kind, url }, url }
   }
   if (looksBinary(bytes)) return { shown: { kind: 'none', why: `Binary file (${formatSize(bytes.length)}) — nothing readable to show.` }, url: null }

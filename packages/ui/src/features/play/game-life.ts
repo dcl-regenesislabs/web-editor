@@ -20,13 +20,13 @@ export type GameLife = 'running' | 'waking' | 'asleep' | 'unreachable'
 // reads as running on purpose: a hitch names no gesture a creator could take, so
 // the lagging state was cut rather than shown as anxiety with no next step. It
 // resolves to running or asleep on its own within seconds.
-const LADDER: Record<string, GameLife> = {
-  running: 'running',
-  degraded: 'running',
-  waking: 'waking',
-  asleep: 'asleep',
-  unreachable: 'unreachable'
-}
+const LADDER = new Map<string, GameLife>([
+  ['running', 'running'],
+  ['degraded', 'running'],
+  ['waking', 'waking'],
+  ['asleep', 'asleep'],
+  ['unreachable', 'unreachable']
+])
 
 /** The last state the played scene reported, or null when it never has one. */
 export function parseGameLife(logs: string): GameLife | null {
@@ -35,7 +35,7 @@ export function parseGameLife(logs: string): GameLife | null {
     const at = line.indexOf(GAME_LIFE_MARKER)
     if (at === -1) continue
     const word = line.slice(at + GAME_LIFE_MARKER.length).trim().split(/\s+/)[0]
-    const life = LADDER[word]
+    const life = LADDER.get(word)
     if (life !== undefined) found = life
   }
   return found

@@ -91,12 +91,25 @@ export function canAskAssistant(): boolean {
   return shell?.aiSend !== undefined && (shell.aiOffered?.() ?? true)
 }
 
+// The panel's guard on leaving the open file: a change of the assistant's not yet accepted or discarded
+// lives only in the editor, so replacing the file would keep it with no review.
+let leaveGuard: ((then: () => void) => void) | null = null
+
+export function setLeaveGuard(guard: ((then: () => void) => void) | null): void {
+  leaveGuard = guard
+}
+
+function leaving(then: () => void, to?: string): void {
+  if (leaveGuard === null || aiStore.mode !== 'studio' || aiStore.file === to) then()
+  else leaveGuard(then)
+}
+
 // Drop a prompt into the composer and show it — deliberately WITHOUT sending.
 // The creator reads it, edits it, and decides; a chip, a drag, or a right-click
 // is not a request.
 export function prefillAssistant(text: string): void {
   aiStore.prefill = text
-  aiStore.mode = 'dock'
+  leaving(() => (aiStore.mode = 'dock'))
   surface()
 }
 
@@ -105,7 +118,7 @@ export function prefillAssistant(text: string): void {
 // composer) it lands in the composer instead, like a prefill.
 export function askAssistant(text: string): void {
   aiStore.ask = text
-  aiStore.mode = 'dock'
+  leaving(() => (aiStore.mode = 'dock'))
   surface()
 }
 
@@ -156,8 +169,10 @@ export function leaveStudio(): void {
 // hook is registered separately by the currently shown Script inspector
 // (setOnSaved), so it tracks the selected entity, not the one the Studio opened from.
 export function openStudio(file: string, also: string[] = []): void {
-  openDoc(file, also)
-  showStudio()
+  leaving(() => {
+    openDoc(file, also)
+    showStudio()
+  }, file)
 }
 
 // Open the code workspace straight from the topbar — no entity selected, no tab
@@ -171,9 +186,11 @@ export function openCodeEditor(): void {
 // jump from a build/runtime error banner. The target is set BEFORE the panel is
 // shown, so the editor mounts already knowing where to go.
 export function openCodeAt(file: string, line: number): void {
-  openDoc(file)
-  aiStore.revealLine = { file, line, nonce: aiStore.revealLine === null ? 1 : aiStore.revealLine.nonce + 1 }
-  showStudio()
+  leaving(() => {
+    openDoc(file)
+    aiStore.revealLine = { file, line, nonce: aiStore.revealLine === null ? 1 : aiStore.revealLine.nonce + 1 }
+    showStudio()
+  }, file)
 }
 
 function showStudio(): void {

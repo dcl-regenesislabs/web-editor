@@ -13,8 +13,12 @@
     "board"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.11.0",
+  "version": "1.11.1",
   "changelog": [
+    {
+      "version": "1.11.1",
+      "notes": "Player names show as one short line, without text tags or line breaks."
+    },
     {
       "version": "1.11.0",
       "notes": "The on-screen board is the UI kit's compact board (HudBoard): the same panel and sizes as the game's other HUD pieces, and a score that kicks when it changes."

@@ -24,6 +24,8 @@ export interface SyncRecord {
   remoteDeleted: boolean
   // `wallet` was a guest's: the next account on this browser takes the scene over
   guest?: boolean
+  // a file waiting to be sent was changed here by someone else: the creator chooses before anything is sent
+  changedOutside?: boolean
 }
 
 export interface SyncSession {

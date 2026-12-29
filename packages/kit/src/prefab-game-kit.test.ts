@@ -342,6 +342,11 @@ interface GameHandle {
   now(): number
 }
 
+interface HuntModule {
+  newMatch(round: string, players: string[], disguises: string[], config: { hideMs: number; huntMs: number; hits: number }, nowMs: number, random: () => number): object
+  refuseHit(check: object): string | null
+}
+
 const GLOBAL_KEYS = [
   '__dclGame_v1',
   '__dclServerLife_v1',
@@ -694,6 +699,30 @@ describe('Health & Respawn', () => {
     host.identity.values.delete(700)
     await pump(3)
     expect(game.state.health).toEqual({})
+  })
+
+  it('gives a player back in the same round the hit points they left with', async () => {
+    host.setServer(true)
+    const game = await sharedGame()
+    const { rig, damage } = await place(0, 80)
+    rig.start()
+    game.onRequest('hurt', (_data, player) => damage(player, 50))
+    await boot()
+    join(700, '0xAda')
+    await pump(3)
+    host.deliver('game.rpc.req', { id: 'hurt-1', method: 'hurt', body: '' }, { from: '0xAda' })
+    await pump(1)
+    host.identity.values.delete(700)
+    await pump(3)
+    join(700, '0xAda')
+    await pump(3)
+    expect(game.state.health).toEqual({ '0xada': 30 })
+    host.identity.values.delete(700)
+    await pump(3)
+    game.newRound()
+    join(700, '0xAda')
+    await pump(3)
+    expect(game.state.health).toEqual({ '0xada': 80 })
   })
 
   it('respawns a player at zero health: whispered home, refilled', async () => {
@@ -1057,6 +1086,28 @@ describe('Pickup Item and Work Station', () => {
     expect(carry.stationItem('Chopping Board')).toBeNull()
   })
 
+  it('throws from the player and leaves the item within their reach, whatever the client sends', async () => {
+    const { game } = await kitchen()
+    await act('0xBob', { type: 'pick', item: 'ball' })
+    expect(await act('0xBob', { type: 'throw', from: { x: 500, y: 0, z: 0 }, to: { x: 500, y: -900, z: 0 } })).toEqual({ ok: true })
+    expect((game.state.carry as { items: Record<string, unknown> }).items.ball).toMatchObject({ from: { x: 0, y: 1.2, z: 0 }, pos: { x: 8, y: -3, z: 0 } })
+  })
+
+  it('still answers a player whose position never reaches the server', async () => {
+    await kitchen()
+    host.transform.values.delete(700)
+    expect(await act('0xAda', { type: 'pick', item: 'tomato crate' })).toEqual({ ok: true })
+    expect(await act('0xAda', { type: 'drop', pos: { x: 1, y: 0, z: 1 } })).toEqual({ ok: true })
+  })
+
+  it('gives nothing to a player who left', async () => {
+    const { carry } = await kitchen()
+    host.identity.values.delete(700)
+    await pump(3)
+    expect((await act('0xAda', { type: 'pick', item: 'tomato crate' })).ok).toBe(false)
+    expect(carry.heldBy('0xada')).toBeNull()
+  })
+
   it('empties every hand when a round starts', async () => {
     const { game, carry } = await kitchen()
     await act('0xBob', { type: 'pick', item: 'ball' })
@@ -1064,6 +1115,47 @@ describe('Pickup Item and Work Station', () => {
     game.newRound()
     await pump(2)
     expect(carry.heldBy('0xbob')).toBeNull()
+  })
+})
+
+describe('Prop Hunt', () => {
+  it('pays and ends a match once when a team leaves, and pays nobody for hiding alone', async () => {
+    host.setServer(true)
+    const game = await sharedGame()
+    const { PropHunt } = await vi.importActual<{ PropHunt: new (src: string, entity: number) => Script }>('../prefabs/prop-hunt/scripts/prop-hunt')
+    const { onRoundEnd } = await vi.importActual<{ onRoundEnd(fn: (text: string) => boolean): void }>('../runtime-modules/roundEnd')
+    const ended: string[] = []
+    onRoundEnd((text) => ended.push(text) > 0)
+    armSeed(game)
+    new PropHunt('custom/prop_hunt/scripts/prop-hunt.ts', 4).start()
+    await boot()
+    join(700, '0xAda')
+    join(701, '0xBob')
+    await pump(2)
+    await seed({ flow: { phase: 'round' } })
+    game.newRound()
+    await pump(1)
+    const { hunters } = game.state.propHunt as { hunters: string[] }
+    const [quitter, stays] = hunters[0] === '0xada' ? [700, '0xbob'] : [701, '0xada']
+    host.identity.values.delete(quitter)
+    await pump(4)
+    expect(game.saved.get('propHunt.wins')).toEqual({ [stays]: 1 })
+    expect(ended).toHaveLength(1)
+
+    game.newRound()
+    await pump(300, 1)
+    expect((game.state.propHunt as { winner: string }).winner).toBe('hiders')
+    expect(game.saved.get('propHunt.wins')).toEqual({ [stays]: 1 })
+  })
+
+  it('refuses a hit after the hunt ran out or from out of range', async () => {
+    const { newMatch, refuseHit } = await vi.importActual<HuntModule>('../prefabs/prop-hunt/scripts/pure/hunt')
+    const fact = { ...newMatch('r', ['a', 'b'], ['Chair'], { hideMs: 0, huntMs: 1000, hits: 3 }, 0, () => 0), hunters: ['a'], hiders: ['b'], health: { b: 3 } }
+    const at = { x: 0, y: 0, z: 0 }
+    const hit = { fact, shooter: 'a', target: 'b', nowMs: 999, shooterAt: at, targetAt: at, lastHitMs: 0 }
+    expect(refuseHit(hit)).toBeNull()
+    expect(refuseHit({ ...hit, nowMs: 1000 })).toBe('not hunting')
+    expect(refuseHit({ ...hit, shooterAt: { x: 71, y: 0, z: 0 } })).toBe('out of range')
   })
 })
 

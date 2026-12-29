@@ -10,6 +10,7 @@ import { SearchEmpty } from './SearchEmpty'
 import { countCatalogMatches, matchHint, prefabMatches } from './search-hints'
 import { originDetail, originLabel, originTip, scopeOrigin } from '../prefabs/provenance'
 import { libraryAvailable, userLibraryState } from '../prefabs/library'
+import { useAuth } from '../features/account/auth'
 import { unusedBuiltinCopies } from '../prefabs/unused'
 import { consumerStore, ensureConsumersLoaded, refreshConsumers } from '../prefabs/consumers'
 import { sceneInstances, type PlacementInstance } from '../prefabs/placement'
@@ -108,12 +109,13 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
     setOpenBySection((prev) => ({ ...prev, [section]: name }))
   }
 
+  const { wallet } = useAuth()
   const hasLibrary = libraryAvailable()
   const userLibrary = userLibraryState()
 
   useEffect(() => {
     if (status === 'ready') ensurePrefabsLoaded()
-  }, [loaded, libraryLoaded, status])
+  }, [loaded, libraryLoaded, status, wallet])
   useEffect(() => {
     if (reveal === null) return
     const t = setTimeout(clearPrefabReveal, REVEAL_MS)
@@ -144,7 +146,7 @@ function PrefabsTab(props: { onCreatePrefab: () => void; onView: (v: LeftView) =
     if (consumerStore.loaded) void refreshConsumers()
   }, [items])
   const instances = useMemo(() => sceneInstances(snapshot), [snapshot])
-  const unused = emptiness === false ? unusedBuiltinCopies(items, snapshot) : []
+  const unused = emptiness === false ? unusedBuiltinCopies(items, snapshot, library) : []
   const [doomed, setDoomed] = useState<Set<string> | null>(null)
   const [dismissed, setDismissed] = useState(false)
   useEffect(() => {

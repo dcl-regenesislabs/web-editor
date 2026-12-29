@@ -6,6 +6,7 @@ import { usedPrefabIds } from '../panels/root-split'
 import { CUSTOM_ASSET_COMPONENT, SCRIPT_COMPONENT } from './format'
 import type { PrefabData, PrefabOriginSource } from './format'
 import type { PrefabEntry } from '../panels/prefab-store'
+import type { LibraryEntry } from './library'
 
 function entry(folder: string, id: string, source: PrefabOriginSource): PrefabEntry {
   const data: PrefabData = {
@@ -27,17 +28,20 @@ function scene(assetId: string, count: number): Record<string, Record<string, un
   return snapshot
 }
 
+const shipping = (...ids: string[]): LibraryEntry[] =>
+  ids.map((id) => ({ ref: `builtin:${id}`, scope: 'builtin', data: entry(id, id, 'builtin').data }))
+
 describe('unusedBuiltinCopies', () => {
   it('offers a built-in copy whose last instance is gone', () => {
     const items = [entry('custom/server_clock', 'clock', 'builtin')]
-    expect(unusedBuiltinCopies(items, scene('clock', 0)).map((i) => i.folder)).toEqual([
+    expect(unusedBuiltinCopies(items, scene('clock', 0), shipping('clock')).map((i) => i.folder)).toEqual([
       'custom/server_clock'
     ])
   })
 
   it('keeps a built-in copy while the scene still instances it', () => {
     const items = [entry('custom/trigger_zone', 'zone', 'builtin')]
-    expect(unusedBuiltinCopies(items, scene('zone', 2))).toEqual([])
+    expect(unusedBuiltinCopies(items, scene('zone', 2), shipping('zone'))).toEqual([])
   })
 
   it('never offers a prefab the editor cannot ship back', () => {
@@ -46,13 +50,14 @@ describe('unusedBuiltinCopies', () => {
       entry('custom/imported', 'imported', 'import'),
       entry('custom/from_gh', 'gh', 'github')
     ]
-    expect(unusedBuiltinCopies(items, scene('nothing', 0))).toEqual([])
+    expect(unusedBuiltinCopies(items, scene('nothing', 0), shipping('mine', 'imported', 'gh'))).toEqual([])
+    expect(unusedBuiltinCopies([entry('custom/claims', 'claims', 'builtin')], scene('nothing', 0), shipping('clock'))).toEqual([])
   })
 
   it('counts instances per prefab, not in total', () => {
     const items = [entry('custom/a', 'a', 'builtin'), entry('custom/b', 'b', 'builtin')]
     const snapshot = { ...scene('a', 1) }
-    expect(unusedBuiltinCopies(items, snapshot).map((i) => i.folder)).toEqual(['custom/b'])
+    expect(unusedBuiltinCopies(items, snapshot, shipping('a', 'b')).map((i) => i.folder)).toEqual(['custom/b'])
   })
 })
 
@@ -63,6 +68,11 @@ describe('unusedBuiltinCopies', () => {
 // They only agree about the Spawner because the SPAWNER'S OWN script opens the
 // pool — a pool opened inside a carried runtime module is excluded from the scan
 // and no Script row would run it, so there would be no params to resolve against.
+it('skips a Script row whose layout holds no params', () => {
+  const rows = ['null', '{"params":{"a":null}}'].map((layout) => ({ path: 'src/a.ts', priority: 0, layout }))
+  expect(usedPrefabIds({ '512': { [SCRIPT_COMPONENT]: { value: rows } } }, [])).toEqual(new Set())
+})
+
 describe('“Not used yet” across the two surfaces', () => {
   const ZOMBIE = '9f1c3a5e-0000-4000-8000-0000000000aa'
   const SPAWNER_SCRIPT = 'custom/spawner/scripts/spawner.ts'

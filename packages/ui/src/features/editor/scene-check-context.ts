@@ -38,6 +38,9 @@ const DEBOUNCE_MS = 1_200
 // carried copies of the runtime modules are vendored masters, not consumer code
 const RUNTIME_DIR = '/runtime/'
 const MAX_SCRIPTS = 400
+// the rules read every script on the main thread
+const MAX_SCRIPT_CHARS = 512 * 1024
+const MAX_SCRIPTS_CHARS = 4 * 1024 * 1024
 
 // A script is a script whichever extension it carries: the Announcer ships as
 // `.tsx`, and a `.ts`-only listing made every rule blind to it — including the
@@ -106,9 +109,19 @@ async function readProject(): Promise<ProjectRead> {
     }
   }
   const scripts: Record<string, string> = {}
+  let read = 0
   for (const path of scriptPaths) {
     try {
-      scripts[path] = await dataLayerReadFile(path)
+      const text = await dataLayerReadFile(path)
+      // generated from the prefabs, and what says which of them are registered
+      if (path !== SPAWNABLES_PATH) {
+        if (text.length > MAX_SCRIPT_CHARS || read + text.length > MAX_SCRIPTS_CHARS) {
+          log.debug('scene checks: script too big to check', path)
+          continue
+        }
+        read += text.length
+      }
+      scripts[path] = text
     } catch (e) {
       log.debug('scene checks: script unreadable', path, e)
     }

@@ -4,12 +4,12 @@ import { INERT_BACKUP_COMPONENT } from '../inert'
 import { NAME_COMPONENT, bumpCustomTimestamp, createCustomDefault, customComponentId, customTimestamp, encodeCustomComponent, isCustomComponent } from '../custom-components'
 import { buildEditedJson, isRecord } from '../fields'
 import { captureTransformDefaults, getSchema } from '../schema'
-import { type ComponentKey, type Snapshot, clearComponentEdits, componentKey, deleteSnapshotComponent, markComponentDeleted, markEdited, parentOf, selectEntityInTree, setComponentExpanded, setEditStatus, setSchema, setSelected, state, topLevelSelected } from '../state'
+import { type ComponentKey, type Snapshot, clearComponentEdits, componentKey, deleteSnapshotComponent, markComponentDeleted, markEdited, ancestorsOf, selectEntityInTree, setComponentExpanded, setEditStatus, setSchema, setSelected, state, topLevelSelected } from '../state'
 import { sleep } from '../utils'
 import { invalidatePickLayer } from '../viewport/pick-layer'
 import { localRelativeTo } from '../world-pos'
 import { refresh } from './boot'
-import { composeIntoGrandparent, directChildren, readTransform, type TransformValue } from './transform'
+import { composeIntoGrandparent, descendants, directChildren, readTransform, type TransformValue } from './transform'
 import { SETTLE_MS, applyLocalComponent, onComponentDeleted, reloadAfter, reloadSnapshot, writeComponent, writeDelete } from './writes'
 
 // Add a component, seeded with its full default shape. /component_default returns
@@ -211,15 +211,7 @@ export function captureEntityTree(rootId: string, opts?: { deep?: boolean }): En
   const snap = state.snapshot
   if (snap[rootId] === undefined) return null
 
-  const order: string[] = [rootId]
-  if (opts?.deep !== false) {
-    const queue = directChildren(rootId)
-    while (queue.length > 0) {
-      const id = queue.shift() as string
-      order.push(id)
-      for (const c of directChildren(id)) queue.push(c)
-    }
-  }
+  const order: string[] = opts?.deep === false ? [rootId] : [rootId, ...descendants(rootId)]
 
   const components: Record<string, Record<string, unknown>> = {}
   for (const id of order) {
@@ -509,11 +501,7 @@ export async function deleteEntityReparent(id: string): Promise<void> {
 
 // Whether `ancestor` is an ancestor of `node` in the snapshot hierarchy.
 function isAncestorOf(snapshot: Snapshot, ancestor: string, node: string): boolean {
-  let cur = parentOf(snapshot, node)
-  while (cur !== null) {
-    if (cur === ancestor) return true
-    cur = parentOf(snapshot, cur)
-  }
+  for (const cur of ancestorsOf(snapshot, node)) if (cur === ancestor) return true
   return false
 }
 

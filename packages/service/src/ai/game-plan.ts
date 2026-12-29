@@ -396,7 +396,7 @@ const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu,
 export function scopeQuote(plan: unknown, request: string): 'found' | 'missing' | 'none' | undefined {
   if (!object(plan) || typeof plan.creatorScope !== 'string' || plan.creatorScope.trim() === '') return undefined
   // a single quote counts only outside a word, so the apostrophes of "creator's" and "don't" quote nothing
-  const quotes = [...plan.creatorScope.matchAll(/"([^"]{3,})"|“([^”]{3,})”|«([^»]{3,})»|‘([^’]{3,})’|(?<![\p{L}\p{N}])'([^']{3,})'(?![\p{L}\p{N}])/gu)]
+  const quotes = [...plan.creatorScope.slice(0, 2000).matchAll(/"([^"]{3,})"|“([^”]{3,})”|«([^»]{3,})»|‘([^’]{3,})’|(?<![\p{L}\p{N}])'([^']{3,})'(?![\p{L}\p{N}])/gu)]
     .map((match) => plain(match.slice(1).find((part) => part !== undefined) ?? '')).filter((quote) => quote !== '')
   if (quotes.length === 0) return 'none'
   const said = plain(request)

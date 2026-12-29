@@ -177,17 +177,15 @@ export const MAX_RANGE_M = 70
  */
 export function refuseHit(check: ShotCheck): string | null {
   const { fact, shooter, target, nowMs } = check
-  if (huntPhase(fact, true, nowMs) !== 'hunting') return 'not hunting'
+  if (huntPhase(fact, true, nowMs) !== 'hunting' || nowMs >= fact.huntUntil) return 'not hunting'
   if (!fact.hunters.includes(shooter)) return 'not a hunter'
   if (!fact.hiders.includes(target) || isFound(fact, target)) return 'not a hider in play'
   if (nowMs - check.lastHitMs < MIN_HIT_GAP_MS) return 'too fast'
-  if (check.shooterAt !== null && check.targetAt !== null) {
-    const dx = check.shooterAt.x - check.targetAt.x
-    const dy = check.shooterAt.y - check.targetAt.y
-    const dz = check.shooterAt.z - check.targetAt.z
-    if (dx * dx + dy * dy + dz * dz > MAX_RANGE_M * MAX_RANGE_M) return 'out of range'
-  }
-  return null
+  if (check.shooterAt === null || check.targetAt === null) return null
+  const dx = check.shooterAt.x - check.targetAt.x
+  const dy = check.shooterAt.y - check.targetAt.y
+  const dz = check.shooterAt.z - check.targetAt.z
+  return dx * dx + dy * dy + dz * dz > MAX_RANGE_M * MAX_RANGE_M ? 'out of range' : null
 }
 
 export function afterHit(fact: HuntFact, target: string): HuntFact {

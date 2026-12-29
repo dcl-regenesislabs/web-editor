@@ -12,7 +12,9 @@ export function parseCoords(s: string | null): { x: number; y: number } | null {
   if (s === null) return null
   const m = COORDS.exec(s)
   if (m === null) return null
-  return { x: Number(m[1]), y: Number(m[2]) }
+  const [x, y] = [Number(m[1]), Number(m[2])]
+  // past this a number no longer names the parcel that was written
+  return Number.isSafeInteger(x) && Number.isSafeInteger(y) ? { x, y } : null
 }
 
 // One spelling per parcel. "9, 9" and "9,9" are the same parcel to the worlds

@@ -80,3 +80,7 @@ describe('fitting a big footprint', () => {
     expect(cols.length * 13).toBeGreaterThan(460)
   })
 })
+
+it('measures a gap of any size without walking it, and ignores a coordinate no number can hold', () => {
+  expect(axesFor(['0,0', '9000000000000,0', '9007199254740993,0']).cols).toContainEqual({ kind: 'gap', span: 8999999999999 })
+})

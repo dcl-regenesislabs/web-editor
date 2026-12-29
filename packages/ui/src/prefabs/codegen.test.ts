@@ -432,3 +432,9 @@ describe('the Game Config side-effect import', () => {
     expect(render([zombie()]).text).not.toContain("import './game-config'")
   })
 })
+
+it('reads the PrefabRef params of a script with a long run of spaces at once', () => {
+  const start = performance.now()
+  expect(prefabRefParams(`zombie${' '.repeat(100_000)}; horde ? : PrefabRef`)).toEqual(['horde'])
+  expect(performance.now() - start).toBeLessThan(500)
+})

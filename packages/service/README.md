@@ -224,7 +224,8 @@ differs is refused before reading), hashes it and stores it only when it matches
 `UPLOADS_PER_WALLET` uploads per wallet (`429 too-many-uploads`) and `UPLOAD_BYTES_IN_FLIGHT`
 bytes in all (`503 busy`; one upload always gets through) are buffered at once. A body that
 takes longer than `UPLOAD_TIMEOUT_SECONDS` plus its size at `UPLOAD_MIN_BYTES_PER_SECOND` is
-dropped with `408 upload-timeout`, so a trickled upload cannot hold that budget.
+dropped with `408 upload-timeout`, so a trickled upload cannot hold that budget;
+the same rate is checked while the body arrives. One address holds at most half of the budget.
 
 Presigned R2 urls were not built, for three reasons:
 
@@ -279,7 +280,7 @@ removed too. A sweep holds the mutation lock while checking references and delet
 
 Node rebuilds global byte and object accounting from storage at startup. Both limits apply
 across wallets, including failed-upload ticket files and manifest history; full storage returns
-`503 storage-full`. Tickets also have a separate cap, per wallet (`429 too-many-tickets`) and global (`503 ticket-capacity`), and expired
+`503 storage-full`, and past 90% a wallet that stores nothing yet gets it too. Tickets also have a separate cap, per wallet (`429 too-many-tickets`) and global (`503 ticket-capacity`), and expired
 tickets are reclaimed when admission reaches that cap. Deletion and purge retain room to run
 at the logical quota. Filesystem writes keep a 256 MiB free-space reserve. Account for filesystem
 block and directory overhead when sizing the volume; logical byte limits are not disk quotas.
@@ -388,7 +389,7 @@ What bounds it, measured against production in issue #52:
   Confirmed against production: a whitelisted world took 100+ scenes past the owner's allowance, so
   there `leasesPerName × POOL_MAX_SCENE_BYTES` is the only total bound.
 - **One deployer**: every guest deploys as the pool wallet, and Worlds holds at most 10 pending
-  uploads per deployer, so at most `POOL_PENDING_DEPLOYS` signatures wait for their upload at once.
+  uploads per deployer, so at most `POOL_PENDING_DEPLOYS` wallets have an upload waiting at once.
 - **100 scenes per world**: bevy-explorer loads only the first page of `/scenes`. Zones go out from
   the far corner, oldest first, which is the page it reads.
 - **Bots**: wallets are free, so new leases are capped per client address and for the whole pool
@@ -396,7 +397,11 @@ What bounds it, measured against production in issue #52:
   capped per wallet a minute and a day; `POOL_WALLETS` and `POOL_BLOCKED_WALLETS` admit and refuse.
   The per-wallet and per-address counters are in memory and restart with the process.
 
-State (leases, scenes, blocked wallets) is a JSON file in `POOL_STATE_DIR`: Worlds names the pool
+A returned zone is lent again only once every signature given for it has expired, about 11 minutes
+after the last one; until then the pool keeps checking what lands there. The first start after an update
+from a version without zone sizes writes `POOL_ZONE_SIZE` onto existing leases, so don't change it then.
+
+State (leases, scenes, signatures that can still be used, blocked wallets) is a JSON file in `POOL_STATE_DIR`: Worlds names the pool
 wallet as the deployer of every guest scene, so this file is the only record of whose each one is.
 `/admin/` shows the pool: each NAME's leases and owner storage, every lease, and blocked wallets.
 
@@ -416,8 +421,9 @@ wallet as the deployer of every guest scene, so this file is the only record of 
 | `POOL_MAX_SCENE_BYTES` | 52428800 | per guest scene; keep well under ~200 MB — a single request above that is cut by Cloudflare (413) before reaching Worlds |
 | `POOL_SIGNS_PER_MINUTE`, `POOL_SIGNS_PER_DAY` | 4, 60 | per wallet |
 | `POOL_LEASES_PER_ADDRESS_PER_DAY` | 3 | new leases per client address |
+| `POOL_LEASES_PER_ADDRESS` | 10 | leases one client address may hold at a time; raise it when many creators share an address |
 | `POOL_LEASES_PER_HOUR` | 60 | new leases for the whole pool |
-| `POOL_PENDING_DEPLOYS`, `POOL_PENDING_SECONDS` | 8, 120 | signatures waiting for their upload, and how long one waits |
+| `POOL_PENDING_DEPLOYS`, `POOL_PENDING_SECONDS` | 8, 120 | wallets with an upload waiting, and how long one waits |
 | `POOL_IDLE_LEASE_HOURS` | 24 | |
 | `POOL_REQUESTS_PER_MINUTE` | 30 | all `/pool` requests per wallet |
 
@@ -471,9 +477,10 @@ a plan limit (`anthropic-ratelimit-unified-status: rejected`, or a window at 100
 until its reset time, a burst for `retry-after` or a minute. Codex sends no such headers, so a Codex 429
 parks its account for `retry-after` or a minute, and the next one takes over. pi then retries the request (3 times,
 from 2 seconds) and the retry reads the next ready account, so a running turn carries on. Each turn's
-requests run in their own async context, so a response is credited to the account that request was given
+requests, and each model writer's, run in their own async context, so a response is credited to the account that request was given
 even while other turns switch accounts. A token
-Claude refuses (401/403) is skipped until it answers again or the service restarts. When every
+Claude refuses (401) is skipped until it answers again or the service restarts; a refused request (403) rests
+the account for five minutes. When every
 account is limited the turn stops at once with "Try again after <first reset>". Limits are in memory:
 after a restart the first request to a still-limited account finds out again.
 
@@ -594,7 +601,8 @@ sessions/<wallet>/<conversation>/session.jsonl  the pi session entries after the
 ```
 
 `<conversation>` is the browser's memory id, so it matches the creator's chat; a chat without one gets a
-random id per agent. Writes stop at 4 GB in total; a transcript over 64 MB is not rewritten.
+random id per agent. Writes stop at 4 GB in total, and past a tenth of
+that a wallet's oldest conversations go first; a transcript over 64 MB is not rewritten.
 
 The dashboard lists the 200 most recent under "Recorded sessions", refreshed every 30 seconds:
 
@@ -670,7 +678,7 @@ docker compose -f packages/service/compose.yaml logs -f
 
 Compose binds to localhost and keeps data in the named `editor-data` volume.
 It runs with a read-only root filesystem, dropped capabilities, no privilege escalation,
-a 1 GiB memory limit, two CPUs, 128 processes and bounded container logs. Only `/data`
+a 2.5 GiB memory limit, two CPUs, 128 processes and bounded container logs. Only `/data`
 and a 64 MiB temporary filesystem are writable. These limits contain resource abuse;
 monitor rejected requests, free disk space and restarts.
 Stop it with `docker compose -f packages/service/compose.yaml down`; omitting

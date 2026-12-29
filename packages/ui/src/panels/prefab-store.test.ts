@@ -1,9 +1,13 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { prefabStore, refreshPrefabs, resetProjectPrefabs, groupPrefabCards } from './prefab-store'
+import type { LibraryEntry } from '../prefabs/library'
+import { prefabStore, refreshLibrary, refreshPrefabs, resetProjectPrefabs, groupPrefabCards } from './prefab-store'
 
 const host = vi.hoisted(() => ({
   list: vi.fn<() => Promise<string[]>>(),
-  thumbnail: vi.fn<() => Promise<Uint8Array>>()
+  thumbnail: vi.fn<() => Promise<Uint8Array>>(),
+  library: vi.fn<() => Promise<LibraryEntry[]>>(async () => []),
+  available: false,
+  wallet: '0xaaa'
 }))
 vi.mock('../engine/datalayer', () => ({
   dataLayerAvailable: () => true,
@@ -17,7 +21,8 @@ vi.mock('../prefabs/storage', () => ({
     data: { id: folder, name: folder, version: '1.0.0' }, composite: { components: [] }
   })
 }))
-vi.mock('../prefabs/library', () => ({ libraryAvailable: () => false, listLibrary: async () => [] }))
+vi.mock('../prefabs/library', () => ({ libraryAvailable: () => host.available, listLibrary: host.library }))
+vi.mock('../features/account/auth', () => ({ getAccount: () => host.wallet }))
 vi.mock('./views/prefab-options', () => ({ compositeCarriesSpawner: () => false }))
 
 function deferred<T>() {
@@ -53,6 +58,24 @@ it('ignores a listing from a scene that closed while it was loading', async () =
   old.resolve(['custom/old/data.json'])
   await pending
   expect(prefabStore.items.map(p => p.folder)).toEqual(['custom/new'])
+})
+
+it('never shows one wallet the prefabs of another, even when its answer comes late', async () => {
+  const mine: LibraryEntry = { ref: 'user:a', scope: 'user', data: { id: 'a', name: 'A', category: 'custom', tags: [] } }
+  const late = deferred<LibraryEntry[]>()
+  host.library.mockResolvedValueOnce([mine]).mockReturnValueOnce(late.promise).mockResolvedValueOnce([])
+  host.available = true
+  await refreshLibrary()
+  expect(prefabStore.library).toEqual([mine])
+  const pending = refreshLibrary()
+  host.wallet = '0xbbb'
+  const next = refreshLibrary()
+  expect(prefabStore.library).toEqual([])
+  await next
+  late.resolve([mine])
+  await pending
+  expect(prefabStore.library).toEqual([])
+  host.available = false
 })
 
 it('does not reuse an old scene thumbnail at the same prefab path', async () => {

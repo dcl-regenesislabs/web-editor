@@ -4,7 +4,7 @@ import { deleteSceneAdmin } from './api'
 import type { ModerationIcons } from './icons'
 import { moderationView, ModerationView, openView, showMessage } from './state'
 import { BADGE_GRAY, Button, ErrorLine, WHITE } from './ui'
-import { displayName } from './utils'
+import { displayName, shortAddress } from './utils'
 
 interface Props {
   admin: SceneAdmin
@@ -41,7 +41,7 @@ export function RemoveAdminConfirmation(props: Props): ReactEcs.JSX.Element {
       <UiEntity
         uiTransform={{ width: '100%', height: 'auto' }}
         uiText={{
-          value: `Are you sure you want to remove <b><color=#FF2D55>${label}</color></b> from the Admin list?`,
+          value: `Are you sure you want to remove <b><color=#FF2D55>${label}</color></b> (${shortAddress(props.admin.address)}) from the Admin list?`,
           fontSize: 16,
           color: WHITE,
           textAlign: 'top-left'

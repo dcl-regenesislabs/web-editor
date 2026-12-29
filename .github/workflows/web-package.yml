@@ -6,7 +6,8 @@
 # its tag. Publishing uses npm OIDC trusted publishing, no token. The first publish of the name has
 # to be done by hand (npm attaches a trusted publisher only to an existing package): `npm publish
 # --access public` in packages/web/dist while logged in, then add this repo and workflow as its
-# trusted publisher on npmjs.com.
+# trusted publisher on npmjs.com. The job runs in the `npm` environment, whose rules are set in
+# the repository's settings (docs/RELEASING.md).
 name: web-package
 
 on:
@@ -30,10 +31,17 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment: npm
     permissions:
       id-token: write
       contents: read
     steps:
+      - name: Only main and release tags
+        run: |
+          if [[ ! "$GITHUB_REF" =~ ^refs/(heads/main|tags/v.+)$ ]]; then
+            echo "::error::run this on main or on a release tag (vX.Y.Z), not $GITHUB_REF"
+            exit 1
+          fi
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:

@@ -254,10 +254,9 @@ function openEdges(scene: Scene): Edge[] {
 
 function findOpenEdges(scene: Scene): Edge[] {
   const ground = scene.rects === null ? EVERYWHERE : extent(scene.rects, PAST_PARCELS)
-  const most = scene.rects === null ? MAX_SIDE_POINTS : Infinity
   const out: Edge[] = []
   for (const surface of surfaces(scene)) {
-    const sides = edgePoints(surface.box, ground, most)
+    const sides = edgePoints(surface.box, ground, MAX_SIDE_POINTS)
     for (const side of SIDES) {
       const free = sides[side].points.filter((p) => !blocked(scene, surface, p))
       if (free.length >= 2) out.push({ surface, side, points: free, open: sides[side].step * (free.length - 1) })

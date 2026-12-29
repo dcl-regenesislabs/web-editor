@@ -30,12 +30,39 @@ export interface RawSceneJson {
   [k: string]: unknown
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function keepStrings(value: unknown, keys: string[]): void {
+  if (isObject(value)) for (const key of keys) if (typeof value[key] !== 'string') delete value[key]
+}
+
+// Drops the fields RawSceneJson types that hold another type; the callers read them as typed.
+function dropMistyped(json: Record<string, unknown>): RawSceneJson {
+  for (const key of ['display', 'contact', 'scene', 'worldConfiguration']) if (!isObject(json[key])) delete json[key]
+  keepStrings(json.display, ['title', 'description', 'navmapThumbnail'])
+  keepStrings(json.contact, ['name', 'email'])
+  keepStrings(json.worldConfiguration, ['name'])
+  keepStrings(json.scene, ['base'])
+  if (isObject(json.scene)) {
+    if (Array.isArray(json.scene.parcels)) json.scene.parcels = json.scene.parcels.filter((parcel) => typeof parcel === 'string')
+    else delete json.scene.parcels
+  }
+  if (Array.isArray(json.spawnPoints)) {
+    json.spawnPoints = json.spawnPoints.filter(isObject)
+    for (const point of json.spawnPoints as Record<string, unknown>[]) {
+      keepStrings(point, ['name'])
+      for (const key of ['position', 'cameraTarget']) if (!isObject(point[key])) delete point[key]
+    }
+  } else delete json.spawnPoints
+  return json
+}
+
 // Any JSON object file of a project; null when missing or not an object.
 export function parseSceneJson(bytes: Uint8Array | undefined): RawSceneJson | null {
   if (bytes === undefined) return null
   try {
     const json: unknown = JSON.parse(new TextDecoder().decode(bytes))
-    return typeof json === 'object' && json !== null && !Array.isArray(json) ? (json as RawSceneJson) : null
+    return isObject(json) ? dropMistyped(json) : null
   } catch {
     return null
   }

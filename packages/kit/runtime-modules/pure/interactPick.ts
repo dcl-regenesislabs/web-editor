@@ -11,7 +11,7 @@ export interface Placed { position: Vec3 | null; range?: number; inactive?: bool
 
 export const DEFAULT_RANGE = 2
 // a thing on the floor below a balcony is not "near"
-const MAX_HEIGHT_GAP = 2.5
+export const MAX_HEIGHT_GAP = 2.5
 
 export const KEY_LABEL: Record<PromptButton, string> = { primary: 'E', secondary: 'F' }
 

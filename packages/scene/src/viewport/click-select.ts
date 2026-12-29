@@ -29,7 +29,7 @@ import {
 import { cmd } from '../cmd'
 import { log } from '../log'
 import { isReservedEntity } from '../bridge-protocol'
-import { state, selectionClick, selectEntityInTree, clearSelection, setActiveAction, parentOf } from '../state'
+import { state, selectionClick, selectEntityInTree, clearSelection, setActiveAction, ancestorsOf } from '../state'
 import { hiddenInTree, syncHidden } from './hidden'
 import { NAME_COMPONENT } from '../custom-components'
 import { PICK_LAYER, DEFAULT_COLLIDER_MASK, GLTF, MESH_RENDERER, MESH_COLLIDER, TEXT_SHAPE, pickApplied, synthesized } from './pick-layer'
@@ -64,11 +64,9 @@ export function isFolder(id: string): boolean {
 
 // Locked applies down the tree: locking a group locks what's inside it.
 export function lockedInTree(id: string): boolean {
-  let cur: string | null = id
-  while (cur !== null && cur !== '0') {
-    if (isLocked(cur)) return true
-    cur = parentOf(state.snapshot, cur)
-  }
+  if (id === '0') return false
+  if (isLocked(id)) return true
+  for (const parent of ancestorsOf(state.snapshot, id)) if (parent !== '0' && isLocked(parent)) return true
   return false
 }
 
@@ -145,10 +143,8 @@ function syncPickColliders(): void {
 // must stay selectable, so when no named ancestor exists we fall back to the hit
 // entity itself. Returns null only if the hit isn't a scene entity at all.
 function resolvePick(id: string): string | null {
-  let cur: string | null = id
-  while (cur !== null && cur !== '0') {
-    if (state.snapshot[cur]?.[NAME_COMPONENT] !== undefined) return cur
-    cur = parentOf(state.snapshot, cur)
+  for (const cur of [id, ...ancestorsOf(state.snapshot, id)]) {
+    if (cur !== '0' && state.snapshot[cur]?.[NAME_COMPONENT] !== undefined) return cur
   }
   // no named ancestor: select the hit entity directly if it's in the snapshot
   return id in state.snapshot ? id : null

@@ -42,6 +42,8 @@ The runtime requires HTTPS or loopback, WebGPU and the isolation headers provide
 by this server. Its fetch bridge relays only active-scene metadata, content and
 active-entity lookups; environment variables and server storage are inaccessible.
 Messages are scoped to the runtime origin, editor window, session and instance.
+The service serves the page only in a frame of an origin in `ALLOWED_ORIGINS`; the local server has no such list.
+Previewed scenes run their code on the preview's origin, so prefer a hostname without `/admin/` for it.
 The runtime bundles its browser networking assets and signs its own guest connection
 to the preview scene room. The editor keeps the authoritative server running while
 the mobile preview is focused. No wallet credentials cross the relay. Requests expire after 30 seconds, with a

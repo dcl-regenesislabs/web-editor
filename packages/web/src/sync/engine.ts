@@ -117,6 +117,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       const handedOver = isRecord(value) && value.guest === true && session !== null && session.wallet !== value.wallet
       t.record = isRecord(value) && !handedOver ? { ...value, remoteDeleted: value.remoteDeleted === true } : null
       if (isRecord(value)) for (const path of value.pending) t.pending.add(path)
+      if (t.record?.changedOutside === true && t.record.wallet === session?.wallet) t.conflict = true
     } catch (error) {
       console.warn(`[editor] could not read the sync record of ${id}`, error)
     }
@@ -395,6 +396,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       // what was true of the previous account says nothing about this one
       lastWallet = signedIn
       listedFor = null
+      remote = []
       offline = false
       listError = null
       for (const t of tracked.values()) {
@@ -457,6 +459,12 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     emit()
   }
 
+  // the signed-in wallet's scenes: after an account change, none until its own list is read
+  const listed = (): RemoteProject[] => {
+    const session = options.session()
+    return session !== null && session.wallet === listedFor ? remote : []
+  }
+
   function projectState(t: Tracked, wallet: string): ProjectSync {
     if (t.record !== null && t.record.wallet !== wallet) return { state: 'local', otherAccount: true }
     // never synced from here: the account's scene of that id is another scene
@@ -505,12 +513,11 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       return () => listeners.delete(listener)
     },
     remoteOnly() {
-      if (options.session() === null) return []
-      return remote
+      return listed()
         .filter((project) => project.deletedAt == null && !localIds.has(project.id))
         .map(({ id, name, updatedAt }) => ({ id, name, updatedAt }))
     },
-    remoteIds: () => remote.map((project) => project.id),
+    remoteIds: () => listed().map((project) => project.id),
     async manifest(id) {
       const t = track(id)
       await t.loaded
@@ -535,7 +542,13 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       const t = track(id)
       t.error = null
       void t.loaded.then(() => {
-        if (foreign(t)) return
+        if (foreign(t)) {
+          if (t.record !== null && t.pending.has(path)) {
+            t.record.changedOutside = true
+            void persist(id, t)
+          }
+          return
+        }
         const fresh = !t.pending.has(path)
         t.pending.add(path)
         if (fresh && t.record !== null) void persist(id, t)
@@ -545,7 +558,7 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       emit()
     },
     async flush(id) {
-      const waiting = [...tracked].filter(([key, t]) => (id === undefined || key === id) && t.debounce !== null)
+      const waiting = [...tracked].filter(([key, t]) => (id === undefined || key === id) && (t.debounce !== null || (id !== undefined && t.busy > 0)))
       await Promise.all(
         waiting.map(([key, t]) => {
           if (t.debounce !== null) clearTimeout(t.debounce)

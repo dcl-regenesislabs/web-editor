@@ -164,6 +164,9 @@ export function successFallbackLine(title: string | null): string {
 // and this is what it does when we could not read the world first.
 export const UNREADABLE_CONSEQUENCE = 'Publishing adds your scene without removing anything already there.'
 
+export const UNREADABLE_FOOTPRINT =
+  "Couldn't read which parcels this scene stands on, so nothing was published. Check the parcels and spawn points in scene.json."
+
 export function leaseChangedMessage(world: string): string {
   return `${world} changed while you were reviewing it. Nothing was published. Take another look.`
 }

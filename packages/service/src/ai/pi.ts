@@ -26,7 +26,7 @@ import { homeScreenTool } from './home-screen.ts'
 import { livingHudTool } from './living-hud.ts'
 import { backgroundModules, includesOperation, MODULE_PROMPT, moduleTool } from './module-writer.ts'
 import { CRAFT_API, REVIEW_PROMPT, REVISION_PROMPT } from './craft.ts'
-import { createModelBuilds, MODEL_WRITER_PROMPT, sessionWriter } from './model-builds.ts'
+import { createModelBuilds, MODEL_WRITER_PROMPT, sessionWriter, type ModelWriter } from './model-builds.ts'
 import { readDirection, readPalette, updateEnvironment, type SceneStyle } from './scene-palette.ts'
 import { districtDirection, modelDesign, moduleDesign } from './district.ts'
 import { buildGameWorld, gameWorld } from './game-world.ts'
@@ -67,19 +67,16 @@ const PI_RESERVE_TOKENS = 16_384
 const SHORT_BLOCK_MS = 3 * 60_000
 
 // Credits each Claude or Codex response (its status, and Claude's plan usage in its headers) to the
-// account that served it. Headers are prepared right after the credential is read, so the account handed
-// out then is this request's.
+// account that served it, which its own `accounts.scope` names: a turn has several requests in flight.
 function accountResponses(accounts: AccountPool): Extension {
   const path = '<inline:account-responses>'
-  let issued: string | undefined
   return {
     path, resolvedPath: path, hidden: true,
     sourceInfo: { path, source: 'inline', scope: 'temporary', origin: 'top-level' },
     handlers: new Map([
-      ['before_provider_headers', [async () => { issued = accounts.current() }]],
       ['after_provider_response', [async (event: unknown) => {
         if (!object(event) || !object(event.headers) || typeof event.status !== 'number') return
-        accounts.responded(issued, event.status,
+        accounts.responded(accounts.current(), event.status,
           Object.fromEntries(Object.entries(event.headers).filter((entry): entry is [string, string] => typeof entry[1] === 'string')))
       }]]
     ]),
@@ -278,18 +275,22 @@ export async function createPiFactory(login: string | ModelRuntime, preferredMod
       // the coordinator's own replies only: session stats also hold compaction summaries
       const own = { calls: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
       const timing = turnTiming(() => ({ ...own }))
+      const scopedWriter = (systemPrompt: string): ModelWriter => {
+        const write = sessionWriter(runtime, model, () => current, systemPrompt)
+        return (turns, signal) => accounts === undefined ? write(turns, signal) : accounts.scope(() => write(turns, signal))
+      }
       const builds = createModelBuilds({
         colors,
-        write: sessionWriter(runtime, model, () => current, MODEL_WRITER_PROMPT + '\n\n' + CRAFT_API),
-        review: sessionWriter(runtime, model, () => current, REVIEW_PROMPT),
-        revise: sessionWriter(runtime, model, () => current, CRAFT_API + '\n\n' + REVISION_PROMPT),
+        write: scopedWriter(MODEL_WRITER_PROMPT + '\n\n' + CRAFT_API),
+        review: scopedWriter(REVIEW_PROMPT),
+        revise: scopedWriter(CRAFT_API + '\n\n' + REVISION_PROMPT),
         call: observedCall, logger, canStart: () => acceptingBuilds, sites: () => district?.sites,
         design: () => modelDesign(design, district)
       })
       const modules = backgroundModules(moduleTool({
         design: () => moduleDesign(design, district, colors),
         call: observedCall, slot: builds.slot, charge: builds.charge, logger,
-        write: sessionWriter(runtime, model, () => current, MODULE_PROMPT)
+        write: scopedWriter(MODULE_PROMPT)
       }))
       const sounds = backgroundSounds(call, images?.sounds, restoredClips, images?.voices)
       const tools: ToolDefinition[] = (Object.keys(schema) as (keyof typeof schema)[]).map((name) => ({
@@ -496,7 +497,7 @@ export async function createPiFactory(login: string | ModelRuntime, preferredMod
             (args.offset !== undefined && typeof args.offset !== 'number') ||
             (args.query !== undefined && typeof args.query !== 'string')) throw new Error('Invalid skill arguments')
           // the browser steps are logged by the connection; this one never reaches the browser
-          logger?.info(`assistant skill read path=${args.path}${args.query === undefined ? '' : ` query=${JSON.stringify(args.query)}`}`)
+          logger?.info(`assistant skill read path=${JSON.stringify(args.path.slice(0, 200))}${args.query === undefined ? '' : ` query=${JSON.stringify(args.query)}`}`)
           const text = skillLibrary.read(args.path, args.offset, args.query)
           review.skill(args.path)
           return { content: [{ type: 'text', text }], details: {} }
@@ -506,7 +507,7 @@ export async function createPiFactory(login: string | ModelRuntime, preferredMod
       if (images?.styles !== undefined) tools.push(uiStyleTool(call, images.styles), livingHudTool(call, images.styles), homeScreenTool(call, images.styles))
       if (sounds.find) tools.push(sounds.find)
       if (sounds.tool !== undefined) tools.push(sounds.tool)
-      const reviewer = sessionWriter(runtime, model, () => current, CODE_REVIEW_PROMPT)
+      const reviewer = scopedWriter(CODE_REVIEW_PROMPT)
       let checklist: Promise<Checklist> | undefined
       const readOnce = (): Promise<Checklist> => checklist ??= readChecklist().catch((error: unknown) => {
         checklist = undefined
@@ -514,8 +515,7 @@ export async function createPiFactory(login: string | ModelRuntime, preferredMod
       })
       const codeReview = createCodeReview({
         mode: codeReviewSettings.mode ?? DEFAULT_CODE_REVIEW_MODE, checklist: readOnce, call, apply: observedCall, slot: builds.slot, logger,
-        // its own scope: the account it draws is not the one the turn's requests stay on
-        write: (turns, signal) => accounts !== undefined ? accounts.scope(() => reviewer(turns, signal)) : reviewer(turns, signal),
+        write: reviewer,
         blocked: () => accounts?.blockedUntil(providerId) != null,
         deadlineMs: codeReviewSettings.deadlineMs, endWaitMs: codeReviewSettings.endWaitMs
       })
@@ -773,8 +773,7 @@ export async function createPiFactory(login: string | ModelRuntime, preferredMod
         takeReview: () => codeReview.takeRecord(),
         takeTiming: () => timing.take(),
         review: (input, signal) => {
-          const run = () => runReview({ write: reviewer, checklist: readOnce, input, signal, limited: () => accounts?.blockedUntil(providerId) != null })
-          return accounts !== undefined ? accounts.scope(run) : run()
+          return runReview({ write: reviewer, checklist: readOnce, input, signal, limited: () => accounts?.blockedUntil(providerId) != null })
         },
         abort: () => {
           for (const work of [modules, builds, sounds]) work.abort()

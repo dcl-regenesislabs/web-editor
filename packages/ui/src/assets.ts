@@ -15,7 +15,7 @@ import { createEntities } from '@scene/inspector'
 import { state, setSelected } from '@scene/state'
 import { revealInTree } from './panels/reveal'
 import { NAME_COMPONENT } from '@scene/custom-components'
-import { dataLayerSaveFileBytes, dataLayerAvailable, dataLayerListFiles } from './engine/datalayer'
+import { dataLayerReadFileBytes, dataLayerSaveFileBytes, dataLayerAvailable, dataLayerListFiles } from './engine/datalayer'
 import { IGNORED_DIRS } from './script/project-files'
 import { referencedNames } from './script/references'
 import { gltfExternalUris } from './gltf-refs'
@@ -133,12 +133,19 @@ export function uniqueEntityName(base: string): string {
 
 // models/<filename>, disambiguated with a short content-id suffix when the
 // catalog has several assets sharing a filename
-export function modelRelPath(a: ModelAsset): string {
-  if (!dupFilenames.has(a.filename)) return `models/${a.filename}`
+export function modelRelPath(a: ModelAsset, taken = dupFilenames.has(a.filename)): string {
+  if (!/^[^/\\]+\.(glb|gltf)$/i.test(a.filename)) throw new Error('the catalog names a file that is not a model')
+  if (!taken) return `models/${a.filename}`
   const dot = a.filename.lastIndexOf('.')
-  const base = dot > 0 ? a.filename.slice(0, dot) : a.filename
-  const ext = dot > 0 ? a.filename.slice(dot) : ''
-  return `models/${base}-${a.id.slice(-8)}${ext}`
+  return `models/${a.filename.slice(0, dot)}-${a.id.slice(-8).replace(/[^\w-]/g, '-')}${a.filename.slice(dot)}`
+}
+
+// the project's own file at that path, unless it is this very model
+async function holdsAnother(rel: string, bytes: Uint8Array): Promise<boolean> {
+  const own = (await projectFiles()).find((path) => path.toLowerCase() === rel.toLowerCase())
+  if (own === undefined) return false
+  const held = await dataLayerReadFileBytes(own)
+  return held.length !== bytes.length || held.some((byte, i) => byte !== bytes[i])
 }
 
 interface Publication {
@@ -218,10 +225,11 @@ export async function importCatalogFile(asset: ModelAsset): Promise<string> {
     throw new Error('model import needs the scene server running with --data-layer')
   }
   if (new URL(asset.url).origin !== OPENDCL_ORIGIN) throw new Error('model is not on the catalog CDN')
-  const rel = modelRelPath(asset)
+  let rel = modelRelPath(asset)
   const res = await fetch(opendclUrl(asset.url) as string)
   if (!res.ok) throw new Error(`model download failed: HTTP ${res.status}`)
   const bytes = await readCapped(res, MAX_MODEL_BYTES)
+  if (await holdsAnother(rel, bytes)) rel = modelRelPath(asset, true)
   await dataLayerSaveFileBytes(rel, bytes)
   await ensureContentMapped(rel)
   return rel
@@ -365,6 +373,8 @@ const IMAGE_EXT = /\.(png|jpe?g)$/i
 const DATA_EXT = /\.(json|txt|md)$/i
 const AUDIO_EXT = /\.(mp3|ogg|wav)$/i
 const VIDEO_EXT = /\.mp4$/i
+// what a glTF points at: its buffers and textures, never a script of the project
+const MODEL_PART_EXT = /\.(bin|png|jpe?g|webp|ktx2|basis|dds)$/i
 // a Worlds deployment refuses any single file over this
 const MAX_FILE_BYTES = 50 * 1024 * 1024
 
@@ -428,7 +438,7 @@ export async function importFiles(
   for (const f of fits) {
     if (MODEL_EXT.test(f.name)) continue
     const uri = wantedByBasename.get(f.name.toLowerCase())
-    if (uri !== undefined) {
+    if (uri !== undefined && MODEL_PART_EXT.test(uri)) {
       // referenced files keep the model's spelling — a sanitized name would no
       // longer match the uri inside the model
       await dataLayerSaveFileBytes(`models/${uri}`, await fileBytes(f))

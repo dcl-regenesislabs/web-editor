@@ -1,5 +1,6 @@
 // Pure-ish helpers behind the moderation tab: input validation, the two list
 // refreshes and the permission rule for `allowNonOwnersManageAdminAllowList`.
+import { cleanName } from '../../names'
 import {
   getSceneAdmins,
   getSceneBans,
@@ -40,7 +41,7 @@ export function userName(user: SceneAdmin | SceneBanUser): string {
 }
 
 export function displayName(user: SceneAdmin | SceneBanUser): string {
-  const name = userName(user)
+  const name = cleanName(userName(user))
   return name === '' ? shortAddress(addressOf(user)) : name
 }
 
@@ -77,8 +78,10 @@ export async function refreshAdmins(
   broadcast = false
 ): Promise<void> {
   const [error, response] = await getSceneAdmins()
-  state.admins = error === null ? toSceneAdmins(response) : []
-  bus?.updateAdminList(state.admins)
+  if (error === null) {
+    state.admins = toSceneAdmins(response)
+    bus?.updateAdminList(state.admins)
+  }
   if (broadcast) bus?.syncAdmins()
 }
 

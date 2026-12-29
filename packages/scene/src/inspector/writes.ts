@@ -10,7 +10,7 @@ import { resetHidden, stripHidden } from '../viewport/hidden'
 import { invalidatePickLayer, stripPickColliders } from '../viewport/pick-layer'
 import { withWorldOrigin } from '../world-origin'
 import { sanitizeMaterial } from './material'
-import { directChildren } from './transform'
+import { descendants } from './transform'
 
 // what the viewport actually renders from; the rest of a backup is editor-side
 const RESTORE_TO_ENGINE = ['VisibilityComponent', 'GltfContainer', 'MeshCollider']
@@ -312,14 +312,7 @@ function removeLocal(id: string, recursive: boolean): void {
     markEntityDeleted(id)
     return
   }
-  const all: string[] = []
-  const stack = [id]
-  while (stack.length > 0) {
-    const cur = stack.pop() as string
-    all.push(cur)
-    for (const child of directChildren(cur)) stack.push(child)
-  }
-  for (const r of all) {
+  for (const r of [id, ...descendants(id)]) {
     deleteSnapshotEntity(r)
     markEntityDeleted(r)
   }

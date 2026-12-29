@@ -23,6 +23,8 @@ import { parseServerLogLine, type ServerLogLine } from '../../lib/server-logs'
 
 export type { ServerLogLevel, ServerLogLine } from '../../lib/server-logs'
 
+const MAX_LINE = 64 * 1024 // the rest of a longer line is dropped
+
 function serverLogsError(status: number): Error {
   if (status === 401 || status === 403)
     return new Error('Only the world owner, collaborators or wallets in logsPermissions can view server logs')
@@ -57,9 +59,9 @@ export async function streamServerLogs(opts: {
     if (done) break
     buffer += decoder.decode(value, { stream: true })
     const lines = buffer.split('\n')
-    buffer = lines.pop() ?? ''
+    buffer = (lines.pop() ?? '').slice(0, MAX_LINE)
     for (const raw of lines) {
-      const parsed = parseServerLogLine(raw, counter, Date.now())
+      const parsed = parseServerLogLine(raw.slice(0, MAX_LINE), counter, Date.now())
       if (parsed !== null) {
         counter += 1
         opts.onLine(parsed)

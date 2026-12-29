@@ -18,6 +18,7 @@ export interface AnnouncementOverlayProps {
 }
 
 export function AnnouncementOverlay(props: AnnouncementOverlayProps): ReactEcs.JSX.Element | null {
+  if (!props.config.textAnnouncementControl.isEnabled) return null
   const announcement = TextAnnouncementsComponent.getOrNull(props.self)
   if (announcement === null || announcement.text === '') return null
 

@@ -10,6 +10,7 @@
 // Pure (no data-layer, no browser globals) so the panel and the tests share it.
 import { prefabAssetId } from './provenance'
 import type { PrefabEntry } from '../panels/prefab-store'
+import type { LibraryEntry } from './library'
 
 /** Authored instances per prefab id, from the scene snapshot. */
 export function instanceCounts(snapshot: Record<string, Record<string, unknown>>): Map<string, number> {
@@ -30,10 +31,13 @@ export function instanceCounts(snapshot: Record<string, Record<string, unknown>>
  */
 export function unusedBuiltinCopies(
   items: PrefabEntry[],
-  snapshot: Record<string, Record<string, unknown>>
+  snapshot: Record<string, Record<string, unknown>>,
+  library: readonly LibraryEntry[]
 ): PrefabEntry[] {
   const counts = instanceCounts(snapshot)
+  // the copy's own `origin` is a claim anybody can write in it
+  const shipped = new Set(library.filter((entry) => entry.scope === 'builtin').map((entry) => entry.data.id))
   return items.filter(
-    (item) => item.data.origin?.source === 'builtin' && (counts.get(item.data.id) ?? 0) === 0
+    (item) => item.data.origin?.source === 'builtin' && shipped.has(item.data.id) && (counts.get(item.data.id) ?? 0) === 0
   )
 }

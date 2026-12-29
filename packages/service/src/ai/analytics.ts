@@ -156,10 +156,16 @@ export function createSegmentAnalytics(options: {
   return {
     track(operation, wallet) {
       if (stopped) return
+      const user = wallet === undefined ? undefined : pseudonymousUser(options.userSalt, wallet)
+      // past this, one account's events would push out everyone else's
+      if (user !== undefined && queue.length > MAX_QUEUED / 2 && queue.filter((event) => event.userId === user).length > MAX_QUEUED / 10) {
+        health.dropped++
+        return
+      }
       queue.push({
         messageId: crypto.randomUUID(),
         timestamp: new Date(now()).toISOString(),
-        ...(wallet === undefined ? { anonymousId: 'dcl-editor-service' } : { userId: pseudonymousUser(options.userSalt, wallet) }),
+        ...(user === undefined ? { anonymousId: 'dcl-editor-service' } : { userId: user }),
         operation
       })
       if (queue.length > MAX_QUEUED) {

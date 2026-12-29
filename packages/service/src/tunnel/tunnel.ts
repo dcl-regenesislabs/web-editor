@@ -10,19 +10,26 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { WebSocket } from 'ws'
 import type { RawData } from 'ws'
 import {
-  PHONE_TUNNEL_MAX_REQUEST_BYTES, PHONE_TUNNEL_MAX_RESPONSE_BYTES, PHONE_TUNNEL_PROTOCOL, PHONE_TUNNEL_REALM_PREFIX,
+  PHONE_TUNNEL_CHUNK_BYTES, PHONE_TUNNEL_MAX_REQUEST_BYTES, PHONE_TUNNEL_MAX_RESPONSE_BYTES, PHONE_TUNNEL_PROTOCOL, PHONE_TUNNEL_REALM_PREFIX,
   PHONE_TUNNEL_SOCKET_PATH, PHONE_TUNNEL_TICKET_PREFIX, phoneTunnelContentType, phoneTunnelResource
 } from '../../../contract/src/phone-tunnel.ts'
 import type { PhoneTunnelServerMessage } from '../../../contract/src/phone-tunnel.ts'
+import { readUpTo } from '../body.ts'
+import { sendWithin } from '../sockets.ts'
 
 export interface TunnelLimits {
   tunnels: number
   tunnelsPerAddress: number
   tunnelsPerWallet: number
   phonesPerTunnel: number
+  phones: number
   requestsAtOnce: number
   requestMs: number
-  // bytes buffered for answers in flight, per tunnel and across all of them
+  // an announced answer that sends nothing for this long gives its bytes back
+  stallMs: number
+  // answers being sent to the phones of one tunnel at once
+  sendingAtOnce: number
+  // bytes buffered for answers in flight, per wallet or address and across all of them
   bufferedBytes: number
   totalBufferedBytes: number
   // immutable content kept to answer again without the tab, across all tunnels
@@ -34,8 +41,11 @@ export const DEFAULT_TUNNEL_LIMITS: TunnelLimits = {
   tunnelsPerAddress: 4,
   tunnelsPerWallet: 2,
   phonesPerTunnel: 8,
+  phones: 256,
   requestsAtOnce: 64,
   requestMs: 30_000,
+  stallMs: 5000,
+  sendingAtOnce: 128,
   bufferedBytes: 128 * 1024 * 1024,
   totalBufferedBytes: 512 * 1024 * 1024,
   cacheBytes: 256 * 1024 * 1024
@@ -44,10 +54,19 @@ export const DEFAULT_TUNNEL_LIMITS: TunnelLimits = {
 const KEEPALIVE_MS = 30_000
 const TICKET_MS = 30_000
 const MAX_TICKETS = 100
+const MAX_QUEUED_TO_EDITOR = 4 * 1024 * 1024
+const MAX_QUEUED_TO_PHONE = 64 * 1024
+// what an answer holds beside its body: a cache entry, or the frames it came in
+const ENTRY_BYTES = 1024
+const SEND_SLICE = 256 * 1024
+// a phone that never finishes reading an answer stops counting against the others
+const SENDING_MS = 5 * 60_000
 
 interface Answer {
   status: number
   body: Buffer
+  // gives back the bytes counted for it, once the phone has them; a cached answer is counted as cache
+  sent?: () => void
 }
 
 interface Pending {
@@ -59,6 +78,7 @@ interface Pending {
   received: number
   headed: boolean
   timer: ReturnType<typeof setTimeout>
+  stall?: ReturnType<typeof setTimeout>
   resolve(answer: Answer): void
   reject(error: Error): void
 }
@@ -71,6 +91,9 @@ interface Tunnel {
   pending: Map<number, Pending>
   next: number
   buffered: number
+  sending: number
+  // aborted when the tab goes away, with the answers still being sent
+  closed: AbortController
   cache: Map<string, Answer>
 }
 
@@ -117,18 +140,36 @@ export function createTunnelComponent(
   let buffered = 0
   let stopped = false
 
-  function forget(answer: Answer): void {
-    cached -= answer.body.byteLength
+  const cost = (path: string, answer: Answer): number => answer.body.byteLength + path.length * 2 + ENTRY_BYTES
+
+  function forget(path: string, answer: Answer): void {
+    cached -= cost(path, answer)
+  }
+
+  function release(tunnel: Tunnel, size: number): void {
+    tunnel.buffered -= size
+    buffered -= size
+  }
+
+  // a second tab, or a second wallet behind one address, gets no second share
+  function heldBeside(tunnel: Tunnel): number {
+    let held = 0
+    for (const other of tunnels.values()) {
+      if (other.wallet === tunnel.wallet || (other.address !== undefined && other.address === tunnel.address)) held += other.buffered
+    }
+    return held
   }
 
   function remember(tunnel: Tunnel, path: string, answer: Answer): void {
-    const size = answer.body.byteLength
+    const size = cost(path, answer)
     if (size > limits.cacheBytes / 4 || tunnel.cache.has(path)) return
     // oldest first, this tunnel's own entries: one creator's scene cannot evict another's
+    let own = [...tunnel.cache].reduce((sum, [key, entry]) => sum + cost(key, entry), 0)
     for (const [key, entry] of tunnel.cache) {
-      if (cached + size <= limits.cacheBytes) break
+      if (cached + size <= limits.cacheBytes && own + size <= limits.cacheBytes / 2) break
       tunnel.cache.delete(key)
-      forget(entry)
+      forget(key, entry)
+      own -= cost(key, entry)
     }
     if (cached + size > limits.cacheBytes) return
     tunnel.cache.set(path, answer)
@@ -139,9 +180,10 @@ export function createTunnelComponent(
     const tunnel = tunnels.get(token)
     if (tunnel === undefined) return
     tunnels.delete(token)
+    tunnel.closed.abort()
     // through fail(): the bytes an answer announced are given back to the shared ceiling too
     for (const id of [...tunnel.pending.keys()]) fail(tunnel, id, 'The editor closed the tunnel')
-    for (const entry of tunnel.cache.values()) forget(entry)
+    for (const [path, entry] of tunnel.cache) forget(path, entry)
     tunnel.cache.clear()
     for (const phone of tunnel.phones) phone.close(1001, 'The editor closed the preview')
     tunnel.phones.clear()
@@ -149,21 +191,26 @@ export function createTunnelComponent(
 
   function finish(tunnel: Tunnel, id: number, pending: Pending): void {
     clearTimeout(pending.timer)
+    clearTimeout(pending.stall)
     tunnel.pending.delete(id)
-    tunnel.buffered -= pending.size
-    buffered -= pending.size
     const answer = { status: pending.status, body: Buffer.concat(pending.chunks, pending.received) }
     if (pending.cache && pending.status === 200) remember(tunnel, pending.path, answer)
-    pending.resolve(answer)
+    pending.resolve({ ...answer, sent: () => release(tunnel, pending.size) })
   }
 
   function fail(tunnel: Tunnel, id: number, message: string): void {
     const pending = tunnel.pending.get(id)
     if (pending === undefined) return
     clearTimeout(pending.timer)
+    clearTimeout(pending.stall)
     tunnel.pending.delete(id)
-    if (pending.headed) { tunnel.buffered -= pending.size; buffered -= pending.size }
+    if (pending.headed) release(tunnel, pending.size)
     pending.reject(new Error(message))
+  }
+
+  function awaitChunk(tunnel: Tunnel, id: number, pending: Pending): void {
+    clearTimeout(pending.stall)
+    pending.stall = setTimeout(() => fail(tunnel, id, 'The editor stopped answering'), limits.stallMs)
   }
 
   function onEditorText(token: string, tunnel: Tunnel, text: string): void {
@@ -175,9 +222,9 @@ export function createTunnelComponent(
       // the entity keeps its id across builds, so its cached copy is the one thing that goes stale
       const stale = `/content/contents/${value.entityId}`
       const entry = tunnel.cache.get(stale)
-      if (entry !== undefined) { tunnel.cache.delete(stale); forget(entry) }
+      if (entry !== undefined) { tunnel.cache.delete(stale); forget(stale, entry) }
       const frame = JSON.stringify({ type: 'SCENE_UPDATE', payload: { sceneId: value.entityId, sceneType: 'scene' } })
-      for (const phone of tunnel.phones) if (phone.readyState === WebSocket.OPEN) phone.send(frame)
+      for (const phone of tunnel.phones) if (phone.readyState === WebSocket.OPEN) sendWithin(phone, frame, MAX_QUEUED_TO_PHONE)
       logger.debug(`tunnel ${token.slice(0, 6)}: scene updated, ${tunnel.phones.size} phone(s) told`)
       return
     }
@@ -192,7 +239,7 @@ export function createTunnelComponent(
       fail(tunnel, value.id, 'The editor sent an invalid answer')
       return
     }
-    if (tunnel.buffered + size > limits.bufferedBytes || buffered + size > limits.totalBufferedBytes) {
+    if (heldBeside(tunnel) + size > limits.bufferedBytes || buffered + size > limits.totalBufferedBytes) {
       fail(tunnel, value.id, 'The preview is busy; try again')
       return
     }
@@ -203,6 +250,7 @@ export function createTunnelComponent(
     tunnel.buffered += size
     buffered += size
     if (size === 0) finish(tunnel, value.id, pending)
+    else awaitChunk(tunnel, value.id, pending)
   }
 
   function onEditorBinary(tunnel: Tunnel, data: Buffer): void {
@@ -212,16 +260,22 @@ export function createTunnelComponent(
     if (pending === undefined || !pending.headed) return
     const chunk = data.subarray(4)
     if (pending.received + chunk.byteLength > pending.size) { fail(tunnel, id, 'The editor sent more than it announced'); return }
+    // a tab sends whole chunks; many small ones would cost far more memory than the bytes counted for them
+    if (chunk.byteLength === 0 || pending.chunks.length >= Math.ceil(pending.size / PHONE_TUNNEL_CHUNK_BYTES) + 16) {
+      fail(tunnel, id, 'The editor sent an invalid answer')
+      return
+    }
     pending.chunks.push(chunk)
     pending.received += chunk.byteLength
     if (pending.received === pending.size) finish(tunnel, id, pending)
+    else awaitChunk(tunnel, id, pending)
   }
 
   function connectEditor(socket: WebSocket, address: string | undefined, wallet: string, realmBase: string): void {
     if (stopped) { socket.terminate(); return }
     let token = randomBytes(24).toString('hex')
     while (tunnels.has(token)) token = randomBytes(24).toString('hex')
-    const tunnel: Tunnel = { editor: socket, address, wallet, phones: new Set(), pending: new Map(), next: 1, buffered: 0, cache: new Map() }
+    const tunnel: Tunnel = { editor: socket, address, wallet, phones: new Set(), pending: new Map(), next: 1, buffered: 0, sending: 0, closed: new AbortController(), cache: new Map() }
     tunnels.set(token, tunnel)
     let answered = true
     socket.on('pong', () => { answered = true })
@@ -259,14 +313,47 @@ export function createTunnelComponent(
       tunnel.pending.set(id, pending)
       signal.addEventListener('abort', abort, { once: true })
       const message: PhoneTunnelServerMessage = { kind: 'request', id, method, path, body: body?.toString('base64') }
-      tunnel.editor.send(JSON.stringify(message))
+      if (!sendWithin(tunnel.editor, JSON.stringify(message), MAX_QUEUED_TO_EDITOR)) fail(tunnel, id, 'The editor stopped answering')
     })
   }
 
-  function respond(method: string, path: string, answer: Answer): Response {
+  function respond(tunnel: Tunnel, method: string, path: string, answer: Answer, signal: AbortSignal): Response {
     const headers = { ...HEADERS, 'Content-Type': phoneTunnelContentType(path), 'Content-Length': String(answer.body.byteLength) }
     const empty = method === 'HEAD' || [204, 205, 304].includes(answer.status)
-    return new Response(empty ? null : new Uint8Array(answer.body), { status: answer.status, headers })
+    if (empty || tunnel.sending >= limits.sendingAtOnce) {
+      answer.sent?.()
+      return empty ? new Response(null, { status: answer.status, headers }) : plain(503, 'The preview is busy; try again')
+    }
+    return new Response(streamed(tunnel, answer, signal), { status: answer.status, headers })
+  }
+
+  // sent in slices of the one buffer: a body handed to Response whole is copied for every request
+  function streamed(tunnel: Tunnel, { body, sent }: Answer, request: AbortSignal): ReadableStream<Uint8Array> {
+    const signal = AbortSignal.any([request, tunnel.closed.signal])
+    let offset = 0
+    let ended = false
+    const end = () => {
+      if (ended) return
+      ended = true
+      clearTimeout(timer)
+      signal.removeEventListener('abort', end)
+      tunnel.sending--
+      sent?.()
+    }
+    const timer = setTimeout(end, SENDING_MS)
+    timer.unref()
+    tunnel.sending++
+    signal.addEventListener('abort', end, { once: true })
+    return new ReadableStream<Uint8Array>({
+      start(controller) {
+        signal.addEventListener('abort', () => { if (offset < body.byteLength) controller.error(new Error('The preview closed')) }, { once: true })
+      },
+      pull(controller) {
+        if (offset < body.byteLength) controller.enqueue(new Uint8Array(body.subarray(offset, offset += SEND_SLICE)))
+        if (offset >= body.byteLength) { end(); controller.close() }
+      },
+      cancel: end
+    }, { highWaterMark: 0 })
   }
 
   function liveTickets(): number {
@@ -285,7 +372,10 @@ export function createTunnelComponent(
     ticket(wallet, origin, client) {
       if (stopped) return { status: 503, body: { error: 'tunnel-unavailable' } }
       if (!options.allowedOrigins.includes(origin)) return { status: 403, body: { error: 'origin-not-allowed' } }
-      if (liveTickets() >= MAX_TICKETS || full(wallet, client)) return { status: 429, body: { error: 'too-many-tunnels' } }
+      const waiting = liveTickets()
+      const unused = (own: (ticket: { wallet: string; client?: string }) => boolean) => [...tickets.values()].filter(own).length
+      if (waiting >= MAX_TICKETS || full(wallet, client) || unused((ticket) => ticket.wallet === wallet) >= 4 ||
+        (client !== undefined && unused((ticket) => ticket.client === client) >= 8)) return { status: 429, body: { error: 'too-many-tunnels' } }
       const token = randomUUID()
       tickets.set(token, { wallet, origin, client, expires: Date.now() + TICKET_MS })
       return { status: 200, body: { token } }
@@ -312,7 +402,9 @@ export function createTunnelComponent(
       const tunnel = tunnels.get(token)
       if (tunnel === undefined) return { status: 404 }
       if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') return { status: 404 }
-      if (tunnel.phones.size >= limits.phonesPerTunnel) return { status: 429 }
+      let phones = 0
+      for (const other of tunnels.values()) phones += other.phones.size
+      if (tunnel.phones.size >= limits.phonesPerTunnel || phones >= limits.phones) return { status: 429 }
       return upgradeWebSocketResponse((socket: WebSocket) => {
         if (tunnels.get(token) !== tunnel) { socket.close(1001, 'The editor closed the preview'); return }
         tunnel.phones.add(socket)
@@ -334,16 +426,18 @@ export function createTunnelComponent(
         // refresh its place: the oldest entries are the ones evicted
         tunnel.cache.delete(path)
         tunnel.cache.set(path, hit)
-        return respond(method, path, hit)
+        return respond(tunnel, method, path, hit, request.signal)
       }
       let body: Buffer | undefined
       if (method === 'POST') {
-        const bytes = Buffer.from(await request.arrayBuffer())
-        if (bytes.byteLength > PHONE_TUNNEL_MAX_REQUEST_BYTES) return plain(413, 'Request too large')
-        body = bytes
+        if (Number(request.headers.get('content-length') ?? 0) > PHONE_TUNNEL_MAX_REQUEST_BYTES) return plain(413, 'Request too large')
+        const bytes = await readUpTo(request, PHONE_TUNNEL_MAX_REQUEST_BYTES, limits.requestMs)
+        if (bytes === 'timeout') return plain(408, 'The request took too long')
+        if (bytes === null) return plain(413, 'Request too large')
+        body = Buffer.from(bytes)
       }
       try {
-        return respond(method, path, await ask(tunnel, method, path, body, request.signal))
+        return respond(tunnel, method, path, await ask(tunnel, method, path, body, request.signal), request.signal)
       } catch (error) {
         return plain(502, error instanceof Error ? error.message : 'The editor could not answer')
       }

@@ -34,6 +34,9 @@ function cellSize(axes: { cols: unknown[]; rows: unknown[] }, base: number, fit?
   return Math.max(3, Math.min(base, across, down))
 }
 
+// every parcel of a full world, with its border
+const MAX_CELLS = 303 * 303
+
 export interface ParcelRegion {
   key: string
   parcels: string[]
@@ -63,6 +66,8 @@ export function ParcelMap(props: {
   }, [regions])
 
   const axes = useMemo(() => axesFor(regions.flatMap((r) => r.parcels)), [regions])
+
+  if (axes.cols.length * axes.rows.length > MAX_CELLS) return <div className="eui-ds-map">These parcels are too spread out to draw.</div>
 
   const style: CSSProperties = { ['--map-cell' as string]: `${cellSize(axes, props.cell ?? 22, props.fit)}px` }
 

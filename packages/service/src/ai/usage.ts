@@ -18,6 +18,8 @@ export interface WalletUsage {
   balance(): Promise<UsageBalance>
   /** Whether the day or the week is spent, or has no room for `wanted` more. */
   exhausted(wanted?: number): Promise<boolean>
+  /** Takes `count` when that many are left; false when they are not. */
+  reserve(count: number): Promise<boolean>
   record(cost: number): Promise<UsageBalance>
 }
 
@@ -64,6 +66,20 @@ export function createUsageMeter(dir: string, limits = DEFAULT_USAGE_LIMITS, now
     weeklyResetAt: new Date(((s.week + 1) * 7 - 3) * DAY_MS).toISOString()
   })
 
+  async function add(wallet: string, s: Spent, cost: number): Promise<void> {
+    s.daily += cost
+    s.weekly += cost
+    const snapshot = JSON.stringify(s)
+    const target = join(dir, `${wallet}.json`)
+    const next = writes.then(async () => {
+      await mkdir(dir, { recursive: true, mode: 0o700 })
+      await writeFile(`${target}.tmp`, snapshot, { mode: 0o600 })
+      await rename(`${target}.tmp`, target)
+    })
+    writes = next.catch(() => {})
+    await next
+  }
+
   return {
     forWallet(raw) {
       const wallet = raw.toLowerCase()
@@ -74,20 +90,17 @@ export function createUsageMeter(dir: string, limits = DEFAULT_USAGE_LIMITS, now
           const s = await load(wallet)
           return s.daily >= limits.daily || s.weekly >= limits.weekly || s.daily + wanted > limits.daily || s.weekly + wanted > limits.weekly
         },
+        async reserve(count) {
+          const s = await load(wallet)
+          if (s.daily + count > limits.daily || s.weekly + count > limits.weekly) return false
+          // counted before anything is awaited, so two calls cannot both take the last one
+          await add(wallet, s, count)
+          return true
+        },
         async record(cost) {
           const s = await load(wallet)
           if (Number.isFinite(cost) && cost > 0) {
-            s.daily += cost
-            s.weekly += cost
-            const snapshot = JSON.stringify(s)
-            const target = join(dir, `${wallet}.json`)
-            const next = writes.then(async () => {
-              await mkdir(dir, { recursive: true, mode: 0o700 })
-              await writeFile(`${target}.tmp`, snapshot, { mode: 0o600 })
-              await rename(`${target}.tmp`, target)
-            })
-            writes = next.catch(() => {})
-            await next
+            await add(wallet, s, cost)
           }
           return view(s)
         }

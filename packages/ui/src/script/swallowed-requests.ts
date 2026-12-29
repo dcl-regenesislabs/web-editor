@@ -11,7 +11,7 @@
 // what the HUD renders. What is left is a handler made only of assignments, or
 // nothing.
 import type { ScriptSource } from '../prefabs/script-source'
-import { gameRequestSites, matchingBracket } from './runs-on'
+import { bracketPairs, gameRequestSites, matchingBracket } from './runs-on'
 
 export interface SwallowedRequest {
   /** the message name, or null when the call computes it */
@@ -90,14 +90,22 @@ function catchesOnChain(source: ScriptSource, close: number): Array<{ open: numb
   }
 }
 
+interface TryBlock { brace: number; end: number }
+
+function tryBlocks(source: ScriptSource): TryBlock[] {
+  const ends = bracketPairs(source, '{', '}')
+  return [...source.code.matchAll(/(?:^|[^\w$.])try\s*\{/g)].map((m) => {
+    const brace = m.index + m[0].length - 1
+    return { brace, end: ends.get(brace) ?? -1 }
+  })
+}
+
 /** True when the innermost `try { … }` holding this awaited call is followed by a `catch` that drops it. */
-function droppingTryAround(source: ScriptSource, open: number, awaited: RegExp): boolean {
-  let inner: { brace: number; end: number } | null = null
-  for (const m of source.code.matchAll(/(?:^|[^\w$.])try\s*\{/g)) {
-    const brace = (m.index ?? 0) + m[0].length - 1
-    if (brace > open) break
-    const end = matchingBracket(source, brace, '}')
-    if (end > open) inner = { brace, end }
+function droppingTryAround(source: ScriptSource, tries: TryBlock[], open: number, awaited: RegExp): boolean {
+  let inner: TryBlock | null = null
+  for (const block of tries) {
+    if (block.brace > open) break
+    if (block.end > open) inner = block
   }
   if (inner === null || !awaited.test(source.code.slice(inner.brace, open + 1))) return false
   const clause = /^\s*catch\s*(?:\(\s*([\w$]+)[^)]*\))?\s*\{/.exec(source.code.slice(inner.end + 1, inner.end + 200))
@@ -111,13 +119,15 @@ export function swallowedRequests(text: string): SwallowedRequest[] {
   const { source, game, sites } = gameRequestSites(text)
   if (game === null) return []
   const awaited = new RegExp(`\\bawait\\s+${game.replace(/\$/g, '\\$')}\\s*\\.\\s*request\\s*(?:<[^<>()]*>)?\\s*\\($`)
+  const calls = bracketPairs(source, '(', ')')
+  const tries = tryBlocks(source)
   const out: SwallowedRequest[] = []
   for (const site of sites) {
-    const close = matchingBracket(source, site.open, ')')
-    if (close < 0) continue
+    const close = calls.get(site.open)
+    if (close === undefined) continue
     if (catchesOnChain(source, close).some((c) => handlerDrops(source, c.open, c.close))) {
       out.push({ name: site.name, form: 'catch' })
-    } else if (droppingTryAround(source, site.open, awaited)) {
+    } else if (droppingTryAround(source, tries, site.open, awaited)) {
       out.push({ name: site.name, form: 'try' })
     }
   }

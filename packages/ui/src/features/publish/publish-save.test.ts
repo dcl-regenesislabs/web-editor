@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ScenePublishResult } from '@dcl-editor/contract'
 import { flushPendingSave } from '../../core/autosave'
-import { cancelPublish, startSharedPublish } from './publish-flow'
+import { cancelPublish, startPublish, startSharedPublish } from './publish-flow'
 
 vi.mock('../../core/autosave', () => ({ flushPendingSave: vi.fn() }))
 vi.mock('../account/auth', () => ({ canSign: () => true, getAccount: () => null }))
@@ -56,4 +56,15 @@ describe('publishing waits for the autosave', () => {
     await flush()
     expect(publishShared).not.toHaveBeenCalled()
   })
+})
+
+it('does not replace a scene unseen when the parcels of this one cannot be read', async () => {
+  const publishScene = vi.fn()
+  vi.stubGlobal('window', { editorShell: { publishScene, sceneSettings: async () => { throw new Error('unreadable') } } })
+  vi.mocked(flushPendingSave).mockResolvedValue({ pending: false, ok: true })
+  startPublish('/scene', 'one.dcl.eth')
+  await flush()
+  expect(publishScene).not.toHaveBeenCalled()
+  cancelPublish()
+  vi.unstubAllGlobals()
 })

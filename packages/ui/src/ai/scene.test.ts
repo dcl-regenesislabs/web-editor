@@ -48,7 +48,7 @@ vi.mock('@scene/state', () => ({
 vi.mock('@scene/custom-components', () => ({ entityName: (snapshot: typeof state.snapshot, id: string) => (snapshot[id]?.['core::Name'] as { value?: string })?.value ?? 'Box',
   nameKey: (name: string) => name.trim().toLowerCase(), NAME_COMPONENT: 'core::Name' }))
 vi.mock('../engine/cmd', () => ({ cmd: { componentSchema: () => Promise.reject(new Error('no engine')) } }))
-vi.mock('@scene/allowed-components', () => ({ isAllowedComponent: () => true, SCRIPT_COMPONENT: 'asset-packs::Script' }))
+vi.mock('@scene/allowed-components', () => ({ isAllowedComponent: () => true, SCRIPT_COMPONENT: 'asset-packs::Script', TRIGGER_AREA: 'TriggerArea' }))
 vi.mock('../actions/entities', () => ({ uiAddEntity: vi.fn(), uiAddEntities: vi.fn() }))
 vi.mock('../actions/components', () => ({ uiSetComponentValue: setValue, uiDeleteComponent: deleteValue, uiSetEntityFlag: vi.fn() }))
 vi.mock('../assets', () => ({ importCatalogFile: vi.fn(), loadModelCatalog: vi.fn(async () => []), modelById: vi.fn(() => undefined), ensureContentMapped: vi.fn(async () => true) }))

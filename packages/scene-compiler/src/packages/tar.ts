@@ -111,7 +111,7 @@ export function readTar(tar: Uint8Array): UnpackedTarball {
     const type = String.fromCharCode(header[156] || 48)
     const length = pax.size === undefined ? size(header) : Number(pax.size)
     const start = offset + BLOCK
-    if (!Number.isSafeInteger(length) || start + length > tar.length) throw new TarError('malformed', 'is cut short')
+    if (!Number.isSafeInteger(length) || length < 0 || start + length > tar.length) throw new TarError('malformed', 'is cut short')
     const data = tar.subarray(start, start + length)
     offset = start + Math.ceil(length / BLOCK) * BLOCK
 

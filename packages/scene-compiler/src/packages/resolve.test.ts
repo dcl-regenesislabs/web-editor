@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { plainBytes } from '../preview-ids'
 import { Resolver } from '../resolver'
 import { Vfs } from '../vfs'
+import { layoutPackages } from './layout'
 import { mountPackages } from './mount'
 import { resolveDependencies } from './resolve'
 import { satisfies } from './semver'
@@ -158,6 +159,24 @@ describe('resolving a project against a registry', () => {
     expect(store.has('leaf@1.0.0')).toBe(false)
   })
 
+  it('leaves out a dependency whose name is not a package name', async () => {
+    const registry = await registryOf([
+      { name: 'branch', version: '1.0.0', dependencies: { '../src': 'npm:leaf@1.0.0' } },
+      { name: 'leaf', version: '1.0.0' }
+    ])
+    const { lock, warnings } = await resolveDependencies({ dependencies: { branch: '1.0.0' }, registry: REGISTRY, fetch: registry.fetch, store: new MemoryPackageStore() })
+    expect(Object.keys(lock.packages)).toEqual(['branch@1.0.0'])
+    expect(warnings).toEqual([{ code: 'unsupported-spec', package: 'branch@1.0.0', message: expect.stringContaining('../src') }])
+  })
+
+  it('stops at the file limit before anything of the package is stored', async () => {
+    const registry = await registryOf([{ name: 'leaf', version: '1.0.0', entries: { 'package/a.js': '', 'package/b.js': '' } }])
+    const store = new MemoryPackageStore()
+    const resolving = resolveDependencies({ dependencies: { leaf: '1.0.0' }, registry: REGISTRY, fetch: registry.fetch, store, limits: { files: 3 } })
+    await expect(resolving).rejects.toMatchObject({ code: 'limit' })
+    expect(store.has('leaf@1.0.0')).toBe(false)
+  })
+
   it('refuses a tarball hosted outside the registry without asking for it', async () => {
     const elsewhere = 'https://elsewhere.test/leaf-1.0.0.tgz'
     const registry = await registryOf([{ name: 'leaf', version: '1.0.0', tarballUrl: elsewhere }])
@@ -216,5 +235,17 @@ describe('version ranges as manifests write them', () => {
     ]
     for (const [version, range, expected] of cases) expect(satisfies(version, range), `${version} in ${range}`).toBe(expected)
     expect(satisfies('7.26.0-1.commit-abc', '^7.9.2', { includePrerelease: true })).toBe(true)
+  })
+})
+
+describe('laying packages out', () => {
+  it('stops when conflicting versions need too many copies', () => {
+    const names = ['a', 'b', 'c', 'd', 'e', 'f']
+    const packages = Object.fromEntries(names.flatMap((name) => Array.from({ length: 12 }, (_, version) => [
+      `${name}@${version}.0.0`,
+      { resolved: '', integrity: '', dependencies: version === 11 ? {} : Object.fromEntries(names.filter((other) => other !== name).map((other) => [other, `${version + 1}.0.0`])) }
+    ])))
+    const lock = { lockfileVersion: 1 as const, registry: REGISTRY, dependencies: Object.fromEntries(names.map((name) => [name, '0.0.0'])), packages }
+    expect(() => layoutPackages(lock)).toThrow(/too many copies/)
   })
 })

@@ -167,7 +167,12 @@ export function buildHierarchyModel(
   const roots: string[] = []
   for (const id of kept) {
     let p = parentOf(snapshot, id)
-    while (p !== null && !keptSet.has(p)) p = parentOf(snapshot, p)
+    const passed = new Set<string>()
+    while (p !== null && !keptSet.has(p)) {
+      passed.add(p)
+      p = parentOf(snapshot, p)
+      if (p !== null && passed.has(p)) p = null // a loop of dropped parents
+    }
     if (p === null) roots.push(id)
     else children.set(p, [...(children.get(p) ?? []), id])
   }

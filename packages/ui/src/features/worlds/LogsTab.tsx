@@ -54,6 +54,8 @@ function useServerLogs(world: string, parcel: string): {
       },
       onLine: (line) => {
         pending.current.push(line)
+        // a hidden tab gets no animation frame, so nothing flushes until it shows again
+        if (pending.current.length > 2 * MAX_LINES) pending.current = pending.current.slice(-MAX_LINES)
         if (flushFrame.current === null) flushFrame.current = requestAnimationFrame(flush)
       }
     })

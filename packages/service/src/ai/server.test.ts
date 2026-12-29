@@ -82,6 +82,16 @@ describe('assistant connection authorization', () => {
     expect(one.ws.protocol).toBe(ASSISTANT_PROTOCOL)
   })
 
+  it('refuses a prompt whose provider is not text, and keeps serving everyone', async () => {
+    const { base, ticket, socket } = await setup()
+    const { ws, ready } = await socket(await ticket())
+    await ready
+    const answer = once(ws, 'message')
+    ws.send(JSON.stringify({ kind: 'prompt', turnId: 'turn', projectId: 'project', params: { provider: { toString: 0 }, text: 'Hi' } }))
+    expect(JSON.parse(String((await answer)[0]))).toMatchObject({ kind: 'failure', message: expect.stringContaining('Invalid prompt') })
+    expect((await fetch(base + '/health')).status).toBe(200)
+  })
+
   it('lets one wallet run two turns at once across its tabs, and a third once one ends', async () => {
     const { ticket, socket } = await setup()
     const tabs: WebSocket[] = []

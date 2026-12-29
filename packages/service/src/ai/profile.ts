@@ -17,8 +17,16 @@ export async function profileAvatar(wallet: string, signal?: AbortSignal): Promi
     if (typeof body !== 'string' || !body.startsWith('https://') || !new URL(body).hostname.endsWith('.decentraland.org')) return null
     const response = await fetch(body, { signal: combined })
     if (!response.ok || Number(response.headers.get('content-length') ?? 0) > MAX_BYTES) return null
-    const bytes = Buffer.from(await response.arrayBuffer())
-    if (bytes.length > MAX_BYTES) return null
+    const chunks: Uint8Array[] = []
+    let size = 0
+    if (response.body === null) return null
+    const reader = response.body.getReader()
+    for (let part = await reader.read(); !part.done; part = await reader.read()) {
+      size += part.value.length
+      if (size > MAX_BYTES) { await reader.cancel(); return null }
+      chunks.push(part.value)
+    }
+    const bytes = Buffer.concat(chunks)
     const data = bytes.toString('base64')
     const mimeType = sniff(data)
     return mimeType === null ? null : { mimeType, data }

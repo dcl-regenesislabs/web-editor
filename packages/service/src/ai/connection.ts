@@ -5,7 +5,7 @@ import type { AssistantServerMessage, BrowserToolName, WindowSample } from '../.
 import type { AiSendParams } from '../../../contract/src/shell.ts'
 import { editorToolContent, editorToolDeadlineMs, editorToolTimeoutMessage, isEditorToolTimeout } from '../../../contract/src/editor-tools.ts'
 import type { EditorToolContent } from '../../../contract/src/editor-tools.ts'
-import { MEMORY_ID, MEMORY_KEY } from './memory.ts'
+import { DEFAULT_MEMORY_LIMITS, fitMemory, MEMORY_ID, MEMORY_KEY } from './memory.ts'
 import type { MemoryRef, MemorySaveResult, WalletMemory } from './memory.ts'
 import type { WalletUsage } from './usage.ts'
 import type { AssistantTurnOutcome } from '../../../contract/src/analytics.ts'
@@ -191,12 +191,15 @@ interface ActiveTurn {
 }
 
 const MAX_STEPS_LOGGED = 2000
+/** Of prompts, pictures and results one live conversation keeps in memory before it is trimmed. */
+const MAX_HELD_CHARS = 64 * 1024 * 1024
+const MAX_PENDING_FORGETS = 50
 
 export function parsePrompt(value: unknown): AiSendParams | null {
-  if (!object(value) || !['claude', 'codex'].includes(String(value.provider))) return null
+  if (!object(value) || (value.provider !== 'claude' && value.provider !== 'codex')) return null
   if (typeof value.text !== 'string' || !value.text.trim()) return null
   if (value.context !== undefined && typeof value.context !== 'string') return null
-  if (value.model !== undefined && (typeof value.model !== 'string' || value.model.length > 120)) return null
+  if (value.model !== undefined && (typeof value.model !== 'string' || !/^[\w.:/@-]{1,120}$/.test(value.model))) return null
   if (value.images !== undefined && (!Array.isArray(value.images) || value.images.length > 4 || value.images.some((image) =>
     !object(image) || typeof image.name !== 'string' || image.name.length > 200 ||
     typeof image.dataUrl !== 'string' || image.dataUrl.length > Math.ceil(ASSISTANT_MAX_IMAGE_BYTES / 3) * 4 + 64 ||
@@ -249,6 +252,8 @@ export function createConnection(options: {
   sessions?: WalletSessionLog
 }) {
   let agent: AssistantAgent | null = null
+  let held = 0
+  let forgetting = 0
   // the project and the browser's memory the agent belongs to, then also the provider and model it runs on
   let place = ''
   let identity = ''
@@ -455,6 +460,13 @@ export function createConnection(options: {
       }
       // a restored conversation was saved with the stopped turn in it, but the note went with the old agent
       if (agent === null && handoff === null) stoppedBefore = false
+      if (agent !== null && held > MAX_HELD_CHARS) {
+        // what the next agent starts from is trimmed to the memory's own limit
+        const { entries, plain } = fitMemory(agent.snapshot(), DEFAULT_MEMORY_LIMITS.maxBytes)
+        handoff = plain.length > DEFAULT_MEMORY_LIMITS.maxBytes ? null : entries
+        agent.dispose()
+        agent = null
+      }
       if (agent === null) {
         await saving
         const restore = handoff ?? (ref === null ? null : await options.memory?.load(ref) ?? null)
@@ -472,8 +484,10 @@ export function createConnection(options: {
           return
         }
         agent = created
+        held = 0
       }
       turnAgent = agent
+      held += params.text.length + (params.context?.length ?? 0) + (params.images ?? []).reduce((sum, image) => sum + image.dataUrl.length, 0)
       if (tracked !== undefined) options.operations?.turnModel(tracked, agent.model ?? params.model)
       await stopping
       turn.controller.signal.throwIfAborted()
@@ -597,6 +611,7 @@ export function createConnection(options: {
           return
         }
         active.chars += counted
+        held += text.length
         tally(active, request.tool, active.chars <= MAX_TURN_RESULT_CHARS && ok, text)
         if (active.chars > MAX_TURN_RESULT_CHARS) {
           request.finish(false, closingNote('reading', true), counted, window)
@@ -624,7 +639,11 @@ export function createConnection(options: {
         identity = ''
         place = ''
         const memory = options.memory
-        if (memory !== undefined) saving = saving.then(() => memory.forget(message.id as string)).catch(() => { options.logger.error('Assistant memory deletion failed') })
+        if (memory === undefined) return
+        if (forgetting >= MAX_PENDING_FORGETS) { send({ kind: 'failure', message: 'Too many deletions at once. Try again shortly.' }); return }
+        forgetting++
+        saving = saving.then(() => memory.forget(message.id as string))
+          .catch(() => { options.logger.error('Assistant memory deletion failed') }).finally(() => { forgetting-- })
         return
       }
       if (message.kind !== 'prompt') return

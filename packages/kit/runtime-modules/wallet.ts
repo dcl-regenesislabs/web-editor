@@ -69,6 +69,8 @@ interface WalletHub {
 const KEY = '__dclWallet_v1'
 const STATE_KEY = 'wallet'
 const DATA_KEY = 'wallet'
+// with resetEachRound: the round the saved wallet belongs to
+const ROUND_DATA_KEY = 'walletRound'
 const EVENT = 'wallet.event'
 const DEFAULT_CURRENCY = 'Coins'
 
@@ -180,6 +182,11 @@ function fresh(spec: WalletSpec): Wallet {
   return startingWallet(spec.currency, spec.startingAmount)
 }
 
+// Ids are '<wake>-<number>'. After the server slept nobody's wallet was reset, so only a round of this wake counts.
+function laterRound(saved: string, now: string): boolean {
+  return saved !== now && saved.slice(0, saved.lastIndexOf('-')) === now.slice(0, now.lastIndexOf('-'))
+}
+
 // A player who left has no record in memory: their saved wallet would read as empty and a write would replace it when
 // they come back. So only a present player's wallet is loaded, changed or kept in h.wallets. A saved empty wallet
 // stays empty: they spent it, and the start amount is for a first visit only.
@@ -189,7 +196,10 @@ function loadWallet(h: WalletHub, player: Player): Wallet | null {
   if (spec === null || !playerIsHere(id)) return null
   const known = h.wallets.get(id)
   if (known !== undefined) return known
-  const saved = spec.keepBetweenVisits ? game.playerData(id).get()[DATA_KEY] : undefined
+  const data = spec.keepBetweenVisits ? game.playerData(id).get() : {}
+  const round = data[ROUND_DATA_KEY]
+  const missedReset = spec.resetEachRound && typeof round === 'string' && laterRound(round, game.round.id)
+  const saved = missedReset ? undefined : data[DATA_KEY]
   const wallet = saved === undefined ? fresh(spec) : readWallet(saved)
   h.wallets.set(id, wallet)
   return wallet
@@ -198,7 +208,9 @@ function loadWallet(h: WalletHub, player: Player): Wallet | null {
 function storeWallet(h: WalletHub, player: Player, wallet: Wallet): void {
   const id = key(player)
   h.wallets.set(id, wallet)
-  if (h.spec?.keepBetweenVisits === true) game.playerData(id).set({ [DATA_KEY]: wallet })
+  if (h.spec?.keepBetweenVisits === true) {
+    game.playerData(id).set({ [DATA_KEY]: wallet, ...(h.spec.resetEachRound ? { [ROUND_DATA_KEY]: game.round.id } : {}) })
+  }
   publish(h)
 }
 

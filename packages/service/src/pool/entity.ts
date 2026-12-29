@@ -5,13 +5,17 @@ import { contentCid } from '../../../contract/src/cid.ts'
 export const MAX_ENTITY_BYTES = 1_000_000
 // the Worlds server takes a deployment up to five minutes old
 const MAX_CLOCK_SKEW_MS = 5 * 60_000
-const PARCEL = /^-?\d{1,3},-?\d{1,3}$/
+// then it processes the upload for up to five more; the last minute covers clocks that differ
+export const SIGNATURE_LIFE_MS = 11 * 60_000
+// one spelling per parcel: no leading zeros, no -0
+const PARCEL = /^(0|-?[1-9]\d{0,2}),(0|-?[1-9]\d{0,2})$/
 
 export interface CheckedEntity {
   entityId: string
   parcels: string[]
   base: string
   title: string
+  timestamp: number
 }
 
 /** Key order and spacing don't matter, values do. */
@@ -58,6 +62,7 @@ export async function checkEntity(
     entityId: await contentCid(bytes),
     parcels: parcels as string[],
     base: scene.base,
-    title: typeof display?.title === 'string' ? display.title.slice(0, 100) : ''
+    title: typeof display?.title === 'string' ? display.title.slice(0, 100) : '',
+    timestamp: entity.timestamp
   }
 }

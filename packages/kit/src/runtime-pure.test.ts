@@ -51,6 +51,7 @@ import { rotateVec, type Quat, type Vec3 } from '../runtime-modules/pure/worldTr
 import {
   THROW_MS,
   applyCarry,
+  MAX_LOOSE_MINTED,
   clampThrow,
   flightPosition,
   freshCarry,
@@ -758,6 +759,22 @@ describe('_runtime carry rules', () => {
     expect(flightPosition(thrown, 1000 + THROW_MS / 2)!.y).toBeGreaterThan(1)
     expect(flightPosition(thrown, 1000 + THROW_MS)).toEqual({ x: 4, y: 0, z: 0 })
     expect(clampThrow({ x: 0, y: 0, z: 0 }, { x: 30, y: 0, z: 0 }).x).toBe(8)
+  })
+
+  it('caps loose minted items, removing the oldest and never the one just dropped', () => {
+    let state = apply(giveCarry(freshCarry(), 'b', 'Key').state, { type: 'drop', pos: at }, 'b').state
+    state = apply(state, { type: 'pick', item: 'ball' }, 'c').state
+    state = apply(state, { type: 'drop', pos: at }, 'c').state
+    for (let i = 0; i < 100; i++) {
+      state = apply(state, { type: 'pick', item: 'tomato crate' }).state
+      state = apply(state, { type: 'drop', pos: at }).state
+    }
+    const loose = Object.keys(state.items).filter((id) => id.includes('#'))
+    expect(loose).toHaveLength(MAX_LOOSE_MINTED)
+    expect(loose).toContain('give#1') // someone else's item outlives a flood of another kind
+    expect(loose).toContain('tomato crate#101')
+    expect(loose).not.toContain('tomato crate#2')
+    expect(state.items.ball).toBeDefined()
   })
 
   it('holds one item per station, takes only what it accepts and gives it back', () => {
