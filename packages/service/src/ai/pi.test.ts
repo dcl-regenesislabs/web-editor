@@ -2125,8 +2125,13 @@ it('keeps a world plan read-only until building and does not replace edited terr
     }
     return answered(tool, args)
   }
-  const advice = await gameTurn([...planning([['plan_game', plan]]), fauxAssistantMessage('Planned.')], editor, [], undefined, 'Plan a horror game.')
-  expect(advice.errors).toEqual([])
+  const course = { width: 4, points: [[12, 0, 6], [12, 0, 14]] }
+  const advice = await gameTurn([...planning([
+    ['plan_game', { ...plan, world: { ...world, spawn: [12, 10] }, course: { ...course, points: [[12, 0, 6], [12, 8, 6]] } }],
+    ['plan_game', { retry: true, course }]
+  ]), fauxAssistantMessage('Planned.')], editor, [], undefined, 'Plan a horror game.')
+  expect(advice.errors).toEqual([expect.stringContaining('horizontal separation')])
+  expect(recordedDesign(advice.snapshot)?.source).toMatchObject({ course, world: { spawn: [12, 10] } })
   expect(seen).toEqual([])
   const jobs = { models: [{ into: 'Gate', at: [12, 0, 10], brief: 'Bent iron', surroundings: true }], defer: { modules: 'Kit' } }
   const turn = await gameTurn([...newGame([
