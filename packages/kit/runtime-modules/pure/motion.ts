@@ -75,6 +75,7 @@ const defaults = {
   airControl: 0, jumpGrace: 0, jumpBuffer: 0
 }
 const rad = Math.PI / 180
+const groundThreshold = 0.05 // Match Bevy's PLAYER_GROUND_THRESHOLD when taking control.
 const clamp = (v: number, limit = 1) => Math.max(-limit, Math.min(limit, v))
 const zero = () => ({ x: 0, y: 0, z: 0 })
 const normal = (s: Surface) => {
@@ -156,7 +157,7 @@ export function createSurfaceMotion(options: MotionOptions = {}, acceptImpact?: 
 
   function place(point: Vec3, time: number, velocity?: Vec3) {
     const floor = surface(point.x, point.z, time)
-    body.grounded = !!floor && point.y <= floor.height + 0.02 && (!velocity || velocity.y <= (floor.rise ?? 0))
+    body.grounded = !!floor && point.y <= floor.height + groundThreshold && (!velocity || velocity.y <= (floor.rise ?? 0))
     body.position = { ...point, y: body.grounded && floor ? floor.height : point.y }
     return body.grounded ? floor : undefined
   }

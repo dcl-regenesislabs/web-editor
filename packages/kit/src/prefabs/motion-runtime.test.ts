@@ -393,6 +393,19 @@ it('launches a mount from a countdown at floor level with the rider above the wh
   expect(sdk.position.y).toBeCloseTo(.36, 1)
 })
 
+it('can drive after a retry when the engine holds the feet just above the course', () => {
+  const pilot = createMotionController({ camera: false, surface: () => ({ height: 10 }), tune: { gravity: 20 } })
+  sdk.position.y = 10.021
+  sdk.time = 0.0165
+  sdk.info = { stepTime: sdk.time }
+  for (let i = 0; i < 60; i++) {
+    const { velocity } = pilot.update(sdk.time, { drive: 1 })!.movement
+    sdk.position.z += velocity.z * sdk.time
+    sdk.info = { stepTime: sdk.time, requestedVelocity: velocity, actualVelocity: { ...velocity, y: 0 } }
+  }
+  expect(sdk.position.z).toBeGreaterThan(1)
+})
+
 it('lays a bounded pair of wheel tracks on the bank only during slip and clears them on exit', () => {
   const pilot = createMotionController({
     camera: false, footHeight: 0.15, skidMarks: { track: 0.24, rear: 0.43, width: 0.05 },

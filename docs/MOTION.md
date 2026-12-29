@@ -48,6 +48,7 @@ landing, even with results on screen. Use `pilot.update(dt, {})` when a custom
 For a stationary countdown or result, keep writing movement each frame with
 `pilot.update(dt, { hold: true })`. Pass `jump` too if the button can stay down across
 the transition. This clears momentum and buffered jumps while keeping the camera.
+On reset or hold, feet within 5 cm of the surface count as grounded after subtracting `footHeight`.
 Reserve `stop()` for returning to ordinary movement. To test, cross the finish while
 holding forward, check the avatar stays on the platform, then retry and accelerate.
 
