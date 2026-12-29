@@ -3,6 +3,7 @@ import { object } from '../../../contract/src/assistant.ts'
 import { backgroundSounds, createWalletSounds, SoundsSpent, type SoundReport, type WalletSounds } from './make-sounds.ts'
 import { finishSound, readWav, type Pcm } from './sound-file.ts'
 import { SOUND_SIGN_IN } from './sounds.ts'
+import { VOICE_IDS, VOICE_TRAITS } from './sound-voices.ts'
 import type { BrowserCall } from './types.ts'
 import { RATE, tone, wav } from '../testing/wav.ts'
 
@@ -38,6 +39,10 @@ describe('finishSound', () => {
 })
 
 const brief = (name: string, kind = 'effect') => ({ name, kind, description: `the sound of ${name}`, seconds: 1 })
+const music = { genre: 'industrial electro', pulse: 'driving chase, 136 BPM', instruments: ['synth bass', 'metal percussion'] }
+const voice = { speaker: 'Nurse', profile: 'guide', transcript: 'Do not open the red door.' }
+const line = { ...brief('warning', 'voice'), voice, seconds: 2.4, description: 'Hushed and urgent.' }
+const dialogue = (name: string, speaker: string) => ({ ...line, name, voice: { speaker, transcript: 'Who goes there?' } })
 const names = (count: number) => Array.from({ length: count }, (_, i) => brief(`s${i}`))
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
 
@@ -120,12 +125,145 @@ describe('make_sounds', () => {
       running--
       return wav(1, tone)
     })
-    await start(names(19).map((sound) => ({ ...sound, kind: 'music', seconds: 900 })))
+    await start(names(19).map((sound) => ({ ...sound, kind: 'music', seconds: 900, music })))
     await start([brief('late')])
     await jobs.settled()
     expect(generate).toHaveBeenCalledTimes(20)
     expect(most).toBe(6)
     expect(generate.mock.calls.slice(0, 19).every(([request]) => request.seconds === 60)).toBe(true)
+  })
+
+  it('sends the music direction and exact words separately and gives the writers the reserved voice path', async () => {
+    const { generate, saved, jobs } = setup({ files: ['assets/audio/generated/warning.mp3'] })
+    const { playable, text } = await jobs.plan([line, { ...brief('chase', 'music'), music }], undefined)
+    await jobs.settled()
+    expect(text).toContain('warning-2.mp3 (voice)')
+    expect(text).toContain('chase.mp3 (music, loops)')
+    expect(playable).toContain('warning -> assets/audio/generated/warning-2.mp3')
+    expect(playable).toContain(voice.speaker)
+    expect(playable).toContain(voice.transcript)
+    expect(saved.size).toBe(2)
+    expect(generate.mock.calls[0][0]).toEqual({
+      kind: 'voice', seconds: 2.4, description: expect.stringContaining(line.description),
+      voice: { profile: voice.profile, transcript: voice.transcript }
+    })
+    expect(generate.mock.calls[1][0]).toMatchObject({ kind: 'music', music })
+    expect(generate.mock.calls[0][0].description).not.toContain(voice.transcript)
+  })
+
+  it('rejects a changed speaker profile in one order or across successive orders before naming files', async () => {
+    const { start, call, jobs, generate } = setup()
+    const other = { ...line, name: 'next', voice: { ...voice, speaker: 'nurse ', profile: 'shadow' } }
+    await expect(start([line, other])).rejects.toThrow('Keep the guide profile')
+    expect(call).not.toHaveBeenCalled()
+    await start([line])
+    await jobs.settled()
+    await expect(start([other])).rejects.toThrow('Keep the guide profile')
+    await start([{ ...other, voice: { ...other.voice, speaker: 'Warden' } }])
+    await jobs.settled()
+    expect(generate.mock.calls.map(([request]) => request.voice?.profile)).toEqual(['guide', 'shadow'])
+  })
+
+  it('reserves requested voices before auto-casting and shares the resolved cast across parallel calls', async () => {
+    const { jobs, generate, start, open } = setup({ held: true })
+    const plan = jobs.plan([
+      dialogue('question', 'Officer'),
+      dialogue('first', 'Night Nurse'),
+      { ...line, voice: { ...voice, speaker: 'night   nurse', profile: 'announcer' } }
+    ], undefined)
+    const next = start([dialogue('answer', 'Ghost'), dialogue('second', ' Night Nurse ')])
+    const [{ clips, playable }, answer] = await Promise.all([plan, next])
+    open()
+    await jobs.settled()
+    expect(clips[0].voice?.profile).not.toBe('announcer')
+    expect(clips[1].voice?.profile).toBe('announcer')
+    expect(clips[2].voice?.profile).toBe('announcer')
+    expect(playable).toContain('Stock voice announcer')
+    expect(answer).toContain('Stock voice announcer')
+    const chosen = generate.mock.calls.map(([request]) => request.voice?.profile)
+    expect(chosen.filter(profile => profile === 'announcer')).toHaveLength(3)
+    expect(new Set(chosen).size).toBe(3)
+  })
+
+  it('gives every available role a different stock reference and reports exhaustion before spending', async () => {
+    const { jobs, generate, call } = setup()
+    const ids = Object.values(VOICE_IDS)
+    expect(ids.length).toBeGreaterThan(4)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(Object.keys(VOICE_TRAITS).sort()).toEqual(Object.keys(VOICE_IDS).sort())
+    const lines = ids.map((_, i) => dialogue(`role-${i}`, `Actor ${i}`))
+    await expect(jobs.check([...lines, dialogue('extra', 'Extra')])).rejects.toThrow('No distinct voice left')
+    expect(call).not.toHaveBeenCalled()
+    const { clips } = await jobs.plan(lines, undefined)
+    await jobs.settled()
+    expect(new Set(clips.map(clip => clip.voice?.profile))).toEqual(new Set(Object.keys(VOICE_IDS)))
+    expect(generate).toHaveBeenCalledTimes(ids.length)
+    const recast = lines.slice(0, 3).map(item => ({ ...item, voice: { ...item.voice, recast: true } }))
+    await expect(jobs.check(recast.slice(0, 1))).rejects.toThrow('No alternate voice')
+    const changed = await jobs.plan(recast, undefined)
+    await jobs.settled()
+    const before = clips.slice(0, 3).map(clip => clip.voice?.profile)
+    const after = changed.clips.map(clip => clip.voice?.profile)
+    expect(new Set(after)).toEqual(new Set(before))
+    expect(after.every((profile, i) => profile !== before[i])).toBe(true)
+  })
+
+  it('rejects duplicate assignments and recasts only the requested speaker', async () => {
+    const { start, jobs, generate, call } = setup()
+    const ghost = { ...line, name: 'ghost', voice: { ...voice, speaker: 'Ghost' } }
+    await expect(start([line, ghost])).rejects.toThrow('already voices another character')
+    await expect(start([{ ...line, voice: { ...voice, recast: true } }])).rejects.toThrow('no previous voice')
+    expect(call).not.toHaveBeenCalled()
+    await start([line, { ...ghost, voice: { ...ghost.voice, profile: 'shadow' } }])
+    await jobs.settled()
+    await expect(start([ghost])).rejects.toThrow('Keep the shadow profile')
+    await expect(start([{ ...line, voice: { ...voice, recast: true } }])).rejects.toThrow('different voice')
+    const change = dialogue('new', 'Nurse')
+    await start([{ ...change, voice: { ...change.voice, recast: true } }, dialogue('reply', 'Ghost')])
+    await jobs.settled()
+    await start([dialogue('later', 'Nurse')])
+    await jobs.settled()
+    const chosen = generate.mock.calls.map(([request]) => request.voice?.profile)
+    expect(chosen).toEqual(['guide', 'shadow', expect.any(String), 'shadow', chosen[2]])
+    expect(new Set(chosen).size).toBe(3)
+  })
+
+  it('retains the exact subtitle when a voice is refused, cannot be named or fails after dispatch', async () => {
+    const { refusal, jobs, call, generate, saved } = setup()
+    refusal.mockResolvedValueOnce('No more today.')
+    const refused = await jobs.plan([line], undefined)
+    expect(refused.playable).toContain(voice.transcript)
+    expect(refused.playable).not.toContain('.mp3')
+    call.mockRejectedValueOnce(new Error('Cannot reserve'))
+    const unnamed = await jobs.plan([line], undefined)
+    expect(unnamed.playable).toContain(voice.transcript)
+    expect(generate).not.toHaveBeenCalled()
+    generate.mockRejectedValueOnce(new Error('Unavailable'))
+    const failed = await jobs.plan([line], undefined)
+    await jobs.settled()
+    const after = await failed.saved
+    expect(after).toContain(voice.transcript)
+    expect(after).not.toContain('.mp3')
+    const report = jobs.takeReport(true)
+    expect(report).toContain(voice.transcript)
+    expect(report).toContain('subtitles only')
+    expect(saved.size).toBe(0)
+    expect(generate).toHaveBeenCalledOnce()
+  })
+
+  it('validates all music and voice fields before asking the browser or using an attempt', async () => {
+    const { generate, call, start, refusal } = setup()
+    const score = brief('escape', 'music')
+    for (const bad of [
+      score, { ...score, music: { ...music, pulse: ' ' } }, { ...score, music: { ...music, instruments: [] } },
+      { ...score, music: { ...music, instruments: ['bass', 'bass'] } }, { ...line, music }, { ...brief('step'), voice },
+      { ...line, voice: undefined }, { ...line, voice: { ...voice, profile: 'unknown' } }, { ...line, seconds: 31 },
+      { ...line, voice: { ...voice, transcript: '[whisper] Listen' } }, { ...line, voice: { ...voice, transcript: ' ' } },
+      { ...line, voice: { ...voice, speaker: ' ' } }, { ...line, voice: { ...voice, voice_id: 'private' } }
+    ]) await expect(start([brief('valid'), bad])).rejects.toThrow()
+    expect(refusal).not.toHaveBeenCalled()
+    expect(generate).not.toHaveBeenCalled()
+    expect(call).not.toHaveBeenCalled()
   })
 
   it('never promises one path twice, and says when a file took it meanwhile', async () => {

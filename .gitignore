@@ -33,6 +33,8 @@ skills-lock.json
 .claude/skills/*
 !.claude/skills/add-builtin-prefab
 !.claude/skills/verify
+!.claude/skills/code-simplifier
+!.claude/skills/test-audit
 .data/
 
 # Local pool signer key and scratch explorations (never commit)

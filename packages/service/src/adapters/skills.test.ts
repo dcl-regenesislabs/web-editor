@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { systemPrompt } from '../ai/prompt.ts'
 import { createSkillsComponent } from './skills.ts'
 import type { SkillsComponent } from './skills.ts'
 
@@ -53,6 +54,16 @@ describe('packaged SDK skills', () => {
     const skill = JSON.parse(skills.read('game-sounds/SKILL.md'))
     expect(skill.content).toContain('addSound')
     expect(skill.content).toContain('AudioSource.playSound')
+    expect(skill.content).toContain('clearly implies speech')
+    expect(skill.content).toContain('`countdown-tick`, `start` and `win` by default')
+  })
+
+  it.each([false, true])('allows implied speech while keeping ordinary feedback nonverbal (Sound enabled: %s)', enabled => {
+    const prompt = systemPrompt(skills, enabled)
+    expect(prompt).toContain('asks for speech or clearly implies it')
+    expect(prompt).toContain('Keep countdowns, starts and wins nonverbal by default')
+    expect(prompt).toContain('Honor requests for silence or text-only dialogue')
+    expect(prompt).not.toMatch(/only .*?explicitly requested speech|speech only on explicit request|voices only on explicit request/i)
   })
 
   it('advertises game feel for every game', () => {

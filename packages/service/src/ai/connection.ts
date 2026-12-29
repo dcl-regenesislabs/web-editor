@@ -16,6 +16,7 @@ import { ProviderLimited, ProviderRateLimited, ToolRefused } from './types.ts'
 import { timingLine } from './turn-timing.ts'
 import type { AgentFactory, AssistantAgent, BrowserCallOptions, CompactionStep, TurnLimit } from './types.ts'
 import type { WalletImages } from './thumbnail.ts'
+import type { ProjectVoices } from './voice-store.ts'
 
 const sceneOperations = new Set([
   'buildModel', 'placeModel', 'optimizeModel', 'sceneLight', 'findModels', 'inspect', 'outline', 'check', 'sceneSettings',
@@ -241,6 +242,7 @@ export function createConnection(options: {
   usage?: WalletUsage
   memory?: WalletMemory
   images?: WalletImages
+  voices?(project: string): ProjectVoices
   toolTimeoutMs?: number
   turnTimeoutMs?: number
   operations?: SessionOperations
@@ -463,7 +465,8 @@ export function createConnection(options: {
           active.firstTextMs ??= Date.now() - active.startedAt
           active.replied = true
           send({ kind: 'event', event: { kind: 'text', turnId: active.id, text } })
-        }, restore ?? undefined, options.images, compacted)
+        }, restore ?? undefined, options.images && options.voices
+          ? { ...options.images, voices: options.voices(projectId) } : options.images, compacted)
         if (closed || turn.controller.signal.aborted) {
           created.dispose()
           return
