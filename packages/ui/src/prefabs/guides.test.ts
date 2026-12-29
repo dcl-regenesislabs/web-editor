@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { ASSISTANT_PROMPT as prompt } from '../../../contract/src/assistant-prompt'
 import { getScriptParams } from '../script/parser'
 import { buildGuideIndex } from '../ai/roster'
 import { ASSET_PATH_TOKEN, SCRIPT_COMPONENT, isRecord, parsePrefabComposite, parsePrefabData } from './format'
@@ -87,34 +88,6 @@ function scriptPaths(folder: string): string[] {
     }
   }
   return out
-}
-
-const promptSource = readFileSync(SHARED_PROMPT_TS, 'utf8')
-
-// The prompts are template literals in code no test can import (the service),
-// so they are extracted as text — escaped backticks inside are skipped
-// so the scan stops at the real terminator.
-function extractPrompt(source: string, opener: string): string {
-  const start = source.indexOf(opener)
-  if (start < 0) throw new Error(`${opener} was renamed or is no longer a template literal`)
-  const from = start + opener.length
-  let i = from
-  while (i < source.length) {
-    if (source[i] === '\\') i += 2
-    else if (source[i] === '`') break
-    else i++
-  }
-  if (i >= source.length) throw new Error(`${opener} is unterminated`)
-  return source.slice(from, i)
-}
-
-// The core prompt both assistants get. spawnPoints in it is scene.json's field (sceneSettings), not the
-// spawn-points prefab's vocabulary.
-const PROMPT = {
-  text: () => extractPrompt(promptSource, 'export const ASSISTANT_PROMPT = `'),
-  vocabulary: promptSource,
-  max: MAX_PROMPT_CHARS,
-  exempt: ['spawnPoints']
 }
 
 function count(haystack: string, needle: string): number {
@@ -279,7 +252,8 @@ describe('per-prefab AI guides', () => {
 })
 
 describe('the core prompt and the guides do not overlap', () => {
-  const { text, vocabulary, max, exempt } = PROMPT
+  const vocabulary = readFileSync(SHARED_PROMPT_TS, 'utf8')
+  const exempt = ['spawnPoints'] // Also a scene.json field.
   // Per-prefab vocabulary. Each of these lives in exactly one guide; seeing one
   // here means a rule was copied instead of moved, and the copies will age apart.
   const BANNED = [
@@ -320,7 +294,6 @@ describe('the core prompt and the guides do not overlap', () => {
   })
 
   it('allows custom mechanics while retaining ownership and authority checks', () => {
-    const prompt = text()
     expect(prompt).toContain('Gameplay prefabs are optional')
     expect(prompt).toContain('Give each state one owner')
     expect(prompt).toContain('server-side game.positionOf')
@@ -331,7 +304,6 @@ describe('the core prompt and the guides do not overlap', () => {
   // read because either one silently breaks the scene. Their rationale is in the
   // guide; the ban itself stays here.
   it('keeps the two scene-breaking NEVERs in core', () => {
-    const prompt = text()
     expect(prompt).toContain('NEVER hand-roll proximity')
     expect(prompt).toContain('triggerAreaEventsSystem')
   })
@@ -340,7 +312,6 @@ describe('the core prompt and the guides do not overlap', () => {
   // Game Config, the turn context emits neither block, so the prompt is the only
   // place that says content is a prefab and tuned numbers are not params.
   it('keeps the spawnable and Game Config rules in core', () => {
-    const prompt = text()
     expect(prompt).toContain('every project prefab is spawnable')
     expect(prompt).toContain('engine.addEntity')
     expect(prompt).toContain('[Spawnable prefabs]')
@@ -350,7 +321,6 @@ describe('the core prompt and the guides do not overlap', () => {
   })
 
   it('makes the guide pull mandatory and says where guides live', () => {
-    const prompt = text()
     expect(prompt).toContain('PREFAB GUIDES')
     expect(prompt).toContain('[Prefab guides]')
     expect(prompt).toContain(`custom/<slug>/${GUIDE_FILE}`)
@@ -363,7 +333,6 @@ describe('the core prompt and the guides do not overlap', () => {
   // the bridge sentence is the only thing that stops code copied from
   // docs.decentraland.org from leaking room.* into a script.
   it('teaches the game API and the bridge from the documented room.* calls', () => {
-    const prompt = text()
     expect(prompt).toContain("import { game } from './runtime/game'")
     expect(prompt).toContain(
       "game.request/game.onRequest and game.broadcast/game.onBroadcast are the Multiplayer Server's room.send/room.onMessage with the envelope handled for you"
@@ -379,7 +348,6 @@ describe('the core prompt and the guides do not overlap', () => {
   // import, the branch has a home and a direction, and nothing on the client
   // answers the server.
   it('teaches the isServer() branch, not a callback that implies the side', () => {
-    const prompt = text()
     expect(prompt).not.toContain('there is no isServer()')
     expect(prompt).toContain("import { isServer } from '@dcl/sdk/network'")
     expect(prompt).toContain('EVERY script runs on BOTH sides')
@@ -402,9 +370,7 @@ describe('the core prompt and the guides do not overlap', () => {
   // The O(1) property as a test: prefab #27 adds one index line and zero prompt
   // bytes. If this fails, the fix is to move the new text into a guide.
   it('keeps the prompt bounded — O(1) in prefab count', () => {
-    const prompt = text()
-    expect(prompt.length, 'extraction produced something implausible').toBeGreaterThan(4000)
-    expect(prompt.length, `the prompt is ${prompt.length} chars`).toBeLessThan(max)
+    expect(prompt.length, `the prompt is ${prompt.length} chars`).toBeLessThan(MAX_PROMPT_CHARS)
   })
 
 })
