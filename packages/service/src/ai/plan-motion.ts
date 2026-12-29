@@ -71,14 +71,15 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     if (!slug || names.has(slug)) throw Error('Give each avatar motion a distinct name with letters or numbers.')
     names.add(slug)
     if (!actions.some(action => action.id === motion.action)) throw Error('Unknown avatar motion action ID ' + motion.action)
-    if ((motion.cycle || motion.reach) && (motion.name === '__proto__' || retained.some(c => c.name === motion.name)))
-      throw Error('Give each joint path a unique clip name.')
-    if (motion.cycle && (!motion.code || motion.control || motion.stroke || motion.reach || !motion.loop || motion.playback !== 'movement'))
-      throw Error('A cycle needs custom looping movement with one full repetition.')
-    if (motion.reach) {
-      if (!motion.code || motion.control || motion.stroke || motion.loop || motion.playback !== 'movement')
+    if (motion.cycle || motion.reach) {
+      if (motion.name === '__proto__' || retained.some(c => c.name === motion.name))
+        throw Error('Give each joint path a unique clip name.')
+      const customMovement = !!motion.code && motion.playback === 'movement' && !motion.control && !motion.stroke
+      if (motion.cycle && (!customMovement || !motion.loop || motion.reach))
+        throw Error('A cycle needs custom looping movement with one full repetition.')
+      if (motion.reach && (!customMovement || motion.loop))
         throw Error('A joint path needs a custom non-looping movement clip.')
-      if (Math.round(motion.reach.start * 30) >= Math.round(motion.reach.end * 30))
+      if (motion.reach && Math.round(motion.reach.start * 30) >= Math.round(motion.reach.end * 30))
         throw Error('Contact needs at least one frame at 30 fps.')
     }
     if (motion.control) {
@@ -155,17 +156,22 @@ function cyclePaths(joints: string[], traces: unknown, seconds: number) {
   return { seconds, paths }
 }
 
+function poseScript({ code, control, stroke }: Motion) {
+  if (control) return 'const control = makeControl(' + JSON.stringify(control) + ');\n' + (code ?? 'control.poses()')
+  if (stroke) return 'const stroke = makeStroke(' + JSON.stringify(stroke) + ');\n' + code
+  return code
+}
+
 export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCall, signal?: AbortSignal) {
   if (!Array.isArray(plan.avatarMotions)) return plan
   const avatarClips = Array.isArray(plan.avatarClips) ? [...plan.avatarClips] : []
-  for (const { action, playback, name, loop, code, ref, upperBody, stroke, control, reach, cycle } of plan.avatarMotions as Motion[]) {
+  for (const motion of plan.avatarMotions as Motion[]) {
     signal?.throwIfAborted()
-    const script = control ? 'const control = makeControl(' + JSON.stringify(control) + ');\n' + (code ?? 'control.poses()')
-      : stroke ? 'const stroke = makeStroke(' + JSON.stringify(stroke) + ');\n' + code : code
+    const { action, playback, name, loop, ref, upperBody, stroke, control, reach, cycle } = motion
     const result: unknown = JSON.parse(ref
       ? await call('asset_request', { action: 'import_animation', ref, label: 'Importing ' + name }, signal)
       : await call('scene_request', {
-          request: { type: 'buildModel', avatar: true, name, loop, code: script,
+          request: { type: 'buildModel', avatar: true, name, loop, code: poseScript(motion),
             ...(reach ? { joint: reach.joint } : {}), ...(cycle ? { joints: cycle } : {}) }, label: 'Animating ' + name
         }, signal))
     if (!object(result) || typeof result.seconds !== 'number' || typeof result.path !== 'string' || !/^animations\/[\w-]+_emote\.glb$/i.test(result.path)) {

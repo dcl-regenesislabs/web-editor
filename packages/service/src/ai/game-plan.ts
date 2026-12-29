@@ -32,10 +32,10 @@ export function boundModelMotion(source: Record<string, unknown> | undefined, in
       stroke: moves && strokes && Object.hasOwn(strokes, id) ? strokes[id] : undefined }]
   })
   if (!use.length) return
-  const avatar = Array.isArray(source?.avatarClips) ? source.avatarClips.filter(object) : []
-  const holds = avatar.filter(c => c.fixedHands && drivers.has(c.action)).map(c => c.name)
-  const cycles = avatar.filter(c => c.cycle && drivers.has(c.action)).map(c => c.name)
-  const equipment = avatar.filter(c => drivers.get(c.action) === 'tool')
+  const driven = Array.isArray(source?.avatarClips) ? source.avatarClips.filter(object).filter(c => drivers.has(c.action)) : []
+  const holds = driven.filter(c => c.fixedHands).map(c => c.name)
+  const cycles = driven.filter(c => c.cycle).map(c => c.name)
+  const equipment = driven.filter(c => drivers.get(c.action) === 'tool')
   const strokeGrips = equipment.flatMap(c => Array.isArray(c.strokeGrips) ? c.strokeGrips : [])
   return { use, clips, holds, cycles, equipped: equipment.length > 0, strokeGrips }
 }

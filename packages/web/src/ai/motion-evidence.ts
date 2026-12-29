@@ -148,7 +148,7 @@ export function reviewScripts(files: ReadonlyMap<string, Uint8Array>, args: Reco
     if (moving && hides) blockers.push(path + ' sets AMT_HIDE_AVATARS without exclusions. Remove it or exclude the player ID.')
   }
   const design = files.get(SCENE_DESIGN_PATH)
-  if (design && sdkFiles.length)
+  if (design && sdkFiles.length && !scripts.has(SCENE_DESIGN_PATH))
     scripts.set(SCENE_DESIGN_PATH, ts.createSourceFile(SCENE_DESIGN_PATH, decode.decode(design), ts.ScriptTarget.Latest, true))
   const symbols = sdkFiles.length ? localSymbols(scripts) : undefined
   const errors = symbols && sdkCallErrors(sdkFiles, symbols)
