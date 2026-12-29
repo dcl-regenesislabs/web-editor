@@ -1,11 +1,86 @@
 import { expect, it } from 'vitest'
-import { createSurfaceMotion, type MotionInput, type MotionOptions } from '../runtime-modules/pure/motion'
+import { createSurfaceMotion, flightHeight, landingTime, type MotionInput, type MotionOptions } from '../runtime-modules/pure/motion'
 import { createFollowCamera } from '../runtime-modules/pure/follow'
 import { makeCourse } from '../runtime-modules/pure/course'
 import { courseSurface } from '../runtime-modules/pure/courseSurface'
 
 const origin = { x: 0, y: 0, z: 0 }
 const up = { x: 0, y: 1, z: 0 }
+
+it('keeps both participants in view during separation and eases back when the target leaves', () => {
+  const sim = createSurfaceMotion()
+  sim.reset(origin)
+  const frame = sim.sample()
+  let focus: typeof origin | undefined
+  const camera = createFollowCamera({ focus: () => focus })
+  const view = () => camera.update(frame, 1 / 60, sim.surface)
+  const start = view()
+  focus = { x: 6, y: 2, z: 0 }
+  const first = view()
+  expect(first.position.x).toBeGreaterThan(0)
+  expect(first.position.x).toBeLessThan(.25)
+  for (let i = 0; i < 75; i++) view()
+  const wide = view()
+  expect(wide.position.x).toBeCloseTo(3)
+  expect(wide.position.y).toBeCloseTo(start.position.y + 1)
+  expect(wide.position.z).toBeLessThan(start.position.z - 3)
+  focus = undefined
+  expect(view().position.x).toBeGreaterThan(2.75)
+  for (let i = 0; i < 90; i++) view()
+  expect(view().pitch).toBeCloseTo(start.pitch)
+})
+
+it('keeps the energy of a free swing without drag, even after several passes', () => {
+  const sim = createSurfaceMotion({ surface: () => undefined, tune: { gravity: 18, drag: 0 } })
+  const tether = { anchor: { x: 0, y: 15, z: 0 }, length: 10 }
+  sim.reset({ x: 0, y: 5, z: 0 }, 0, { x: 6, y: 0, z: 8 })
+  let drift = 0
+  for (let i = 0; i < 1200; i++) {
+    sim.step(1 / 120, { tether })
+    const { position: p, velocity: v } = sim.body
+    const energy = 0.5 * (v.x ** 2 + v.y ** 2 + v.z ** 2) + 18 * (p.y - 5)
+    drift = Math.max(drift, Math.abs(energy - 50))
+  }
+  expect(drift).toBeLessThan(0.01)
+})
+
+it('takes up slack on approach and swings through a new anchor without a speed boost', () => {
+  const sim = createSurfaceMotion({ surface: () => undefined, tune: { drag: 0, gravity: 0 } })
+  const tether = { anchor: { x: 0, y: 4, z: 2 } }
+  sim.reset(origin, 0, { x: 0, y: 0, z: 8 })
+  for (let i = 0; i < 30; i++) sim.step(1 / 120, { tether })
+  expect(sim.body.position.z).toBeCloseTo(2, 8)
+  expect(sim.body.velocity.y).toBeCloseTo(0, 8)
+  for (let i = 0; i < 30; i++) sim.step(1 / 120, { tether })
+  const { position: p, velocity: v } = sim.sample()
+  expect(Math.hypot(p.y - 4, p.z - 2)).toBeCloseTo(4, 8)
+  expect(v.y).toBeCloseTo(8 * Math.sin(0.5), 3)
+  expect(Math.hypot(v.y, v.z)).toBeCloseTo(8, 6)
+  sim.step(1 / 120, { tether: { anchor: { x: 0, y: 7, z: 10 } } })
+  expect(sim.body.velocity).toEqual(v)
+})
+
+it('lets a slack line shorten, catches the descent and carries the release velocity to the next anchor', () => {
+  const sim = createSurfaceMotion({ surface: () => undefined, tune: { drag: 0, gravity: 10 } })
+  const { body } = sim
+  const tether = { anchor: { x: 0, y: 10, z: 0 }, length: 5 }
+  sim.reset({ x: -3, y: 6, z: 0 }, 0, { x: 3, y: 1, z: 4 })
+  sim.step(0.01, { tether })
+  expect(body.position).toEqual({ x: -2.97, y: 6.0095, z: 0.04 })
+  for (let i = 0; i < 70; i++) sim.step(0.01, { tether })
+  const { x, y, z } = body.position
+  const v = { ...body.velocity }
+  expect(Math.hypot(x, y - 10, z)).toBeCloseTo(5, 7)
+  expect(x * v.x + (y - 10) * v.y + z * v.z).toBeCloseTo(0, 6)
+  sim.step(0.05, {})
+  expect(body.position.y).toBeCloseTo(flightHeight(y, v.y, 10, 0.05), 7)
+  expect(body.position.z).toBeCloseTo(z + v.z * 0.05, 7)
+  const second = { anchor: { x: body.position.x, y: body.position.y + 4, z: body.position.z }, length: 4 }
+  sim.step(0.01, { tether: second })
+  expect(body.velocity.z).toBeGreaterThan(0)
+  expect(body.position.y).toBeGreaterThanOrEqual(second.anchor.y - second.length)
+})
+
 function run(config: MotionOptions, input: MotionInput, steps = 120) {
   const sim = createSurfaceMotion(config)
   sim.reset(origin, 0, { ...origin, z: 8 })
@@ -71,6 +146,17 @@ it('realigns the wheels after a glancing hit instead of pushing against the rail
   expect(Math.abs(recovered.heading)).toBeLessThan(5)
   expect(recovered.sliding).toBe(false)
   expect(recovered.velocity.z).toBeGreaterThan(7)
+})
+
+it('keeps powered steering independent of the direction a rail pushes the wheels', () => {
+  const road = courseSurface(makeCourse([[0, 0, 0], [0, 0, 50]]), 8)
+  const sim = createSurfaceMotion({ ...road, tune: { turnRadius: 8 } })
+  sim.reset({ ...origin, x: 3.8 }, 30, { x: 6, y: 0, z: 10.4 })
+  for (let i = 0; i < 120; i++) sim.step(1 / 120, { drive: 1 })
+  expect(sim.body.heading).toBeCloseTo(30)
+  expect(sim.body.position.x).toBeLessThanOrEqual(4.001)
+  for (let i = 0; i < 120; i++) sim.step(1 / 120, { drive: 1, turn: -1 })
+  expect(sim.body.position.x).toBeLessThan(3)
 })
 
 it('steers rolling equipment by distance, with no pivot at rest or in midair', () => {
@@ -185,6 +271,30 @@ it('starts in contact with falling water, without inventing a landing or losing 
   expect(sim.sample().contacts.map(e => e.kind)).toEqual(['jump'])
 })
 
+it.each([30, 60, 120])('catches a ledge just below the apex of a swinging release at %i Hz', hz => {
+  const sim = createSurfaceMotion({
+    surface: (_x, z) => z >= 2.05 ? { height: 0.66 } : undefined,
+    tune: { gravity: 12, drag: 0 }
+  })
+  sim.reset(origin, 0, { x: 0, y: 4, z: 6 })
+  const t = landingTime(0, 4, 12, 0.66)!
+  expect(t).toBeGreaterThan(4 / 12)
+  expect(flightHeight(0, 4, 12, t)).toBeCloseTo(0.66, 8)
+  for (let i = 0; i < hz / 2; i++) sim.step(1 / hz, {})
+  const frame = sim.sample()
+  expect(frame.grounded).toBe(true)
+  expect(frame.position.y).toBe(0.66)
+  expect(frame.contacts.map(event => event.kind)).toEqual(['land'])
+  expect(frame.contacts[0].time).toBeCloseTo(Math.ceil(t * hz) / hz, 8)
+})
+
+it('only predicts reachable landings, including coasting in zero gravity', () => {
+  expect(landingTime(0, 4, 12, 0.67)).toBeUndefined()
+  expect(landingTime(0, -4, 12, 0.1)).toBeUndefined()
+  expect(landingTime(3, -2, 0, 1)).toBe(1)
+  expect(landingTime(3, 0, 0, 1)).toBeUndefined()
+})
+
 it('lands once for a held jump, reports impact strength and consumes each event once', () => {
   const jump = (jumpSpeed: number) => run({ tune: { jumpSpeed } }, { jump: true }, 300).contacts
   const hard = jump(7)
@@ -200,15 +310,30 @@ it('lands once for a held jump, reports impact strength and consumes each event 
   expect(sim.sample().contacts).toEqual([])
 })
 
-it('resolves a swept rail strike once and preserves travel along the wall', () => {
+it.each([8, 18])('reports the closing speed on a %i m/s rail strike and preserves travel along the wall', speed => {
   const sim = createSurfaceMotion(courseSurface(makeCourse([[0, 0, 0], [0, 0, 50]]), 6))
-  sim.reset({ ...origin, x: 2.99 }, 0, { x: 8, y: 0, z: 7 })
+  sim.reset({ ...origin, x: 2.99 }, 0, { x: speed, y: 0, z: 7 })
   sim.step(1 / 120, {})
   const bounced = sim.sample()
   expect(bounced.position.x).toBeCloseTo(3)
   expect(bounced.velocity.x).toBeLessThan(0)
   expect(bounced.velocity.z).toBeGreaterThan(6)
   expect(bounced.contacts).toMatchObject([{ kind: 'impact', material: 'rail', normal: { x: -1 } }])
+  expect(bounced.contacts[0].speed).toBeGreaterThan(speed * 0.85)
+  expect(bounced.contacts[0].speed).toBeLessThanOrEqual(speed)
+})
+
+it('limits wall friction by the impact and stops at the moving wall’s tangential speed', () => {
+  const sim = createSurfaceMotion({
+    tune: { wallFriction: 0.5, drag: 0, friction: 0, grip: 0 },
+    sweep: (_, point) => ({ point, normal: { x: -1, y: 0, z: 0 }, velocity: { x: 1, z: 3 }, bounce: 0.5 })
+  })
+  for (const [incoming, expected] of [[10, 7], [-1, 2], [4, 3]]) {
+    sim.reset(origin, 0, { x: 5, y: 0, z: incoming })
+    sim.step(1 / 120, {})
+    expect(sim.body.velocity.x).toBeCloseTo(-1)
+    expect(sim.body.velocity.z).toBeCloseTo(expected)
+  }
 })
 
 it('keeps looking ahead when backwards drift crosses the angle wrap and bounds hard cuts during play', () => {

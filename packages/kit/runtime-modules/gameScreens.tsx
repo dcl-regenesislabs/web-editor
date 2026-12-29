@@ -8,6 +8,7 @@
 //   mountResults(() => finished ? { title: 'Rooftop Run', kicker: 'Run complete', headline: '0:42.3',
 //     note: 'Personal best 0:40.1', stats: [{ label: 'Coins', value: '12' }, { label: 'Checkpoints', value: '3 / 3' }],
 //     actions: [{ label: 'Run again', onPress: restart }] } : null)
+//   Action buttons pause normal walking and jumping. Pass { allowTravel: true } for a live world.
 //   shows the screen while read() answers a view and hides it when it answers null; returns its removal. The phone
 //   check opens every window to measure it: before a round has ended it draws { sample } (mountResults(read,
 //   { sample })), or the last view shown.
@@ -44,6 +45,7 @@
 // Every text and button has an elementId derived from the screen's id, so the editor's mobile check measures it.
 import ReactEcs, { UiEntity } from '@dcl/sdk/react-ecs'
 import { engine } from '@dcl/sdk/ecs'
+import { isServer } from '@dcl/sdk/network'
 import { isMobile } from '@dcl/sdk/platform'
 import { BODY_LINE, labelHeight } from './pure/dclModalLayout'
 import { fitLabel } from './pure/textFit'
@@ -53,6 +55,7 @@ import { medalOf } from './pure/hudArt'
 import { titleInk } from './styleFace'
 import { sceneUiShape } from './uiTheme'
 import { mountWindow } from './uiWindow'
+import { lockTravel } from './playerControls'
 import { addHudItem } from './hudLayout'
 import { countedValue, changedFor, motionNow, resetCount, shownFor } from './uiMotion'
 import { SLAM, countUp, kickScale, slam } from './pure/uiMotion'
@@ -149,15 +152,22 @@ export function ResultsScreen(props: ResultsView & { id: string }) {
 }
 
 /** Shows a results screen while read() answers a view; returns its removal. */
-export function mountResults(read: () => ResultsView | null, options: { id?: string; sample?: ResultsView } = {}): () => void {
+export function mountResults(read: () => ResultsView | null, options: { id?: string; sample?: ResultsView; allowTravel?: boolean } = {}): () => void {
   const id = options.id ?? 'results'
   let view: ResultsView | null = null
+  let release: (() => void) | undefined
   // what the window draws when the phone check opens it with no round over
   let shown = options.sample ?? null
   const refresh = () => {
     const next = read()
     if (next !== null && view === null) {
       for (let i = 0; i < MAX_STATS; i++) resetCount(`${id}-stat-${i}`)
+    }
+    if (next?.actions?.length && !options.allowTravel && !isServer()) {
+      release ??= lockTravel({ disableJump: true })
+    } else if (release) {
+      release()
+      release = undefined
     }
     view = next
     if (view !== null) shown = view
@@ -174,6 +184,7 @@ export function mountResults(read: () => ResultsView | null, options: { id?: str
   })
   return () => {
     engine.removeSystem(refresh)
+    release?.()
     removeWindow()
   }
 }

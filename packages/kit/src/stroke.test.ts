@@ -58,6 +58,10 @@ it('releases from the tangent of the throwing arc even on a late frame', () => {
   const release = arm.at(arm.contact)
   expect(release.point(ball)).toEqual(ball)
   expect(release.velocityAt(ball)[2]).toBeCloseTo(1.25 * Math.PI)
+  const local = { x: .2, y: 1.9, z: 0 }
+  expect(release.point(local)).toEqual(local)
+  expect(release.velocityAt(local).z).toBeCloseTo(1.25 * Math.PI)
+  expect(arm.at(0).direction({ x: 0, y: 1, z: 0 }).z).toBeCloseTo(-Math.sin(Math.PI / 3))
   arm.start()
   arm.advance(.18)
   const f = arm.advance(.12)

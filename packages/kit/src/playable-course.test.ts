@@ -2,9 +2,33 @@ import { expect, it } from 'vitest'
 import { createArenaSweep } from '../runtime-modules/pure/arena'
 import { makeCourse } from '../runtime-modules/pure/course'
 import { courseSurface } from '../runtime-modules/pure/courseSurface'
+import { createFollowCamera } from '../runtime-modules/pure/follow'
 import { createSurfaceMotion } from '../runtime-modules/pure/motion'
 
 const point = (x: number, z: number, y = 0) => ({ x, y, z })
+
+it('keeps the camera inside the rails while tracking a rider thrown across the road', () => {
+  const road = courseSurface(makeCourse([[0, 0, 0], [0, 0, 50]]), 8)
+  const sim = createSurfaceMotion(road)
+  const camera = createFollowCamera({ bounds: road.cameraBounds })
+  sim.reset(point(4, 25), -38)
+  const view = camera.update(sim.sample(), 1 / 60, road.surface, point(-4, 25))
+  expect(Math.abs(view.position.x)).toBeLessThan(4)
+  for (const x of [-4, 4]) {
+    const angle = Math.atan2(x - view.position.x, 25 - view.position.z) * 180 / Math.PI
+    expect(Math.abs(angle - view.yaw)).toBeLessThan(view.fov / 2)
+  }
+  const track = makeCourse([[0, 0, 0], [0, 0, 22], [14, 0, 42], [19, 0, 54]])
+  const bend = courseSurface(track, 8)
+  const rider = track.at(27, 4)
+  sim.reset(point(rider.x, rider.z), -28)
+  const { position } = createFollowCamera({ bounds: bend.cameraBounds, distance: 10 }).update(sim.sample(), 1 / 60, bend.surface)
+  for (const t of [.25, .5, .75]) {
+    const x = position.x + t * (rider.x - position.x)
+    const z = position.z + t * (rider.z - position.z)
+    expect(bend.deck(x, z)).toBeDefined()
+  }
+})
 
 it('uses one edited width profile for the mesh, deck and rails', () => {
   const course = { points: [[0, 4, 0], [0, 4, 30]], width: 8, widths: [[6, 8], [15, 2], [18, 2], [27, 8]], gaps: [[16, 17]] }

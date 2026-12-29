@@ -7,6 +7,7 @@ const host = vi.hoisted(() => ({
   items: [] as Array<{ slot: string; render: () => unknown; open?: () => boolean }>
 }))
 vi.mock('@dcl/sdk/ecs', () => ({ engine: { addSystem: () => {}, removeSystem: () => {} } }))
+vi.mock('@dcl/sdk/network', () => ({ isServer: () => false }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.mobile }))
 vi.mock('~runtime/uiTheme', () => ({ sceneUiTheme: () => createUiTheme(), sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1 }), hasSceneUiTheme: () => false, bindUiTheme: () => {} }))
 vi.mock('~runtime/hudLayout', () => ({

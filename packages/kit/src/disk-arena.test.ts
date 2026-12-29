@@ -6,6 +6,20 @@ const disk = (x: number, vx: number, mass = 1) => ({
   body: { position: { x, z: 0 }, velocity: { x: vx, z: 0 } }, radius: .05, mass
 })
 
+it('keeps the moving wall on the server phase when a client restores a snapshot', () => {
+  const make = () => createDiskArena([disk(0, 0)], t => [{
+    a: { x: 2.2 - t, z: -1 }, b: { x: 2.2 - t, z: 1 }, velocity: { x: -1, z: 0 }
+  }])
+  const server = make(), late = make()
+  server.step(2)
+  late.reset(2)
+  const hits = late.step(.2)
+  expect(hits[0]?.time).toBeCloseTo(2.15)
+  expect(hits).toEqual(server.step(.2))
+  late.reset()
+  expect(late.step(.2)).toEqual([])
+})
+
 it('finds a glancing contact even when the two disks cross in one tick', () => {
   const a = disk(0, 90, 2), b = disk(.4, -10)
   b.body.position.z = .06
@@ -86,6 +100,39 @@ it('keeps the rest of the arena moving when a paddle pins two pucks against a ra
   expect(pucks[0].body.position.x).toBeCloseTo(.85)
   expect(pucks[1].body.position.x).toBeCloseTo(.95)
   expect(arena.step(1 / 120)).toEqual([])
+})
+
+it('separates overlapping teammates moving together without inventing an impact', () => {
+  const riders = [disk(0, 0), disk(.06, 0)]
+  for (const rider of riders) rider.body.velocity.z = 12
+  const arena = createDiskArena(riders)
+  expect(arena.step(1 / 120)).toEqual([])
+  expect(riders[1].body.position.x - riders[0].body.position.x).toBeCloseTo(.1)
+  for (const rider of riders) expect(rider.body.velocity).toEqual({ x: 0, z: 12 })
+})
+
+it('keeps a simultaneous squeeze symmetric regardless of rider order', () => {
+  for (const order of [[0, 1, 2], [1, 0, 2], [2, 1, 0]]) {
+    const riders = [disk(-.15, 12), disk(0, 0), disk(.15, -12)]
+    const hits = createDiskArena(order.map(i => riders[i])).step(1 / 120)
+    expect(hits.map(hit => hit.speed)).toEqual([12, 12])
+    expect(riders[1].body.position.x).toBeCloseTo(0, 8)
+    riders.forEach((rider, i) => expect(rider.body.velocity.x).toBeCloseTo((i - 1) * 6, 6))
+  }
+})
+
+it.each([0, .5])('reports a single rail strike through a pile-up with bounce %s', bounce => {
+  const riders = [disk(.8, 10), disk(.95, 0)]
+  for (const rider of riders) rider.body.velocity.z = 4
+  const rail = { a: { x: 1, z: -1 }, b: { x: 1, z: 1 }, material: 'rail' }
+  const arena = createDiskArena(riders, [rail], bounce)
+  const hits = arena.step(1 / 120)
+  expect(hits.map(hit => hit.b ?? hit.material)).toEqual([1, 'rail'])
+  expect(hits[1].speed).toBeCloseTo(5 * (1 + bounce))
+  expect(arena.step(1 / 120)).toEqual([])
+  for (const rider of riders) expect(rider.body.velocity.z).toBe(4)
+  riders[1].body.velocity.x = 4
+  expect(arena.step(1 / 120).filter(h => h.material === 'rail')).toHaveLength(1)
 })
 
 it('counts a simultaneous push through a row of touching pucks once per contact', () => {

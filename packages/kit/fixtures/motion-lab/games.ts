@@ -18,6 +18,7 @@ interface Trial {
   name: string
   goal: string
   bot: (seconds: number) => MotionInput
+  shortcut?: (seconds: number) => MotionInput
   win: (round: Round) => boolean
   start?: Vec3
   rival?: Vec3
@@ -46,6 +47,7 @@ export const games: Trial[] = [
     name: 'Breakwater', goal: 'Close in and shove your rival out of the ring with Space.',
     start: at(0, -3), rival: at(0, 0.2), rivalInput: () => stick(0, -0.15),
     bot: t => ({ ...stick(0, t < 0.4 ? 1 : 0), brake: t > 0.46 ? 1 : 0 }),
+    shortcut: forward,
     motion: { surface: (x, z) => Math.hypot(x, z) < 4 ? { height: 0 } : undefined },
     win({ me, other, input, score, frame }) {
       const now = 1000 * frame.time
@@ -82,6 +84,7 @@ export const games: Trial[] = [
     start: at(0, 0, 2), markers: [at(0.8, 4, 1.2), at(-0.5, 9, 0.2)],
     motion: { surface: (x, z) => ({ height: 2 - 0.2 * z + 0.09 * x * x, dx: 0.18 * x, dz: -0.2 }), tune: ice },
     bot: t => stick(t < 0.42 ? 0.6 : t < 1.15 ? -0.6 : 0, 0.8),
+    shortcut: forward,
     win({ frame, score }) {
       const { x, z } = frame.position
       if (!score.points && z > 4) {
@@ -104,12 +107,14 @@ export const games: Trial[] = [
     name: 'Frost line', goal: 'Build speed, release, then brake on the circle with Space.',
     markers: [at(0, 7)], motion: straight,
     bot: t => ({ ...stick(0, t < 1 ? 1 : 0), brake: t > 1.44 ? 1 : 0 }),
+    shortcut: forward,
     win: ({ frame }) => near(frame.position, at(0, 7), 0.42) && frame.speed < 0.05
   },
   {
     name: 'Last step', goal: 'Sprint to the brink and jump the broken bridge.',
     markers: [at(0, 7)], motion: { surface: ledges, tune: { ...straight.tune, jumpGrace: 0.09 } },
     bot: t => stick(0, 1, t > 0.7),
+    shortcut: forward,
     win: ({ frame }) => frame.position.z > 6.8 && frame.grounded
   },
   {
@@ -133,6 +138,7 @@ export const games: Trial[] = [
   {
     name: 'Crossfire', goal: 'Dodge the crossing ball and reach the far line untouched.',
     markers: [at(0, 9)], bot: t => stick(0, t > 0.72 ? 1 : 0), motion: straight,
+    shortcut: forward,
     barriers: t => [{ a: at(-5 + 4 * t, 5), velocity: at(4, 0), radius: 0.8, material: 'ball' }],
     win({ frame, score }) {
       score.lost = hit(frame, 'ball')
@@ -151,6 +157,7 @@ export const games: Trial[] = [
   {
     name: 'Low sweep', goal: 'Jump a sliding bar and reach the safe zone.',
     markers: [at(0, 8)], motion: straight, bot: t => stick(0, 1, t > 0.63),
+    shortcut: forward,
     barriers: t => [{ ...wall(at(-5, 7 - 2 * t), at(5, 7 - 2 * t), 'bar'), top: 0.65, velocity: at(0, -2) }],
     win({ frame, score }) {
       score.lost = hit(frame, 'bar')
@@ -173,26 +180,8 @@ export const games: Trial[] = [
   {
     name: 'Slack line', goal: 'Build a swing. Release with Space to land across the ravine.',
     start: at(-4, 0, 4), markers: [at(6, 0)],
-    motion: {
-      surface: x => x > 4 ? { height: 0 } : undefined,
-      integrate(body, input, dt) {
-        const p = body.position, v = body.velocity
-        v.y -= 9.81 * dt
-        p.x += v.x * dt
-        p.y += v.y * dt
-        if (!push(input)) {
-          const r = Math.hypot(p.x, p.y - 7)
-          const nx = p.x / r, ny = (p.y - 7) / r
-          const outward = nx * v.x + ny * v.y
-          p.x = nx * 5
-          p.y = 7 + ny * 5
-          v.x -= outward * nx
-          v.y -= outward * ny
-        }
-        if (p.x > 4 && p.y <= 0) { p.y = 0; body.grounded = true; v.y = 0 }
-      }
-    },
-    bot: t => ({ brake: t >= 1.32 ? 1 : 0 }),
+    motion: { surface: x => x > 4 ? { height: 0 } : undefined, tune: ice },
+    bot: t => t < 1.32 ? { tether: { anchor: at(0, 0, 7), length: 5 } } : {},
     win: ({ frame }) => frame.grounded && frame.position.x > 4
   },
   {
@@ -216,18 +205,20 @@ export const games: Trial[] = [
     name: 'Switchback', goal: 'Carve a right turn through the flags on wheels.',
     markers: [at(0, 3), at(3, 7)], motion: { tune: { turnRadius: 4, grip: 22, turnRate: 160, maxSpeed: 6 } },
     bot: t => ({ drive: 1, turn: t > 0.91 && t < 1.87 ? 1 : 0 }),
+    shortcut: () => ({ drive: 1 }),
     win({ frame, score }) {
       if (near(frame.position, at(0, 3))) score.points = 1
       return score.points === 1 && near(frame.position, at(3, 7), 1)
     }
   },
   {
-    name: 'Sky relay', goal: 'Jump again just before landing and catch the high ring.',
-    markers: [at(0, 6.5, 1.2)], motion: { tune: { ...straight.tune, jumpBuffer: 0.12, airControl: 0.75 } },
-    bot: t => stick(0, 1, (t > 0.24 && t < 0.36) || (t > 1.18 && t < 1.21)),
+    name: 'Sky relay', goal: 'Jump from the line, then jump again just before landing to catch the high ring.',
+    markers: [at(0, 2), at(0, 9.2, 1.2)], motion: { tune: { ...straight.tune, jumpBuffer: 0.12, airControl: 0.75 } },
+    bot: t => stick(0, 1, (t > 0.65 && t < 0.75) || (t > 1.6 && t < 1.64)),
+    shortcut: t => stick(0, 1, t % 0.25 < 0.1),
     win({ frame, score }) {
       if (frame.contacts.some(c => c.kind === 'jump')) score.points++
-      return score.points === 2 && near(frame.position, at(0, 6.5, 1.2), 0.45)
+      return score.points === 2 && near(frame.position, at(0, 9.2, 1.2), 0.45)
     }
   },
   {
