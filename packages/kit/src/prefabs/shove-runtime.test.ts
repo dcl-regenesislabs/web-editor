@@ -134,7 +134,7 @@ it.each([[40, 40], [200, 40], [40, 200], [200, 200]])('handles observation delay
   expect(await ask({ fx: 1, fz: 0, view: { ...view, seen } }, 'me')).toEqual({ ok: true, victim: 'rival' })
 })
 
-it.each(['arrives', 'too late', 'round', 'rejoin'] as const)('handles movement after the press (%s)', async event => {
+it.each(['arrives', 'too late', 'round', 'rejoin', 'target leaves'] as const)('handles movement after the press (%s)', async event => {
   server.positions.me.z = -1
   server.ticks.forEach(tick => tick())
   const pending = server.request.mock.calls[0][1](press, 'me')
@@ -146,6 +146,7 @@ it.each(['arrives', 'too late', 'round', 'rejoin'] as const)('handles movement a
     server.joins.forEach(join => join('me'))
   }
   server.ticks.forEach(tick => tick())
+  if (event === 'target leaves') server.leaves.forEach(leave => leave('rival'))
   expect((await pending).ok).toBe(event === 'arrives')
 })
 

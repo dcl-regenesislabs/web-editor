@@ -162,7 +162,8 @@ export function createContactHistory({ range, maxTravel = range, rewindMs = MAX_
 
     for (const [player, point] of contact.current) {
       if (player === actor) continue
-      const path = tracks.get(player)!
+      const path = tracks.get(player)
+      if (!path) continue
       const frame = before(path, time)
       if (!frame || time - frame.time > limit) continue
       const hint = view.seen[player]
