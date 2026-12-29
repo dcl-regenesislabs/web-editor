@@ -164,8 +164,6 @@ export interface ShotCheck {
   nowMs: number
   shooterAt: { x: number; y: number; z: number } | null
   targetAt: { x: number; y: number; z: number } | null
-  /** a position may be missing: a creator's own preview */
-  waived?: boolean
   lastHitMs: number
 }
 
@@ -183,7 +181,7 @@ export function refuseHit(check: ShotCheck): string | null {
   if (!fact.hunters.includes(shooter)) return 'not a hunter'
   if (!fact.hiders.includes(target) || isFound(fact, target)) return 'not a hider in play'
   if (nowMs - check.lastHitMs < MIN_HIT_GAP_MS) return 'too fast'
-  if (check.shooterAt === null || check.targetAt === null) return check.waived === true ? null : 'out of range'
+  if (check.shooterAt === null || check.targetAt === null) return null
   const dx = check.shooterAt.x - check.targetAt.x
   const dy = check.shooterAt.y - check.targetAt.y
   const dz = check.shooterAt.z - check.targetAt.z

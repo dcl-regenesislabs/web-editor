@@ -26,7 +26,7 @@
 import { Billboard, BillboardMode, TextShape, Transform, engine, type Entity } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
 import { showDclToast } from './dclKit'
-import { game, playerIsHere, positionWaived, reportProblem, type Player } from './game'
+import { game, playerIsHere, reportProblem, type Player } from './game'
 import { addInteractions } from './interactPrompt'
 import { entityWorld } from './sceneNames'
 import { giveMoney, hasWallet, mainCurrency, myAddress } from './wallet'
@@ -176,8 +176,7 @@ function store(h: DailyHub, player: Player, records: DailyRecords): boolean {
 function near(spec: DailyRewardSpec, player: Player): boolean {
   const at = entityWorld(spec.entity)?.position ?? null
   const feet = game.positionOf(player)
-  if (at === null) return true
-  if (feet === null) return positionWaived(player)
+  if (at === null || feet === null) return true
   return Math.hypot(feet.x - at.x, feet.z - at.z) <= spec.range + SLACK_M
 }
 

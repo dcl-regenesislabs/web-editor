@@ -264,8 +264,7 @@ vi.mock('@dcl/sdk/server', () => ({
 }))
 // Preview is the realm the editor plays in, and the realm the ladder line the
 // Game strip reads is gated on.
-const realm = vi.hoisted(() => ({ isPreview: true }))
-vi.mock('~system/Runtime', () => ({ getRealm: async () => ({ realmInfo: { ...realm } }) }))
+vi.mock('~system/Runtime', () => ({ getRealm: async () => ({ realmInfo: { isPreview: true } }) }))
 
 vi.mock('~system/RestrictedActions', () => ({
   movePlayerTo: async (spec: unknown) => void host.moved.push(spec)
@@ -367,7 +366,6 @@ let clockOffsetMs = 0
 
 beforeEach(() => {
   host.reset()
-  realm.isPreview = true
   vi.resetModules()
   clockOffsetMs = 0
   vi.spyOn(Date, 'now').mockImplementation(() => realNow.call(Date) + clockOffsetMs)
@@ -1095,11 +1093,11 @@ describe('Pickup Item and Work Station', () => {
     expect((game.state.carry as { items: Record<string, unknown> }).items.ball).toMatchObject({ from: { x: 0, y: 1.2, z: 0 }, pos: { x: 8, y: -3, z: 0 } })
   })
 
-  it.each([[true, { ok: true }], [false, { ok: false, message: 'Move closer' }]])('answers a player whose position never arrives (preview: %s)', async (isPreview, answer) => {
-    realm.isPreview = isPreview
+  it('still answers a player whose position never reaches the server', async () => {
     await kitchen()
     host.transform.values.delete(700)
-    expect(await act('0xAda', { type: 'pick', item: 'tomato crate' })).toEqual(answer)
+    expect(await act('0xAda', { type: 'pick', item: 'tomato crate' })).toEqual({ ok: true })
+    expect(await act('0xAda', { type: 'drop', pos: { x: 1, y: 0, z: 1 } })).toEqual({ ok: true })
   })
 
   it('gives nothing to a player who left', async () => {
@@ -1150,14 +1148,14 @@ describe('Prop Hunt', () => {
     expect(game.saved.get('propHunt.wins')).toEqual({ [stays]: 1 })
   })
 
-  it('refuses a hit after the hunt ran out or from a hunter the server cannot see', async () => {
+  it('refuses a hit after the hunt ran out or from out of range', async () => {
     const { newMatch, refuseHit } = await vi.importActual<HuntModule>('../prefabs/prop-hunt/scripts/pure/hunt')
     const fact = { ...newMatch('r', ['a', 'b'], ['Chair'], { hideMs: 0, huntMs: 1000, hits: 3 }, 0, () => 0), hunters: ['a'], hiders: ['b'], health: { b: 3 } }
     const at = { x: 0, y: 0, z: 0 }
     const hit = { fact, shooter: 'a', target: 'b', nowMs: 999, shooterAt: at, targetAt: at, lastHitMs: 0 }
     expect(refuseHit(hit)).toBeNull()
     expect(refuseHit({ ...hit, nowMs: 1000 })).toBe('not hunting')
-    expect(refuseHit({ ...hit, shooterAt: null })).toBe('out of range')
+    expect(refuseHit({ ...hit, shooterAt: { x: 71, y: 0, z: 0 } })).toBe('out of range')
   })
 })
 

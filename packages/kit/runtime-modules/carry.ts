@@ -72,7 +72,7 @@ import { movePlayerTo, stopEmote, triggerSceneEmote } from '~system/RestrictedAc
 import { isServer } from '@dcl/sdk/network'
 import { emoteAccepted } from './emoteResult'
 import { propMotion } from './propMotion'
-import { game, playerIsHere, positionWaived, reportProblem, type Player } from './game'
+import { game, playerIsHere, reportProblem, type Player } from './game'
 import { addInteractions, sayNotice, type PromptAction, type PromptCandidate } from './interactPrompt'
 import { localPlayerPosition } from './playerPositions'
 import { lockTravel } from './playerControls'
@@ -505,12 +505,10 @@ function serverAct(h: CarryHub, data: unknown, player: Player): { ok: boolean; m
   if (!playerIsHere(player)) return { ok: false }
   const goal = target(h, action)
   const feet = game.positionOf(player)
-  const waived = positionWaived(player)
-  if (goal !== null && !waived && (feet === null || !near(player, goal.at, goal.range))) return { ok: false, message: 'Move closer' }
-  if (waived) {
+  if (goal !== null && !near(player, goal.at, goal.range)) return { ok: false, message: 'Move closer' }
+  if (feet === null) {
     if (action.type === 'throw') action = { ...action, to: clampThrow(action.from, action.to) }
   } else if (action.type === 'drop' || action.type === 'throw') {
-    if (feet === null) return { ok: false }
     const byFeet = (at: Vec3): Vec3 => ({ ...at, y: Math.min(feet.y + HAND_REACH_M, Math.max(feet.y - HAND_REACH_M, at.y)) })
     const reaches = (at: Vec3): boolean => Math.hypot(at.x - feet.x, at.z - feet.z) <= HAND_REACH_M
     if (action.type === 'drop') action = { type: 'drop', pos: reaches(action.pos) ? byFeet(action.pos) : feet }

@@ -30,7 +30,7 @@
 import { Schemas, Transform, engine, type Entity, type LastWriteWinElementSetComponentDefinition } from '@dcl/sdk/ecs'
 import { Quaternion } from '@dcl/sdk/math'
 import { isServer } from '@dcl/sdk/network'
-import { game, positionWaived, reportProblem, type Player } from './game'
+import { game, reportProblem, type Player } from './game'
 import { harmPlayer } from './harm'
 import { entityWorld } from './sceneNames'
 import { snapshotRootComponent, type Pool } from './spawner'
@@ -380,7 +380,7 @@ function serverHit(h: EnemiesHub, data: unknown, player: Player): { ok: boolean;
   h.lastHit.set(player, now)
   const at = positionAt(enemy, now)
   const shooter = game.positionOf(player)
-  if (shooter === null ? !positionWaived(player) : distance(at, { x: shooter.x, z: shooter.z }) > SHOT_RANGE_M) return { ok: false, defeated: false }
+  if (shooter !== null && distance(at, { x: shooter.x, z: shooter.z }) > SHOT_RANGE_M) return { ok: false, defeated: false }
   enemy.hp -= hit.amount
   if (enemy.hp > 0) {
     publish(h)

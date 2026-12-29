@@ -29,7 +29,7 @@
 // Wire name: the game request 'shop.buy' (an upgrade's level lives in ./upgrades).
 import type { Entity } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
-import { game, playerIsHere, positionWaived, reportProblem, type Player } from './game'
+import { game, playerIsHere, reportProblem, type Player } from './game'
 import { ensureCarry, giveItem, heldBy } from './carry'
 import { addItems, hasInventory, roomFor } from './inventory'
 import { entityWorld } from './sceneNames'
@@ -142,8 +142,7 @@ export function onPurchase(fn: (event: PurchaseEvent) => void): () => void {
 function near(spec: ShopSpec, player: Player): boolean {
   const at = entityWorld(spec.entity)?.position ?? null
   const feet = game.positionOf(player)
-  if (at === null) return true
-  if (feet === null) return positionWaived(player)
+  if (at === null || feet === null) return true
   return Math.hypot(feet.x - at.x, feet.z - at.z) <= spec.range + SLACK_M
 }
 

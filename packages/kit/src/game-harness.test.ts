@@ -15,8 +15,7 @@ import {
   type CorePorts,
   type ErrorCard,
   type Player,
-  type RoundInfo,
-  type ZoneVolume
+  type RoundInfo
 } from '../runtime-modules/pure/gameCore'
 import { createRng } from '../runtime-modules/pure/rng'
 
@@ -63,7 +62,6 @@ class World {
   // and the flush a read still answers with the record as it was before it.
   // Off by default — the suites below want the simpler write-through world.
   writeBehind = false
-  zones: ZoneVolume[] = []
   private buffered = new Map<Player, string>()
   // host calls are a scene-wide budget: blowing it makes every player's writes
   // fail, so the harness counts them
@@ -197,7 +195,7 @@ class World {
       // the SDK half's rpc cache, which this world does not model.
       flushPlayerData: () => {},
       dropPlayer: (player) => void this.dropped.push(player),
-      findZones: () => this.zones,
+      findZones: () => [],
       playerPosition: player => this.positions.get(player) ?? null,
       // deterministic stand-in for the SDK half's serverState stash
       takeNextSeed: () => {
@@ -1176,26 +1174,6 @@ describe('regressions the second review found', () => {
     expect(world.errors).toHaveLength(1)
     world.positions.set('0xana', position)
     expect(server.positionOf('0xana')).toEqual(position)
-  })
-
-  it('an entry claimed before the server sees the player waits for their position', async () => {
-    const zone: ZoneVolume = { shape: 'box', center: { x: 4, y: 1, z: 4 }, rotation: { x: 0, y: 0, z: 0, w: 1 }, scale: { x: 4, y: 4, z: 4 } }
-    world.zones = [zone]
-    const entered: Player[] = []
-    world.server.onEnterArea('Finish', (player) => void entered.push(player))
-    world.server.presentPlayers(['0xana', '0xmallory'])
-    for (const player of ['0xana', '0xmallory']) {
-      expect(await world.server.zoneClaim('Finish', 'enter', player)).toEqual({ ok: true, verified: false })
-    }
-    world.server.sweepZones(world.now())
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(entered).toEqual([])
-
-    world.positions.set('0xana', { x: 4, y: 0, z: 4 })
-    world.positions.set('0xmallory', { x: 60, y: 0, z: 60 })
-    world.server.sweepZones(world.now())
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(entered).toEqual(['0xana'])
   })
 
   it('a zone name nobody listens to is refused before anything is allocated', async () => {

@@ -47,7 +47,7 @@ import {
 } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { isServer } from '@dcl/sdk/network'
-import { game, playerIsHere, positionWaived, reportProblem, type Player } from './game'
+import { game, playerIsHere, reportProblem, type Player } from './game'
 import { ensureCarry, giveItem, heldBy, setKindLook } from './carry'
 import { feelGathered, feelNode, type FeelSpec } from './gatherFeel'
 import { addInteractions, sayNotice, type PromptCandidate } from './interactPrompt'
@@ -278,8 +278,7 @@ function level(h: HarvestHub, player: Player, id: string): boolean {
   const node = h.nodes.get(id)
   const at = node === undefined ? null : entityWorld(node.entity)?.position ?? null
   const feet = game.positionOf(player)
-  if (feet === null) return positionWaived(player)
-  return at === null || Math.abs(feet.y - at.y) <= MAX_HEIGHT_GAP + SLACK_M
+  return feet === null || at === null || Math.abs(feet.y - at.y) <= MAX_HEIGHT_GAP + SLACK_M
 }
 
 function readNode(data: unknown): string | null {
