@@ -1,5 +1,5 @@
 import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three'
-import { AVATAR_FPS, MAX_AVATAR_FRAMES, type RigNode } from './protocol'
+import { AVATAR_FPS, MAX_AVATAR_FRAMES, type FixedHands, type RigNode } from './protocol'
 import { makeControl, makeStroke, type Control, type Stroke } from '../../../kit/runtime-modules/pure/stroke'
 
 const degrees = Math.PI / 180
@@ -22,6 +22,7 @@ function basis(direction: Vector3, front: Vector3): Quaternion {
 interface Target {
   anchor?: number
   at: Vector3
+  toward?: boolean
   turn: Quaternion
   wrist?: Vector3
 }
@@ -66,6 +67,14 @@ function grip(side: string, value: object, origin: Vector3[], index: (name: stri
   return { turn, wrist }
 }
 
+function turnVector(from: Quaternion, to: Quaternion) {
+  const q = from.clone().invert().multiply(to)
+  const axis = new Vector3(q.x, q.y, q.z)
+  const length = axis.length()
+  if (length < 1e-9) return axis.set(0, 0, 0)
+  return axis.multiplyScalar((q.w < 0 ? -2 : 2) * Math.atan2(length, Math.abs(q.w)) / length)
+}
+
 interface Pose {
   reaches: Map<string, Target>
   time: number
@@ -73,7 +82,7 @@ interface Pose {
   turns: Map<number, Quaternion>
 }
 
-export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBuffer> {
+export function sampleAvatar(code: string, rig: RigNode[], loop = false) {
   const nodes = rig.map(n => {
     const node = new Object3D()
     if (n.rotation) node.quaternion.fromArray(n.rotation).normalize()
@@ -111,23 +120,30 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
     const offset = triple(angles.offset ?? [0, 0, 0], 'offset')
     for (const [key, value] of Object.entries({ LeftArm: [0, 0, -78], RightArm: [0, 0, 78], ...angles })) {
       if (key === 'offset') continue
-      if (key === 'LeftReach' || key === 'RightReach' || key === 'LeftGrip' || key === 'RightGrip') {
+      const foot = key === 'LeftFootReach' || key === 'RightFootReach'
+      if (foot || key === 'LeftReach' || key === 'RightReach' || key === 'LeftGrip' || key === 'RightGrip') {
         const holding = key.endsWith('Grip')
-        const side = key.slice(0, holding ? -4 : -5)
-        if (reaches.has(side)) throw Error('Cannot use both ' + side + 'Reach and ' + side + 'Grip in one pose.')
+        const side = key.startsWith('Left') ? 'Left' : 'Right'
+        const slot = foot ? side + 'Foot' : side
+        if (foot && targets.size) throw Error('Omit plant when using ' + key + '.')
+        if (reaches.has(slot)) throw Error('Cannot use both ' + side + 'Reach and ' + side + 'Grip in one pose.')
         if (holding && Object.keys(angles).some(name => name.startsWith(side + 'Hand') && name !== side + 'Hand'))
           throw Error(key + ' controls the fingers.')
-        if (!value || typeof value !== 'object' || !('at' in value)) throw Error(key + ' needs {at:[x,y,z]} in metres.')
-        if (['Arm', 'ForeArm', 'Hand'].some(joint => side + joint in angles)) throw Error(key + ' controls the arm, forearm and hand.')
+        if (!value || typeof value !== 'object') throw Error(key + ' needs {at:[x,y,z]} in metres.')
+        const toward = 'toward' in value
+        if (toward && (foot || holding || 'at' in value)) throw Error('Use toward only for a free hand. Use at alone for contact.')
+        if (foot && ['UpLeg', 'Leg', 'Foot'].some(joint => side + joint in angles)) throw Error(key + ' controls the thigh, shin and foot.')
+        if (!foot && ['Arm', 'ForeArm', 'Hand'].some(joint => side + joint in angles)) throw Error(key + ' controls the arm, forearm and hand.')
         const from = 'from' in value ? value.from : 'Ground'
         if (from !== 'Ground' && from !== 'Head' && from !== 'Hips') throw Error(key + ' needs from set to Ground, Head or Hips.')
-        const target = { anchor: from === 'Ground' ? undefined : index(from), at: triple(value.at, key + '.at') }
+        const at = toward ? triple(value.toward, key + '.toward') : triple('at' in value && value.at, key + '.at')
+        const target = { anchor: from === 'Ground' ? undefined : index(from), at, toward }
         if (holding) {
           if ('turn' in value) throw Error(key + ' uses axis and back to orient the hand.')
           reaches.set(side, { ...target, ...grip(side, value, origin, index, turns) })
         } else {
-          const { x, y, z } = triple('turn' in value ? value.turn : [0, side === 'Right' ? 90 : -90, 0], key + '.turn')
-          reaches.set(side, { ...target, turn: rotation(x, y, z) })
+          const { x, y, z } = triple('turn' in value ? value.turn : [0, foot ? 0 : side === 'Right' ? 90 : -90, 0], key + '.turn')
+          reaches.set(slot, { ...target, turn: rotation(x, y, z) })
         }
         continue
       }
@@ -197,22 +213,35 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
     const mid = index(side + (arm ? 'ForeArm' : 'Leg'))
     const tip = index(side + (arm ? 'Hand' : 'Foot'))
     const upper = edges[mid].length(), lower = edges[tip].length()
+    const length = upper + lower
+    const shoulder = parents[top]
+    const lift = arm && !keys.some(key => key.turns.has(shoulder))
     const restPole = new Vector3(0, 0, arm ? -1 : 1)
     const fromA = basis(edges[mid], restPole).invert(), fromB = basis(edges[tip], restPole).invert()
     const label = side + (arm ? ' wrist' : ' foot')
     function solve(target: Target, weight: number, time: number, authored?: Target) {
-      const pole = arm
-        ? new Vector3(side === 'Left' ? .8 : -.8, -1, -.45).applyQuaternion(deltas[parents[top]])
-        : restPole.clone().applyQuaternion(target.turn)
       const start = points[top]
       const offset = target.wrist?.clone().applyQuaternion(target.turn)
       const dir = target.at.clone().sub(start)
       if (offset) dir.add(offset)
+      if (lift && offset) {
+        // Elevate the clavicle with the arm while keeping the handle fixed in space.
+        const up = new Vector3(0, 1, 0).applyQuaternion(deltas[shoulder])
+        const t = Math.min(1, Math.max(0, 2 * dir.dot(up) / length - 1))
+        if (t > 0) {
+          const angle = (side === 'Left' ? 25 : -25) * t * t * (3 - 2 * t) * weight
+          deltas[shoulder].multiply(rotation(0, 0, angle))
+          start.copy(edges[top]).applyQuaternion(deltas[shoulder]).add(points[shoulder])
+          dir.copy(target.at).add(offset).sub(start)
+        }
+      }
       const dist = dir.length()
-      if (dist < 1e-6 || (weight === 1 && (dist > upper + lower + 1e-5 || dist < Math.abs(upper - lower)))) {
+      // Grip coordinates are reported to the nearest millimetre.
+      const tolerance = offset ? .0005 : 1e-5
+      if (dist < 1e-6 || (weight === 1 && (dist > length + tolerance || dist < Math.abs(upper - lower)))) {
         const failure = label + ' out of reach at ' + time.toFixed(2) + ' s.'
         if (!authored) throw Error(failure + ' Adjust the target or hips.')
-        const distance = Math.max(Math.abs(upper - lower) + .01, Math.min(dist, upper + lower - .01))
+        const distance = Math.max(Math.abs(upper - lower) + .01, Math.min(dist, length - .01))
         if (dist < 1e-6) dir.set(0, 0, 1)
         const near = start.clone().addScaledVector(dir.normalize(), distance)
         if (offset) near.sub(offset)
@@ -223,15 +252,25 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
       }
       dir.normalize()
       // The elbow or knee lies on the circle where the two bone-length spheres meet.
-      const along = (upper * upper - lower * lower + dist * dist) / (2 * dist)
-      const bend = pole.clone().addScaledVector(dir, -dir.dot(pole)).normalize()
+      const reach = Math.min(dist, length)
+      const along = (upper * upper - lower * lower + reach * reach) / (2 * reach)
+      let bend: Vector3
+      if (arm) {
+        // Swing the elbow plane with the reach. Projecting a fixed pole flips at alignment.
+        const forward = new Vector3(0, -.45, 1).normalize().applyQuaternion(deltas[shoulder])
+        bend = new Vector3(side === 'Left' ? .8 : -.8, -1, -.45).normalize().applyQuaternion(deltas[shoulder])
+          .applyQuaternion(new Quaternion().setFromUnitVectors(forward, dir))
+      } else {
+        const pole = targets.size ? restPole.clone().applyQuaternion(target.turn) : new Vector3(0, 1, 1).applyQuaternion(deltas[hips])
+        bend = pole.addScaledVector(dir, -dir.dot(pole)).normalize()
+      }
       if (bend.lengthSq() < .5) throw Error('Cannot determine bend direction for ' + label)
       const first = dir.clone().multiplyScalar(along).addScaledVector(bend, Math.sqrt(Math.max(0, upper * upper - along * along)))
       deltas[top].slerp(basis(first, bend).multiply(fromA), weight)
-      deltas[mid].slerp(basis(dir.multiplyScalar(dist).sub(first), bend).multiply(fromB), weight)
+      deltas[mid].slerp(basis(dir.multiplyScalar(reach).sub(first), bend).multiply(fromB), weight)
       deltas[tip].slerp(target.turn, weight)
     }
-    return { side, top, tip, solve }
+    return { side, top, tip, length, solve }
   }
 
   const legs = [...targets].map(([side, target]) => {
@@ -239,23 +278,50 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
     const at = new Vector3(target.x, origin[leg.tip].y, target.y)
     return { ...leg, target: { at, turn: rotation(0, target.z, 0) } }
   })
-  const arms = ['Left', 'Right'].filter(side => keys.some(k => k.reaches.has(side))).map(side => limb(side, true))
-  function resolve({ anchor, at, turn, wrist }: Target) {
-    if (anchor === undefined) return { at: at.clone(), turn: turn.clone(), wrist }
-    return { at: at.clone().applyQuaternion(deltas[anchor]).add(points[anchor]), turn: deltas[anchor].clone().multiply(turn), wrist }
+  const reaches = [...new Set(keys.flatMap(k => [...k.reaches.keys()]))].map(slot => ({
+    slot, ...limb(slot.replace('Foot', ''), !slot.endsWith('Foot'))
+  }))
+  function resolve({ anchor, at, turn, wrist, toward }: Target, chain: ReturnType<typeof limb>) {
+    const point = at.clone()
+    if (anchor !== undefined) point.applyQuaternion(deltas[anchor]).add(points[anchor])
+    if (toward) {
+      const start = points[chain.top]
+      const distance = point.distanceTo(start)
+      // Ease into full extension with continuous speed before blending to another target.
+      const margin = chain.length * .15
+      const excess = distance - (chain.length - margin)
+      if (excess > 0) point.lerp(start, excess * excess / ((margin + excess) * distance))
+    }
+    return { at: point, turn: anchor === undefined ? turn.clone() : deltas[anchor].clone().multiply(turn), wrist }
   }
 
-  function applyPose(start: Pose, end: Pose, mix: number) {
-    const hip = start.offset.clone().lerp(end.offset, mix).add(origin[hips])
+  function applyPose(start: Pose, end: Pose, u: number, before?: Pose, after?: Pose) {
+    const mix = u * u * (3 - 2 * u)
+    function progress(change: (a: Pose, b: Pose) => Vector3) {
+      if (u <= 1e-8 || u >= 1 - 1e-8 || (!before && !after)) return mix
+      const velocity = (a: Pose, b: Pose) => change(a, b).divideScalar(b.time - a.time)
+      const v = velocity(start, end)
+      const speed = v.length()
+      if (!speed) return mix
+      // Match the harmonic mean speed through passing keys. Holds and reversals still come to rest.
+      const slope = (w: Vector3) => 2 * Math.max(0, v.dot(w)) / (speed * (speed + w.length()))
+      const enter = before ? slope(velocity(before, start)) : 0
+      const leave = after ? slope(velocity(end, after)) : 0
+      return mix + u * (1 - u) * ((1 - u) * enter - u * leave)
+    }
+    const travel = progress((a, b) => b.offset.clone().sub(a.offset))
+    const hip = start.offset.clone().lerp(end.offset, travel).add(origin[hips])
     function apply(i: number) {
       const parent = parents[i]
       if (i === hips) points[i].copy(hip)
       else points[i].copy(edges[i]).applyQuaternion(deltas[parent]).add(points[parent])
-      deltas[i].copy(start.turns.get(i) ?? identity).slerp(end.turns.get(i) ?? identity, mix).premultiply(deltas[parent])
+      const from = start.turns.get(i) ?? identity, to = end.turns.get(i) ?? identity
+      const turn = from.equals(to) ? mix : progress((a, b) => turnVector(a.turns.get(i) ?? identity, b.turns.get(i) ?? identity))
+      deltas[i].copy(from).slerp(to, turn).premultiply(deltas[parent])
       rig[i].children?.forEach(apply)
     }
     apply(hips)
-    return { hip, apply }
+    return { hip, apply, mix, progress }
   }
 
   // Check keys between frames too. Fit one stance to the whole sweep to avoid popping on reversal.
@@ -269,9 +335,9 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
         key.offset.z += .015
       }
       applyPose(key, key, 0)
-      for (const arm of arms) {
-        const reach = key.reaches.get(arm.side)
-        if (reach) arm.solve(resolve(reach), 1, key.time, reach)
+      for (const limb of reaches) {
+        const reach = key.reaches.get(limb.slot)
+        if (reach) limb.solve(resolve(reach, limb), 1, key.time, reach)
       }
     }
     if (!autoStance || !corrections.length || lean >= 20) break
@@ -279,14 +345,17 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
   if (autoStance && corrections.length) throw Error('Control grip out of reach. Bring the neutral grip and pivot closer, narrow the range or use more travel on a slide.')
   if (corrections.length) throw Error(corrections.join(' '))
 
+  // A closed clip repeats its first pose at the end. Skip that duplicate when measuring speed.
+  const previous = loop ? { ...keys[keys.length - 2], time: keys[keys.length - 2].time - seconds } : undefined
+  const next = loop ? { ...keys[1], time: seconds + keys[1].time } : undefined
+  const fixedHands: FixedHands = {}
   let key = 0
   for (let frame = 0; frame < count; frame++) {
     const time = seconds * (frame / (count - 1))
     while (key < keys.length - 2 && time > keys[key + 1].time) key++
     const start = keys[key], end = keys[key + 1]
     const u = (time - start.time) / (end.time - start.time)
-    const mix = u * u * (3 - 2 * u)
-    const { hip, apply } = applyPose(start, end, mix)
+    const { hip, apply, mix, progress } = applyPose(start, end, u, keys[key - 1] ?? previous, keys[key + 2] ?? next)
     if (legs.length === 2) {
       const [left, right] = legs
       const axis = points[left.top].clone().sub(points[right.top])
@@ -305,21 +374,36 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
       leg.solve(target, 1, time)
       rig[leg.tip].children?.forEach(apply)
     }
-    for (const arm of arms) {
-      const a = start.reaches.get(arm.side), b = end.reaches.get(arm.side)
+    for (const limb of reaches) {
+      const a = start.reaches.get(limb.slot), b = end.reaches.get(limb.slot)
+      const hand = limb.side === 'Left' ? 'left' : 'right'
+      const held = limb.slot === limb.side && a && b && !a.toward && !b.toward && !!a.wrist === !!b.wrist
+      if (limb.slot === limb.side && !held) delete fixedHands[hand]
       const source = a ?? b
       if (!source) continue
       const weight = a && b ? 1 : a ? 1 - mix : mix
       if (weight === 0) continue
-      const target = resolve(source)
+      const target = resolve(source, limb)
       if (a && b) {
-        const next = resolve(b)
-        target.at.lerp(next.at, mix)
+        const next = resolve(b, limb)
+        const travel = progress((left, right) => {
+          const p = left.reaches.get(limb.slot), q = right.reaches.get(limb.slot)
+          return p && q && p.anchor === q.anchor ? q.at.clone().sub(p.at) : new Vector3()
+        })
+        target.at.lerp(next.at, travel)
         target.turn.slerp(next.turn, mix)
         if (target.wrist || next.wrist) target.wrist = (target.wrist?.clone() ?? new Vector3()).lerp(next.wrist ?? new Vector3(), mix)
       }
-      arm.solve(target, weight, time)
-      rig[arm.tip].children?.forEach(apply)
+      limb.solve(target, weight, time)
+      if (held) {
+        // Only a contact held throughout the clip can anchor a stationary prop.
+        const kind = target.wrist ? 'grip' : 'wrist'
+        const at = [-target.at.x, target.at.y, target.at.z]
+        const first = fixedHands[hand]
+        if (!frame) fixedHands[hand] = { kind, at }
+        else if (first && (first.kind !== kind || first.at.some((p,i) => Math.abs(p - at[i]) > .0005))) delete fixedHands[hand]
+      }
+      rig[limb.tip].children?.forEach(apply)
     }
     let track = 0
     for (let i = 0; i < nodes.length; i++) {
@@ -330,5 +414,5 @@ export function sampleAvatar(code: string, rig: RigNode[]): Float32Array<ArrayBu
     }
     root.worldToLocal(hip).toArray(samples, joints * count * 4 + frame * 3)
   }
-  return samples
+  return { samples, fixedHands: fixedHands.left || fixedHands.right ? fixedHands : undefined }
 }

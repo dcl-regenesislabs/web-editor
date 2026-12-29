@@ -25,7 +25,10 @@ afterEach(() => { state.frozen = true })
 it('answers a built-in with the call that plays it, writing nothing, even during Play', async () => {
   const { run, write } = setup(unused)
   const found = await run({ action: 'search_animations', query: 'knocked out' }) as { results: Array<Record<string, unknown>> }
-  expect(found.results[0]).toMatchObject({ ref: 'builtin:knockOut', source: 'built-in', play: "triggerEmote({ predefinedEmote: 'knockOut' })", requiredPermission: 'ALLOW_TO_TRIGGER_AVATAR_EMOTE' })
+  expect(found.results[0]).toMatchObject({
+    ref: 'builtin:knockOut', source: 'built-in', importable: false,
+    play: "triggerEmote({ predefinedEmote: 'knockOut' })", requiredPermission: 'ALLOW_TO_TRIGGER_AVATAR_EMOTE'
+  })
   state.frozen = false
   expect(await run({ action: 'import_animation', ref: 'builtin:knockOut' })).toMatchObject({
     builtIn: true, play: "triggerEmote({ predefinedEmote: 'knockOut' })", requiredPermission: 'ALLOW_TO_TRIGGER_AVATAR_EMOTE'
@@ -35,6 +38,9 @@ it('answers a built-in with the call that plays it, writing nothing, even during
 
 it('imports a clip the editor ships from its own library, held to the catalog hash', async () => {
   const { run, files } = setup(async (filename) => new Uint8Array(fs.readFileSync(`${SHIPPED}${filename}`)))
+  expect(await run({ action: 'search_animations', query: 'swim' })).toMatchObject({
+    results: expect.arrayContaining([expect.objectContaining({ ref: 'editor:swim', importable: true })])
+  })
   expect(await run({ action: 'import_animation', ref: 'editor:swim' })).toMatchObject({ path: 'animations/swim_emote.glb', reused: false, clips: ['Swim_Avatar'] })
   expect(files.get('animations/swim_emote.glb')?.length).toBe(fs.statSync(`${SHIPPED}swim_emote.glb`).size)
 })

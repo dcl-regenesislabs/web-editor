@@ -150,7 +150,7 @@ it('builds a reusable avatar clip and editable source without changing the scene
   vi.mocked(animationLibraryBytes).mockResolvedValue(new Uint8Array(template))
   vi.mocked(runModelWorker).mockImplementation(async request => {
     if (request.kind !== 'build' || !request.avatar) throw Error('Missing rig')
-    return { kind: 'posed', samples: sampleAvatar(request.code, request.avatar) }
+    return { kind: 'posed', ...sampleAvatar(request.code, request.avatar, request.loop) }
   })
   vi.mocked(dataLayerListFiles).mockImplementation(async () => [...files.keys()])
   vi.mocked(dataLayerReadFileBytes).mockImplementation(async path => {
