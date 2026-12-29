@@ -18,6 +18,7 @@ const LIMIT_VARS: Record<keyof PoolLimits, string> = {
   signsPerMinute: 'POOL_SIGNS_PER_MINUTE',
   signsPerDay: 'POOL_SIGNS_PER_DAY',
   leasesPerAddressPerDay: 'POOL_LEASES_PER_ADDRESS_PER_DAY',
+  leasesPerAddress: 'POOL_LEASES_PER_ADDRESS',
   leasesPerHour: 'POOL_LEASES_PER_HOUR',
   pendingDeploys: 'POOL_PENDING_DEPLOYS',
   pendingSeconds: 'POOL_PENDING_SECONDS',

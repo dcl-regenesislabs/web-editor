@@ -7,6 +7,7 @@ import {
   type LastWriteWinElementSetComponentDefinition
 } from '@dcl/sdk/ecs'
 import { isServer, syncEntity } from '@dcl/sdk/network'
+import { AUTH_SERVER_PEER_ID } from '@dcl/sdk/network/message-bus-sync'
 import { getActionEvents } from '@dcl/asset-packs'
 import { getServerTime, initTimeSync } from './timeSync'
 import { playerPositions } from './playerPositions'
@@ -518,6 +519,10 @@ function buildPool(snapshot: PrefabSnapshot, mode: SpawnAuthority, opts: PoolOpt
     }
   }
 
+  if (serverOwned && isServer()) {
+    // Clients adopt whatever carries the marker, and per-clone guards miss an entity a client made up.
+    SpawnedFrom.validateBeforeChange(({ senderAddress }) => senderAddress.toLowerCase() === AUTH_SERVER_PEER_ID)
+  }
   if (serverOwned && !isServer()) watchServerClones(api)
   return api
 }

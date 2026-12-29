@@ -36,6 +36,7 @@ export interface AssistantMemory {
 
 export const DEFAULT_MEMORY_LIMITS = {
   maxBytes: 8 * 1024 * 1024,
+  walletBytes: 40 * 1024 * 1024,
   maxAgeMs: 14 * 24 * 60 * 60 * 1000,
   perWallet: 20,
   // it shares the volume with everyone's projects: past this, conversations stop being kept
@@ -165,18 +166,18 @@ export function createAssistantMemory(dir: string, limits = DEFAULT_MEMORY_LIMIT
 
             const previous = await size(target)
             let evictions: Array<{ path: string; size: number }> = []
-            if (previous === 0) {
-              const mine = (await readdir(join(dir, wallet)).catch(() => [])).filter((name) => name.endsWith('.bin'))
-              if (mine.length >= limits.perWallet) {
-                const ages = await Promise.all(mine.map(async (name) => {
-                  const path = join(dir, wallet, name)
-                  const info = await stat(path).catch(() => null)
-                  return { path, at: info?.mtimeMs ?? 0, size: info?.size ?? 0 }
-                }))
-                ages.sort((a, b) => a.at - b.at || a.path.localeCompare(b.path))
-                evictions = ages.slice(0, mine.length - limits.perWallet + 1)
-              }
-            }
+            const others = (await readdir(join(dir, wallet)).catch(() => [])).map((name) => join(dir, wallet, name))
+              .filter((path) => path.endsWith('.bin') && path !== target)
+            const ages = await Promise.all(others.map(async (path) => {
+              const info = await stat(path).catch(() => null)
+              return { path, at: info?.mtimeMs ?? 0, size: info?.size ?? 0 }
+            }))
+            ages.sort((a, b) => a.at - b.at || a.path.localeCompare(b.path))
+            let mine = ages.reduce((sum, old) => sum + old.size, sealed.length)
+            let drop = Math.max(0, ages.length - limits.perWallet + 1)
+            ages.slice(0, drop).forEach((old) => { mine -= old.size })
+            while (mine > limits.walletBytes && drop < ages.length) mine -= ages[drop++].size
+            evictions = ages.slice(0, drop)
             const nextTotal = await total() - previous + sealed.length - evictions.reduce((sum, old) => sum + old.size, 0)
             if (nextTotal > limits.totalBytes) return 'full'
 

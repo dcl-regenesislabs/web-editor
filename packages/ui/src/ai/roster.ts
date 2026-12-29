@@ -19,6 +19,7 @@ import {
 } from '@scene/allowed-components'
 import { worldTransformOf } from '@scene/world-pos'
 import { parseLayout, type ScriptParam } from '../script/parser'
+import { MAX_FOLDER, oneLine } from './kit-context'
 import { ASSET_KINDS, assetKind, type AssetKind } from '@dcl-editor/contract'
 
 // Below this the ids are engine-reserved (root, player, camera, world origin).
@@ -209,16 +210,11 @@ export interface GuideEntry {
   description: string
 }
 
-// data.json's name and description are importable text from a folder the creator
+// data.json's name, version and description are importable text from a folder the creator
 // may have got from anyone, and they land in the prompt — so each arrives as one
 // truncated line and can't fake a block of its own.
-const MAX_NAME = 80
+const MAX_VERSION = 40
 const MAX_DESCRIPTION = 200
-
-function oneLine(text: string, max: number): string {
-  const flat = text.replace(/\s+/g, ' ').trim()
-  return flat.length > max ? `${flat.slice(0, max)}…` : flat
-}
 
 export function buildGuideIndex(entries: GuideEntry[]): string {
   if (entries.length === 0) return ''
@@ -227,10 +223,11 @@ export function buildGuideIndex(entries: GuideEntry[]): string {
     'on disk. MANDATORY: before writing or editing any code that touches one of these prefabs (importing from its ' +
     'folder, reacting to its zones or events, calling its API, setting its params), read its guide first.'
   const lines = entries.map((entry) => {
-    const version = entry.version === '' ? '' : ` v${entry.version}`
-    const label = `${oneLine(entry.name, MAX_NAME)}${version}`
+    const version = entry.version === '' ? '' : ` v${oneLine(entry.version, MAX_VERSION)}`
+    const label = `${oneLine(entry.name)}${version}`
     const description = oneLine(entry.description, MAX_DESCRIPTION)
-    const parts = [entry.folder, label, ...(description === '' ? [] : [description]), `guide: ${entry.folder}/ai.md`]
+    const folder = oneLine(entry.folder, MAX_FOLDER)
+    const parts = [folder, label, ...(description === '' ? [] : [description]), `guide: ${folder}/ai.md`]
     return `- ${parts.join(' — ')}`
   })
   return [head, ...lines].join('\n')

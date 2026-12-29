@@ -65,6 +65,9 @@ describe('a Daily Reward', () => {
     expect(readDailyRecords({ chest: { at: 10.7, streak: 3 }, bad: { at: -1, streak: 1 }, none: { at: 5, streak: 0 }, x: 'y' }))
       .toEqual({ chest: { at: 10, streak: 3 } })
     expect(readDailyRecords(null)).toEqual({})
+    // a scene that renamed its rewards many times never loses the claim of the one it has
+    const old = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`old ${i}`, { at: 1, streak: 1 }]))
+    expect(readDailyRecords({ ...old, chest: { at: 10, streak: 3 } }, ['chest']).chest).toEqual({ at: 10, streak: 3 })
     expect(readDailyRecords([{ at: 1, streak: 1 }])).toEqual({})
   })
 

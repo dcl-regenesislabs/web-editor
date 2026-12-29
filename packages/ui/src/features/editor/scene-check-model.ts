@@ -8,6 +8,7 @@
 // parser is gaining — an unresolvable value simply resolves to nothing.
 import { prefabAssetId } from '../../prefabs/provenance'
 import { aliasFor, effectiveSpawnable } from '../../prefabs/spawnable'
+import { escapeName, importsOf, namedImports } from '../../prefabs/script-source'
 import {
   SCRIPT_COMPONENT,
   TRANSFORM_COMPONENT,
@@ -149,17 +150,11 @@ export function childrenIndex(snapshot: PrefabSnapshot): Map<string, string[]> {
 // The instance's own entities. A nested instance root belongs to ITS prefab, so
 // the walk stops there rather than blaming the outer prefab for its scripts.
 export function subtreeOf(children: Map<string, string[]>, root: string, stopAt: Set<string>): string[] {
-  const out: string[] = [root]
-  const queue = [root]
-  while (queue.length > 0) {
-    const id = queue.shift() as string
-    for (const child of children.get(id) ?? []) {
-      if (stopAt.has(child) || out.includes(child)) continue
-      out.push(child)
-      queue.push(child)
-    }
+  const out = new Set([root])
+  for (const id of out) {
+    for (const child of children.get(id) ?? []) if (!stopAt.has(child)) out.add(child)
   }
-  return out
+  return [...out]
 }
 
 // What the script parser tags a `PrefabRef` / `PrefabRef[]` annotation with.
@@ -227,14 +222,11 @@ export interface SpawnerCall {
 }
 
 const SPAWNER_FNS: SpawnerFn[] = ['pool', 'plan', 'perPlayer']
-const IMPORT = /import\s+([^;]*?)\s+from\s+['"]([^'"]+)['"]/g
 const NAMESPACE = /\*\s+as\s+(\w+)/
-const BRACED = /\{([^}]*)\}/
-const SPECIFIER = /^\s*(?:type\s+)?(\w+)(?:\s+as\s+(\w+))?\s*$/
 const SPAWNER_MODULE = /(^|\/)spawner(\.ts)?$/
 
 function collectCalls(text: string, callee: string, fn: SpawnerFn, out: SpawnerCall[]): void {
-  const re = new RegExp(`(?<![\\w.])${callee}\\s*\\(\\s*([^,()]+?)\\s*(?:,\\s*(['"])(\\w+)\\2)?\\s*[,)]`, 'g')
+  const re = new RegExp(`(?<![\\w.])${callee}\\s*\\(([^,()]+)(?:,\\s*(['"])(\\w+)\\2\\s*)?[,)]`, 'g')
   let match: RegExpExecArray | null
   while ((match = re.exec(text)) !== null) {
     out.push({ fn, arg: match[1].trim(), mode: match[3] ?? null })
@@ -250,25 +242,17 @@ function collectCalls(text: string, callee: string, fn: SpawnerFn, out: SpawnerC
 export function spawnerCalls(text: string): SpawnerCall[] {
   const local = new Map<string, SpawnerFn>()
   const namespaces: string[] = []
-  IMPORT.lastIndex = 0
-  let match: RegExpExecArray | null
-  while ((match = IMPORT.exec(text)) !== null) {
-    if (!SPAWNER_MODULE.test(match[2])) continue
-    const clause = match[1]
+  for (const { clause, path } of importsOf(text)) {
+    if (!SPAWNER_MODULE.test(path)) continue
     const namespace = NAMESPACE.exec(clause)
     if (namespace !== null) namespaces.push(namespace[1])
-    const braced = BRACED.exec(clause)
-    if (braced === null) continue
-    for (const part of braced[1].split(',')) {
-      const specifier = SPECIFIER.exec(part)
-      if (specifier === null) continue
-      const imported = SPAWNER_FNS.find((fn) => fn === specifier[1])
-      if (imported === undefined) continue
-      local.set(specifier[2] ?? specifier[1], imported)
+    for (const [imported, name] of namedImports(clause)) {
+      const fn = SPAWNER_FNS.find((known) => known === imported)
+      if (fn !== undefined) local.set(name, fn)
     }
   }
   const calls: SpawnerCall[] = []
-  for (const [name, fn] of local) collectCalls(text, name, fn, calls)
+  for (const [name, fn] of local) collectCalls(text, escapeName(name), fn, calls)
   for (const namespace of namespaces) {
     for (const fn of SPAWNER_FNS) collectCalls(text, `${namespace}\\.${fn}`, fn, calls)
   }

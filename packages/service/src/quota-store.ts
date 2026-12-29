@@ -9,7 +9,7 @@ export class StorageFull extends Error {
 export async function createQuotaStore(store: BlobStore, limits: { maxStorageBytes: number; maxStorageObjects: number }): Promise<BlobStore> {
   const sizes = new Map<string, number>()
   let bytes = 0
-  for (const prefix of ['blobs/', 'wallets/', 'uploads/', 'purge/']) {
+  for (const prefix of ['blobs/', 'wallets/', 'shares/', 'uploads/', 'purge/']) {
     for (const key of await store.list(prefix)) {
       const info = await store.head(key)
       if (info !== null) { sizes.set(key, info.size); bytes += info.size }
@@ -17,6 +17,7 @@ export async function createQuotaStore(store: BlobStore, limits: { maxStorageByt
   }
   const lock = createLock()
   return {
+    nearlyFull: () => bytes > limits.maxStorageBytes * 0.9 || sizes.size > limits.maxStorageObjects * 0.9,
     get: (key) => store.get(key),
     head: (key) => store.head(key),
     list: (prefix) => store.list(prefix),

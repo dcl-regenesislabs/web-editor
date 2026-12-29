@@ -253,10 +253,13 @@ import { clearRespawnPoint, onLocalRespawn, onPlayerRespawn, respawnPlayer } fro
 import { onPlayerHarm } from '~runtime/harm'
 import type { Vec3 } from '~runtime/pure/worldTransform'
 import { asHealthMap, clampMax, deadPlayers } from './pure/health'
-import { advanceLives, freshLife, readLives, type LifeMap } from './pure/life'
+import { advanceLives, freshLife, readLives, type LifeMap, type LifeState } from './pure/life'
 import { HEALTH_KEY, LIFE_KEY, damage } from './health'
 
 const SWEEP_S = 0.5
+// A player back within this long in the same round finds the hit points and deaths they left with.
+const KEEP_MS = 5 * 60_000
+const MAX_KEPT = 100
 const NO_POINT = "Players won't respawn anywhere until you pick a respawn point."
 
 // One Health & Respawn owns the roster. A second copy would revive everyone the
@@ -265,6 +268,7 @@ let claimed = false
 
 export class HealthRespawn {
   private primary = false
+  private left = new Map<Player, { hp: number; life: LifeState; at: number }>()
 
   constructor(
     public src: string,
@@ -302,12 +306,22 @@ export class HealthRespawn {
       game.onPlayerLeave((player) => {
         const map = { ...asHealthMap(game.state[HEALTH_KEY]) }
         const lives = { ...readLives(game.state[LIFE_KEY]) }
+        const [hp, life] = [map[player], lives[player]]
+        if (hp !== undefined && life !== undefined) {
+          this.left.delete(player)
+          this.left.set(player, { hp, life, at: game.now() })
+          for (const oldest of this.left.keys()) {
+            if (this.left.size <= MAX_KEPT) break
+            this.left.delete(oldest)
+          }
+        }
         delete map[player]
         delete lives[player]
         clearRespawnPoint(player)
         game.setState({ [HEALTH_KEY]: map, [LIFE_KEY]: lives })
       })
       game.onRoundStart(() => {
+        this.left.clear()
         const map = asHealthMap(game.state[HEALTH_KEY])
         const full: Record<string, number> = {}
         const lives: LifeMap = {}
@@ -337,9 +351,12 @@ export class HealthRespawn {
   }
 
   private revive(player: Player): void {
+    const kept = this.left.get(player)
+    this.left.delete(player)
+    const back = kept !== undefined && game.now() - kept.at < KEEP_MS ? kept : { hp: clampMax(this.maxHealth), life: freshLife() }
     game.setState({
-      [HEALTH_KEY]: { ...asHealthMap(game.state[HEALTH_KEY]), [player]: clampMax(this.maxHealth) },
-      [LIFE_KEY]: { ...readLives(game.state[LIFE_KEY]), [player]: freshLife() }
+      [HEALTH_KEY]: { ...asHealthMap(game.state[HEALTH_KEY]), [player]: back.hp },
+      [LIFE_KEY]: { ...readLives(game.state[LIFE_KEY]), [player]: back.life }
     })
   }
 

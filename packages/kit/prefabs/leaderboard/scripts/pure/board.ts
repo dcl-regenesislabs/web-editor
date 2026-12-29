@@ -5,6 +5,7 @@
 // one game writes `{ player, seconds }`, the next `{ p, pts }` — so a row is
 // anything with a player-ish string and a number, and anything else is skipped
 // rather than painted as [object Object].
+import { cleanName } from '~runtime/pure/playerName'
 
 export type BoardSort = 'desc' | 'asc'
 
@@ -31,7 +32,7 @@ export function shortName(player: string): string {
 
 /** The display name the writer stored or the viewer resolved, else the short wallet. */
 export function rowLabel(row: { player: string; name?: string }): string {
-  return row.name?.trim() || shortName(row.player)
+  return cleanName(row.name ?? '') || cleanName(shortName(row.player))
 }
 
 /** Whole seconds as m:ss — how an 'asc' board's times want to read. */

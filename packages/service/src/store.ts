@@ -45,6 +45,8 @@ export interface ScanPage {
 
 /** Keys are lowercase `[a-z0-9._-]` segments joined by `/`. */
 export interface BlobStore {
+  /** Little of the service's total capacity is left. */
+  nearlyFull?(): boolean
   get(key: string): Promise<StoredObject | null>
   /** Resolves null when `ifMatch` does not hold; nothing is written then. */
   put(key: string, body: Uint8Array, options?: PutOptions): Promise<{ etag: string } | null>

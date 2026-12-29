@@ -42,7 +42,7 @@ function setup() {
     }
   }
   const balance = async () => ({ dailyPercent: 0, weeklyPercent: 0, dailyResetAt: '', weeklyResetAt: '' })
-  const usage = { balance, exhausted: vi.fn(async () => false), record: vi.fn(balance) }
+  const usage = { balance, exhausted: vi.fn(async () => false), record: balance, reserve: vi.fn(async () => true) }
   const report = vi.fn()
   const sounds = createWalletSounds({ createVoice, generate }, usage, 30, report)
   const jobs = backgroundSounds(call, sounds, [], store)
@@ -90,7 +90,7 @@ describe('custom casting', () => {
     expect(createVoice).toHaveBeenCalledTimes(2)
     expect(createVoice.mock.calls[0][0]).toEqual({ description: custom.description, scriptHint: custom.scriptHint })
     expect(generate.mock.calls.map(([, , savedId]) => savedId)).toEqual([id, otherId, id, id])
-    expect(usage.record).toHaveBeenCalledTimes(6)
+    expect(usage.reserve).toHaveBeenCalledTimes(6)
     expect(JSON.stringify([first, next, report.mock.calls, call.mock.calls])).not.toContain(id)
     expect(first.playable).not.toContain('custom:')
     expect(next.playable).toContain('¿Quién eres?')
@@ -103,7 +103,7 @@ describe('custom casting', () => {
     const saved = await plan.saved
     expect(createVoice).not.toHaveBeenCalled()
     expect(generate).toHaveBeenCalledOnce()
-    expect(usage.record).toHaveBeenCalledOnce()
+    expect(usage.reserve).toHaveBeenCalledOnce()
     expect(saved).toContain('guard.mp3')
     expect(saved).toContain('¿Quién eres?')
     expect(saved).not.toContain('spirit.mp3')
@@ -119,7 +119,7 @@ describe('custom casting', () => {
     confirm.mockImplementationOnce(async () => { controller.abort(); return '{"approved":true}' })
     await expect(jobs.plan([spirit], controller.signal)).rejects.toThrow()
     expect(createVoice).not.toHaveBeenCalled()
-    expect(usage.record).not.toHaveBeenCalled()
+    expect(usage.reserve).not.toHaveBeenCalled()
   })
 
   it('avoids retries, replacement voices and exposure of a failed save', async () => {

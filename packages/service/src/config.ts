@@ -132,12 +132,12 @@ export async function envFromConfig(config: IConfigComponent, store: BlobStore):
   return envFromVars(Object.fromEntries(values), store)
 }
 
+export const originList = (text: string | undefined): string[] =>
+  (text ?? '').split(',').map((origin) => origin.trim().replace(/\/$/, '')).filter((origin) => origin !== '')
+
 /** Build the handler's environment from string variables (process.env, Worker vars and secrets). */
 export function envFromVars(vars: Vars, store: BlobStore): Env {
-  const allowedOrigins = (vars.ALLOWED_ORIGINS ?? '')
-    .split(',')
-    .map((origin) => origin.trim().replace(/\/$/, ''))
-    .filter((origin) => origin !== '')
+  const allowedOrigins = originList(vars.ALLOWED_ORIGINS)
   if (allowedOrigins.length === 0) throw new Error('ALLOWED_ORIGINS is empty')
   for (const origin of allowedOrigins) {
     const url = new URL(origin)
@@ -202,25 +202,33 @@ export function createRateLimiter(): RateLimiter {
 
 export interface UploadGate {
   /** A release function, or what is full: this wallet's uploads, or the bytes in flight. */
-  acquire(wallet: string, bytes: number, limits: Limits): (() => void) | 'wallet' | 'service'
+  acquire(wallet: string, bytes: number, limits: Limits, client?: string): (() => void) | 'wallet' | 'service'
 }
 
 export function createUploadGate(): UploadGate {
   const perWallet = new Map<string, number>()
+  const perClient = new Map<string, number>()
   let inFlight = 0
   return {
-    acquire(wallet, bytes, limits) {
+    acquire(wallet, bytes, limits, client = '') {
       const count = perWallet.get(wallet) ?? 0
       if (count >= limits.uploadsPerWallet) return 'wallet'
       // one upload always gets through, whatever its size
       if (inFlight > 0 && inFlight + bytes > limits.uploadBytesInFlight) return 'service'
+      const mine = client === '' ? 0 : perClient.get(client) ?? 0
+      // half of it at most from one address, so uploads from elsewhere still find room
+      if (mine > 0 && mine + bytes > limits.uploadBytesInFlight / 2) return 'wallet'
       perWallet.set(wallet, count + 1)
+      if (client !== '') perClient.set(client, mine + bytes)
       inFlight += bytes
       let held = true
       return () => {
         if (!held) return
         held = false
         inFlight -= bytes
+        const rest = (perClient.get(client) ?? bytes) - bytes
+        if (rest > 0) perClient.set(client, rest)
+        else perClient.delete(client)
         const left = (perWallet.get(wallet) ?? 1) - 1
         if (left > 0) perWallet.set(wallet, left)
         else perWallet.delete(wallet)

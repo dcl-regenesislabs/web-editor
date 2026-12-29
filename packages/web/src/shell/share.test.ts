@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { ProjectSyncState } from '@dcl-editor/contract'
 import { memoryProfile } from '../store/memory-backend'
 import { ProjectStore } from '../store/project-store'
 import type { SignedFetch } from '../sync/api'
@@ -6,10 +7,11 @@ import { createSharing, shareLink, sharedToken } from './share'
 
 const TOKEN = 'abcdefghijklmnopqrstuvwxyz234567'
 const BASE = 'https://projects.test'
+const FILES = { 'scene.json': { hash: 'h1', size: 1 }, 'src/index.ts': { hash: 'h2', size: 1 } }
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status })
 
 // the service's answers for one shared project, and what the shell asked of it
-function service(shared: boolean) {
+function service(shared: boolean, files: Record<string, { hash: string; size: number }>) {
   const calls: string[] = []
   const blobs: Record<string, string> = { h1: '{"display":{"title":"Shared"}}', h2: 'export function main() {}' }
   const signedFetch: SignedFetch = async (url, init) => {
@@ -23,7 +25,7 @@ function service(shared: boolean) {
     if (path === '/projects/unsynced/share') return json(404, { error: 'not-found' })
     if (!shared) return json(404, { error: 'not-found' })
     if (path === `/shared/${TOKEN}`) {
-      return json(200, { name: 'Shared scene', version: 3, updatedAt: 1, bytes: 10, files: { 'scene.json': { hash: 'h1', size: 1 }, 'src/index.ts': { hash: 'h2', size: 1 } } })
+      return json(200, { name: 'Shared scene', version: 3, updatedAt: 1, bytes: 10, files })
     }
     const file = /^\/shared\/[a-z2-7]+\/files\/(\w+)$/.exec(path)
     if (file !== null) return new Response(blobs[file[1]])
@@ -32,17 +34,17 @@ function service(shared: boolean) {
   return { calls, signedFetch }
 }
 
-function sharing(shared: boolean, wallet: string | null = '0xabc') {
+function sharing(shared: boolean, wallet: string | null = '0xabc', files: Record<string, { hash: string; size: number }> = FILES, state: ProjectSyncState = 'synced') {
   const store = new ProjectStore(memoryProfile())
   const touched: string[] = []
   const flushed: Array<string | undefined> = []
-  const fake = service(shared)
+  const fake = service(shared, files)
   const parts = createSharing({
     base: BASE,
     signedFetch: fake.signedFetch,
     store,
     prepareCopy: async (id) => void flushed.push('save ' + id),
-    sync: { flush: async (id) => void flushed.push(id), remoteIds: () => [], touched: (id) => void touched.push(id) },
+    sync: { flush: async (id) => void flushed.push(id), remoteIds: () => [], status: () => ({ account: 'on', state, projects: { mine: { state } }, revision: 0 }), touched: (id) => void touched.push(id) },
     wallet: () => wallet,
     install: async () => {},
     page: () => 'https://decentraland.zone/bevy-web/?baseDomain=decentraland.org&position=1,2&editor=my-scene'
@@ -88,6 +90,12 @@ describe('sharing a scene', () => {
     await expect(s.shell.setProjectShared?.('unsynced', true)).rejects.toThrow(/not on your account yet/)
   })
 
+  it('makes no link while the latest edits have not reached the account', async () => {
+    const s = sharing(false, '0xabc', FILES, 'conflict')
+    await expect(s.shell.setProjectShared?.('mine', true)).rejects.toThrow(/not on your account yet/)
+    expect(s.calls).toEqual([])
+  })
+
   it('asks a guest to sign in, and asks the service nothing', async () => {
     const s = sharing(true, null)
     expect(await s.shell.projectShareLink?.('mine')).toBeNull()
@@ -110,6 +118,14 @@ describe('copying a shared scene', () => {
     // the same link again, as a reload does: the copy already made
     expect(await s.copyShared(TOKEN)).toEqual({ id, created: false })
     expect(await s.store.list()).toHaveLength(1)
+  })
+
+  it('refuses a scene whose files add up to too much, counting a repeated file each time, before downloading it', async () => {
+    const files = Object.fromEntries(Array.from({ length: 11 }, (_, i) => [`assets/${i}.glb`, { hash: 'h2', size: 50 * 1024 * 1024 }]))
+    const s = sharing(true, '0xabc', files)
+    await expect(s.copyShared(TOKEN)).rejects.toThrow(/too large/)
+    expect(s.calls).toEqual([`GET /shared/${TOKEN}`])
+    expect(await s.store.list()).toEqual([])
   })
 
   it('says the link no longer works when the owner stopped sharing', async () => {

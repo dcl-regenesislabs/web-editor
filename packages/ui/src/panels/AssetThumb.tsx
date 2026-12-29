@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { dataLayerReadFileBytes } from '../engine/datalayer'
 import { log } from '../log'
-import { MAX_PREVIEW_BYTES, mimeFor } from '../script/project-files'
+import { MAX_PREVIEW_BYTES, previewUrl } from '../script/project-files'
 
 export function AssetThumb(props: { path: string; fallback: JSX.Element }): JSX.Element {
   const [url, setUrl] = useState<string | null>(null)
@@ -11,7 +11,7 @@ export function AssetThumb(props: { path: string; fallback: JSX.Element }): JSX.
     dataLayerReadFileBytes(props.path).then(
       (bytes) => {
         if (!live || bytes.length > MAX_PREVIEW_BYTES) return
-        made = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mimeFor(props.path) }))
+        made = previewUrl(props.path, bytes)
         setUrl(made)
       },
       (e: unknown) => log.debug('thumbnail unreadable', props.path, e)

@@ -81,6 +81,8 @@ export interface CarryResult { state: CarryState; accepted: boolean; message: st
 
 export const THROW_MS = 700
 export const MAX_THROW_M = 8
+// The whole carry state is one synced value, and the transport drops one over ~12 KB.
+export const MAX_LOOSE_MINTED = 24
 
 export const kindKey = zoneKey
 
@@ -152,6 +154,25 @@ function timedStart(rule: StationRule, kind: string, now: number): number | unde
   return rule.mode === 'timed' && recipeFor(rule, kind) !== null ? now : undefined
 }
 
+// Past the cap the oldest loose item of the most common source goes, so a flood removes its own items first.
+function trimLoose(items: Record<string, ItemRow>, keep: string): void {
+  const loose = new Map<string, string[]>()
+  let count = 0
+  for (const [item, row] of Object.entries(items)) {
+    if (row.at !== 'floor' || !item.includes('#')) continue
+    count += 1
+    const source = sourceOf(item)
+    loose.set(source, [...(loose.get(source) ?? []), item])
+  }
+  const age = (item: string) => Number(item.slice(item.lastIndexOf('#') + 1))
+  for (; count > MAX_LOOSE_MINTED; count--) {
+    const most = [...loose.values()].reduce((a, b) => (b.length > a.length ? b : a))
+    const oldest = most.filter((item) => item !== keep).reduce((a, b) => (age(b) < age(a) ? b : a))
+    most.splice(most.indexOf(oldest), 1)
+    delete items[oldest]
+  }
+}
+
 export function applyCarry(state: CarryState, action: CarryAction, player: string, rules: CarryRules, now: number): CarryResult {
   const held = heldItem(state, player)
   const items = { ...state.items }
@@ -177,6 +198,7 @@ export function applyCarry(state: CarryState, action: CarryAction, player: strin
     items[held.item] = action.type === 'drop'
       ? { kind: held.kind, at: 'floor', pos: action.pos }
       : { kind: held.kind, at: 'floor', pos: action.to, from: action.from, t: now }
+    trimLoose(items, held.item)
     return ok({ ...state, items, stations }, [{ type: action.type, item: held.item, kind: held.kind, player }])
   }
   const rule = rules.stations[action.station]
@@ -286,6 +308,7 @@ export function leaveCarry(state: CarryState, player: string, at: Vec3 | null, n
   if (held !== null) {
     if (at !== null) items[held.item] = { kind: held.kind, at: 'floor', pos: at }
     else delete items[held.item]
+    trimLoose(items, held.item)
   }
   for (const [station, row] of Object.entries(state.stations)) {
     if (row.by === player) stations[station] = { item: row.item, work: row.work + Math.max(0, now - (row.since ?? now)) }
@@ -415,6 +438,7 @@ export function clampThrow(from: Vec3, to: Vec3): Vec3 {
   const dz = to.z - from.z
   const d = Math.hypot(dx, dz)
   if (d <= MAX_THROW_M) return to
+  if (!Number.isFinite(d)) return { x: from.x, y: to.y, z: from.z }
   const k = MAX_THROW_M / d
   return { x: from.x + dx * k, y: to.y, z: from.z + dz * k }
 }

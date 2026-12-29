@@ -3,8 +3,9 @@ import { Resolver } from '../resolver'
 import { Vfs, dirname, isRecord } from '../vfs'
 import { isNodeBuiltin } from './node-builtins'
 
+// bounded gaps: an open one rescans the rest of a long line from every keyword in it
 const SPECIFIER =
-  /(?<![.\w$])require\(\s*['"]([^'"\n]+)['"]\s*\)|\b(?:import|export)\b[^'"\n;]*?\bfrom\s*['"]([^'"\n]+)['"]|\bimport\s*\(?\s*['"]([^'"\n]+)['"]/g
+  /(?<![.\w$])require\(\s{0,99}['"]([^'"\n]+)['"]\s{0,99}\)|\b(?:import|export)\b[^'"\n;]{0,1000}?\bfrom\s{0,99}['"]([^'"\n]+)['"]|\bimport\s{0,99}\(?\s{0,99}['"]([^'"\n]+)['"]/g
 const SCRIPT = /\.(js|mjs|cjs|json)$/
 const MAX_MODULES = 2000
 const MAX_MODULE_BYTES = 1024 * 1024

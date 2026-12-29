@@ -42,17 +42,21 @@ export function hierarchySearch(query: string, snapshot: Snapshot, model: Hierar
   if (query === '') return NO_SEARCH
   const hit = new Set<string>()
   const keep = new Set<string>()
-  const walk = (id: string): boolean => {
-    let under = false
-    for (const kid of [...(model.forest.children.get(id) ?? []), ...(model.codeChildren.get(id) ?? [])]) {
-      if (walk(kid)) under = true
+  // parents first, then read backwards: a chain of any depth, with no recursion to overflow
+  const rows: Array<{ id: string; parent: string | null }> =
+    [...model.staticRoots, ...model.codeRoots, ...model.engineRoots, ...model.unknownRoots].map((id) => ({ id, parent: null }))
+  for (const { id } of rows) {
+    for (const kids of [model.forest.children.get(id), model.codeChildren.get(id)]) {
+      for (const kid of kids ?? []) rows.push({ id: kid, parent: id })
     }
-    const self = rowMatches(snapshot, model, id, query)
-    if (self) hit.add(id)
-    if (self || under) keep.add(id)
-    return self || under
   }
-  for (const id of [...model.staticRoots, ...model.codeRoots, ...model.engineRoots, ...model.unknownRoots]) walk(id)
+  for (const { id, parent } of rows.reverse()) {
+    if (rowMatches(snapshot, model, id, query)) {
+      hit.add(id)
+      keep.add(id)
+    }
+    if (parent !== null && keep.has(id)) keep.add(parent)
+  }
   return {
     query,
     hit: (id) => hit.has(id),

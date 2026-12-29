@@ -33,7 +33,7 @@ Params (set them in the placePrefab request):
   A player who spent everything stays at 0; the starting amount is not given
   again.
 - `resetEachRound`: true puts every player back to `startingAmount` when a round
-  starts.
+  starts, and one who was away for it when they return (not after the server slept).
 - `showOnScreen`: false hides the pill and toasts.
 - `label`: the word beside the amount; empty shows `currency`. Use the scene's
   language.

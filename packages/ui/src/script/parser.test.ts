@@ -397,3 +397,9 @@ describe('param visibility', () => {
     expect(JSON.stringify(params)).not.toContain('advanced')
   })
 })
+
+it('drops what a stored layout holds that is not a param, since the inspector reads it while rendering', () => {
+  expect(parseLayout('null')).toBeUndefined()
+  const layout = parseLayout('{"params":{"gone":null,"speed":{"type":"number","value":2,"description":7},"mode":{"type":"enum","value":"a","options":{}}}}')
+  expect(layout?.params).toEqual({ speed: { type: 'number', value: 2 }, mode: { type: 'enum', value: 'a' } })
+})

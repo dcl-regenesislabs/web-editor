@@ -11,7 +11,7 @@
 import { cmd } from '../cmd'
 import { inertSubtree } from '../inert'
 import { log } from '../log'
-import { parentOf, state, type Snapshot } from '../state'
+import { ancestorsOf, state, type Snapshot } from '../state'
 
 const HIDE = 'inspector::Hide'
 const VISIBILITY = 'VisibilityComponent'
@@ -44,11 +44,9 @@ export function resetHidden(): void {
 // Hide applies down the tree, like Lock: hiding a group hides what's inside it.
 // Flat reads left a hidden GLB's child (a healthbar quad) floating on its own.
 export function hiddenInTree(id: string): boolean {
-  let cur: string | null = id
-  while (cur !== null && cur !== '0') {
-    if (flaggedHidden(cur)) return true
-    cur = parentOf(state.snapshot, cur)
-  }
+  if (id === '0') return false
+  if (flaggedHidden(id)) return true
+  for (const parent of ancestorsOf(state.snapshot, id)) if (parent !== '0' && flaggedHidden(parent)) return true
   return false
 }
 

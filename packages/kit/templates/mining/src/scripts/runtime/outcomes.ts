@@ -50,6 +50,7 @@ const SYNC_PAGES = 8
 const SYNC_RETRIES = 3
 const SYNC_RETRY_S = 2
 const HISTORY_MAX = 2048
+const NO_HISTORY = new OutcomeLog()
 
 export type { OutcomeEntry }
 
@@ -233,11 +234,12 @@ function installServer(shared: OutcomeHub): void {
   rpc.handle('since', (body) => {
     const request = readSince(body)
     if (request === null) return { entries: [], firstSeq: 0, lastSeq: 0 }
-    const state = ledgerState(shared, request.key)
+    // the key comes off the wire, so it finds a ledger and never makes one
+    const log = shared.ledgers.get(request.key)?.log ?? NO_HISTORY
     // one page per reply: a whole match's history in a single message would cross
     // the transport's size limit and be dropped without a word
-    const page = chunkEntries(state.log.since(request.seq), ENTRIES_PER_MESSAGE)[0] ?? []
-    return { entries: page, firstSeq: state.log.firstSeq, lastSeq: state.log.lastSeq }
+    const page = chunkEntries(log.since(request.seq), ENTRIES_PER_MESSAGE)[0] ?? []
+    return { entries: page, firstSeq: log.firstSeq, lastSeq: log.lastSeq }
   })
 }
 
@@ -248,9 +250,9 @@ function serve(
   payload: { instanceId: number; amount?: number },
   from: string
 ): { ok: boolean; reason?: string; seq?: number } {
-  const state = ledgerState(shared, key)
-  const validator = state.validators.get(kind)
-  if (validator === undefined) return { ok: false, reason: `no validator for '${kind}'` }
+  const state = shared.ledgers.get(key)
+  const validator = state?.validators.get(kind)
+  if (state === undefined || validator === undefined) return { ok: false, reason: `no validator for '${kind}'` }
   const verdict = validator({ instanceId: payload.instanceId, amount: payload.amount }, from)
   if (!verdict.ok) return { ok: false, reason: verdict.reason }
   const entry = state.log.append(payload.instanceId, kind, verdict.value)

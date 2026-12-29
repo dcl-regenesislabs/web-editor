@@ -1,7 +1,6 @@
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { VideoPlayer, type Entity } from '@dcl/sdk/ecs'
 import { copyToClipboard } from '~system/RestrictedActions'
-import { VideoControlState } from '../../components'
 import { ensurePresenterRole, getCastRoom, resetStreamKey } from './api'
 import { LIVEKIT_STREAM_SRC, type VideoControls } from './controls'
 import type { VideoIcons } from './icons'
@@ -12,7 +11,6 @@ import { Volume } from './Volume'
 import { Button, COLORS, Column, Divider, ErrorNote, Hint, Row, SubHeader } from './ui'
 
 export function DclCast(props: {
-  self: Entity
   entity: Entity
   icons: VideoIcons
   controls: VideoControls
@@ -191,8 +189,7 @@ export function DclCast(props: {
                     setLoading(false)
                     return
                   }
-                  const state = VideoControlState.getMutableOrNull(props.self)
-                  if (state !== null) state.endsAt = data.endsAt
+                  videoTab.streamKeyEndsAt = data.endsAt
                   videoTab.castRoom = undefined
                   videoTab.activeTrackSid = undefined
                   fetchRoom()

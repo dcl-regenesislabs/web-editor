@@ -510,13 +510,13 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
 }
 
 function subtree(id: string): string[] {
-  const out = [id]
-  for (let i = 0; i < out.length; i++) {
+  const out = new Set([id])
+  for (const parent of out) {
     for (const [child, components] of Object.entries(state.snapshot)) {
-      if (object(components.Transform) && String(components.Transform.parent) === out[i]) out.push(child)
+      if (object(components.Transform) && String(components.Transform.parent) === parent) out.add(child)
     }
   }
-  return out
+  return [...out]
 }
 
 async function deleteEntity(ref: unknown): Promise<unknown> {

@@ -91,11 +91,13 @@ export async function authenticate(request: Request, options: AuthOptions): Prom
   try {
     const parsed: unknown = JSON.parse(rawMetadata)
     if (parsed == null || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object')
-    metadata = parsed as Record<string, unknown>
+    // the signature covers the lowercased text, so names are read that way too
+    metadata = Object.fromEntries(Object.entries(parsed).map(([name, value]) => [name.toLowerCase(), value]))
+    if (Object.keys(metadata).length !== Object.keys(parsed).length) throw new Error('repeated name')
   } catch {
     return { status: 401, error: 'invalid-metadata' }
   }
-  if (metadata.signer === SCENE_SIGNER || SCENE_FIELDS.some((field) => field in metadata)) {
+  if (String(metadata.signer).toLowerCase() === SCENE_SIGNER.toLowerCase() || SCENE_FIELDS.some((field) => field.toLowerCase() in metadata)) {
     return { status: 403, error: 'scene-signed' }
   }
   if (metadata.signer !== SIGNER) return { status: 403, error: 'wrong-signer' }

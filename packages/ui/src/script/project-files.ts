@@ -86,6 +86,14 @@ export function mimeFor(path: string): string {
   return `${kind === 'audio' || kind === 'video' ? kind : 'image'}/${ext}`
 }
 
+/** Where an <img>, <audio> or <video> loads a project file from. Release it with URL.revokeObjectURL. */
+export function previewUrl(path: string, bytes: Uint8Array): string {
+  const type = mimeFor(path)
+  // an SVG runs its script when opened in a tab of its own: a blob: URL would run it as the editor, a data: one runs as nobody
+  if (type === 'image/svg+xml') return `data:${type},${encodeURIComponent(new TextDecoder().decode(bytes))}`
+  return URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type }))
+}
+
 export function baseName(path: string): string {
   return path.split('/').pop() ?? path
 }

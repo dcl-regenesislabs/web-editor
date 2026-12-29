@@ -3,7 +3,8 @@
 # droplet's own .env, compose.override.yaml and data, rebuilds the container, and fails unless
 # /health answers with the tag it just deployed.
 #
-# Repository secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY (a key only this workflow uses) and
+# Secrets of the `production` environment, never of the repository, so only this job's runs read
+# them: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY (a key only this workflow uses) and
 # DEPLOY_KNOWN_HOSTS (`ssh-keyscan <host>`). Variable: DEPLOY_DIR (the copy on the droplet, e.g.
 # /opt/dcl-editor).
 name: deploy-service

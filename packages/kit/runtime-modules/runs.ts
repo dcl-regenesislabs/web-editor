@@ -82,6 +82,7 @@ export function createRun(config: RunConfig): void {
   game.onPlayerLeave((player) => {
     const next = { ...roster(config.id) }
     delete next[player]
+    clearRespawnPoint(player)
     game.setState({ [key(config.id)]: next })
   })
   game.onRoundStart(() => {

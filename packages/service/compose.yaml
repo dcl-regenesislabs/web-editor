@@ -23,7 +23,8 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     pids_limit: 128
-    mem_limit: 1g
+    # above what uploads and phone previews may buffer together, plus Node itself
+    mem_limit: 2560m
     cpus: 2
     tmpfs:
       - /tmp:size=64m,mode=1777,noexec,nosuid,nodev

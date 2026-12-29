@@ -38,7 +38,7 @@ async function inventory(wallet: string): Promise<[string[], Array<{ name: strin
   ]
 }
 
-let refreshing = false
+let refreshing: string | null = null // the wallet whose inventory is being read
 let worldsWallet: string | null = null // whose worlds the store holds
 
 // A world we could not read is not an empty world: the entry keeps an unknown
@@ -72,11 +72,11 @@ export function refreshWorlds(): void {
     setWorldsStore({ worlds: [], status: 'idle', error: null })
     return
   }
-  if (refreshing) return
   if (wallet !== worldsWallet) setWorldsStore({ worlds: [] }) // never show another wallet's worlds
   worldsWallet = wallet
-  refreshing = true
   setWorldsStore({ status: 'loading', error: null })
+  if (refreshing === wallet) return
+  refreshing = wallet
   void (async () => {
     try {
       const [owned, contributable] = await inventory(wallet)
@@ -112,11 +112,11 @@ export function refreshWorlds(): void {
         e.image = p?.image ?? newestScene(e.scenes)?.thumbnail ?? null
         e.userCount = p?.users ?? null
       })
-      setWorldsStore({ worlds: entries, status: 'ready', error: null })
+      if (worldsWallet === wallet) setWorldsStore({ worlds: entries, status: 'ready', error: null })
     } catch (err) {
-      setWorldsStore({ status: 'error', error: err instanceof Error ? err.message : String(err) })
+      if (worldsWallet === wallet) setWorldsStore({ status: 'error', error: err instanceof Error ? err.message : String(err) })
     } finally {
-      refreshing = false
+      if (refreshing === wallet) refreshing = null
     }
   })()
 }

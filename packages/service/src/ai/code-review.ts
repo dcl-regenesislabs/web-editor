@@ -205,7 +205,8 @@ export function createMirror(limit = MIRROR_CHARS): Mirror {
         const current = files.get(path)
         const result = parsed(answer)
         const replaced = object(result) && typeof result.replaced === 'number' ? result.replaced : 1
-        if (current === undefined || args.old === '' || occurrences(current, args.old) !== replaced || (replaced > 1 && args.all !== true)) {
+        if (current === undefined || args.old === '' || occurrences(current, args.old) !== replaced || (replaced > 1 && args.all !== true) ||
+          current.length + replaced * (args.new.length - args.old.length) > limit) {
           drop(path)
         } else {
           keep(path, args.all === true ? current.split(args.old).join(args.new) : replaceOnce(current, args.old, args.new))

@@ -3,14 +3,54 @@
 // are wooden_door's, from creator-hub's packs/smart_items/assets/wooden_door/composite.json.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Entity } from '@dcl/sdk/ecs'
+import type { AdminToolsValue } from '../../prefabs/admin-tools/scripts/components'
 import { dispatchAction, SUPPORTED_ACTIONS } from '../../prefabs/admin-tools/scripts/actions'
+import { initAdminMessageBus } from '../../prefabs/admin-tools/scripts/message-bus'
 
-const scene = vi.hoisted(() => ({ actions: new Map<number, Array<{ name: string; type: string; jsonPayload: string }>>() }))
+const scene = vi.hoisted(() => {
+  const table = (values: Map<number, Record<string, unknown>>) => ({
+    componentId: 1,
+    has: (entity: number) => values.has(entity),
+    getOrNull: (entity: number) => values.get(entity) ?? null,
+    getMutable: (entity: number) => values.get(entity),
+    getMutableOrNull: (entity: number) => values.get(entity) ?? null
+  })
+  return {
+    table,
+    actions: new Map<number, Array<{ name: string; type: string; jsonPayload: string }>>(),
+    videos: new Map<number, Record<string, unknown>>(),
+    announcements: new Map<number, Record<string, unknown>>(),
+    systems: [] as Array<() => void>,
+    listeners: new Map<string, (value: unknown, sender: string) => void>(),
+    sent: [] as Array<{ message: string; payload: Record<string, unknown> }>
+  }
+})
 
-vi.mock('@dcl/sdk/ecs', () => ({}))
+vi.mock('@dcl/sdk/ecs', () => ({
+  engine: { addSystem: (fn: () => void) => void scene.systems.push(fn), getEntitiesWith: () => [] },
+  VideoPlayer: scene.table(scene.videos),
+  SyncComponents: scene.table(new Map()),
+  Name: scene.table(new Map())
+}))
+vi.mock('@dcl/sdk/message-bus', () => ({
+  MessageBus: class {
+    on(type: string, fn: (value: unknown, sender: string) => void): void {
+      scene.listeners.set(type, fn)
+    }
+  }
+}))
+vi.mock('@dcl/sdk/players', () => ({ getPlayer: () => ({ userId: '0xadmin' }), onEnterScene: () => {} }))
+vi.mock('~system/CommunicationsController', () => ({
+  send: async ({ message }: { message: string }) => void scene.sent.push(JSON.parse(message))
+}))
+vi.mock('~system/SignedFetch', () => ({ signedFetch: async () => ({}) }))
+vi.mock('~system/Runtime', () => ({ getRealm: async () => ({}) }))
+vi.mock('../../prefabs/admin-tools/scripts/names', () => ({ cleanName: (name: string) => name, playerName: () => null }))
 vi.mock('../../prefabs/admin-tools/scripts/components', () => ({
   Actions: { getOrNull: (entity: number) => (scene.actions.has(entity) ? { value: scene.actions.get(entity) } : null) },
-  States: { getMutableOrNull: () => null }
+  States: { getMutableOrNull: () => null },
+  TextAnnouncements: scene.table(scene.announcements),
+  VideoScreen: scene.table(new Map())
 }))
 
 const DOOR = 520 as Entity
@@ -94,5 +134,46 @@ describe('call_script_method from the Smart Items tab', () => {
     scene.actions.set(DOOR, doorActions('assets/asset-packs/wooden_door/Door.ts'))
     expect(() => dispatchAction(DOOR, 'Open')).not.toThrow()
     expect(console.log).toHaveBeenCalledWith(expect.stringContaining('has no method "open"'))
+  })
+})
+
+describe('the admin command bus', () => {
+  const PANEL = 1 as Entity
+  const SCREEN = 2 as Entity
+  const OTHER_SCREEN = 3 as Entity
+
+  it("shares only what admins set, under the sender's name, and only on the screens the panel manages", () => {
+    scene.videos.set(SCREEN, { src: 'https://a', playing: true, volume: 1, loop: false })
+    scene.videos.set(OTHER_SCREEN, { src: 'https://b', playing: true, volume: 1, loop: false })
+    scene.announcements.set(PANEL, { text: '', author: '', id: '' })
+    initAdminMessageBus({
+      self: PANEL,
+      admins: [
+        { address: '0xadmin', name: 'Ada', verified: true, canBeRemoved: false },
+        { address: '0xbob', name: 'Bob', verified: true, canBeRemoved: true }
+      ],
+      videoEntities: [SCREEN, OTHER_SCREEN],
+      config: () => ({
+        videoControl: { isEnabled: true, disableVideoPlayersSound: false, linkAllVideoPlayers: false, videoPlayers: [{ entity: SCREEN, customName: 'Main' }] },
+        textAnnouncementControl: { isEnabled: true }
+      }) as unknown as AdminToolsValue,
+      onRefetchAdmins: () => {}
+    })
+    const receive = (type: string, payload: unknown, sender: string) => scene.listeners.get(type)!(payload, sender)
+
+    receive('admin:set-announcement', { text: 'Hi', author: 'Ada', id: '1' }, '0xbob')
+    receive('admin:set-video', { entity: OTHER_SCREEN, src: 'https://evil' }, '0xbob')
+    expect(scene.announcements.get(PANEL)).toEqual({ text: 'Hi', author: 'Bob', id: '1' })
+    expect(scene.videos.get(OTHER_SCREEN)?.src).toBe('https://b')
+
+    // a value that reached the component without a command is neither shared nor kept
+    Object.assign(scene.announcements.get(PANEL)!, { text: 'Forged' })
+    scene.sent.length = 0
+    for (let i = 0; i < 5; i++) receive('admin:request-state', {}, '0xvisitor')
+    for (const system of scene.systems) system()
+    const states = scene.sent.filter((message) => message.message === 'admin:sync-state')
+    expect(states).toHaveLength(1)
+    expect(states[0].payload.announcement).toEqual({ text: 'Hi', author: 'Bob', id: '1' })
+    expect(scene.announcements.get(PANEL)?.text).toBe('Hi')
   })
 })

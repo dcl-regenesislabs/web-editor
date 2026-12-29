@@ -205,3 +205,42 @@ it('refuses production traffic through the experimental Worker adapter', async (
   expect((await worker.fetch(new Request('https://service.example/projects'), bindings)).status).toBe(503)
   expect((await worker.fetch(new Request('http://localhost/projects'), { ...bindings, LOCAL_WORKER_EMULATION: undefined })).status).toBe(503)
 })
+
+it('lets another wallet save while one has many saves waiting', async () => {
+  const ctx = await setup(false)
+  const other = await createTestWallet({ origin: ORIGIN, fetch: ctx.send })
+  const order: string[] = []
+  const save = (wallet: typeof other, id: string) => wallet.signedFetch(`${BASE}/projects/${id}/manifest`, {
+    method: 'PUT', body: JSON.stringify({ name: id, files: {}, baseVersion: null }) }).then(() => { order.push(id) })
+  const busy = Array.from({ length: 20 }, (_, i) => save(ctx.wallet, `busy-${i}`))
+  await Promise.all([...busy, save(other, 'mine')])
+  expect(order.indexOf('mine')).toBeLessThan(5)
+})
+
+it('drops an upload that stops sending, and keeps room for uploads from other addresses', async () => {
+  const limits: Partial<Limits> = { uploadTimeoutSeconds: 1, uploadMinBytesPerSecond: 1024, uploadBytesInFlight: 100_000 }
+  const ctx = await setup(false, limits)
+  const size = 40_000
+  const targets: string[] = []
+  for (let i = 0; i < 2; i++) {
+    const file = { hash: await rawCid(new Uint8Array(size).fill(i)), size }
+    const response = await ctx.wallet.signedFetch(BASE + '/projects/test/uploads', { method: 'POST', body: JSON.stringify({ files: [file] }) })
+    targets.push(...(await response.json() as { uploads: Array<{ url: string }> }).uploads.map(({ url }) => url))
+  }
+  const put = (url: string, client: string) => handle(new Request(url, { method: 'PUT', duplex: 'half',
+    body: new ReadableStream({ start: (controller) => controller.enqueue(new Uint8Array(1)) }) } as RequestInit), ctx.env, client)
+  const started = Date.now()
+  const stalled = put(targets[0], '203.0.113.7')
+  expect((await put(targets[1], '203.0.113.7')).status).toBe(429)
+  expect((await stalled).status).toBe(408)
+  expect(Date.now() - started).toBeLessThan(10_000)
+})
+
+it('keeps the last of the space for creators who already store something', async () => {
+  const ctx = await setup(false)
+  const file = await ctx.upload(new Uint8Array(95).fill(1))
+  ctx.env.store = await createQuotaStore(ctx.store, { maxStorageBytes: 100, maxStorageObjects: 1000 })
+  const ask = (wallet: typeof ctx.wallet) => wallet.signedFetch(BASE + '/projects/test/uploads', { method: 'POST', body: JSON.stringify({ files: [file] }) })
+  expect((await ask(ctx.wallet)).status).toBe(200)
+  expect((await ask(await createTestWallet({ origin: ORIGIN, fetch: ctx.send }))).status).toBe(503)
+})

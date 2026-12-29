@@ -46,6 +46,13 @@ describe('the inspector on an entity with no Script component', () => {
     view.unmount()
   })
 
+  it('draws a component a scene named after something every object has', () => {
+    select('512', { Transform: {}, constructor: { a: 1 } })
+    const view = panel()
+    expect(view.all('.eui-comp-head .name').map((el) => el.textContent)).toContain('Constructor')
+    view.unmount()
+  })
+
   it('offers no remove button for a component that is not there yet', () => {
     select('512', { Transform: {} })
     const view = panel()

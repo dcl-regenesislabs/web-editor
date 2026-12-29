@@ -27,7 +27,7 @@ import {
   type Entity
 } from '@dcl/sdk/ecs'
 import { Vector3, Quaternion, Color3, Color4 } from '@dcl/sdk/math'
-import { state, topLevelSelected, parentOf } from '../state'
+import { state, topLevelSelected, ancestorsOf } from '../state'
 import { hiddenInTree } from './hidden'
 import { cameraFovY, pointerWorldRay } from '../camera/camera-projection'
 import { syncTextureCamera } from './texture-camera'
@@ -785,11 +785,7 @@ function gizmoSystem(dt: number): void {
 // the drag before the snapshot settles). Identity when not dragging.
 export function liveWorldPos(id: string, snapshotWorld: Vector3): Vector3 {
   if (drag === null || liveDelta === null || liveRoots === null) return snapshotWorld
-  let cur: string | null = id
-  while (cur !== null) {
-    if (liveRoots.has(cur)) return Vector3.add(snapshotWorld, liveDelta)
-    cur = parentOf(state.snapshot, cur)
-  }
+  for (const cur of [id, ...ancestorsOf(state.snapshot, id)]) if (liveRoots.has(cur)) return Vector3.add(snapshotWorld, liveDelta)
   return snapshotWorld
 }
 

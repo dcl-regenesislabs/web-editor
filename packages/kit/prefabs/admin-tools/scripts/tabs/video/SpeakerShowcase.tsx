@@ -1,4 +1,5 @@
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
+import { cleanName } from '../../names'
 import { sourceLabel, type CastParticipant, type CastTrack } from './api'
 import type { VideoIcons } from './icons'
 import { refreshSpeakers } from './speakers'
@@ -24,7 +25,7 @@ function ParticipantRow(props: {
             }}
           />
           <Label
-            value={`<b>${props.participant.name}</b>`}
+            value={`<b>${cleanName(props.participant.name)}</b>`}
             fontSize={14}
             color={COLORS.white}
             textAlign="middle-left"

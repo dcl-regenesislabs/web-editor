@@ -46,6 +46,9 @@ export { stripAnsi }
 // URLs are trimmed back to the project-relative form the editor opens by.
 const LOCATION = /(?:^|[\s(/])((?:[\w.-]+\/)*[\w.-]+\.tsx?):(\d+)(?::(\d+))?/
 
+// LOCATION is retried from every folder of a path, and an error can quote an import of any length
+const MAX_LINE = 2000
+
 export interface ErrorLocation {
   path: string
   line: number
@@ -228,7 +231,7 @@ function startSession(): void {
 
 // In the shape parseLine and errorLocation read an esbuild error in.
 function diagnosticLine(d: SceneBuildDiagnostic): string {
-  return d.file === undefined ? d.message : `${d.file}:${d.line ?? 1}:${d.column ?? 0}: ERROR: ${d.message}`
+  return (d.file === undefined ? d.message : `${d.file}:${d.line ?? 1}:${d.column ?? 0}: ERROR: ${d.message}`).slice(0, MAX_LINE)
 }
 
 // The same facts parseLine reads out of a dev server's output, from a shell
@@ -254,7 +257,7 @@ export function applyBuildEvent(event: SceneBuildEvent): void {
       return
     case 'failed':
       building = false
-      setBuild(pending.length > 0 ? pending.slice(-8) : [event.message])
+      setBuild(pending.length > 0 ? pending.slice(-8) : [event.message.slice(0, MAX_LINE)])
   }
 }
 
@@ -266,7 +269,7 @@ export function parseChunk(chunk: string): void {
 }
 
 export function parseLine(raw: string): void {
-  const line = stripAnsi(raw).trim()
+  const line = stripAnsi(raw).trim().slice(0, MAX_LINE)
 
   // NOTE: "Change detected for scene … reloading" is handled only at the bottom,
   // for runtime-error recovery — never as an engine pickup. See noteSceneUpToDate.

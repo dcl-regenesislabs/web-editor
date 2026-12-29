@@ -9,7 +9,7 @@
 // download the same bytes again and check them. The files here are never part
 // of a project's own files, so they are not synced, exported or deployed.
 import type { PackageStore } from '@dcl-editor/scene-compiler'
-import { type DirEntry, type FileEntry, isNotFound } from './fs'
+import { type DirEntry, type FileEntry, type Locks, isNotFound } from './fs'
 
 // "@scope/name@1.0.0" as one folder name
 const folderOf = (pkgKey: string): string => encodeURIComponent(pkgKey)
@@ -36,7 +36,15 @@ const missing = <T>(error: unknown, fallback: T): T => {
 
 export class OpfsPackageStore implements PackageStore {
   // `root` resolves dcl-editor/packages, made on first use
-  constructor(private readonly root: () => Promise<DirEntry>) {}
+  constructor(
+    private readonly root: () => Promise<DirEntry>,
+    private readonly locks: () => Locks
+  ) {}
+
+  // across tabs: they all share these folders
+  exclusive<T>(pkgKey: string, work: () => Promise<T>): Promise<T> {
+    return this.locks().request(`dcl-editor-package:${pkgKey}`, {}, work)
+  }
 
   private async dir(pkgKey: string, create = false): Promise<DirEntry> {
     return (await this.root()).getDirectoryHandle(folderOf(pkgKey), { create })

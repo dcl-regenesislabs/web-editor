@@ -31,7 +31,10 @@ export function measureSkinnedMeshes(gltf: Row, bin: Uint8Array, worlds: Map<num
         const positions = accessor(gltf, bin, attrs.POSITION, 'VEC3')
         if (!positions) return false
         const influences: { indices: Accessor; weights: Accessor }[] = []
-        for (const key of Object.keys(attrs).filter(k => /^JOINTS_\d+$/.test(k))) {
+        const keys = Object.keys(attrs)
+        remainingWeightSets -= keys.length
+        if (remainingWeightSets < 0) return false
+        for (const key of keys.filter(k => /^JOINTS_\d+$/.test(k))) {
           const indices = accessor(gltf, bin, attrs[key], 'VEC4')
           const weights = accessor(gltf, bin, attrs[key.replace('JOINTS_', 'WEIGHTS_')], 'VEC4')
           if (indices?.count !== positions.count || weights?.count !== positions.count) return false

@@ -105,3 +105,7 @@ describe('isGameLifeLine', () => {
     expect(isGameLifeLine('[3.2] Log: [you] layout(\'rock\') failed')).toBe(false)
   })
 })
+
+it('reads no state from a word every object answers to', () => {
+  expect(parseGameLife(line('constructor'))).toBeNull()
+})

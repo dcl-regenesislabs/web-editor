@@ -78,14 +78,24 @@ function drawPoses(
   }
 }
 
+/** Loads only the files given and what the model embeds: the loader reads a model in ways a check of its JSON can miss. */
+export function offlineLoader(files: Record<string, ArrayBuffer>): { loader: GLTFLoader; release: () => void } {
+  const blobs = new Map(Object.entries(files).map(([uri, data]) => [uri, URL.createObjectURL(new Blob([data]))]))
+  const manager = new THREE.LoadingManager()
+  manager.setURLModifier((url) => {
+    const given = blobs.get(url) ?? url
+    if (!/^(?:blob|data):/i.test(given)) throw new Error('The model refers to files outside it.')
+    return given
+  })
+  return { loader: new GLTFLoader(manager), release: () => blobs.forEach((blob) => URL.revokeObjectURL(blob)) }
+}
+
 // A studio contact sheet checks the exported asset; the scene's lighting still needs an in-world view.
 export async function renderModelPreview(
   bytes: ArrayBuffer,
   files: Record<string, ArrayBuffer>
 ): Promise<ModelPreview> {
-  const blobs = new Map(Object.entries(files).map(([uri, data]) => [uri, URL.createObjectURL(new Blob([data]))]))
-  const manager = new THREE.LoadingManager()
-  manager.setURLModifier((url) => blobs.get(url) ?? url)
+  const { loader, release } = offlineLoader(files)
   const scene = new THREE.Scene()
   const meshes: THREE.Mesh[] = []
   const canvas = new OffscreenCanvas(TILE, TILE)
@@ -95,7 +105,7 @@ export async function renderModelPreview(
     renderer.setSize(TILE, TILE, false)
     disposeStudio = modelStudio(renderer, scene)
     scene.background = new THREE.Color('#d6d9dc')
-    const { scene: model, animations } = await new GLTFLoader(manager).parseAsync(bytes, '')
+    const { scene: model, animations } = await loader.parseAsync(bytes, '')
     const hidden: THREE.Object3D[] = []
     model.traverse((node) => {
       if (node instanceof THREE.Mesh) meshes.push(node)
@@ -165,6 +175,6 @@ export async function renderModelPreview(
     }
     disposeStudio?.()
     renderer.dispose()
-    for (const blob of blobs.values()) URL.revokeObjectURL(blob)
+    release()
   }
 }

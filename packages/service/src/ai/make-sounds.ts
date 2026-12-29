@@ -42,24 +42,10 @@ export interface SoundReport {
 }
 
 export function createWalletSounds(provider: SoundProvider, usage: WalletUsage, perDay: number, report: (made: SoundReport) => void, now = Date.now): WalletSounds {
-  const refusal = async () => {
-    if (!(await usage.exhausted())) return null
-    return `This account has made today's ${perDay} sounds. More can be made after ${(await usage.balance()).dailyResetAt}.`
-  }
-  // one at a time: sounds asked for together must not all pass on the day's last one
-  let counting: Promise<unknown> = Promise.resolve()
-  const count = () => {
-    const counted = counting.then(async () => {
-      const refused = await refusal()
-      if (refused !== null) throw new SoundsSpent(refused)
-      await usage.record(1)
-    })
-    counting = counted.catch(() => {})
-    return counted
-  }
+  const spent = async () => `This account has made today's ${perDay} sounds. More can be made after ${(await usage.balance()).dailyResetAt}.`
   async function attempt<T>(kind: GeneratedSoundKind, seconds: number, signal: AbortSignal | undefined, work: () => Promise<T>) {
     signal?.throwIfAborted()
-    await count()
+    if (!(await usage.reserve(1))) throw new SoundsSpent(await spent())
     const started = now()
     let ok = false
     try {
@@ -71,7 +57,7 @@ export function createWalletSounds(provider: SoundProvider, usage: WalletUsage, 
     }
   }
   return {
-    refusal,
+    refusal: async () => await usage.exhausted() ? spent() : null,
     listVoices: provider.listVoices,
     createVoice: provider.createVoice && ((design, signal) => attempt('voice', 0, signal, () => provider.createVoice!(design, signal))),
     generate: ({ kind, ...request }, signal, savedVoiceId) =>

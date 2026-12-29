@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { applyAssistantSettings, applySettings, compositeFixes, extractSettings, previewLayout, saveSettings } from './scene-json'
+import { applyAssistantSettings, applySettings, compositeFixes, extractSettings, parseSceneJson, previewLayout, saveSettings, spawnWorldPosition } from './scene-json'
 
 const raw = { display: { title: 'Tower' }, scene: { parcels: ['0,0'], base: '0,0' }, main: 'bin/index.js' }
 
@@ -196,4 +196,18 @@ it('does not let the assistant grow a guest\'s scene past the square a shared wo
   expect(() => guest(wide, { fitArea: { width: 208, depth: 16 } })).toThrow('would span 13×1 parcels')
   // an account that can own a world is held only to what the assistant may grow
   expect(applyAssistantSettings(raw, { fitArea: { width: 200, depth: 48 } }).scene?.parcels).toHaveLength(39)
+})
+
+it('reads a scene.json with fields of the wrong type as if they were not there, and keeps the rest', () => {
+  const parse = (value: unknown) => parseSceneJson(new TextEncoder().encode(JSON.stringify(value))) ?? {}
+  const odd = parse({
+    display: { title: { a: 1 }, description: 7, navmapThumbnail: [], favicon: 'icon.png' }, contact: 'me', worldConfiguration: { name: {}, places: { optOut: true } },
+    scene: { parcels: [5, '0,0', null], base: 9 }, spawnPoints: [null, { name: 3, position: null, cameraTarget: null }], main: 'bin/index.js'
+  })
+  expect(odd).toEqual({
+    display: { favicon: 'icon.png' }, worldConfiguration: { places: { optOut: true } }, scene: { parcels: ['0,0'] }, spawnPoints: [{}], main: 'bin/index.js'
+  })
+  expect(extractSettings(odd)).toMatchObject({ title: '', description: '', thumbnailPath: null, parcels: ['0,0'], base: '' })
+  expect(spawnWorldPosition(odd)).toBe('8,0,8')
+  expect(parse({ display: null, scene: [], spawnPoints: {} })).toEqual({})
 })

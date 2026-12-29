@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { object } from '../../../contract/src/assistant.ts'
 import { backgroundSounds, createWalletSounds, SoundsSpent, type SoundReport, type WalletSounds } from './make-sounds.ts'
@@ -5,6 +8,7 @@ import { finishSound, readWav, type Pcm } from './sound-file.ts'
 import { SOUND_SIGN_IN } from './sounds.ts'
 import { VOICE_IDS, VOICE_TRAITS } from './sound-voices.ts'
 import type { BrowserCall } from './types.ts'
+import { createUsageMeter } from './usage.ts'
 import { RATE, tone, wav } from '../testing/wav.ts'
 
 const seconds = (audio: Pcm | null) => (audio?.channels[0].length ?? 0) / RATE
@@ -334,25 +338,27 @@ describe('createWalletSounds', () => {
 
   it('counts every try against the day and reports it with its kind, length and time', async () => {
     const reports: SoundReport[] = []
-    const record = vi.fn(balance)
+    const reserve = vi.fn(async () => true)
     const generate = vi.fn(async () => new Uint8Array(1))
     let clock = 0
-    const sounds = createWalletSounds({ generate }, { record, balance, exhausted: async () => false }, 30, (made) => reports.push(made), () => clock += 100)
+    const sounds = createWalletSounds({ generate }, { reserve, record: balance, balance, exhausted: async () => false }, 30, (made) => reports.push(made), () => clock += 100)
     await sounds.generate({ kind: 'music', seconds: 45, description: 'x' })
     generate.mockRejectedValue(new Error('no'))
     await expect(sounds.generate({ kind: 'effect', seconds: 2, description: 'x' })).rejects.toThrow('no')
-    expect(record).toHaveBeenCalledTimes(2)
+    expect(reserve).toHaveBeenCalledTimes(2)
     expect(reports).toEqual([{ ok: true, kind: 'music', seconds: 45, durationMs: 100 }, { ok: false, kind: 'effect', seconds: 2, durationMs: 100 }])
   })
 
-  it('stops at the day\'s last sound when several are asked for together', async () => {
-    let used = 28
-    const generate = vi.fn(async () => new Uint8Array(1))
-    const usage = { balance, exhausted: async () => { await tick(); return used >= 30 }, record: async (cost: number) => { await tick(); used += cost; return balance() } }
-    const sounds = createWalletSounds({ generate }, usage, 30, () => {})
-    const results = await Promise.allSettled(Array.from({ length: 6 }, () => sounds.generate({ kind: 'effect', seconds: 1, description: 'x' })))
-    expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(2)
-    expect(results.at(-1)).toMatchObject({ reason: expect.any(SoundsSpent) })
-    expect(generate).toHaveBeenCalledTimes(2)
+  it('stops at the day\'s last sound when several are asked for together, also from two tabs', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sounds-usage-'))
+    try {
+      const store = createUsageMeter(dir, { daily: 2, weekly: 100 })
+      const generate = vi.fn(async () => new Uint8Array(1))
+      const tabs = [0, 1].map(() => createWalletSounds({ generate }, store.forWallet('0x' + '1'.repeat(40)), 2, () => {}))
+      const results = await Promise.allSettled(Array.from({ length: 6 }, (_, i) => tabs[i % 2].generate({ kind: 'effect', seconds: 1, description: 'x' })))
+      expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(2)
+      expect(results.at(-1)).toMatchObject({ reason: expect.any(SoundsSpent) })
+      expect(generate).toHaveBeenCalledTimes(2)
+    } finally { await rm(dir, { recursive: true, force: true }) }
   })
 })

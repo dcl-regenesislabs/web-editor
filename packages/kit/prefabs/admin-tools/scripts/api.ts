@@ -57,7 +57,8 @@ export async function request<T>(req: SignedFetchRequest): Promise<Result<T>> {
 
 export interface SceneAdminResponse {
   id: string
-  name: string
+  /** absent for a wallet with no NAME */
+  name?: string
   admin: string
   canBeRemoved: boolean
 }
@@ -110,8 +111,8 @@ export function toSceneAdmins(response: SceneAdminResponse[]): SceneAdmin[] {
   return response
     .map((entry) => ({
       address: entry.admin.toLowerCase(),
-      name: entry.name,
-      verified: !entry.name.includes('#'),
+      name: entry.name ?? '',
+      verified: !!entry.name && !entry.name.includes('#'),
       canBeRemoved: entry.canBeRemoved === true
     }))
     .sort((a) => (a.canBeRemoved ? 1 : -1))

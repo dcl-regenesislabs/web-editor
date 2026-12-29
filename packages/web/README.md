@@ -199,7 +199,8 @@ and back. The project in the browser is the working copy and nothing waits for t
   words and not retried until the project changes. The Create page shows the account's
   storage use from the list; trashed scenes count until they are deleted for good.
 - A project copied under one wallet is never pushed to another: signed in as someone else it
-  stays local.
+  stays local. A file still waiting to be sent that is edited meanwhile makes the scene a
+  `conflict` when that wallet signs back in.
 
 `fake-service.ts` is the service in memory, written from the contract; the unit tests and the
 smoke use it. The real one is `packages/service`.
@@ -315,10 +316,11 @@ GitHub release `vX.Y.Z` as that version on `latest`.
   only through a dcl-one PR:
 
 ```bash
-node packages/web/scripts/pin.mjs <version> decentraland.org   # prints PINNED_EDITOR
+# both values are in the summary of the release's web-package run; prints PINNED_EDITOR
+node packages/web/scripts/pin.mjs <version> decentraland.org --integrity <sha384-...> --scene <entity>
 ```
 
-Paste its output into dcl-one's `rendering/bevy-explorer/source/react-web/src/features/editorHost/config.ts` and its
+It fails when what the CDN serves is not what that run built. Paste its output into dcl-one's `rendering/bevy-explorer/source/react-web/src/features/editorHost/config.ts` and its
 copy in `apps/ui3/src/play/features/editorHost/config.ts` (`docs/WEB-EDITOR.md` "How a change reaches
 players"). To check a local build first: `npm run build -w @dcl-editor/web && node packages/web/scripts/package-dist.mjs`,
 serve `packages/web/dist`, and pass `--base <that url>`.

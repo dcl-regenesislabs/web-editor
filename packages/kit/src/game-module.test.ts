@@ -593,6 +593,13 @@ describe('a request id that arrives twice', () => {
     }
   })
 
+  it('ignores a request whose id is too long to remember', async () => {
+    const { runs } = await armFinish()
+    host.deliver('game.rpc.req', { id: 'x'.repeat(10_000), method: 'finish', body: '' }, { from: '0xAda' })
+    await settle()
+    expect(runs()).toBe(0)
+  })
+
   it('drops a player’s records when they leave, so a full room costs the room', async () => {
     const { runs } = await armFinish()
     const body = JSON.stringify(JSON.stringify({ seconds: 12 }))
@@ -656,6 +663,22 @@ describe('shared facts on the wire', () => {
     host.tick() // the deferred removeEntity lands
     expect(fact.values.has(800)).toBe(false)
     expect([...fact.values.values()].map((value) => value.key).sort()).toEqual(['doorOpen', 'round'])
+  })
+
+  it('publishes a fact again when a client deleted its entity, past the revision clients retired it at', async () => {
+    host.setServer(true)
+    const { game } = await loadGame()
+    game.onReady(() => game.setState({ doorOpen: true }))
+    host.tick()
+    await settle()
+    const fact = host.components.get('runtime::SharedFact')!
+    const [entity] = [...fact.values.entries()].find(([, value]) => value.key === 'doorOpen')!
+    fact.values.delete(entity) // the SDK relays a peer's entity delete, no validator can refuse it
+    host.tick()
+
+    const again = [...fact.values.values()].filter((value) => value.key === 'doorOpen')
+    // a client that saw rev 1 vanish retired the key at rev 2 and drops anything up to it
+    expect(again).toEqual([{ key: 'doorOpen', json: 'true', rev: 3 }])
   })
 })
 
@@ -907,6 +930,25 @@ describe('presence, zones and intervals on the server', () => {
     expect(left).toEqual(['0xada'])
     // leave checkpoints the record immediately — the debounce window would outlive the visit
     expect(host.storage.players.get('0xada|game')).toEqual({ coins: 5 })
+  })
+
+  it('a player back before their record was stored keeps what they had', async () => {
+    host.setServer(true)
+    const { game } = await loadGame()
+    game.onPlayerLeave((player) => game.playerData(player).set({ coins: 5 }))
+    host.tick()
+    await settle()
+    host.storage.failWrites = true
+    for (let visit = 0; visit < 2; visit++) {
+      host.identity.create(700, { address: '0xAda' })
+      host.tick()
+      await settle()
+      if (visit === 1) break
+      host.identity.values.delete(700)
+      host.tick()
+      await settle()
+    }
+    expect(game.playerData('0xada').get()).toEqual({ coins: 5 })
   })
 
   it('a Trigger Area registered inside if (isServer()) fires, and a claim from outside is refused', async () => {
@@ -1758,11 +1800,11 @@ interface WalletModule {
 }
 
 describe('the wallet', () => {
-  async function loadWallet(): Promise<{ game: GameModule['game']; wallet: WalletModule }> {
+  async function loadWallet(resetEachRound = false): Promise<{ game: GameModule['game']; wallet: WalletModule }> {
     delete (globalThis as unknown as Record<string, unknown>).__dclWallet_v1
     const { game } = await loadGame()
     const wallet = await vi.importActual<WalletModule>('../runtime-modules/wallet')
-    wallet.registerWallet({ currency: 'Coins', startingAmount: 20, keepBetweenVisits: true, resetEachRound: false })
+    wallet.registerWallet({ currency: 'Coins', startingAmount: 20, keepBetweenVisits: true, resetEachRound })
     return { game, wallet }
   }
 
@@ -1798,6 +1840,33 @@ describe('the wallet', () => {
     expect(host.storage.players.get('0xada|game')).toEqual({
       wallet: [{ currency: 'Coins', amount: 5 }, { currency: 'Gems', amount: 3 }]
     })
+  })
+
+  it('starts a returning player over when a round started while they were away', async () => {
+    host.setServer(true)
+    const { game, wallet } = await loadWallet(true)
+    host.tick()
+    await settle()
+    const leave = async () => {
+      host.identity.values.delete(700)
+      host.tick()
+      await settle()
+    }
+    await join(700, '0xAda')
+    wallet.giveMoney('0xAda', 100)
+    await leave()
+    await join(700, '0xAda')
+    expect(wallet.moneyOf('0xAda')).toBe(120)
+    await leave()
+    game.newRound()
+    await settle()
+    await join(700, '0xAda')
+    expect(wallet.moneyOf('0xAda')).toBe(20)
+
+    // a round from before the server slept says nothing about a missed reset
+    host.storage.players.set('0xbob|game', { wallet: [{ currency: 'Coins', amount: 75 }], walletRound: 'earlier-9' })
+    await join(701, '0xBob')
+    expect(wallet.moneyOf('0xBob')).toBe(75)
   })
 
   // A round-end award for someone who logged off: their record is not in memory, so writing it would replace what

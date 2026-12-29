@@ -7,7 +7,7 @@
 // folder means, which is why nothing in it is a special kind of row — a prefab
 // behaves the same whether it is spawned or standing in the scene.
 import type { Snapshot } from '@scene/state'
-import { FOLDER_COMPONENT, INERT_COMPONENT, SCRIPT_COMPONENT, type PrefabData } from '../prefabs/format'
+import { FOLDER_COMPONENT, INERT_COMPONENT, SCRIPT_COMPONENT, isRecord, type PrefabData } from '../prefabs/format'
 import { prefabAssetId } from '../prefabs/provenance'
 import { effectiveSpawnable } from '../prefabs/spawnable'
 import { refsOf } from './views/prefab-options'
@@ -38,7 +38,9 @@ export function splitRoots(snapshot: Snapshot, roots: string[]): RootSplit {
 
 // Every entity in a folder, nested ones too, so the two folders add up to the shelf's count.
 export function entityCount(roots: string[], children: Map<string, string[]>): number {
-  return roots.reduce((n, id) => n + 1 + entityCount(children.get(id) ?? [], children), 0)
+  const all = [...roots]
+  for (const id of all) for (const child of children.get(id) ?? []) all.push(child)
+  return all.length
 }
 
 export const PLACED_TIP = 'In the scene the moment the game starts, exactly as you placed them.'
@@ -63,7 +65,7 @@ export function usedPrefabIds(
     const value = components[SCRIPT_COMPONENT] as { value?: unknown } | undefined
     const rows = Array.isArray(value?.value) ? value.value : []
     for (const row of rows) {
-      const layout = (row as { layout?: unknown }).layout
+      const layout = isRecord(row) ? row.layout : undefined
       if (typeof layout !== 'string') continue
       let parsed: unknown
       try {
@@ -71,8 +73,9 @@ export function usedPrefabIds(
       } catch {
         continue
       }
-      const params = (parsed as { params?: Record<string, { type?: string; value?: unknown }> }).params ?? {}
-      for (const param of Object.values(params)) {
+      if (!isRecord(parsed) || !isRecord(parsed.params)) continue
+      for (const param of Object.values(parsed.params)) {
+        if (!isRecord(param)) continue
         if (param.type !== 'prefab' && param.type !== 'prefabList') continue
         for (const ref of refsOf(param.value)) used.add(ref)
       }

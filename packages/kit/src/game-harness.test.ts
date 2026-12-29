@@ -8,6 +8,7 @@ import {
   MAX_PREBOOT_REQUESTS,
   MAX_SEND_BYTES,
   PLAYER_DATA_CAP_BYTES,
+  PREBOOT_PER_PLAYER,
   PUBLISH_PER_KEY_PER_S,
   REFUSED_ADVICE,
   refusalKind,
@@ -796,21 +797,25 @@ describe('regression: a boot that does not finish', () => {
   it('the queue of waking requests is bounded — over the cap the newest is refused, not remembered', async () => {
     const fresh = world.restartServer({ boot: false })
     fresh.onRequest('hello', () => ({ up: true }), 'greeter.ts')
-    const ana = world.join('0xana')
+    const dropped = "'hello' was dropped while the server was waking — ask for it again once the server is running."
+    const players = ['0xana', '0xbo', '0xcy', '0xdee'].map((player) => world.join(player))
 
-    const queued = Array.from({ length: MAX_PREBOOT_REQUESTS }, () => ana.request('hello', {}))
-    await expect(ana.request('hello', {})).rejects.toThrow(
-      "'hello' was dropped while the server was waking — ask for it again once the server is running."
-    )
+    const queued = Array.from({ length: MAX_PREBOOT_REQUESTS / 4 }, () => players[0].request('hello', {}))
+    // one player fills only their own share, so the others still get in
+    await expect(players[0].request('hello', {})).rejects.toThrow(dropped)
     expect(cards()).toContainEqual({
       side: 'server',
       name: 'game.request:waking',
-      message: `Over ${MAX_PREBOOT_REQUESTS} requests arrived while the server was waking, so the newest ones were dropped — call game.request once per player action, not every frame.`
+      message: `Over ${PREBOOT_PER_PLAYER} requests from one player arrived while the server was waking, so the newest ones were dropped — call game.request once per player action, not every frame.`
     })
+    for (const player of players.slice(1)) {
+      queued.push(...Array.from({ length: MAX_PREBOOT_REQUESTS / 4 }, () => player.request('hello', {})))
+    }
+    await expect(world.join('0xeve').request('hello', {})).rejects.toThrow(dropped)
 
     await world.bootServer()
     // every queued ask gets an answer at the drain — the verdict is the
-    // ordinary one (a 256-deep burst from one player meets the per-name rate
+    // ordinary one (a 64-deep burst from one player meets the per-name rate
     // limit); what must never happen again is a request left waiting forever
     const settled = await Promise.allSettled(queued)
     expect(settled).toHaveLength(MAX_PREBOOT_REQUESTS)

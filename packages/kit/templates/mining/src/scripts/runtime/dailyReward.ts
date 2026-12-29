@@ -159,7 +159,7 @@ function load(h: DailyHub, player: Player): DailyRecords | null {
   if (!playerIsHere(id)) return null
   const known = h.records.get(id)
   if (known !== undefined) return known
-  const records = readDailyRecords(game.playerData(id).get()[DATA_KEY])
+  const records = readDailyRecords(game.playerData(id).get()[DATA_KEY], h.rewards.keys())
   h.records.set(id, records)
   return records
 }
@@ -253,7 +253,7 @@ function startClient(h: DailyHub): void {
     seen = raw
     const view: Record<string, DailyRecords> = {}
     if (typeof raw === 'object' && raw !== null) {
-      for (const [player, records] of Object.entries(raw)) view[player.toLowerCase()] = readDailyRecords(records)
+      for (const [player, records] of Object.entries(raw)) view[player.toLowerCase()] = readDailyRecords(records, h.rewards.keys())
     }
     h.view = view
   }, undefined, 'runtime-daily-reward')

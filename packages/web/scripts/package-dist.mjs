@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { pinValues } from './pin-values.mjs'
 
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist')
 for (const file of ['editor.js', 'scene-compiler/index.js', 'scene/about']) {
@@ -21,3 +22,13 @@ const manifest = {
 }
 fs.writeFileSync(path.join(dist, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 console.log(`dist/package.json written for ${manifest.name}`)
+
+// only pinning needs these: a release is still published without them
+try {
+  const { integrity, scene } = pinValues(fs.readFileSync(path.join(dist, 'editor.js')), JSON.parse(fs.readFileSync(path.join(dist, 'scene/about'), 'utf8')))
+  const built = `--integrity ${integrity} --scene ${scene}`
+  console.log(`for pin.mjs: ${built}`)
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `This build, for \`packages/web/scripts/pin.mjs\`:\n\n\`${built}\`\n`)
+} catch (error) {
+  console.warn('could not read the values pin.mjs checks', error)
+}

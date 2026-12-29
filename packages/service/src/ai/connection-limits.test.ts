@@ -78,7 +78,7 @@ it('accepts a turn on the same connection after the daily allowance resets', asy
 
 it('reserves the connection while checking an already exhausted allowance', async () => {
   const checked = deferred<boolean>()
-  const client = setup({ usage: { exhausted: () => checked.promise, balance: async () => balance, record: async () => balance } })
+  const client = setup({ usage: { reserve: async () => true, exhausted: () => checked.promise, balance: async () => balance, record: async () => balance } })
   client.send('one')
   client.send('two')
   checked.resolve(true)
@@ -91,7 +91,7 @@ it('saves completed memory even if the socket closes during the usage write', as
   const recorded = deferred<UsageBalance>()
   const memory = { load: async () => null, save: vi.fn(async () => {}), forget: async () => {} }
   const client = setup({
-    memory, usage: { balance: vi.fn(), exhausted: async () => false, record: () => { recording.resolve(); return recorded.promise } }
+    memory, usage: { reserve: async () => true, balance: vi.fn(), exhausted: async () => false, record: () => { recording.resolve(); return recorded.promise } }
   })
   client.connection.receive({ kind: 'prompt', turnId: 'one', projectId: 'scene', params,
     memory: { id: 'b'.repeat(32), key: Buffer.alloc(32, 7).toString('base64url') } })
@@ -501,4 +501,24 @@ it('answers a single tool result over 600,000 characters as a failure of its cal
   client.connection.receive({ kind: 'result', turnId: 'one', callId: call?.callId, ok: true, text: 'x'.repeat(600_001) })
   await client.done('one')
   expect(got).toEqual([expect.stringMatching(/ran.*600,001 characters.*600,000/)])
+})
+
+it('trims a conversation once it holds more than its share of memory', async () => {
+  const picture = 'x'.repeat(5 * 1024 * 1024)
+  const restored: unknown[] = []
+  const client = setup({ factory: {
+    providers: async () => [],
+    create: async (_params, _call, _event, restore) => {
+      restored.push(restore)
+      return { prompt: async () => {}, abort: async () => {}, dispose() {}, takeUsage: () => ({ cost: 0 }),
+        snapshot: () => [{ type: 'image', data: picture, mimeType: 'image/png' }, { type: 'image', data: picture, mimeType: 'image/png' }] }
+    }
+  } })
+  const text = 'x'.repeat(11 * 1024 * 1024)
+  for (let i = 0; i < 7; i++) {
+    client.connection.receive({ kind: 'prompt', turnId: `turn-${i}`, projectId: 'scene', params: { ...params, text } })
+    await client.done(`turn-${i}`)
+  }
+  expect(restored).toHaveLength(2)
+  expect(JSON.stringify(restored[1]).length).toBeLessThan(8 * 1024 * 1024)
 })

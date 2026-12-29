@@ -388,14 +388,12 @@ export function applyBoxSelection(ids: string[], add: boolean, remove: boolean):
 export function topLevelSelected(snapshot: Snapshot): string[] {
   const out: string[] = []
   for (const id of state.selected) {
-    let p = parentOf(snapshot, id)
     let nested = false
-    while (p !== null) {
+    for (const p of ancestorsOf(snapshot, id)) {
       if (state.selected.has(p)) {
         nested = true
         break
       }
-      p = parentOf(snapshot, p)
     }
     if (!nested) out.push(id)
   }
@@ -534,6 +532,18 @@ export function parentOf(snapshot: Snapshot, id: string): string | null {
   return parentId === id ? null : parentId
 }
 
+// Deeper than any real nesting; ends the walk on a parent cycle.
+const MAX_ANCESTORS = 256
+
+// The parents of `id`, nearest first, up to and including the root ('0').
+export function* ancestorsOf(snapshot: Snapshot, id: string): Generator<string> {
+  let cur = parentOf(snapshot, id)
+  for (let hops = 0; cur !== null && hops < MAX_ANCESTORS; hops++) {
+    yield cur
+    cur = parentOf(snapshot, cur)
+  }
+}
+
 // Build the entity hierarchy from the snapshot's Transform parents. An entity is
 // a forest root when its parent is absent from the snapshot (e.g. the parent has
 // no components of its own, or is the scene root). Cycles/orphans are surfaced as
@@ -565,10 +575,9 @@ export function buildForest(snapshot: Snapshot): Forest {
 // row actually renders in the nested tree), and request a scroll to its row.
 export function selectEntityInTree(snapshot: Snapshot, id: string): void {
   state.expandedEntities = setWith(state.expandedEntities, (s) => {
-    let cur = parentOf(snapshot, id)
-    while (cur !== null && cur in snapshot) {
-      s.add(cur)
-      cur = parentOf(snapshot, cur)
+    for (const parent of ancestorsOf(snapshot, id)) {
+      if (!(parent in snapshot)) break
+      s.add(parent)
     }
     s.add(id)
   })

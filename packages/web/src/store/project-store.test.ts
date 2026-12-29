@@ -29,6 +29,17 @@ describe('ProjectStore', () => {
     expect((await later.create('My scene', [])).id).not.toBe(id)
   })
 
+  it('leaves nothing behind when a project cannot be written in full', async () => {
+    const store = new ProjectStore(profile())
+    function* files(): Generator<[string, Uint8Array]> {
+      yield ['scene.json', text('{}')]
+      throw new Error('disk full')
+    }
+    await expect(store.create('Scene', files(), { id: 'half' })).rejects.toThrow('disk full')
+    await expect(store.paths('half')).rejects.toMatchObject({ name: 'NotFoundError' })
+    expect(await store.list()).toEqual([])
+  })
+
   it('never keeps packages, build output, git history or env files', async () => {
     const store = new ProjectStore(profile())
     const refused = [

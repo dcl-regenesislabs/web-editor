@@ -3,7 +3,8 @@
 // exact bytes the editor authored — but FIELD ORDER MATTERS (Schemas.Map serializes
 // in insertion order), so every spec here is a verbatim copy of the editor registry
 // in packages/scene/src/custom-registry.ts, which itself mirrors the Creator Hub.
-import { engine, Schemas } from '@dcl/sdk/ecs'
+import { engine, Schemas, VideoPlayer } from '@dcl/sdk/ecs'
+import { AUTH_SERVER_PEER_ID } from '@dcl/sdk/network/message-bus-sync'
 
 export enum AdminPermissions {
   PUBLIC = 'PUBLIC',
@@ -118,10 +119,19 @@ export const VideoControlState = engine.defineComponent('asset-packs::VideoContr
   streamKey: Schemas.Optional(Schemas.String)
 })
 
-// syncEntity needs a network id every client agrees on before any of them has
-// seen the scene. The editor allocates scene entities from 8001 up, so 8000 is
-// reserved for the admin entity's shared video state (same value the Hub uses).
-export const VIDEO_CONTROL_SYNC_ID = 8000
+/** Server only: by default the server relays any client's write to these, to every player. */
+export function refuseClientWrites(): void {
+  const fromServer = (change: { senderAddress: string }): boolean =>
+    change.senderAddress.toLowerCase() === AUTH_SERVER_PEER_ID
+  AdminTools.validateBeforeChange(fromServer)
+  TextAnnouncements.validateBeforeChange(fromServer)
+  VideoControlState.validateBeforeChange(fromServer)
+  Actions.validateBeforeChange(fromServer)
+  // a screen a player's own client created stays theirs to change
+  VideoPlayer.validateBeforeChange(
+    (change) => fromServer(change) || change.createdBy.toLowerCase() === change.senderAddress.toLowerCase()
+  )
+}
 
 // Plain mirrors of the schemas above. The component getters return DeepReadonly
 // views; these are what the tabs and the message bus pass around.

@@ -140,3 +140,24 @@ it('reads an account file saved before Codex accounts as a Claude one', async ()
   expect((await (await createAccountPool(options)).list()).map(({ label, provider }) => `${provider}:${label}`))
     .toEqual(['anthropic:Configured account', 'anthropic:Old'])
 })
+
+it('rests an account after a refused request, and keeps a removed one out of the pool while it refreshes', async () => {
+  let clock = Date.parse('2026-10-28T12:00:00Z')
+  const { options, accounts } = await pool(() => clock)
+  const second = await accounts.add('Second', 'sk-ant-oat-second')
+  await accounts.scope(async () => {
+    await token(accounts)
+    accounts.responded(accounts.current(), 403, {})
+    expect(await token(accounts)).toBe('sk-ant-oat-second')
+  })
+  clock += 5 * 60_000
+  expect((await accounts.list())[0].state).toBe('ready')
+
+  await accounts.scope(async () => {
+    await token(accounts)
+    const removed = accounts.remove(second.id)
+    await accounts.store.modify('anthropic', async () => ({ type: 'oauth', access: 'sk-ant-oat-new', refresh: '', expires: clock }))
+    await removed
+  })
+  expect((await (await createAccountPool(options)).list()).map((account) => account.label)).toEqual(['Configured account'])
+})

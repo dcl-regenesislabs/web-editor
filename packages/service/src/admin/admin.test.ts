@@ -1,3 +1,4 @@
+import { get } from 'node:http'
 import { createLogComponent } from '@well-known-components/logger'
 import { createConfigComponent } from '@well-known-components/env-config-provider'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -91,6 +92,10 @@ describe('admin dashboard access', () => {
     expect((await fetch(`${off.base}/admin/api/status`)).status).toBe(404)
     const local = await createTestService({ vars: { ADMIN_LOCAL: '1' } })
     cleanup.push(local.stop)
+    const elsewhere = await new Promise<number | undefined>((resolve, reject) => {
+      get(`${local.base}/admin/api/status`, { headers: { host: 'other.example' } }, (answer) => { answer.resume(); resolve(answer.statusCode) }).on('error', reject)
+    })
+    expect(elsewhere).toBe(401)
     const response = await fetch(`${local.base}/admin/api/status`)
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ sessions: 0, turns: [] })

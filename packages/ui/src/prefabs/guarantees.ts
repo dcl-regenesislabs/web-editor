@@ -27,7 +27,7 @@
 //
 // Pure: text in, chips out. Reading the project's scripts is consumers.ts.
 import { parseLayout, type ScriptParam } from '../script/parser'
-import { paramMentions, scanScriptSource, type ScriptSource } from './script-source'
+import { escapeName, importsOf, namedImports, paramMentions, scanScriptSource, type ScriptSource } from './script-source'
 import { SCRIPT_COMPONENT, isRecord, type PrefabData } from './format'
 import { aliasFor } from './spawnable'
 
@@ -162,23 +162,16 @@ function spawnerBindings(text: string): Bindings {
   const named = new Map<string, SpawnFn>()
   const namespaces: string[] = []
   const games: string[] = []
-  for (const m of text.matchAll(/import\s+([\s\S]*?)\s+from\s*['"]([^'"]+)['"]/g)) {
-    const fromSpawner = SPAWNER_MODULE.test(m[2])
-    const fromGame = GAME_MODULE.test(m[2])
+  for (const { clause, path } of importsOf(text)) {
+    const fromSpawner = SPAWNER_MODULE.test(path)
+    const fromGame = GAME_MODULE.test(path)
     if (!fromSpawner && !fromGame) continue
-    const clause = m[1].trim()
     const ns = /^\*\s*as\s+(\w+)$/.exec(clause)
     if (ns !== null) {
       if (fromSpawner) namespaces.push(ns[1])
       continue
     }
-    const braces = /\{([\s\S]*)\}/.exec(clause)
-    if (braces === null) continue
-    for (const part of braces[1].split(',')) {
-      const entry = part.trim()
-      if (entry === '' || entry.startsWith('type ')) continue
-      const [imported, local] = entry.split(/\s+as\s+/).map((s) => s.trim())
-      const name = local === undefined || local === '' ? imported : local
+    for (const [imported, name] of namedImports(clause)) {
       if (fromGame) {
         if (imported === 'game') games.push(name)
         continue
@@ -276,7 +269,7 @@ export function spawnCallsIn(text: string, script = ''): SpawnCall[] {
     calls.push(
       ...callsAt({
         source,
-        pattern: new RegExp(`(?:^|[^\\w$.])${name}\\s*\\(`, 'g'),
+        pattern: new RegExp(`(?:^|[^\\w$.])${escapeName(name)}\\s*\\(`, 'g'),
         modeOf: (_m, args) => poolMode(fn, args),
         script,
         mentions
@@ -300,7 +293,7 @@ export function spawnCallsIn(text: string, script = ''): SpawnCall[] {
     calls.push(
       ...callsAt({
         source,
-        pattern: new RegExp(`(?:^|[^\\w$.])${local}\\s*\\.\\s*layout\\s*\\(`, 'g'),
+        pattern: new RegExp(`(?:^|[^\\w$.])${escapeName(local)}\\s*\\.\\s*layout\\s*\\(`, 'g'),
         modeOf: () => 'layout',
         script,
         mentions

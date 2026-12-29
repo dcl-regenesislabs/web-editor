@@ -4,10 +4,10 @@ import { STOP_COMPONENT } from '@well-known-components/interfaces'
 import type { IBaseComponent } from '@well-known-components/interfaces'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { WebSocketServer, WebSocket } from 'ws'
-import { ASSISTANT_MAX_MESSAGE_BYTES, ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX, object } from '../../../contract/src/assistant.ts'
-import { PHONE_TUNNEL_PROTOCOL } from '../../../contract/src/phone-tunnel.ts'
+import { WebSocket } from 'ws'
+import { ASSISTANT_PROTOCOL, ASSISTANT_TICKET_PREFIX, object } from '../../../contract/src/assistant.ts'
 import { createRateLimiter } from '../config.ts'
+import { ServiceSockets } from '../sockets.ts'
 import { createConnection } from './connection.ts'
 import type { AssistantMemory } from './memory.ts'
 import type { Operations } from './operations.ts'
@@ -30,7 +30,7 @@ function json(status: number, value: unknown): Response {
 }
 
 export interface AssistantComponent extends AssistantService, IBaseComponent {
-  ws: WebSocketServer
+  ws: ServiceSockets
   upgrade(request: Request, client?: string): IHttpServerComponent.IResponse
 }
 
@@ -64,6 +64,9 @@ export const DEFAULT_ASSISTANT_LIMITS: AssistantLimits = {
 const MAX_SOCKETS = 32
 const SOCKETS_PER_WALLET = 3
 const SOCKETS_PER_IP = 8
+// per socket; a busy turn sends a few hundred results and pictures
+const MESSAGES_PER_MINUTE = 1200
+const BYTES_PER_MINUTE = 256 * 1024 * 1024
 const TURNS_PER_MINUTE_PER_WALLET = 10
 const TURNS_PER_MINUTE_PER_IP = 20
 const CONNECTS_PER_MINUTE_PER_IP = 30
@@ -123,14 +126,7 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
   sweep()
   const sweeper = memory === undefined && sessions === undefined ? undefined : setInterval(sweep, 60 * 60_000)
   sweeper?.unref()
-  const socketOptions = {
-    noServer: true, maxPayload: ASSISTANT_MAX_MESSAGE_BYTES, perMessageDeflate: false,
-    maxFragments: 4096, maxBufferedChunks: 16384, closeTimeout: 5000,
-    // the server is shared with the phone tunnel: answer the protocol the client asked for, and only a known one
-    handleProtocols: (protocols: Set<string>) =>
-      protocols.has(ASSISTANT_PROTOCOL) ? ASSISTANT_PROTOCOL : protocols.has(PHONE_TUNNEL_PROTOCOL) ? PHONE_TUNNEL_PROTOCOL : false
-  }
-  const ws = new WebSocketServer(socketOptions)
+  const ws = new ServiceSockets()
   const path = `${options.basePath ?? ''}/assistant/socket`
   function liveTickets(): { all: number; held: (wallet: string) => number } {
     for (const [token, ticket] of tickets) if (ticket.expires < Date.now()) tickets.delete(token)
@@ -199,13 +195,24 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
       if (socket.bufferedAmount > 1024 * 1024) { socket.close(1008, 'Client too slow'); return }
       socket.send(JSON.stringify(value))
     }
+    let minute = 0
+    let received = { messages: 0, bytes: 0 }
     socket.on('message', (raw, binary) => {
       idle.refresh()
+      const now = Math.floor(Date.now() / 60_000)
+      if (now !== minute) { minute = now; received = { messages: 0, bytes: 0 } }
+      received.messages++
+      received.bytes += Buffer.isBuffer(raw) ? raw.length : 0
+      if (received.messages > MESSAGES_PER_MINUTE || received.bytes > BYTES_PER_MINUTE) { socket.close(1008, 'Too many messages'); return }
       if (binary) { socket.close(1003, 'Text messages required'); return }
       let message: unknown
       try { message = JSON.parse(raw.toString()) } catch { socket.close(1008, 'Invalid message'); return }
-      if (connection !== null) connection.receive(message)
-      else socket.close(1008, 'Wait for session readiness')
+      if (connection === null) { socket.close(1008, 'Wait for session readiness'); return }
+      // an exception that left this listener would stop the process, for every creator
+      try { connection.receive(message) } catch (error) {
+        logger.error('Assistant message failed', { error: error instanceof Error ? error.message : String(error) })
+        socket.close(1011, 'Message failed')
+      }
     })
     void factory.providers().then((providers) => {
       if (socket.readyState !== WebSocket.OPEN) return
@@ -291,7 +298,8 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
       if (typeof origin !== 'string' || !options.allowedOrigins.includes(origin)) return json(403, { error: 'origin-not-allowed' })
       if (!allowed) return json(403, { error: 'assistant-not-allowed' })
       const live = liveTickets()
-      if (live.all >= 100 || live.held(wallet) >= SOCKETS_PER_WALLET || limiter.take(`connect:${wallet}`, Date.now(), 10) > 0 ||
+      if (live.all >= 100 || live.held(wallet) >= SOCKETS_PER_WALLET ||
+        (client !== undefined && [...tickets.values()].filter((ticket) => ticket.client === client).length >= SOCKETS_PER_IP) || limiter.take(`connect:${wallet}`, Date.now(), 10) > 0 ||
         (client !== undefined && limiter.take(`connect-ip:${client}`, Date.now(), CONNECTS_PER_MINUTE_PER_IP) > 0)) {
         return json(429, { error: 'rate-limited' })
       }
@@ -314,7 +322,7 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
       while ([...connections.values()].some((connection) => connection.isRunning()) && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 500))
       }
-      for (const socket of ws.clients) socket.terminate()
+      ws.terminateAll()
       await new Promise<void>((resolve) => ws.close(() => resolve()))
       await Promise.all(closing)
     }

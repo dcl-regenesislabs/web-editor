@@ -21,6 +21,7 @@ import {
   MOVE_UNAVAILABLE,
   moveUnreadableLine,
   SIGN_IN_TO_PUBLISH,
+  UNREADABLE_FOOTPRINT,
   UNSAVED_BEFORE_PUBLISH
 } from './publish-copy'
 import { lastPublishedEntity, rememberPublishedEntity } from './publish-identity'
@@ -165,8 +166,8 @@ async function preflight(a: number, dir: string, world: string): Promise<void> {
     }
   }
   if (local === null) {
-    pending = { dir, world, own, parcels: [], base: null, lease: null, total: totalAfter(world, 0) }
-    spawn(a)
+    // publishing would still replace whatever stands on the parcels in the file
+    finishPublish({ phase: 'error', error: UNREADABLE_FOOTPRINT, review: null })
     return
   }
   let rows: OccupyingScene[]

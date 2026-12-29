@@ -78,7 +78,7 @@ describe('VoiceCaster search', () => {
     const generate = vi.fn(async () => wav(1, tone))
     const createVoice = vi.fn(async () => 'unused')
     const balance = async () => ({ dailyPercent: 0, dailyResetAt: '', weeklyPercent: 0, weeklyResetAt: '' })
-    const usage = { balance, exhausted: async () => false, record: vi.fn(balance) }
+    const usage = { balance, exhausted: async () => false, record: balance, reserve: vi.fn(async () => true) }
     const sounds = createWalletSounds({ listVoices: async () => catalog, generate, createVoice }, usage, 30, () => {})
     const jobs = backgroundSounds(call, sounds, [], { save: vi.fn(), read: vi.fn() })
     const clip = { name: 'host', kind: 'voice', description: 'Close mic.', seconds: 2, voice: line('Nora', stock) }
@@ -98,11 +98,11 @@ describe('VoiceCaster search', () => {
     const declined = await jobs.plan([proposal], undefined)
     expect(declined.text).toContain('not approved')
     expect(createVoice).not.toHaveBeenCalled()
-    expect(usage.record).not.toHaveBeenCalled()
+    expect(usage.reserve).not.toHaveBeenCalled()
     const result = await jobs.plan([clip], undefined)
     await jobs.settled()
     expect(result.clips[0].voice?.profile).toBe(stock)
     expect(generate).toHaveBeenCalledWith(expect.objectContaining({ voice: { profile: stock, transcript: clip.voice.transcript } }), expect.any(AbortSignal), undefined)
-    expect(usage.record).toHaveBeenCalledOnce()
+    expect(usage.reserve).toHaveBeenCalledOnce()
   })
 })

@@ -206,6 +206,13 @@ describe('fetchWorldScenes — scenes', () => {
     expect(scenes[0]).toMatchObject({ x: 9, y: 10, parcels: ['9,10', '9,9'] })
   })
 
+  it('never gives a scene the identity of the ground it does not stand on, nor a title that is not text', async () => {
+    const posing = { ...arena, entityId: 'bafyPosing', parcels: ['10,10'], entity: { metadata: { display: { title: { toString: 0 } }, scene: { parcels: ['10,10'], base: '9,9' } } } }
+    respond([arena, posing])
+    const { scenes } = await fetchWorldScenes('boedo.dcl.eth')
+    expect(scenes[1]).toMatchObject({ x: 10, y: 10, title: null })
+  })
+
   it('drops a scene that has no readable coordinate at all, but still counts it', async () => {
     respond([{ entityId: 'bafyNowhere', entity: { timestamp: 1, metadata: { display: { title: 'Nowhere' } } } }])
     const { scenes, sceneCount } = await fetchWorldScenes('boedo.dcl.eth')

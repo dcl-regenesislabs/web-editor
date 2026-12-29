@@ -10,7 +10,7 @@ import { entityName, NAME_COMPONENT } from '@scene/custom-components'
 import { isAllowedComponent, SCRIPT_COMPONENT } from '@scene/allowed-components'
 import { isEntryPoint } from '../script/guarded'
 import { buildAssetSummary, buildGuideIndex, buildSceneSummary, type GuideEntry } from './roster'
-import { buildGameConfigIndex, buildSpawnableIndex, type SpawnableEntry } from './kit-context'
+import { buildGameConfigIndex, buildSpawnableIndex, oneLine, type SpawnableEntry } from './kit-context'
 import { GAME_CONFIG_COMPONENT, normalizeGameConfig, type GameConfigValue } from '../gameconfig/normalize'
 import { effectiveSpawnable } from '../prefabs/spawnable'
 import { prefabStore } from '../panels/prefab-store'
@@ -120,13 +120,13 @@ export function buildContext(sel: CodeSelection | null, open: string | null, fil
     }
     const block = (e: EntityInfo): string => {
       const lines = e.comps.map(([n, v]) => `- ${displayName(n)}: ${compact(v)}`)
-      return `Entity: "${e.name}" (id ${e.id})\n` + (lines.length > 0 ? `Components on it:\n${lines.join('\n')}` : 'It has no components yet.')
+      return `Entity: "${oneLine(e.name)}" (id ${e.id})\n` + (lines.length > 0 ? `Components on it:\n${lines.join('\n')}` : 'It has no components yet.')
     }
     const many = ents.length > 1
     const scope = many
       ? `has ${ents.length} entities selected. ` +
         `When they say "these", "them", or "the selected entities", they mean all of them; ` +
-        `"this" or "it" most likely means the active one, "${ents[0].name}"`
+        `"this" or "it" most likely means the active one, "${oneLine(ents[0].name)}"`
       : `has ONE entity selected. When they say "this", "it", or "this entity", they mean this one`
     const script = many
       ? ' — a Script attached to an entity receives that entity as `this.entity`'

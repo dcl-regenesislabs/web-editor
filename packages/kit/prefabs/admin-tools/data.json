@@ -9,8 +9,12 @@
     "video",
     "announcements"
   ],
-  "version": "1.2.1",
+  "version": "1.2.2",
   "changelog": [
+    {
+      "version": "1.2.2",
+      "notes": "Players can no longer forge announcements, video screens or the panel's settings, a switched-off control is off for everyone, and an admin without a NAME no longer stops the panel."
+    },
     {
       "version": "1.2.1",
       "notes": "Announcements are drawn with the UI kit: they follow the scene's UI Theme, and a long one stays inside its box."

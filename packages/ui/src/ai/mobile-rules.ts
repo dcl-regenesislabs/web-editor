@@ -374,7 +374,7 @@ export function windowIssues(state: string, canvas: Canvas, nodes: MeasuredNode[
 // A desktop key named as the way to act. Letters are case-sensitive and must stand alone, so words, "E-mail"
 // and "F1" pass; digits only count bracketed or after a press verb, since "Round 1:", "1 / 4" and "press 3 buttons" are not keys.
 const KEY_HINTS: RegExp[] = [
-  /(?:^|[\s([{"'¿¡])([EF])\s*(?::|\/(?!\d)|\s+(?:to|para|pour)\s)/gu,
+  /(?:^|[\s([{"'¿¡])([EF])(?:\s*(?::|\/(?!\d))|\s+(?:to|para|pour)\s)/gu,
   /[[(]\s*([EF])\s*[\])]/gu,
   /\[\s*([1-4])\s*\]/gu,
   /(?:^|[^\p{L}])(?:press|hold|hit|pulsa|pulsá|presiona|presioná|aprieta|apretá|mantén|mantené|tecla|key)\s+[[(]?([EF])(?![\p{L}\p{N}-])/giu,

@@ -51,14 +51,6 @@ export function composerPlaceholder(available: boolean, hasSelection: boolean, s
   return simple ? 'Describe what you want to build…' : 'Describe what you want it to do…'
 }
 
-// The CLI reports paths its own way (backslashes, ./ prefixes) — match them
-// against the file the editor has open.
-export function sameFile(reported: string, open: string): boolean {
-  const a = reported.replace(/\\/g, '/').replace(/^\.\//, '')
-  const b = open.replace(/^\.\//, '')
-  return a === b || a.endsWith(`/${b}`)
-}
-
 export function formatDuration(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000))
   if (seconds < 60) return `${seconds} s`

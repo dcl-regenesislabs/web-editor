@@ -114,6 +114,10 @@ export function AddUserInput(props: Props): ReactEcs.JSX.Element {
     if (loading || props.disabled) return
     const submitValue = validate(value)
     if (submitValue === null) return
+    if (isAdminUser(props.admins, submitValue)) {
+      setError('Admin users cannot be kicked. Please remove this user from the Admin List and try again.')
+      return
+    }
     setError('')
     setValue('')
     kickUser(submitValue, looksLikeAddress(submitValue))

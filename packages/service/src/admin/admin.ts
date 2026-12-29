@@ -152,7 +152,8 @@ export function createAdminComponent({ logs }: { logs: ILoggerComponent }, optio
   async function allowed(request: Request): Promise<string | false | 'unavailable'> {
     const access = options.access
     if (access === null) return false
-    if (access.kind === 'local') return 'local admin'
+    // another site's name can resolve to this machine
+    if (access.kind === 'local') return LOOPBACK.has(new URL(request.url).hostname.replace(/^\[|\]$/g, '')) && 'local admin'
     // Cloudflare adds the header at its edge; the cookie covers a request that reached the origin directly
     const token = request.headers.get('cf-access-jwt-assertion') ?? cookie(request, 'CF_Authorization')
     if (token === undefined || token === '') return false

@@ -38,6 +38,10 @@ const RETRIES = 2
 // ceiling — held for at most SEEN_TTL_MS, so a 40-player room costs 40× that at
 // its very peak and falls back to what is actually being asked.
 const SEEN_PER_CALLER = 256
+// The bytes behind those records have their own bound, at the ~1 MB worst case above.
+const SEEN_CHARS_PER_CALLER = 1_200_000
+// Ids and names are kept and echoed, and no caller of ours sends one near this long.
+const MAX_NAME_CHARS = 256
 // Every record also expires by age, and the window is longer than the client's
 // whole retry budget (TIMEOUT_S * (RETRIES + 1) = 12 s), so a resend can never
 // outlive its own record. Callers that go quiet fall out on the next sweep,
@@ -85,15 +89,21 @@ export function createRpc(namespace: string): Rpc {
   let clientStarted = false
   let serverStarted = false
 
+  function sizeOf(id: string, entry: SeenEntry): number {
+    return id.length * 2 + (entry.reply?.body.length ?? 0)
+  }
+
   function remember(caller: string, id: string, reply: Res | null, nowMs: number): void {
     const cache = seen.get(caller) ?? new Map<string, SeenEntry>()
     seen.set(caller, cache)
     cache.delete(id) // re-insert so the ring orders by most recent, not first seen
     cache.set(id, { reply, atMs: nowMs })
-    while (cache.size > SEEN_PER_CALLER) {
-      const oldest = cache.keys().next().value
-      if (oldest === undefined) break
-      cache.delete(oldest)
+    let chars = 0
+    for (const [key, entry] of cache) chars += sizeOf(key, entry)
+    for (const [key, entry] of cache) {
+      if (cache.size <= SEEN_PER_CALLER && (chars <= SEEN_CHARS_PER_CALLER || key === id)) break
+      cache.delete(key)
+      chars -= sizeOf(key, entry)
     }
   }
 
@@ -128,6 +138,7 @@ export function createRpc(namespace: string): Rpc {
     room.onMessage(`${namespace}.rpc.req`, (raw, context) => {
       if (!context) return
       const data = raw as Req
+      if (data.id.length > MAX_NAME_CHARS || data.method.length > MAX_NAME_CHARS) return
       const caller = context.from.toLowerCase()
       const nowMs = Date.now()
       sweep(nowMs)

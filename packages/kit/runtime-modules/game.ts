@@ -333,6 +333,17 @@ function makePorts(self: () => GameDriver): CorePorts {
       // NetworkEntity survives until the CRDT flush)
       d.retirals.push(entity)
     },
+    // The SDK applies a client's entity delete unchecked, so a deleted fact is published again.
+    lostFacts: () => {
+      const facts = self().factEntities
+      const lost: string[] = []
+      for (const [key, entity] of facts) {
+        if (SharedFact.has(entity)) continue
+        facts.delete(key)
+        lost.push(key)
+      }
+      return lost
+    },
     emitError: emitCard,
     devWarn: (message) => {
       console.log(`[server] ${message}`)
@@ -350,6 +361,9 @@ function makePorts(self: () => GameDriver): CorePorts {
       d.flush.mark(Date.now())
     },
     loadPlayerData: async (player) => {
+      // written but not stored yet: the storage answer would be older than this
+      const unsaved = self().dirtyPlayers.get(player)
+      if (unsaved !== undefined) return { ...unsaved }
       const raw = await Storage.player.get<unknown>(player, PLAYER_STORE_KEY)
       return typeof raw === 'object' && raw !== null ? { ...(raw as Record<string, unknown>) } : {}
     },
@@ -463,7 +477,10 @@ async function flushDurable(d: GameDriver): Promise<void> {
     if (outcome === 'stored') wrote = true
     else if (outcome === 'refused') refused = true
   }
-  for (const [player, data] of [...d.dirtyPlayers]) {
+  for (const player of [...d.dirtyPlayers.keys()]) {
+    // read now, not at the start: a write above may have waited while this record changed or was stored
+    const data = d.dirtyPlayers.get(player)
+    if (data === undefined) continue
     const ok = await Storage.player.set(player, PLAYER_STORE_KEY, data)
     if (!ok) {
       refused = true
@@ -542,8 +559,10 @@ function findZoneVolumes(key: string): ZoneVolume[] {
   const found: ZoneVolume[] = []
   if (key === '') return found
   const names = nameComponent()
+  const createdBy = engine.getComponentOrNull('core-schema::Created-By')
   for (const [entity, name] of engine.getEntitiesWith(names, TriggerArea)) {
     if (zoneKey(name.value) !== key) continue
+    if (createdBy?.has(entity) === true) continue // a client made this one up: it verifies nothing
     const volume = areaVolume(entity)
     if (volume === null) continue
     found.push({ shape: TriggerArea.getOrNull(entity)?.mesh === SPHERE_MESH ? 'sphere' : 'box', ...volume })

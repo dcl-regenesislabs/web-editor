@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiEvent, AiProviderInfo } from '@dcl-editor/contract'
 import { AiPanel } from './AiPanel'
+import { prefillAssistant } from './ai-store'
 import { shadowedRuntimeProblem } from '../prefabs/generate'
 import { mount, run } from '../test/render'
 import { notify } from '@scene/reactive'
@@ -140,6 +141,26 @@ describe('AiPanel providers', () => {
     await view.settle()
     expect(aiProviders).toHaveBeenCalledTimes(2)
     expect(view.text()).not.toContain('Sign in to Decentraland')
+    view.unmount()
+  })
+})
+
+describe('AiPanel account switch', () => {
+  it('clears what the last account was writing, and keeps a draft from before signing in', async () => {
+    let owner: string | null = null
+    Object.assign(shellHost.editorShell ?? {}, { aiTranscript: () => (owner === null ? null : { owner, load: async () => [], save: async () => {} }) })
+    const view = mount(<AiPanel shown fill={false} height={300} />)
+    const draft = (): string | undefined => (view.find('.eui-ai-input') as HTMLTextAreaElement | null)?.value
+    await view.settle()
+    run(() => prefillAssistant('a private plan'))
+    owner = 'p1@0xabc'
+    run(() => notify())
+    await view.settle()
+    expect(draft()).toBe('a private plan')
+    owner = 'p1@0xdef'
+    run(() => notify())
+    await view.settle()
+    expect(draft()).toBe('')
     view.unmount()
   })
 })

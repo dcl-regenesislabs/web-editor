@@ -93,6 +93,7 @@ Rules for modules in this folder:
 | `gameScreens` | ready-made game screens on `dclKit`'s modal: results (`mountResults`, `ResultsScreen`), a reward (`showReward`), a countdown (`showCountdown`, `closeCountdown`), a dialog (`showDialog`) and a leaderboard window (`LeaderboardScreen`); `.tsx` |
 | `pure/gameScreens` | the screens' sizes, a countdown's steps and a dialog's lines |
 | `pure/dailyRules` | a claim's order (record, pay, undo), the streak and the countdown, and the rewards list |
+| `pure/playerName` | a name another player chose, as one short line without text tags |
 | `pure/walletRules` | the wallet rules: earn up to a ceiling, spend all or nothing, repair of what storage or the wire returns, and the Sell Point's price list |
 | `pure/runPrediction` | provisional run presentation over server state; correlates local actions, rolls back rejection or expiry, and clears pending work on a new attempt |
 | `runs` | validated starts, ordered checkpoints, pickups, timed finishes and personal restarts |
@@ -212,11 +213,11 @@ keys) do not touch the engine's message table but must not collide either:
 | request `daily.claim`, state `game.state.daily`, playerData key `daily` | `dailyReward.ts` (claimed by the Daily Reward guide) |
 | request `shop.buy` | `shop.ts` (claimed by the Shop guide) |
 | state `game.state.upgrades`, broadcast `upgrades.event`, `game.playerData` key `upgrades` | `upgrades.ts` (claimed by the Shop guide) |
-| broadcast `wallet.event`, state `game.state.wallet`, playerData key `wallet` | `wallet.ts` (claimed by the Wallet guide) |
+| broadcast `wallet.event`, state `game.state.wallet`, playerData keys `wallet`, `walletRound` | `wallet.ts` (claimed by the Wallet guide) |
 | request `harvest.act`, broadcast `harvest.event`, state `game.state.harvest` | `harvest.ts` (claimed by the Resource Node guide) |
 
-Synced-entity ids are hand-allocated and must not collide (admin-tools holds
-8000; the editor allocates scene entities from 8001):
+Synced-entity ids are hand-allocated and must not collide (8000 stays free: older
+Admin Tools copies hold it; the editor allocates scene entities from 8001):
 
 | Id | Owner |
 |---|---|

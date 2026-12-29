@@ -552,10 +552,27 @@ export function freshLayout(content: string): string {
   return JSON.stringify(layoutOf(getScriptParams(content)))
 }
 
+// A layout is stored text that came with the scene: what the inspector reads of a param must be what it says it is.
+function storedParam(param: unknown): ScriptParam | null {
+  if (!isRecord(param) || (param.type !== undefined && typeof param.type !== 'string')) return null
+  const { description, options, ...rest } = param
+  return {
+    ...rest,
+    ...(typeof description === 'string' ? { description } : {}),
+    ...(Array.isArray(options) && options.every((option) => typeof option === 'string') ? { options } : {})
+  } as ScriptParam
+}
+
 export function parseLayout(layout?: string): ScriptLayout | undefined {
   if (layout === undefined || layout === '') return undefined
   try {
-    return JSON.parse(layout) as ScriptLayout
+    const parsed: unknown = JSON.parse(layout)
+    if (!isRecord(parsed)) return undefined
+    const params = isRecord(parsed.params) ? Object.entries(parsed.params).flatMap(([name, param]) => {
+      const read = storedParam(param)
+      return read === null ? [] : [[name, read] as const]
+    }) : []
+    return { ...parsed, params: Object.fromEntries(params) } as ScriptLayout
   } catch (error) {
     console.warn('Failed to parse script layout:', error)
     return undefined

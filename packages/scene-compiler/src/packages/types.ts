@@ -10,11 +10,12 @@ export interface ResolveLimits {
   packages: number
   // of all packages together
   unpackedBytes: number
+  files: number
   // of one compressed tarball
   tarballBytes: number
 }
 
-export const DEFAULT_LIMITS: ResolveLimits = { packages: 200, unpackedBytes: 100 * MB, tarballBytes: 20 * MB }
+export const DEFAULT_LIMITS: ResolveLimits = { packages: 200, unpackedBytes: 100 * MB, files: 100_000, tarballBytes: 20 * MB }
 
 // What the SDK snapshot already holds: these names never come from the registry.
 export interface SnapshotPackages {

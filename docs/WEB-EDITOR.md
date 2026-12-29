@@ -29,7 +29,7 @@ around it here (example: tweens ignored Pause until the engine fixed it, bevy-ex
    what reaches players there, with no explorer change. The page resolves the tag through the npm
    registry and loads it from unpkg, with no `editor.js` hash.
 3. **Org** (dcl-one#288): `decentraland.org` runs one version checked against its hash and ignores
-   `?editor-tag`. After a release, `node packages/web/scripts/pin.mjs <version> decentraland.org`
+   `?editor-tag`. After a release, `node packages/web/scripts/pin.mjs <version> decentraland.org --integrity <sha384-...> --scene <entity>`
    prints `PINNED_EDITOR`; paste it into dcl-one's `library/explorer-core/features/editorHost/config.ts`,
    record its new hash in the HUD shared inputs (`pnpm --dir rendering/bevy-explorer/source/react-web
    run gen:shared-inputs` from the repository root, after `pnpm install` in `react-web` and its
@@ -45,7 +45,7 @@ A released page (`decentraland.zone`, `decentraland.org`) offers Create only whe
 alone. [`HOST-CONTRACT.md`](./HOST-CONTRACT.md) "v1.5" has the details. Zone follows the npm `latest`
 tag; org runs one version checked against its hash (`PINNED_EDITOR` in dcl-one's
 `editorHost/config.ts`, `?editor-tag` ignored), so a release reaches org only with a dcl-one PR
-carrying `node packages/web/scripts/pin.mjs <version> decentraland.org`. `?baseDomain=decentraland.org`
+carrying `node packages/web/scripts/pin.mjs <version> decentraland.org --integrity <sha384-...> --scene <entity>`. `?baseDomain=decentraland.org`
 on the zone page points the session, and the editor's Worlds server, at org.
 
 **Redeploy the service before releasing a page that needs it.** The page and the service share the
