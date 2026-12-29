@@ -18,6 +18,7 @@ import { createWalletImages, DEFAULT_IMAGES_PER_DAY, type WalletImages } from '.
 import { DEFAULT_UI_STYLES_PER_DAY } from './ui-style.ts'
 import { createWalletSounds, DEFAULT_SOUNDS_PER_DAY } from './make-sounds.ts'
 import type { SoundProvider } from './sounds.ts'
+import type { VoiceStore } from './voice-store.ts'
 import { profileAvatar } from './profile.ts'
 import type { AgentFactory, AssistantService } from './types.ts'
 import type { BaseComponents } from '../types.ts'
@@ -96,7 +97,7 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
   /** Where today's prompt counts are kept, so a restart does not hand out a fresh day. */
   countsPath?: string
   /** The image model and its per-wallet day count; without it thumbnails report themselves unavailable. */
-  images?: { provider: ImageProvider; usage: UsageMeter; styles?: UsageMeter; sounds?: { provider: SoundProvider; usage: UsageMeter } }
+  images?: { provider: ImageProvider; usage: UsageMeter; styles?: UsageMeter; sounds?: { provider: SoundProvider; usage: UsageMeter; voices?: VoiceStore } }
   operations?: Operations
   /** How long a stop waits for running turns; compose's stop_grace_period must be longer. */
   drainMs?: number
@@ -231,7 +232,9 @@ export function createAssistantComponent({ logs }: Pick<BaseComponents, 'logs'>,
       const sounds = soundModel === undefined || limits.soundsPerDay === 0 ? undefined
         : createWalletSounds(soundModel.provider, soundModel.usage.forWallet(wallet), limits.soundsPerDay, (made) => options.operations?.soundGenerated(wallet, made))
       const images: WalletImages = { ...reported(walletImages), ...(styles === undefined ? {} : { styles }), ...(sounds === undefined ? {} : { sounds }) }
+      const store = soundModel?.voices
       connection = createConnection({ factory, logger, send, allowTurn: () => allowTurn(wallet, client), memory: memory?.forWallet(wallet), usage, images, operations,
+        voices: store && (project => store.forProject(wallet, project)),
         sessions: sessions?.forWallet(wallet) })
       connections.set(socket, connection)
       send({ kind: 'ready', providers })

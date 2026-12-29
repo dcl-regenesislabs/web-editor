@@ -52,6 +52,14 @@ scp ~/image-auth.json server:/secrets/image-auth.json && ssh server chmod 600 /s
 A session file from before `make_sounds` existed lacks the scopes ChatGPT's Sound tool asks for: the service logs a
 warning at start and leaves that tool out until `image-login` runs again. Images keep working meanwhile.
 
+The [game audio plan](../../docs/WEB-ASSISTANT.md#game-audio) covers library clips, existing files and new
+recordings. The assistant searches the full public VoiceCaster catalog with `find_voices`. The service caches
+the catalog for an hour. Searching uses no sound allowance. Simple mode asks before saving new voices
+in the service's Sound workspace. Keep the private `sound-voices/` directory beside the image session on
+persistent storage. Losing these wallet and project mappings prevents reuse of custom voices.
+The assistant remembers speaker assignments in the conversation, including explicit changes. Music requests include
+genre, pulse and instruments. Neither feature requires another credential.
+
 The assistant includes the pinned [Decentraland SDK skills library](skills/README.md)
 as a read-only component. It advertises the topic catalog and loads guidance on demand
 through `read_skill`. The same bundle ships in Docker; no runtime network fetch is
@@ -509,7 +517,7 @@ Every event is `Assistant Operation` with an `action` and flat properties, typed
 | `turn_finished` | `turn_id`, `session_id`, `model` (as the provider answered), `outcome` (`completed`, `failed`, `cancelled`, `disconnected`, `timed_out`), `duration_ms`, `tool_calls`, `failed_tool_calls`, `builds`, `failed_builds`, `model_calls`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `usage_complete`, `estimated_api_cost_usd` |
 | `turn_rejected` | `reason` (`invalid`, `busy`, `limited`, `allowance`, `unavailable`) |
 | `image_generated` | `ok` (thumbnails; separate from turn tokens) |
-| `sound_generated` | `ok`, `kind` (`effect`, `ambience`, `music`), `seconds` (of audio asked for), `duration_ms` (what the sound model took) |
+| `sound_generated` | `ok`, `kind` (`effect`, `ambience`, `music`, `voice`), `seconds` (of audio asked for), `duration_ms` (what the sound model took) |
 | `capacity_snapshot` | every 5 minutes: `sessions`, `running_turns`, `quota_state` (`disabled`, `unavailable`, `ok`), `quota_five_hour_percent`, `quota_seven_day_percent`, `media_quota_week_percent` (the ChatGPT plan images and sounds run on) |
 
 - `outcome: completed` means the assistant finished; whether its tools and builds worked is in the

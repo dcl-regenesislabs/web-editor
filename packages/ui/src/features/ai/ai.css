@@ -1,4 +1,10 @@
 
+.eui-ai-voice-proposal {
+  display: grid; gap: var(--space-1); overflow-wrap: anywhere;
+  border-inline-start: 2px solid var(--divider); padding-inline-start: var(--space-3);
+}
+.eui-ai-voice-proposal .reason { color: var(--text-2); }
+
 /* Docked at the bottom of the right column, below the inspector: an in-flow
    flex child — the column (.eui-right-col) owns position and width, the panel
    only its height (inline, from the split drag; flex:1 when the inspector is
