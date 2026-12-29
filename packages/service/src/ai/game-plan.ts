@@ -164,7 +164,7 @@ const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look an
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
 export const PLAYER_RULE = `Show the player's Decentraland avatar and wearables. Keep walking native. For physical actions use one motion sample for the pose, equipment, camera and swept contact. Give immediate local feedback. Resolve collisions before scoring. Preserve momentum on release. Restore control and camera on exit.
-Use bindings.owner for outcomes. The server validates shared hits, physics, checkpoints, respawns and scores. Test a stationary opponent, a near miss and a late join.
+Use bindings.owner for outcomes such as hits, checkpoints and scores. Test a stationary opponent, a near miss and a late join.
 Keep retries personal. If a fall only costs the caller progress, request a reset for the current attempt. The server checks phase and cooldown, keeps elapsed time and returns the caller to its last earned checkpoint. A rebound can happen between samples, so this reset needs no second collision check.
 Use avatarMotions.reach for body strikes. For rides pass rider:{gear,offset} to createMotionController. Use anchorPointId for worn gear. Only breakaway mounts need settings.ejectSpeed (closing m/s) and a playthrough.defeat movement clip.`
 
@@ -176,7 +176,7 @@ For custom gravity set settings.worldGravity (downward m/s²). For travel on foo
 ${PLAYER_RULE}
 For human-powered movement include a way to accelerate from rest and regain speed after braking, even downhill. Plan active propulsion alongside coasting unless the creator asks for passive travel. For repeated effort give avatarMotions.cycle the working joints and animate one full push and return. A balance pose alone is incomplete.
 Read game-feel/avatar-motion.md for physical actions. Include incoming hits, falls and crashes in bindings.actions where relevant. Give the player's reaction its own avatarMotions clip. Use .control for continuous grips and .stroke for timed contact. Share contact points, axes, radii and origins. Model moving parts separately.
-Give each controller one client owner. Read the relevant ./runtime API. Use playerControls for input, gameCamera for aim, motion for travel, pure/arena for contacts, pure/groupCamera for groups and pure/travel for timed paths. Extend these where needed.
+Read the relevant ./runtime API. Use playerControls for input, gameCamera for aim, motion for travel, pure/arena for contacts, pure/groupCamera for groups and pure/travel for timed paths. Extend these where needed.
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item.
 Use "plan" for advice or design only. Keep the project read-only.

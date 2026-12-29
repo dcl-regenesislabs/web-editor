@@ -76,10 +76,9 @@ function finite(p: Vector3 | undefined): p is Vector3 {
   return !!p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)
 }
 
-// A view can locate a point along a path the server saw, never extend it.
-function onPath(track: Sample[], hint: Vector3, earliest: number, last: Sample, maxTravel: number) {
-  let closest = last.point
-  let error = Vector3.distance(hint, closest)
+// A plausible view decides contact. Projecting it onto delayed samples can turn a hit into a miss.
+function nearPath(track: Sample[], hint: Vector3, earliest: number, last: Sample, maxTravel: number) {
+  if (Vector3.distance(hint, last.point) <= MAX_PATH_ERROR_M) return true
   let next = last
   for (let i = track.length - 1; i >= 0; i--) {
     const sample = track[i]
@@ -91,15 +90,11 @@ function onPath(track: Sample[], hint: Vector3, earliest: number, last: Sample, 
     if (length > 0) {
       const fraction = Vector3.dot(Vector3.subtract(hint, next.point), delta) / length
       const point = Vector3.lerp(next.point, sample.point, Math.max(0, Math.min(1, fraction)))
-      const distance = Vector3.distance(hint, point)
-      if (distance < error) {
-        closest = point
-        error = distance
-      }
+      if (Vector3.distance(hint, point) <= MAX_PATH_ERROR_M) return true
     }
     next = sample
   }
-  return error <= MAX_PATH_ERROR_M ? closest : undefined
+  return false
 }
 
 export function createContactHistory({ range, maxTravel = range, rewindMs = MAX_REWIND_MS }: {
@@ -150,9 +145,8 @@ export function createContactHistory({ range, maxTravel = range, rewindMs = MAX_
       if (!point || !track.includes(start) || tracks.get(actor) !== track ||
           Vector3.distance(view.origin, point) > maxTravel) return contact
       const now = game.now()
-      const from = onPath(track, view.origin, start.time, { time: now, point }, maxTravel)
-      if (from) {
-        atPress.set(actor, from)
+      if (nearPath(track, view.origin, start.time, { time: now, point }, maxTravel)) {
+        atPress.set(actor, view.origin)
         break
       }
       if (now >= deadline) return contact
@@ -167,8 +161,8 @@ export function createContactHistory({ range, maxTravel = range, rewindMs = MAX_
       const frame = before(path, time)
       if (!frame || time - frame.time > limit) continue
       const hint = view.seen[player]
-      const matched = finite(hint) && onPath(path, hint, time - limit, frame, maxTravel)
-      const position = matched || frame.point
+      const matched = finite(hint) && nearPath(path, hint, time - limit, frame, maxTravel)
+      const position = matched ? hint : frame.point
       if (Vector3.distance(position, point) > maxTravel) continue
       atPress.set(player, position)
       if (matched) confirmed.add(player)

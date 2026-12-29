@@ -90,6 +90,21 @@ it('judges a delayed shove at press time, but lands the effect and starts cooldo
   expect(await ask(dir, 'me')).toEqual({ ok: false, reason: 'cooldown' })
 })
 
+it('honors a close contact seen by the player when both position streams lag', async () => {
+  server.positions.me.x = -0.15
+  server.positions.rival = { ...origin, x: 2.6 }
+  server.ticks.forEach(tick => tick())
+  server.time += 180
+  server.positions.rival.x = 3.1
+  const seen = { rival: { ...origin, x: 2.45 } }
+  const ask = server.request.mock.calls[0][1]
+  expect(await ask({ fx: 1, fz: 0, view: { ...view, seen } }, 'me')).toEqual({ ok: true, victim: 'rival' })
+  expect(server.broadcast.mock.calls).toEqual([
+    ['kit.shoved', { attacker: 'me', x: 1, z: 0 }, 'rival'],
+    ['kit.shoveLanded', { attacker: 'me', victim: 'rival', x: 3.1, y: 0, z: 0 }]
+  ])
+})
+
 it('does not pick a better time when the rival only enters reach after the press', async () => {
   const ask = server.request.mock.calls[0][1]
   server.positions.rival.x = 2.5

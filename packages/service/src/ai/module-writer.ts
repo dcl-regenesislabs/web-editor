@@ -16,7 +16,7 @@ ${PLAYER_RULE}
 Use @dcl/sdk/ecs and @dcl/sdk/math. Attached scripts export exactly one class with constructor(public src:string, public entity:Entity) and start() and/or update(dt:number). Imported helpers need no class. ${SCRIPT_DEFAULTS_RULE} ${SCENE_NAME_RULE}
 ${GAME_SIDE_RULE}
 ${SHARED_MOTION_RULE}
-Use ./runtime/game for shared state. Validate player and range on the server. If game.positionOf returns null, show sync pending and allow retry. Show timeouts and rejections. Discard replies after phase changes. Publish changes only, at most 8 per second per key or event. For continuous updates use game.every(0.25, fn) or slower, in seconds. game.now() uses milliseconds.
+Use ./runtime/game for shared state. Keep controls live through missing positions, timeouts and rejections. Discard stale replies. Publish changes only, at most 8 per second per key or event. game.every takes seconds and game.now() returns milliseconds.
 For visible players use playerPositions() from ./runtime/playerPositions. SDK queries yield tuples, e.g. for (const [entity, identity] of engine.getEntitiesWith(PlayerIdentityData)).
 For solo pickups use ./runtime/localRestart outside pickup zones. Skip pickups while pending and offer retry on failure.
 Use ./runtime/hudKit and ./runtime/hudLayout. Leave phone controls clear. Close countdowns on early exit. JSX requires tsx and ReactEcs from @dcl/sdk/react-ecs. ${CONTROL_HINT_RULE}

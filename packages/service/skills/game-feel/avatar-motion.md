@@ -237,7 +237,7 @@ and the gear cleanup. Restore inputs and keep ordinary travel available on
 unsupported clients. For unusual physics supply `integrate(body,input,dt,emit)` to
 replace the default solver. Advance position, velocity, heading and grounded
 at each fixed step. The controller owns time, presentation and cleanup.
-For shared objects use a server-owned simulation and `createFixedClock` from
+For loose objects shared by players use a server-owned simulation and `createFixedClock` from
 `./runtime/pure/fixedClock`. Apply shoves through `./runtime/shove` once.
 Filter teams with `allow`, sample barriers at the server time in `clear(from,to,atMs)`,
 and score ring-outs on the server.

@@ -14,15 +14,16 @@ What can players do here that feels special? Put the first useful action within
 reach on arrival or late join. Show the player's avatar and wearables using
 the starter equipment. Restore it after reset.
 
-Default to `bindings.owner: "server"`. Trace a late join, simultaneous input
+Default shared outcomes to `bindings.owner: "server"`. Trace a late join, simultaneous input
 and one player's fall, retry and departure while the other continues.
 Keep the first arrival playable when the rules allow it.
 
-In the module contract give each moving object one owner and one clock.
-Use the same path and server start time for shared platforms, gates, hazards
-and timed actions. After a collision use the server's timed pose and velocity.
-Give visual, physics and animation writers the same dimensions and contact time.
-Check what happens when an action arrives after contact or after the round ends.
+Give each moving object one owner and one clock in the module contract.
+Keep the player controller on its client. Trace a direction change while an
+old update is in flight. The player and camera must keep following live input.
+For player hits, agree on what the client sends at contact and what the server
+can deny. Test a late position sample and a hit after the round ends.
+Share dimensions, paths and contact times for platforms, hazards and timed actions.
 
 In `bindings.actions` give each action an `id`, `input`, `target`, `via` and
 `result` (what changes in the game). Name held or mounted equipment as `tool`.

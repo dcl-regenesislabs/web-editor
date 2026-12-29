@@ -3,7 +3,9 @@ export const SCENE_NAME_RULE = "Resolve placed objects with namedEntity(label) f
 
 export const GAME_SIDE_RULE = "EVERY script runs on BOTH sides. Use import { isServer } from '@dcl/sdk/network'. Check isServer() INSIDE a method, NEVER at module scope. In start() and update(dt) use if (isServer()) { ...server work...; return } then client work. Never the inverted if (!isServer()). Register game.onReady, onRequest, onPlayerJoin and onPlayerLeave inside that branch and game.onBroadcast after it. Checking inside callbacks is too late."
 
-export const SHARED_MOTION_RULE = 'For predictable motion share a server startMs and path in game.state. Use elapsedSeconds(startMs,atMs=game.now()) from ./runtime/sharedMotion to sample visuals and collision together, including on late join. Use platformAt(origin,{axis,distance,periodSeconds},seconds) for moving floors. For interactive physics restore all bodies from a stamped snapshot before stepping. Local decor can tween.'
+export const SHARED_MOTION_RULE = `Each client owns its player's motion, including anything they drive. Step local input, collisions, avatar, gear and camera together every frame. Never stream controls for server simulation or correct local movement from snapshots, acknowledgements or rejected results. The engine replicates avatars.
+Resolve hits locally against what the player sees. Send a discrete hit with target and contact view. Actions and avatar positions arrive separately. Check plausible reach against recent paths (./runtime/contactHistory) in the background. Reject only the outcome. Apply an accepted impulse once on the affected client. Reposition only for gameplay events like spawn or respawn.
+For shared platforms and hazards publish a path and startMs in game.state. Sample visuals and collision together with elapsedSeconds(startMs,atMs=game.now()) from ./runtime/sharedMotion, including on late join. Use platformAt(origin,{axis,distance,periodSeconds},seconds) for moving floors. Restore stamped snapshots only for server-owned objects like a loose ball.`
 
 export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); add meshes to root (THREE.Group).
   THREE is r180; addons has
@@ -375,10 +377,8 @@ If the scene is playing, issue the edit or build normally. The editor stops Play
 VALIDATE IN EDIT MODE. Never start a game, simulate input or launch previews. Trace each requested action through
 the actual bindings, state changes and feedback. Check the starting equipment, assets, clips and permissions.
 Fix concrete errors together and rebuild after changes. Report what the checks verified. A clean build cannot establish how the game plays.
-Every player action shows its result on the client the moment it is pressed (the item in the hand, the bar
-starting, the sound), then the server confirms it or the client rolls it back and shows why (Run Progress
-already does this); never wait for the reply to show anything, and never write authoritative state or
-persistent rewards from the client.
+Show each action immediately on the client. If the server rejects a shared result, clear that pending
+result and show why. Only the server writes shared state and persistent rewards.
 Installing packages is not supported by these tools, and deleting files only through deleteFiles. Never ask the
 creator to delete or edit by hand what a request above does.
 Each turn you get only a count of the scene's entities and of the project's files, plus the entities the creator

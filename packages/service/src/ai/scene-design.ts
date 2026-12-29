@@ -56,7 +56,7 @@ export function clipSummary(plan?: Record<string, unknown>): Record<string, unkn
   }))
 }
 
-const strikeUsage = 'Use createStrike(sceneDesign.reaches[clipName]) from "./runtime/pure/strike" per clip. farthestXZ is [right,up,forward] metres from the feet at maximum extension. On press strike.begin(feetTransform). Each tick f=strike.advance(dt,feetTransform). Use animation:{src,...f.animation}. Only f.hit(targetId,previousCenter,currentCenter,radius) returns {point,time} on first contact. Use scene space. Resume on f.done. Call strike.reset() on interrupt.'
+const strikeUsage = 'Use createStrike(sceneDesign.reaches[clipName]) from "./runtime/pure/strike" per clip. farthestXZ is [right,up,forward] metres from the feet at maximum extension. On press strike.begin(feetTransform). Each tick f=strike.advance(dt,feetTransform). Use animation:{src,...f.animation}. Test f.hit(targetId,previousCenter,currentCenter,radius) locally in scene space. For shared hits send the target and view when it returns {point,time}. Never replay the swing to decide a hit on receipt. Resume on f.done. Call strike.reset() on interrupt.'
 
 function courseEntry(course: CourseDesign, spawn: unknown) {
   if (!Array.isArray(spawn) || spawn.length !== 2 || !spawn.every(Number.isFinite)) return ''
@@ -84,12 +84,12 @@ export function recoveryRuntime(plan?: Record<string, unknown>) {
 
 function recoveryBrief(plan: Record<string, unknown>) {
   const shared = serverOwned(plan)
-  let text = shared ? '\nServer: validate game.onRequest(name,(data,player)=>...) using game.positionOf(player) or server simulation. Reserve separate starts. Release slots on exit. Use serverLifeState() from ./runtime/serverLife for connection warnings.' : ''
+  let text = shared ? '\nServer: check shared results in game.onRequest(name,(data,player)=>...). Reserve separate starts. Release slots on exit. Use serverLifeState() from ./runtime/serverLife for connection warnings.' : ''
   if (recoveryRuntime(plan)?.name === 'respawn.ts')
     text += '\nServer: use setRespawnPoint(player,safeFloor) and respawnPlayer(player) from ./runtime/respawn. Clear on leave. Client: handle onLocalRespawn once via LocalRestart. Wait for pending({requireArrival:true}) to clear. Reset only on arrival, offer retry on failure.'
   if (object(plan.settings) && typeof plan.settings.ejectSpeed === 'number') {
     const gate = shared
-      ? 'Gate canEject on server phase. React locally at contact. For shared consequences check recent server motion and allow for late samples. Clear stale notices on phase change. Restore control on rejection or timeout.'
+      ? 'Gate canEject on round phase. React locally at contact. Clear stale notices on phase change. Restore control in place on rejection or timeout.'
       : 'Use canEject:()=>life.vulnerable with LocalLife.'
     return text + '\nPass rider:{gear,offset,ejectSpeed:sceneDesign.settings.ejectSpeed} to createMotionController. ' + gate +
       ' For selective impacts use canEject:hit=>active && hit?.material!==excluded. Read the contact directly, never a last-sweep flag.' +
@@ -136,7 +136,7 @@ export function designBrief(plan?: Record<string, unknown>, model = false) {
 
 export function runtimeBrief(name: string, plan?: Record<string, unknown>): string | undefined {
   if (name === 'pure/arena.ts')
-    return 'Use kinematic disks for driven bodies. On a snapshot restore all positions and velocities first. Then arena.reset(elapsedSeconds(startMs,snapshotMs)) and reset the fixed clock. Advance only active time. Refresh driven poses before catch-up.'
+    return 'Use kinematic disks for driven bodies. Restore server-owned disks from a snapshot and refresh player disks from live poses. Then arena.reset(elapsedSeconds(startMs,snapshotMs)) and reset the fixed clock. Advance only active time.'
   if (name === 'carry.ts')
     return 'Use heldBy and stationActivity to show current work. Register a GLB with setKindLook before equipItemDisplay(kind,scale). For held props use createItemDisplay(kindOrEntity,parent,position,scale) on the client. Reuse the returned {root,remove} and remove it on replacement or reset.'
   if (name === 'playerControls.ts')

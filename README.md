@@ -549,7 +549,9 @@ and [shared platforms](docs/MOTION.md#moving-floors). A tool that fits its measu
 only after reflection goes back to the model writer. A strike uses the animated joint path.
 For [repeated effort](docs/MOTION.md#repeated-effort), the avatar and moving equipment
 sample the same joint paths at a rate the scene controls.
-Shared motion uses server timestamps so a late joiner can sample the current pose.
+Each client controls its avatar, vehicle and camera. The server can reject a hit
+or score without moving a player. Shared platforms and hazards use server
+timestamps so a late joiner can sample the current pose.
 For a fall, name the reaction and return rule or declare that defeat cannot happen.
 Edits reuse resolved clips for unchanged action
 IDs. Send `avatarMotions` for new or changed poses.

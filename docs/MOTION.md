@@ -149,6 +149,12 @@ Set defeat to `false` when the player cannot be knocked out.
 
 ### Shared play
 
+Step movement, collisions, animation and camera on the controlling client.
+The engine replicates avatars. Send actions such as strikes and checkpoint
+crossings to the server. It can deny damage or credit without touching either
+player's position, velocity or heading. A confirmed shove adds one local
+impulse. Use explicit lifecycle events for spawns and respawns.
+
 For a fall that only costs the caller progress, request a personal reset.
 The server checks the active attempt and cooldown, keeps the clock running
 and chooses the last earned checkpoint. A rebound can happen between position
@@ -486,7 +492,7 @@ so a shared path cannot eliminate remote avatar interpolation delay.
 
 Remote avatars move smoothly between packets. A shove sends the press time, local feet and positions of up to 16 reachable opponents with the action. The client reads the rendered positions of the eight closest nearby avatars with `RQT_NONE` (no collision tests) and falls back to SDK transforms for the rest. There is no extra movement stream.
 
-The server samples positions locally every 50 ms. It matches each reported opponent to a point on their recorded path before the press. If the attacker's movement packet is missing, the server can wait up to 250 ms within the request window. It checks range, angle and height and rejects a hit if the nearest eligible opponent was outside reach on screen. Keep `clear` free of side effects because it checks cover at contact and again before applying the effect. Cooldown starts on receipt.
+Actions and avatar updates arrive separately. The server samples positions locally every 50 ms. When each reported position is within 25 cm of its observed path, the server uses the player's view at the press for range, angle and height. The current positions stay untouched. If the attacker's movement packet is missing, the server can wait up to 250 ms within the request window. Keep `clear` free of side effects because it checks cover at contact and again before applying the effect. Cooldown starts on receipt.
 
 `rewindMs` allows up to 350 ms for the request and another 350 ms of playback history before the press. A modified client can choose favorable times and points along recent paths. Set `rewindMs: 0` for live checks. Unsynchronized clients omit the view and use live positions. With rewind enabled, expired or future timestamps miss. Give immediate feedback on input and wait for confirmation before scoring.
 
@@ -565,8 +571,9 @@ Contacts report disk indices `a` and `b`, or just `a` and a barrier material.
 Simultaneous free-body hits use their incoming speeds. Repeated pressure on
 one wall at the same instant produces one hit. A later rebound counts again.
 Constrain paddles to leave room for the puck. Keep game rules on the server
-for shared matches. On a snapshot restore all positions and velocities,
-including kinematic bodies. Reset the fixed clock and call
+for shared matches. Restore positions and velocities from snapshots only
+for server-owned objects. Read player-controlled disks from live poses.
+Reset the fixed clock and call
 `arena.reset((snapshotMs - startMs) / 1000)` before catching up. Exclude
 paused intervals. A single fixed-clock advance over 250 ms signals a
 discontinuity. Restore a recent snapshot in that case. A new round starts at `arena.reset()`.
