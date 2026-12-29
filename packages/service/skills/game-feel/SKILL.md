@@ -10,7 +10,8 @@ following as implementation references where they fit. Preserve existing scene e
 
 ## Camera
 
-- Walking keeps the player's own camera. For controlled travel use the controller's follow view and damped `camera.offset`.
+- Keep the player's camera for ordinary walking. For close contests, follow the planned framing even on foot.
+  For controlled travel use the controller's follow view and damped `camera.offset`.
   When several actors matter, pass `createGroupCamera({targets:()=>liveFeet,aspect:()=>width/height})`
   from `./runtime/pure/groupCamera` as the controller's camera. Drop eliminated players. For a fixed view include arena corners or use the camera-rig prefab.
   Check takeoff, turns, recovery and camera restoration on exit.

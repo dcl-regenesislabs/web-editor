@@ -51,8 +51,9 @@ Describe what players repeat in `loop` and what they encounter in `content`
 (targets, obstacles, rewards and variations). In `playthrough` trace a whole
 match with nobody acting, then try the easiest input from each start. Carry
 the score through to the end. In a contest, play both sides. What can a defender block by
-standing in the way? How can the attacker get around them? Frame the action
-so both can see it. Give mastery a payoff.
+standing in the way? How can the attacker get around them? Check a direct
+approach from both starts. If one avatar hides the other at contact, frame
+the pair from above or to the side. Give mastery a payoff.
 In `session` decide what follows success and how to retry. Preserve
 free play or finite endings. Share rewards, prices and victory rules across scripts and HUD.
 

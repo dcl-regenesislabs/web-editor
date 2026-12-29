@@ -82,7 +82,7 @@ const scoreBounds = { seconds: positive, every: positive, pays: Type.Number({ mi
 
 export const GAME_PLAN_SCHEMA = Type.Object({
   game: section('Player fantasy and signature playable interaction unique to this setting.'),
-  framing: Type.Optional(section('Quote the requested viewpoint. Describe what must stay in frame during play and through turns.')),
+  framing: Type.Optional(section('Honor the requested viewpoint. For close contact, choose a view that separates the actors at approach and impact. Keep controls relative to the view.')),
   firstTenSeconds: section(SECTIONS.firstTenSeconds),
   areas: Type.Optional(Type.Array(Type.Object({
     name: Type.String({ minLength: 1, maxLength: 40 }),
@@ -165,7 +165,7 @@ Use bindings.owner for outcomes. The server validates shared hits, physics, chec
 Use avatarMotions.reach for body strikes. For rides pass rider:{gear,offset} to createMotionController. Use anchorPointId for worn gear. Only breakaway mounts need settings.ejectSpeed (closing m/s) and a playthrough.defeat movement clip.`
 
 export const GAME_PLAN_RULE = `Interpret each request in its language with the conversation, images and project. Set intent on the first tool call, including a read. Keep it through retries.
-Use "game" to create or replace a playable experience, including exploration and free play. Call plan_game before changes. Plan the experience and world together. Put camera requests in framing.
+Use "game" to create or replace a playable experience, including exploration and free play. Call plan_game before changes. Plan the experience and world together. Include framing for camera requests and close encounters.
 Use "edit" to extend existing work, including adding mechanics. Revise changed values, actions or poses before starting model or script writers. Preserve unrelated systems and scenery.
 Share dimensions, pacing and targets via settings and routes with tapers or gaps via course.
 For custom gravity set settings.worldGravity (downward m/s²). For travel on foot include settings.jumpSpeed (m/s) and one avatar:walk action naming its controller.
