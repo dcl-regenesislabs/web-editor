@@ -27,6 +27,38 @@ function setup() {
 }
 
 describe('assistant browser tools', () => {
+  it('catches missing shared values before a new game tries to spawn the player', async () => {
+    const { run, files, encoder } = setup()
+    const file = 'src/scripts/Curling.ts'
+    const design = 'src/scripts/sceneDesign.ts'
+    files.set(design, encoder.encode('export const sceneDesign = { "settings": { "start": [4, 5] } }'))
+    files.set(file, encoder.encode(`import { sceneDesign as design } from './sceneDesign'
+function restart() { return design.world.spawn }
+function local(design) { return design.world.spawn }
+const [x,z] = design.settings.start`))
+    const result = JSON.parse(await run('build', { reviewMotion: true, written: [file] }))
+    expect(result.sdkErrors).toEqual([expect.stringMatching(/Curling\.ts:2.*design\.world.*settings/)])
+    files.set(design, encoder.encode('export const sceneDesign = { world: { spawn: [4, 5] }, settings: { end: [1, 2] } }'))
+    const edit = JSON.parse(await run('build', { reviewMotion: true, written: [design] }))
+    expect(edit.sdkErrors).toEqual([expect.stringMatching(/design\.settings\.start.*end/)])
+  })
+
+  it('flags a collision handler disabled by an uncalled SDK guard', async () => {
+    const { run, files, encoder } = setup()
+    const file = 'src/scripts/Collapse.ts'
+    files.set(file, encoder.encode(`import { isServer as server } from '@dcl/sdk/network'
+function hit() { if (server || !ready()) return false }
+function reset() { if (!server) restore() }
+function step(server: boolean) { if (server) return }
+function draw() { if (server()) return }
+const callback = server`))
+    const result = JSON.parse(await run('build', { reviewMotion: true, written: [file] }))
+    expect(result.sdkErrors).toEqual([
+      expect.stringMatching(/Collapse\.ts:2.*server\(\)/),
+      expect.stringMatching(/Collapse\.ts:3.*server\(\)/)
+    ])
+  })
+
   it('catches an invalid SDK math call behind an unpressed action without flagging local methods', async () => {
     const { run, files, encoder } = setup()
     const file = 'src/scripts/Follow.ts'
@@ -42,6 +74,24 @@ const note = "Q.Slerp(start, end, t)"`))
     expect(JSON.parse(await run('build', { reviewMotion: true, written: [] })).sdkErrors).toBeUndefined()
     expect(await check('inverse')).toEqual([expect.stringContaining('Q.inverse')])
     expect(await check('slerp')).toBeUndefined()
+  })
+
+  it('catches passing an entire player query row to a component in an idle multiplayer branch', async () => {
+    const { run, files, encoder } = setup()
+    const file = 'src/scripts/Players.ts'
+    const check = async (binding: string) => {
+      files.set(file, encoder.encode(`import { engine as scene, PlayerIdentityData as Identity } from '@dcl/sdk/ecs'
+for (const ${binding} of scene.getEntitiesWith(Identity)) {
+  Identity.get(entity).address
+}
+for (const row of scene.getEntitiesWith(Identity)) Identity.get(row[0])
+function local(scene) {
+  for (const entity of scene.getEntitiesWith(Identity)) Identity.get(entity)
+}`))
+      return JSON.parse(await run('build', { reviewMotion: true, written: [file] })).sdkErrors
+    }
+    expect(await check('entity')).toEqual([expect.stringMatching(/Players\.ts:3.*\[entity\]/)])
+    expect(await check('[entity]')).toBeUndefined()
   })
 
   it('catches an idle controller reading the wrong Name field, including SDK aliases', async () => {

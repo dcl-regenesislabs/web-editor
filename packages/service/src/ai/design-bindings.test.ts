@@ -41,14 +41,15 @@ it('shares the requested framing across controllers, art and edits without forci
 
 it('keeps names and placements together when the creator adds another objective', () => {
   const markers = ['Dew', 'Thorn', 'Mist'].map((name, i) => ({ name, at: [8 + i, 2, 9], optional: false }))
-  const plan = planDraft().prepare({ ...island, settings: { reach: 3.4, markers } })
+  const rails = [[19, 21, 19, 43], [19, 43, 23, 47]]
+  const plan = planDraft().prepare({ ...island, settings: { reach: 3.4, markers, rails } })
   const first = designOf(plan)!
   const draft = planDraft(undefined, () => first)
   const more = [...markers, { name: 'Ember', at: [40, 2, 24], optional: false }]
   const revised = draft.prepare({ revise: first.revision, settings: { markers: more } })
   const next = designOf(revised)!
-  expect(next.source?.settings).toEqual({ reach: 3.4, markers: more })
-  expect(first.source?.settings).toEqual({ reach: 3.4, markers })
+  expect(next.source?.settings).toEqual({ reach: 3.4, markers: more, rails })
+  expect(first.source?.settings).toEqual({ reach: 3.4, markers, rails })
   expect(next.text).toContain(JSON.stringify(more))
   expect(modelAssignment({ into: 'Glow', brief: 'Lamp' }, next).brief).toContain(JSON.stringify(more))
   for (const key of ['prototype', 'constructor', 'bad-key']) {
@@ -64,8 +65,8 @@ it('rejects a collapsed course before dispatch and keeps the geometry out of wri
   expect(() => checkDesign(plan, design)).not.toThrow()
   expect(design.text).not.toContain(JSON.stringify(points))
   expect(design.source?.course).toEqual(plan.course)
-  const invalid = { ...island, course: { points: [points[0], points[0]], width: 6 } }
-  expect(() => checkDesign(invalid, designOf(invalid)!)).toThrow(/separation/)
+  const invalid = { ...island, course: { points: [points[0], [11, 6, 7], [11, 12, 7]], width: 6 } }
+  expect(() => checkDesign(invalid, designOf(invalid)!)).toThrow(/points 2 and 3.*horizontal separation.*Y is height/)
 })
 
 it('shares one revised price across scripts and HUD without reordering art or changing the initial plan', () => {
@@ -82,6 +83,8 @@ it('shares one revised price across scripts and HUD without reordering art or ch
   expect(first.text).toContain('"price":5')
   expect(() => draft.prepare({ ...change, revise: next.revision })).toThrow('Stale')
   expect(() => draft.prepare({ ...change, modules: {} })).toThrow('without jobs')
+  draft.reject(change)
+  expect(() => draft.prepare({ retry: true, modules: {} })).toThrow('without jobs')
 })
 
 it('passes only the relevant physical action and exact exported clip to each artist', () => {
@@ -149,6 +152,16 @@ it('keeps dependencies separate and out of the reusable design', () => {
   expect(designOf(jobs)?.revision).toBe(designOf(island)?.revision)
 })
 
+it('keeps an avatar in control unless the game intentionally runs without one', () => {
+  const defer = { models: 'Existing props', modules: 'Already scripted' }
+  const drive = { id: 'drive', avatar: 'ui', input: 'Hold W' }
+  const other = [{ id: 'spill', avatar: 'world' }, { id: 'retry', avatar: 'ui' }]
+  const plan = { bindings: { actions: [drive, ...other] }, defer }
+  expect(() => checkAssignments(plan)).toThrow('avatarMotions')
+  expect(() => checkAssignments({ ...plan, bindings: { actions: [{ ...drive, avatar: 'clip' }, ...other] } })).not.toThrow()
+  expect(() => checkAssignments({ bindings: { actions: other }, defer: { ...defer, avatar: 'Spectator simulation' } })).not.toThrow()
+})
+
 it('assigns surroundings to a real model or keeps a deliberate existing setting', () => {
   const prop = { into: 'Compass', brief: 'Brass dial' }
   const draft = { ...island, models: [prop], defer: { modules: 'Kit behavior' } }
@@ -210,7 +223,7 @@ it('requires a new game to connect its change of strategy to a real action and p
     shortcut: 'Keep returning to the nearest vein.',
     change: 'When the vein goes dark, follow the glowing reef for a bigger load or wait for the local refill.',
     mastery: 'Start the return while the tide still exposes the reef.',
-    action: 'mine'
+    action: 'mine', defeat: false
   }
   const plan = { ...island, playthrough }
   const design = designOf(plan)!
@@ -224,6 +237,27 @@ it('requires a new game to connect its change of strategy to a real action and p
   expect(() => checkDesign(stale.source!, stale)).toThrow('action ID')
   const repeated = { ...plan, playthrough: { ...playthrough, change: playthrough.shortcut.toUpperCase() } }
   expect(() => checkDesign(repeated, designOf(repeated)!, true)).toThrow('different decision')
+})
+
+it('requires an explicit loss rule on new games and a body reaction for lethal hazards', () => {
+  const play = { shortcut: 'Rush', change: 'Dodge', mastery: 'Time it', action: 'mine' }
+  const plan = { ...island, playthrough: play }
+  const design = designOf(plan)!
+  expect(() => checkDesign(plan, design)).not.toThrow()
+  expect(() => checkDesign(plan, design, true)).toThrow('playthrough.defeat')
+  const playthrough = { ...play, defeat: { action: 'fall', respawn: 'checkpoint' } }
+  const hit = { ...plan, playthrough }
+  expect(() => checkDesign(hit, design, true)).toThrow('fall')
+  const reaction = (avatar: string) => ({
+    ...hit, bindings: { ...island.bindings, actions: [...island.bindings.actions, {
+      id: 'fall', avatar, input: 'Impact', via: 'Pilot', target: island.bindings.targets[0], result: 'Fall'
+    }] }
+  })
+  expect(() => checkDesign(reaction('world'), design, true)).toThrow('avatar:clip')
+  expect(() => checkDesign(reaction('clip'), design, true)).not.toThrow()
+  const mounted = { ...reaction('clip'), settings: { ejectSpeed: 6 } }
+  expect(() => checkDesign({ ...mounted, playthrough: { ...play, defeat: false } }, design, true)).toThrow('ejectSpeed')
+  expect(() => checkDesign(mounted, design, true)).not.toThrow()
 })
 
 it('refuses an area above what a published scene of the footprint shows', () => {

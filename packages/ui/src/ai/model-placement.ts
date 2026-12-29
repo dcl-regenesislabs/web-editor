@@ -5,6 +5,23 @@ import type { inspectModel } from '../model-info'
 
 export type Bounds = ReturnType<typeof inspectModel>['bounds']
 
+export function checkStrokeGrips(bounds: Bounds, grips: unknown) {
+  if (!bounds || !Array.isArray(grips)) return
+  const { min, max } = bounds
+  const axes = ['x', 'y', 'z'] as const
+  for (const grip of grips) {
+    if (!Array.isArray(grip) || grip.length !== 3 || !grip.every(Number.isFinite)) continue
+    for (const [i, axis] of axes.entries()) {
+      const value = grip[i]
+      if (!(value > 0 && max[axis] < 0 || value < 0 && min[axis] > 0)) continue
+      if (axes.every((a, j) => {
+        const p = i === j ? -grip[j] : grip[j]
+        return min[a] <= p && p <= max[a]
+      })) throw Error(`The tool is on the wrong side of its grip at [${grip}]. Remove the ${axis.toUpperCase()} reflection. Use SDK coordinates directly in THREE.Vector3 (+X right, +Z forward).`)
+    }
+  }
+}
+
 export function stationSurface(snapshot: Record<string, Record<string, unknown>>, id: string): string | undefined {
   const root = snapshot[id]
   const scripts = root?.['asset-packs::Script']

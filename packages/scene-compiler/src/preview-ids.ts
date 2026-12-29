@@ -35,6 +35,12 @@ export const previewEntityId = (projectId: string, machineId = PREVIEW_MACHINE_I
 export const previewContentId = (projectId: string, file: string, version: string, machineId = PREVIEW_MACHINE_ID): string =>
   'b64-' + toBase64(`${previewProjectRoot(projectId)}/${file}${VERSION_SEPARATOR}${version}${suffix(machineId)}`)
 
+// Peers reject scene-emote URNs over 256 bytes. The scene id alone can take 188.
+export async function previewEmoteId(contentId: string): Promise<string> {
+  const fingerprint = await contentVersion(new TextEncoder().encode(contentId))
+  return 'b64-' + toBase64('e:' + Number(fingerprint).toString(36))
+}
+
 // file is '' for an entity id; null for an id that is not a preview id
 export function decodePreviewId(
   id: string

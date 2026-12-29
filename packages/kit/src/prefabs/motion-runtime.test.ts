@@ -1,7 +1,9 @@
-import type { Entity } from '@dcl/sdk/ecs'
+import { AvatarAnchorPointType, type Entity } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createArenaSweep } from '../../runtime-modules/pure/arena'
+import { makeCourse } from '../../runtime-modules/pure/course'
+import { courseSurface } from '../../runtime-modules/pure/courseSurface'
 import { createGroupCamera } from '../../runtime-modules/pure/groupCamera'
 import { createMotionController } from '../../runtime-modules/motion'
 import { createControl } from '../../runtime-modules/control'
@@ -17,6 +19,7 @@ const sdk = vi.hoisted(() => ({
   next: 21,
   systems: new Set<(dt: number) => void>(),
   getProp: vi.fn(),
+  attach: vi.fn(),
   transform: vi.fn(),
   mark: vi.fn(),
   hide: vi.fn(),
@@ -26,9 +29,11 @@ const sdk = vi.hoisted(() => ({
 }))
 vi.mock('../../runtime-modules/juice', () => ({ burst: sdk.burst }))
 vi.mock('@dcl/sdk/ecs', () => ({
-  engine: { PlayerEntity: 1, CameraEntity: 2, addEntity: () => sdk.next++, removeEntity: sdk.remove,
+  engine: { RootEntity: 0, PlayerEntity: 1, CameraEntity: 2, addEntity: () => sdk.next++, removeEntity: sdk.remove,
     addSystem: (f: (dt: number) => void) => sdk.systems.add(f), removeSystem: (f: (dt: number) => void) => sdk.systems.delete(f) },
-  Transform: { getMutableOrNull: sdk.getProp, getOrNull: () => sdk.located ? { position: sdk.position } : null, createOrReplace: sdk.transform, deleteFrom: sdk.hide },
+  AvatarAnchorPointType: { AAPT_SPINE2: 8 },
+  AvatarAttach: { create: sdk.attach },
+  Transform: { create: sdk.transform, get: sdk.getProp, getMutable: sdk.getProp, getMutableOrNull: sdk.getProp, getOrNull: () => sdk.located ? { position: sdk.position } : null, createOrReplace: sdk.transform, deleteFrom: sdk.hide },
   MeshRenderer: { setBox: sdk.mark },
   Material: { setPbrMaterial: vi.fn() },
   AvatarMovementInfo: { getOrNull: () => ({ ...sdk.info, previousStepTime: sdk.time }) },
@@ -45,6 +50,184 @@ beforeEach(() => {
   sdk.camera = { virtualCameraEntity: 8 }
   sdk.info = {}
   sdk.next = 21
+})
+
+it('keeps the rider on a scrape, throws them clear on a hard hit and restores the same gear', () => {
+  const initial = { parent: 7, position: Vector3.create(8, 0, 2), rotation: Quaternion.Identity() }
+  const gear = structuredClone(initial)
+  sdk.getProp.mockReturnValue(gear)
+  const offset = Vector3.create(0, .2, 0)
+  const contacts: number[] = []
+  const pilot = createMotionController({
+    rider: { gear: 3 as Entity, offset, ejectSpeed: 6 },
+    onContact(hit) { if (hit.kind === 'impact') contacts.push(hit.speed!) },
+    sweep: (_, to) => to.x >= 1 ? {
+      point: { ...to, x: 1 }, normal: Vector3.Left(), material: 'stone'
+    } : undefined,
+    tune: { drag: 0, friction: 0 }, camera: false
+  })
+  function tick(hz: number) {
+    sdk.time = 1 / hz
+    const f = pilot.update(sdk.time, { drive: 1, turn: 1 })!
+    sdk.position = f.position
+    return f
+  }
+  pilot.impulse(Vector3.create(3, 0, 18))
+  for (let i = 0; i < 20; i++) tick(30)
+  expect(contacts[0]).toBeGreaterThan(0)
+  expect(gear.parent).toBe(1)
+  expect(pilot.crashed).toBe(false)
+  const replay = (hz: number) => {
+    pilot.reset()
+    sdk.position = Vector3.Zero()
+    pilot.impulse(Vector3.create(12, 0, 8))
+    for (let i = 0; i < hz / 2; i++) tick(hz)
+    expect(pilot.crashed).toBe(true)
+    expect(gear.parent).toBe(0)
+    expect(sdk.position.y).toBeGreaterThan(.5)
+    expect(sdk.position.x).toBeLessThan(0)
+    expect(gear.position.z).toBeGreaterThan(1)
+    expect(Vector3.distance(sdk.position, gear.position)).toBeGreaterThan(1)
+    expect(pilot.impact(10, Vector3.Left())).toBe(false)
+    return { rider: sdk.position, gear: { ...gear.position } }
+  }
+  expect(replay(30)).toEqual(replay(120))
+  pilot.reset(90)
+  sdk.position = Vector3.Zero()
+  tick(60)
+  expect(gear).toMatchObject({ parent: 1, position: offset })
+  expect(pilot.impact(2, Vector3.Right())).toBe(false)
+  expect(pilot.impact(8, Vector3.Right())).toBe(true)
+  expect(tick(60).velocity.x).toBeGreaterThan(0)
+  pilot.stop()
+  expect(gear).toEqual(initial)
+})
+
+it('keeps worn gear on one animated joint through a fall and releases it on retry and exit', () => {
+  const initial = { parent: 7, position: Vector3.create(8, 1, 2), rotation: Quaternion.Identity() }
+  const gear = structuredClone(initial)
+  sdk.getProp.mockReturnValue(gear)
+  const offset = Vector3.create(0, 0, -.25)
+  const anchorPointId = AvatarAnchorPointType.AAPT_SPINE2
+  const pilot = createMotionController({ rider: { gear: 3 as Entity, anchorPointId, offset }, camera: false })
+  sdk.time = 1 / 60
+  pilot.update(sdk.time, {})
+  const first = gear.parent
+  expect(sdk.attach).toHaveBeenCalledWith(first, { anchorPointId })
+  expect(pilot.impact(15, Vector3.Left())).toBe(false)
+  pilot.update(sdk.time, { coast: 6 })
+  expect(gear).toMatchObject({ parent: first, position: offset })
+  pilot.reset()
+  expect(gear).toEqual(initial)
+  pilot.update(sdk.time, {})
+  const second = gear.parent
+  expect(second).not.toBe(first)
+  pilot.stop()
+  expect(gear).toEqual(initial)
+  expect(sdk.remove.mock.calls).toEqual([[first], [second]])
+})
+
+it('throws a rider before the solid rail can stop the avatar capsule', () => {
+  sdk.getProp.mockReturnValue({ parent: 0, position: Vector3.Zero(), rotation: Quaternion.Identity() })
+  const track = makeCourse([[0, 0, 0], [0, 0, 40]])
+  const pilot = createMotionController({
+    ...courseSurface(track, 10), heading: 90, camera: false,
+    rider: { gear: 3 as Entity, ejectSpeed: 8, canEject: hit => hit?.material === 'rail' }
+  })
+  sdk.position = Vector3.create(4, 0, 12)
+  sdk.time = 1 / 60
+  pilot.impulse(Vector3.create(10, 0, 0))
+  for (let i = 0; i < 5 && !pilot.crashed; i++) {
+    const frame = pilot.update(sdk.time, {})!
+    // A rail extending 15 cm onto the road stops the avatar centre 45 cm from the edge.
+    expect(frame.position.x).toBeLessThanOrEqual(4.55)
+    sdk.position = frame.position
+  }
+  expect(pilot.crashed).toBe(true)
+  pilot.stop()
+})
+
+it.each([undefined, 6])('resolves a hard hit during a scrape cooldown with ejectSpeed %s', ejectSpeed => {
+  const gear = { parent: 0, position: Vector3.Zero(), rotation: Quaternion.Identity() }
+  sdk.getProp.mockReturnValue(gear)
+  const pilot = createMotionController({
+    rider: { gear: 3 as Entity, ejectSpeed },
+    sweep(_, to) {
+      if (to.x > .01) return { point: { ...to, x: .01 }, normal: Vector3.Left() }
+      if (to.z > .5) return { point: { ...to, z: .5 }, normal: Vector3.Backward() }
+    },
+    tune: { drag: 0, friction: 0 }, camera: false
+  })
+  sdk.time = 1 / 60
+  pilot.impulse(Vector3.create(2, 0, 10))
+  const effects = []
+  for (let i = 0; i < 5; i++) {
+    const frame = pilot.update(sdk.time, {})!
+    sdk.position = frame.position
+    effects.push(...frame.contacts)
+  }
+  expect(effects).toMatchObject([{ kind: 'impact', normal: Vector3.Left() }])
+  expect(pilot.crashed).toBe(ejectSpeed !== undefined)
+  expect(gear.parent).toBe(ejectSpeed === undefined ? 1 : 0)
+  pilot.stop()
+  expect(gear.parent).toBe(0)
+})
+
+it('decides ejection at contact before the rebound sweeps the remaining distance', () => {
+  sdk.getProp.mockReturnValue({ parent: 0, position: Vector3.Zero(), rotation: Quaternion.Identity() })
+  let touching = false
+  const allowed = vi.fn(() => touching)
+  const pilot = createMotionController({
+    rider: { gear: 3 as Entity, ejectSpeed: 5, canEject: allowed },
+    sweep(from, to) {
+      touching = to.z >= .04
+      if (touching) return {
+        point: { ...to, z: .04 }, normal: Vector3.Backward(), material: 'stone',
+        fraction: (.04 - from.z) / (to.z - from.z), bounce: .2
+      }
+    },
+    camera: false
+  })
+  pilot.impulse(Vector3.create(0, 0, 10))
+  pilot.update(1 / 60, {})
+  expect(touching).toBe(false)
+  expect(pilot.crashed).toBe(true)
+  expect(allowed).toHaveBeenCalledWith(expect.objectContaining({ material: 'stone' }))
+  pilot.stop()
+})
+
+it('lets a hit interrupt a custom controller and follows the separation through respawn', () => {
+  const drive = vi.fn()
+  const pilot = createMotionController({
+    integrate: drive,
+    camera: { lookAhead: 0, focus: frame => frame.speed > 0 ? { x: 2, y: 0, z: 0 } : undefined },
+    tune: { maxSpeed: 2, gravity: 3 }
+  })
+  sdk.time = 1 / 30
+  pilot.impulse({ x: 6, y: 1.5, z: 0 })
+  for (let i = 0; i < 30; i++) {
+    const f = pilot.update(sdk.time, { coast: 5, drive: 1, jump: true })!
+    sdk.position = f.position
+  }
+  expect(drive).not.toHaveBeenCalled()
+  expect(sdk.position.x).toBeCloseTo(6)
+  expect(sdk.position.y).toBeCloseTo(0)
+  const before = sdk.camera.virtualCameraEntity
+  pilot.reset(95, .35)
+  sdk.position = { x: 10, y: 0, z: 20 }
+  const f = pilot.update(sdk.time, {})!
+  expect(drive).toHaveBeenCalledTimes(4)
+  expect(f.speed).toBe(0)
+  expect(f.heading).toBe(95)
+  expect(sdk.camera.virtualCameraEntity).toBe(before)
+  const distance = () => Vector3.distance(sdk.position, sdk.transform.mock.calls.at(-1)![1].position)
+  const first = distance()
+  expect(first).toBeGreaterThan(3)
+  for (let i = 0; i < 15; i++) pilot.update(sdk.time, {})
+  expect(distance()).toBeGreaterThan(first)
+  expect(distance()).toBeCloseTo(Math.hypot(4.8, 2.4))
+  pilot.stop()
+  expect(sdk.camera.virtualCameraEntity).toBe(8)
 })
 
 it('turns a placed wheel around the hub and preserves an off-centre model through repeated reversals', () => {
@@ -133,6 +316,37 @@ it('replays one takeoff and landing at different render rates and emits one matc
   expect(sdk.camera.virtualCameraEntity).toBe(8)
 })
 
+it('reaches the far ledge on three timed releases and falls short on early ones', () => {
+  function cross(hz: number, releasePast: number) {
+    const pilot = createMotionController({
+      camera: false, tune: { gravity: 13, drag: 0 },
+      surface: (_x, z) => z <= 0 ? { height: 12 } : z >= 56 && z <= 71 ? { height: 9 } : undefined
+    })
+    sdk.time = 1 / hz
+    sdk.info = { stepTime: sdk.time }
+    sdk.position = { x: 0, y: 12, z: 0 }
+    pilot.impulse({ x: 0, y: 0, z: 12 })
+    let next = 10, freeUntil = 0
+    for (let tick = 0; tick < 7 * hz; tick++) {
+      if (sdk.position.z >= next + releasePast) {
+        next += 20
+        freeUntil = tick + 0.2 * hz
+      }
+      const tether = next <= 50 && tick >= freeUntil ? { anchor: { x: 0, y: 23, z: next } } : undefined
+      const frame = pilot.update(sdk.time, { tether })!
+      sdk.position = Vector3.add(sdk.position, Vector3.scale(frame.movement.velocity, sdk.time))
+      if (frame.contacts.some(c => c.kind === 'land')) return 'land'
+      if (sdk.position.y < 2) return 'fall'
+    }
+    return 'still swinging'
+  }
+  for (const hz of [30, 60, 144]) {
+    expect(cross(hz, 3)).toBe('fall')
+    expect(cross(hz, 5)).toBe('land')
+    expect(cross(hz, 13)).toBe('still swinging')
+  }
+})
+
 it('keeps the player and camera at the finish while controls are held, then starts cleanly', () => {
   sdk.time = 1 / 60
   sdk.info = { stepTime: sdk.time }
@@ -160,6 +374,23 @@ it('keeps the player and camera at the finish while controls are held, then star
   expect(next.position.z).toBeCloseTo(-15)
   pilot.stop()
   expect(sdk.camera.virtualCameraEntity).toBe(8)
+})
+
+it('launches a mount from a countdown at floor level with the rider above the wheels', () => {
+  sdk.time = 1 / 60
+  sdk.info = { stepTime: sdk.time }
+  const pilot = createMotionController({ camera: false, footHeight: .36, surface: () => ({ height: 0 }) })
+  expect(pilot.update(sdk.time, { hold: true })).toMatchObject({ elapsed: 0, movement: { velocity: { y: 0 } } })
+  for (let i = 0; i < 60; i++) {
+    const frame = pilot.update(sdk.time, { drive: 1 })!
+    expect(frame.elapsed).toBeCloseTo(sdk.time)
+    expect(frame.grounded).toBe(true)
+    const v = frame.movement.velocity
+    sdk.position.y += v.y * sdk.time
+    sdk.position.z += v.z * sdk.time
+  }
+  expect(sdk.position.z).toBeGreaterThan(1)
+  expect(sdk.position.y).toBeCloseTo(.36, 1)
 })
 
 it('lays a bounded pair of wheel tracks on the bank only during slip and clears them on exit', () => {
@@ -372,6 +603,61 @@ it('delivers the whole swept path over the actual engine step including each rev
   }
   expect(error).toBeLessThan(0.01)
   expect(hits).toBe(Math.floor((14 * elapsed + 1) / 2))
+  pilot.stop()
+})
+
+it('settles after a late stop without driving farther past the impact', () => {
+  const pilot = createMotionController({
+    camera: false,
+    sweep: createArenaSweep(.5, [{ a: { x: -2, z: 1.5 }, b: { x: 2, z: 1.5 } }]),
+    tune: { friction: 0, drag: 0 }
+  })
+  const stepTime = 1 / 60
+  sdk.info = { stepTime }
+  sdk.time = stepTime
+  pilot.impulse({ x: 0, y: 0, z: 18 })
+  const launch = pilot.update(stepTime, {})!
+  sdk.time = 5 * stepTime
+  sdk.position.z += launch.movement.velocity.z * sdk.time
+  expect(sdk.position.z).toBeCloseTo(1.5)
+  for (let i = 0; i < 15; i++) {
+    const frame = pilot.update(sdk.time, {})!
+    expect(frame.contacts).toHaveLength(i === 0 ? 1 : 0)
+    expect(frame.movement.velocity.z).toBeLessThanOrEqual(0)
+    sdk.time = stepTime
+    sdk.position.z += frame.movement.velocity.z * sdk.time
+    expect(sdk.position.z).toBeGreaterThanOrEqual(1)
+  }
+  expect(sdk.position.z).toBeLessThan(1.02)
+  pilot.stop()
+})
+
+it('recovers a fast rebound when the engine held the previous command past the rail', () => {
+  const pilot = createMotionController({
+    camera: false,
+    sweep: createArenaSweep(0.5, [{ a: { x: -5, z: 6.5 }, b: { x: 5, z: 6.5 }, bounce: 1 }]),
+    tune: { friction: 0, drag: 0, maxSpeed: 48 }
+  })
+  const stepTime = 1 / 60
+  sdk.info = { stepTime }
+  sdk.time = stepTime
+  pilot.impulse({ x: 0, y: 0, z: 48 })
+  const launch = pilot.update(stepTime, {})!
+  sdk.time = 19 / 120
+  sdk.position.z += launch.movement.velocity.z * sdk.time
+  expect(sdk.position.z).toBeGreaterThan(6.5)
+  const hit = pilot.update(sdk.time, {})!
+  expect(hit.contacts.map(c => c.kind)).toEqual(['impact'])
+  expect(hit.movement.velocity.z).toBeLessThan(0)
+  sdk.time = stepTime
+  sdk.position.z += hit.movement.velocity.z * stepTime
+  const next = pilot.update(stepTime, {})!
+  expect(next.velocity.z).toBeCloseTo(-48)
+  expect(next.position.z).toBeCloseTo(2.8)
+  sdk.position.z = 30
+  const placed = pilot.update(stepTime, {})!
+  expect(placed.position.z).toBe(30)
+  expect(placed.velocity.z).toBe(0)
   pilot.stop()
 })
 

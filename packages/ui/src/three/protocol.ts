@@ -32,9 +32,11 @@ export interface RigNode {
   scale?: number[]
 }
 
+export type FixedHands = Partial<Record<'left' | 'right', { kind: 'grip' | 'wrist'; at: number[] }>>
+
 export type ThreeRequest =
   // name: the model's, which its unnamed parts are named after
-  | { kind: 'build'; code: string; name: string; surface?: WorkSurface; detail?: ModelDetail; avatar?: RigNode[]; sceneDesign?: Record<string, unknown> }
+  | { kind: 'build'; code: string; name: string; surface?: WorkSurface; detail?: ModelDetail; avatar?: RigNode[]; loop?: boolean; sceneDesign?: Record<string, unknown> }
   | { kind: 'optimize'; bytes: ArrayBuffer; ratio: number; detail?: ModelDetail }
   | { kind: 'preview'; bytes: ArrayBuffer; files: Record<string, ArrayBuffer> }
   // the preview: a canvas the worker draws on, and the model's bytes
@@ -53,7 +55,7 @@ export type ThreeReply =
   // library: the shared materials this model points at, whose files the page writes beside it
   // warnings: what the worker changed so the model meets Decentraland's rules; notes: what the script reported
   | { kind: 'built'; glb: ArrayBuffer; clips: string[]; library: string[]; warnings: string[]; notes?: string[]; times?: ModelTimes; atmosphere?: boolean; surfaces?: DistrictSurfaces; designInputs?: string[] }
-  | { kind: 'posed'; samples: Float32Array<ArrayBuffer> }
+  | { kind: 'posed'; samples: Float32Array<ArrayBuffer>; fixedHands?: FixedHands }
   | { kind: 'optimized'; glb: ArrayBuffer }
   | { kind: 'shown' }
   | { kind: 'previewed'; preview: ModelPreview }

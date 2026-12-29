@@ -294,10 +294,11 @@ it('traces movement clips to the player and checks release even in a separate cl
   const encoder = new TextEncoder()
   const start = 'AvatarMovement.createOrReplace(engine.PlayerEntity, { animation: { src } })'
   const end = 'AvatarMovement.deleteFrom(engine.PlayerEntity)'
-  const check = (code: string, cleanup = end, control = false) => {
+  const check = (code: string, cleanup = end, mode?: 'control' | 'cycle') => {
     files.set('src/scripts/Ride.ts', encoder.encode(`const src = '${path}'\n${code}`))
     files.set('src/scripts/Reset.ts', encoder.encode('export function reset() { ' + cleanup + '\n}'))
-    return motionEvidence(files, [{ id: 'ride', avatar: 'clip' }], [{ action: 'ride', path, playback: 'movement', control }]).blockers
+    const motion = { action: 'ride', path, playback: 'movement', control: mode === 'control', cycle: mode === 'cycle' }
+    return motionEvidence(files, [{ id: 'ride', avatar: 'clip' }], [motion]).blockers
   }
   expect(check('// ' + start)).toEqual([expect.stringContaining('AvatarMovement')])
   expect(check(start.replace('engine.PlayerEntity', 'npc'))).toHaveLength(1)
@@ -305,10 +306,12 @@ it('traces movement clips to the player and checks release even in a separate cl
   expect(check(start, '// ' + end)).toEqual([expect.stringContaining('deleteFrom')])
   expect(check(start, 'AvatarMovement.deleteFrom(npc)')).toHaveLength(1)
   expect(check(start)).toEqual([])
-  expect(check(start, end, true)).toEqual([expect.stringContaining('playbackTime')])
-  expect(check(start.replace('src }', 'src, playbackTime: 0 }'), end, true)).toHaveLength(1)
-  expect(check(start.replace('{ src }', 'turn ? { src } : { src: "other.glb", playbackTime: f.playbackTime }'), end, true)).toHaveLength(1)
-  expect(check(start.replace('src }', 'src, playbackTime: f.playbackTime }'), end, true)).toEqual([])
+  for (const mode of ['control', 'cycle'] as const) {
+    expect(check(start, end, mode)).toEqual([expect.stringContaining('playbackTime')])
+    expect(check(start.replace('src }', 'src, playbackTime: 0 }'), end, mode)).toHaveLength(1)
+    expect(check(start.replace('{ src }', 'turn ? { src } : { src: "other.glb", playbackTime: f.playbackTime }'), end, mode)).toHaveLength(1)
+    expect(check(start.replace('src }', 'src, playbackTime: f.playbackTime }'), end, mode)).toEqual([])
+  }
   const hide = 'AvatarModifierArea.create(zone, {modifiers: [AvatarModifierType.AMT_HIDE_AVATARS]})'
   expect(check(start + '\n' + hide)).toEqual([expect.stringContaining('AMT_HIDE_AVATARS')])
   expect(check(start + '\n' + hide.replace('modifiers:', 'excludeIds: [playerId], modifiers:'))).toEqual([])
@@ -323,6 +326,28 @@ it('traces movement clips to the player and checks release even in a separate cl
   expect(keyed('jump ? "air" : "idle"')).toEqual([])
   expect(keyed('"idle"')).toHaveLength(1)
   expect(keyed('currentAction()')).toHaveLength(1)
+  expect(keyed('currentAction()\nfunction currentAction() { if (jump) return "air"; return "idle" }')).toEqual([])
+  expect(keyed('currentAction()\nfunction currentAction() { function unused() { return "air" } return "idle" }')).toHaveLength(1)
+  const phase = (active: string) => check(table + `
+    class Pilot {
+      phase: 'air' | 'idle' | 'done'
+      tick() {
+        const key = this.phase === '${active}' ? this.phase : 'idle'
+        ${start.replace('{ src }', '{ src: clips[key] }')}
+      }
+    }`)
+  expect(phase('air')).toEqual([])
+  expect(phase('idle')).toHaveLength(1)
+  expect(keyed('state.phase\ndeclare const state: { phase: "air" | "idle" }')).toHaveLength(1)
+  const spread = (pose: string, override = '') => check(`
+    const clips = { air: { src, loop: true }, idle: { src: 'other.glb' } }
+    function play(clip: keyof typeof clips) {
+      ${start.replace('{ src }', `{ ...clips[clip], speed: 1 ${override} }`)}
+    }
+    play(${pose})`)
+  expect(spread('jump ? "air" : "idle"')).toEqual([])
+  expect(spread('"idle"')).toHaveLength(1)
+  expect(spread('"air"', ', src: "other.glb"')).toHaveLength(1)
   expect(check('const choose = () => src\n' + start.replace('{ src }', '{ src: choose() }'))).toEqual([])
   expect(check(`
     class Rider {
@@ -377,7 +402,7 @@ it('accepts a new wrist-targeted gesture baked on the real avatar rig', () => {
     pose(.4, { RightReach: { at: [-.2, 1.35, .4] } })
     pose(.8, { RightReach: { at: [-.2, 1.25, .23] } })
   `
-  const clip = rig.exportClip('press', sampleAvatar(code, rig.nodes), false)
+  const clip = rig.exportClip('press', sampleAvatar(code, rig.nodes).samples, false)
   const path = 'animations/press_emote.glb'
   const files = scene()
   files.set(path, clip.bytes)

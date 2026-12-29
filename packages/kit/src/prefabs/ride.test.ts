@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { Entity } from '@dcl/sdk/ecs'
+import { AvatarAttach, engine, type Entity } from '@dcl/sdk/ecs'
 import { createMovementClock, mountGear, rideFrame } from '../../runtime-modules/ride'
 
 const movement = vi.hoisted(() => vi.fn<() => { previousStepTime: number } | null>())
@@ -7,9 +7,11 @@ const gear = vi.hoisted(() => ({
   parent: 8, position: { x: 2, y: 1, z: 5 }, rotation: { x: 0, y: 1, z: 0, w: 0 }, scale: { x: 2, y: 2, z: 2 }
 }))
 vi.mock('@dcl/sdk/ecs', () => ({
-  engine: { PlayerEntity: 1 },
+  engine: { PlayerEntity: 1, addEntity: () => 7, removeEntity: vi.fn() },
+  AvatarAnchorPointType: { AAPT_POSITION: 0 },
+  AvatarAttach: { create: vi.fn() },
   AvatarMovementInfo: { getOrNull: movement },
-  Transform: { get: () => gear, getMutable: () => gear, getMutableOrNull: () => gear }
+  Transform: { create: vi.fn(), get: () => gear, getMutable: () => gear, getMutableOrNull: () => gear }
 }))
 
 it('replays the same inputs and contact across frame rates and missed scene updates', () => {
@@ -80,5 +82,15 @@ it('uses one player-relative transform through turns and restores the original o
   const release = mountGear(42 as Entity, offset)
   expect(gear).toEqual({ parent: 1, position: offset, rotation: { x: 0, y: 0, z: 0, w: 1 }, scale: original.scale })
   release()
+  expect(gear).toEqual(original)
+})
+
+it('attaches a remote rider’s gear to their avatar and releases only their anchor on dismount', () => {
+  const original = structuredClone(gear)
+  const release = mountGear(42 as Entity, { x: 0, y: 0, z: 0 }, 'other')
+  expect(gear.parent).toBe(7)
+  expect(AvatarAttach.create).toHaveBeenCalledWith(gear.parent, { avatarId: 'other', anchorPointId: 0 })
+  release()
+  expect(engine.removeEntity).toHaveBeenCalledWith(7)
   expect(gear).toEqual(original)
 })

@@ -17,6 +17,8 @@ interface Attempt {
  * zone checks while pending(). Choose a start outside the trigger zones.
  * If the move fails or lands off start within 5 s, pending() ends once the player
  * is 2 m from where they restarted, so scoring never stays off for good.
+ * For respawns, pending({ requireArrival: true }) waits for the destination even
+ * if the player leaves the old zone. Check failed to offer retry.
  * Requires ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE.
  */
 export class LocalRestart {
@@ -46,7 +48,7 @@ export class LocalRestart {
   }
 
   // The RPC can resolve before the local Transform moves off the last pickup.
-  pending(): boolean {
+  pending({ requireArrival = false } = {}): boolean {
     const attempt = this.attempt
     if (!attempt) return false
     const { start } = attempt
@@ -56,7 +58,7 @@ export class LocalRestart {
       return false
     }
     if (Date.now() >= attempt.deadline) this.fail(attempt, 'Player has not arrived')
-    if (attempt.failed && pos && leftBehind(pos, attempt.from)) {
+    if (!requireArrival && attempt.failed && pos && leftBehind(pos, attempt.from)) {
       this.attempt = undefined
       return false
     }

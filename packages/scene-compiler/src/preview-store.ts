@@ -1,7 +1,7 @@
 // Writes a built project into the Cache Storage store the service worker
 // serves the preview realm from.
 import { type PreviewEntity, type SceneJson, buildPreviewEntity, publishableFiles } from './preview-entity'
-import { PROJECT_ID_PATTERN, contentVersion, plainBytes } from './preview-ids'
+import { PROJECT_ID_PATTERN, contentVersion, plainBytes, previewEmoteId } from './preview-ids'
 import type { ProjectFiles } from './build-events'
 import { isRecord } from './vfs'
 
@@ -81,8 +81,9 @@ export async function publishPreview(input: PublishPreviewInput): Promise<{ real
   const contentsPrefix = previewContentUrl(realmUrl, '')
   const stale = new Set((await cache.keys()).map(request => request.url).filter(url => url.startsWith(contentsPrefix)))
   await Promise.all(
-    entity.content.map(async ({ hash }, index) => {
-      const url = previewContentUrl(realmUrl, hash)
+    entity.content.map(async (entry, index) => {
+      if (entry.file.endsWith('_emote.glb')) entry.hash = await previewEmoteId(entry.hash)
+      const url = previewContentUrl(realmUrl, entry.hash)
       if (stale.delete(new URL(url).href)) return
       await cache.put(url, new Response(plainBytes(files[index].bytes), { headers: { 'Content-Type': 'application/octet-stream' } }))
     })

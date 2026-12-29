@@ -15,8 +15,12 @@
   ],
   "requiresSdk": "auth-server",
   "requiredPermissions": ["ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"],
-  "version": "1.5.3",
+  "version": "1.5.4",
   "changelog": [
+    {
+      "version": "1.5.4",
+      "notes": "Moving platforms share their path and speed with custom rider physics."
+    },
     {
       "version": "1.5.3",
       "notes": "Report a scene problem if returning to the course fails."

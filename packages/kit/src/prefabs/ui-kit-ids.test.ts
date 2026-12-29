@@ -22,6 +22,7 @@ vi.mock('@dcl/sdk/react-ecs', () => ({
 }))
 vi.mock('@dcl/sdk/ecs', () => ({ engine: { RootEntity: 0 }, UiCanvasInformation: { getOrNull: () => null } }))
 vi.mock('@dcl/sdk/platform', () => ({ isMobile: () => host.phone }))
+vi.mock('@dcl/sdk/network', () => ({ isServer: () => false }))
 vi.mock('~runtime/uiTheme', () => ({ UI_CANVAS: { virtualWidth: 1920, virtualHeight: 1080 }, hasSceneUiTheme: () => false, sceneUiTheme: () => host.art === undefined ? createUiTheme() : { ...createUiTheme(), art: host.art }, sceneUiShape: () => ({ corner: 1, outline: 0, speed: 1, art: host.art }), bindUiTheme: () => {} }))
 vi.mock('~runtime/hudLayout', () => ({ HUD_NOTICE_WIDTH: 440, HUD_GAP: 12, HUD_COLUMN_WIDTH: 340, markFixedWidthWindow: () => {}, addHudItem: (_slot: string, render: () => unknown) => { host.items.push(render); return () => {} } }))
 

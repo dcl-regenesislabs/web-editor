@@ -14,9 +14,13 @@ export interface FollowOptions {
   roll?: number
   kick?: number
   turnRate?: number
+  /** A second point of interest during a transfer, strike or separation. */
+  focus?: (frame: MotionFrame) => Vec3 | undefined
   offset?: (frame: MotionFrame) => { side?: number; up?: number; back?: number }
   /** Return the unobstructed fraction along the camera arm, including clearance. */
   clear?: (from: Vec3, eye: Vec3) => number
+  /** Move an obstructed eye sideways, preserving the point in view. */
+  bounds?: (eye: Vec3, pivot: Vec3) => { x: number; z: number } | undefined
 }
 
 const rad = Math.PI / 180
@@ -28,9 +32,10 @@ export function createFollowCamera(options: FollowOptions = {}) {
   const { distance = 4.8, height = 2.4, lookAhead = 2, lag = 0.09, fov = 58, widen = 12, roll = 3, kick = 0.08 } = options
   let anchor: Vec3 | undefined
   const sway = createSpring(), lift = createSpring(), pull = createSpring()
+  const center = createSpring(), riseToFocus = createSpring()
   let yaw = 0, tilt = 0, bank = 0, pace = 0, length = 1, recoil = 0
 
-  function update(frame: MotionFrame, dt: number, surface: SurfaceAt) {
+  function update(frame: MotionFrame, dt: number, surface: SurfaceAt, subject?: Vec3) {
     const { position: p, velocity: v, heading, speed, time } = frame
     const start = !anchor
     const ease = (seconds: number) => start ? 1 : blend(dt, seconds)
@@ -42,14 +47,19 @@ export function createFollowCamera(options: FollowOptions = {}) {
     pace = lerp(pace, speed / (speed + 12), ease(0.3))
     bank = lerp(bank, -frame.lean * roll * pace, ease(0.18))
     const sin = Math.sin(yaw * rad), cos = Math.cos(yaw * rad)
-    const aim = lookAhead * (1 + pace)
+    const focus = subject ?? options.focus?.(frame)
+    const weight = center(focus ? 1 : 0, dt, .16, start)
+    const aim = lookAhead * (1 + pace) * (1 - weight)
     const ahead = surface(p.x + sin * aim, p.z + cos * aim, time)
     const rise = ahead && frame.grounded ? Math.min(1.4, Math.max(-1.4, ahead.height - p.y)) : 0
     const offset = options.offset?.(frame)
     const horizontal = ease(lag)
-    const side = sway(offset?.side ?? 0, dt, lag, start)
+    const dx = focus ? focus.x - p.x : 0, dz = focus ? focus.z - p.z : 0
+    const side = sway((offset?.side ?? 0) + (dx * cos - dz * sin) * .5, dt, lag, start)
+    const dy = focus ? focus.y - p.y : 0
+    const middle = riseToFocus(dy * .5, dt, lag, start)
     const up = lift(offset?.up ?? 0, dt, lag, start)
-    const back = pull(offset?.back ?? 0, dt, lag, start)
+    const back = pull((offset?.back ?? 0) + Math.hypot(dx, dy, dz) * .6, dt, lag, start)
     const arm = Math.max(0, distance * (1 + pace * 0.2) + back)
     const pitch = Math.atan2(height + up - 1.1 - rise, arm + aim) / rad
     tilt = lerp(tilt, pitch, ease(0.16))
@@ -64,7 +74,16 @@ export function createFollowCamera(options: FollowOptions = {}) {
     at.y = lerp(at.y, p.y, ease(lag * (frame.grounded ? 1 : 2)))
     anchor = at
     const pivot = { x: p.x, y: p.y + 1.1, z: p.z }
-    const eye = { x: at.x - arm * sin + side * cos, y: at.y + height + up - recoil, z: at.z - arm * cos - side * sin }
+    const eye = { x: at.x - arm * sin + side * cos, y: at.y + height + up + middle - recoil, z: at.z - arm * cos - side * sin }
+    let viewYaw = yaw
+    const bound = options.bounds?.(eye, pivot)
+    if (bound) {
+      const depth = arm + aim + (dx * sin + dz * cos) * .5
+      const x = eye.x - bound.x, z = eye.z - bound.z
+      viewYaw += Math.atan2(x * cos - z * sin, Math.max(.1, depth + x * sin + z * cos)) / rad
+      eye.x = bound.x
+      eye.z = bound.z
+    }
     const ground = surface(eye.x, eye.z, time)
     if (ground) eye.y = Math.max(eye.y, ground.height + 0.45)
     let limit = Math.min(1, Math.max(0, options.clear?.(pivot, eye) ?? 1))
@@ -91,7 +110,7 @@ export function createFollowCamera(options: FollowOptions = {}) {
     // Retract immediately. Only ease the return once sight is clear.
     length = Math.min(limit, lerp(length, limit, ease(0.24)))
     const position = { x: lerp(pivot.x, eye.x, length), y: lerp(pivot.y, eye.y, length), z: lerp(pivot.z, eye.z, length) }
-    return { position, yaw, pitch: tilt + 4 * recoil, roll: bank, fov: fov + widen * pace }
+    return { position, yaw: viewYaw, pitch: tilt + 4 * recoil, roll: bank, fov: fov + widen * pace }
   }
   return { update, reset() { anchor = undefined; recoil = yaw = 0 } }
 }

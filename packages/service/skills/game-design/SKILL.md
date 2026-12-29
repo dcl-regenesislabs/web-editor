@@ -11,16 +11,57 @@ in plan_game. For edits keep unrelated decisions. For advice stop at the plan.
 ## Play
 
 What can players do here that feels special? Put the first useful action within
-reach on arrival or late join. Trace input → target → response → recovery in
-bindings.actions. Show contact on the target immediately, then reconcile shared
-results. Equip the starter tool visibly and restore it after reset.
+reach on arrival or late join. Show the player's avatar and wearables using
+the starter equipment. Restore it after reset.
+
+Default shared outcomes to `bindings.owner: "server"`. Trace a late join, simultaneous input
+and one player's fall, retry and departure while the other continues.
+Keep the first arrival playable when the rules allow it.
+
+Give each moving object one owner and one clock in the module contract.
+Keep the player controller on its client. Trace a direction change while an
+old update is in flight. The player and camera must keep following live input.
+For player hits, agree on what the client sends at contact and what the server
+can deny. Test a late position sample and a hit after the round ends.
+Share dimensions, paths and contact times for platforms, hazards and timed actions.
+
+In `bindings.actions` give each action an `id`, `input`, `target`, `via` and
+`result` (what changes in the game). Name held or mounted equipment as `tool`.
+Choose `avatar` by what happens in the game. Use `ui` for menus, `world` for
+automatic events and `walk` for ordinary walking and jumping. For these three,
+describe triggers in `input` and `result` and omit `tool`, `motion` and `contact`.
+
+When a tap or keypress makes the player operate an object, animate the player too.
+A prop's `clip` moves only the prop. Pair `avatar:clip` with `avatarMotions`
+by action ID or use a matching prefab motion. Give physical actions, stances,
+continuous controls and reactions four more fields.
+
+- `motion` describes what the avatar does.
+- `contact` says what touches what and when. For a continuous action, describe what stays connected.
+- Pair `result` with `feedback`. For example, “gain altitude while held” and “thrusters flare on press”.
+- `cancel` says what stops the action and how the player regains control.
+
+For human-powered travel trace a start on flat ground, a coast and a restart
+after braking. What moves the player forward? In `avatarMotions.cycle` name
+the joints doing repeated work. Specify the parts they touch, how effort
+changes cadence and what stops it. Preserve intentionally passive travel.
+
+For holding or hanging use `LeftGrip` and `RightGrip` with `at`. Free hands
+can use joint angles or `Reach` with `toward`. Share grip, pivot and release time with the model
+and script writers, including for spawned equipment. A forced return to a
+checkpoint needs an avatar reaction in `playthrough.defeat`.
 
 ## Progression
 
-In playthrough try the easiest winning tactic. Where must the player read a
-new cue and change technique? Give mastery a payoff. In session decide what
-changes after success and how to retry. Keep deliberate free play or finite
-endings. Share rewards, prices and victory rules across scripts and HUD.
+Describe what players repeat in `loop` and what they encounter in `content`
+(targets, obstacles, rewards and variations). In `playthrough` trace a whole
+match with nobody acting, then try the easiest input from each start. Carry
+the score through to the end. In a contest, play both sides. What can a defender block by
+standing in the way? How can the attacker get around them? Check a direct
+approach from both starts. If one avatar hides the other at contact, frame
+the pair from above or to the side. Give mastery a payoff.
+In `session` decide what follows success and how to retry. Preserve
+free play or finite endings. Share rewards, prices and victory rules across scripts and HUD.
 
 ## World
 
@@ -30,19 +71,27 @@ or hear? Match light, weather and contact effects to the same setting. Check
 what the player feels after dismounting, losing and exploring between rounds.
 Keep equipment-specific rules on the equipment.
 
+Trace a hard wall hit and a collision with another body. What moves with
+the player during a fall? Keep worn equipment on the animated body.
+For mounts the player can fall off, set `settings.ejectSpeed` below a
+reachable direct impact and above normal scrapes. A temporary fall counts
+as defeat. Let the avatar tumble, the mount slide away and the race continue.
+
 For travel, sketch the route in profile before sizing land. Vary elevation,
 scale and how players cross between areas. Give each destination a distinct
 silhouette and a playable approach with its own geometry job. Reuse parts
-across landmarks. Check gaps and shortcuts with the planned speed, gravity
-and abilities. See game-feel/movement.md for defaults. Give paths and ramps
+across landmarks. Check gaps and shortcuts at playing speed and gravity.
+Allow time to react between a cue and the last safe input. See game-feel/movement.md
+for defaults. Give paths and ramps
 simple colliders and place small details separately with collisions disabled.
 Fit land to the journey and horizon unless the creator fixed it.
 
 For a continuous race or ride use `course` for the width and world points [x,y,z,bankDegrees].
 Use unevenly spaced bends, a dip and a crest when the terrain calls for them.
 Lay out room to see a change of line and to recover after the finish. Share
-the exact points with the road and motion writers. Sample by distance, including
-for chase camera lookahead, traffic, progress and visible markers. A gravity
+the exact points with the road and motion writers. Sample by distance for
+traffic and markers. When steering matters, the rider keeps their own heading
+through a bend until they turn or make contact. A gravity
 racer should gain speed downhill, carry momentum over rises and trade speed
 for grip when the player brakes or slides. Show weight transfer on the rider,
 contact at the wheels and a distinct hard landing or fall with recovery.
@@ -135,15 +184,6 @@ contract and make their dances and gestures as emotes. Models probably make
 sense for what an avatar cannot be, like creatures, robots and statues, or
 when the creator asks for a body or style that wearables cannot give. Before
 the plan read npcs/SKILL.md and game-feel/avatar-motion.md, "On an NPC".
-
-## Avatar
-
-Keep the player's avatar and wearables. Break interactions into actions,
-including approach, grasp, use and release where relevant. For each physical
-step coordinate the player's motion, the contact, the object's response and
-cancellation. A prop clip alone cannot move the player. Use the matching
-prefab motion or follow game-feel/avatar-motion.md. Name any held or mounted
-equipment as tool. Restore normal controls on interruption and exit.
 
 ## Handoff
 

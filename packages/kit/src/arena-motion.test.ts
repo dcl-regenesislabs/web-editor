@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { createArenaSweep } from '../runtime-modules/pure/arena'
 import { createSurfaceMotion } from '../runtime-modules/pure/motion'
 
 const origin = { x: 0, y: 0, z: 0 }
@@ -22,6 +23,28 @@ it('rides a reversing deck, steers relative to it and keeps its speed on takeoff
   expect(sim.body.grounded).toBe(false)
   expect(sim.body.velocity.x).toBeCloseTo(-4)
   expect(sim.sample().contacts.map(c => c.kind)).toEqual(['jump'])
+})
+
+it('carries the player and released equipment past a glancing hit with different slide distances', () => {
+  const options = {
+    sweep: createArenaSweep(.25, [{ a: { x: 1, z: -2 }, b: { x: 1, z: 12 } }]),
+    tune: { turnRadius: 2, grip: 50 }
+  }
+  const player = createSurfaceMotion(options), loose = createSurfaceMotion(options)
+  player.reset(origin, 90, { x: 4, y: 0, z: 8 })
+  loose.reset(player.body.position, 90, player.body.velocity)
+  for (let i = 0; i < 300; i++) {
+    player.step(dt, { coast: 8 })
+    loose.step(dt, { coast: 4 })
+  }
+  const a = player.sample(), b = loose.sample()
+  for (const f of [a, b]) {
+    expect(f.contacts.map(c => c.kind)).toEqual(['impact'])
+    expect(f.position.x).toBeCloseTo(.75)
+    expect(f.speed).toBe(0)
+  }
+  expect(a.position.z).toBeGreaterThan(3)
+  expect(b.position.z).toBeGreaterThan(a.position.z + 3)
 })
 
 it('combines a cooperative push with deck motion exactly once, including after a reset', () => {

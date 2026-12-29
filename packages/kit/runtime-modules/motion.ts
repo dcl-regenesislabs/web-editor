@@ -4,10 +4,10 @@ import { Quaternion, type Color4 } from '@dcl/sdk/math'
 import { burst, type BurstName } from './juice'
 import { createGameCamera } from './gameCamera'
 import { createFollowCamera, type FollowOptions } from './pure/follow'
-import { createSurfaceMotion, type Contact, type MotionInput, type MotionOptions } from './pure/motion'
+import { createSurfaceMotion, type Contact, type MotionInput, type MotionOptions, type MotionState } from './pure/motion'
 import type { Vec3 } from './pure/worldTransform'
 import { createSpring } from './pure/spring'
-import { createMovementClock, rideFrame } from './ride'
+import { createMovementClock, createRider, rideFrame, type RiderOptions } from './ride'
 import { createSkidMarks, type SkidMarks } from './skidMarks'
 
 export { mountGear } from './ride'
@@ -22,21 +22,28 @@ export interface ControllerOptions extends MotionOptions {
   heading?: number
   /** Distance from the ride surface to the player's soles, in metres. */
   footHeight?: number
+  rider?: RiderOptions
   skidMarks?: SkidMarks
   camera?: FollowOptions | ReturnType<typeof createFollowCamera> | false
+  cameraBounds?: FollowOptions['bounds']
   cameraTransitionSeconds?: number
+  /** Advance secondary bodies alongside the player, including during passive motion. */
+  afterStep?: (body: Readonly<MotionState>, dt: number) => void
   onContact?: (event: Contact) => Cue | void
 }
 
 /** One per local player. The scene selects the clip and writes frame.movement with AvatarMovement. */
 export function createMotionController(options: ControllerOptions = {}) {
-  const sim = createSurfaceMotion(options)
+  const sim = createSurfaceMotion(options, (hit): boolean => rider?.canEject(hit.speed ?? 0, hit) ?? true)
+  const rider = options.rider && createRider(options.rider, sim, options, options.footHeight)
   const clock = createMovementClock()
   const marks = options.skidMarks && createSkidMarks(options.skidMarks, sim.surface)
   const pitch = createSpring(), roll = createSpring()
   const rig = options.camera
-  const follow = rig === false ? undefined : rig && 'update' in rig ? rig : createFollowCamera(rig)
+  const follow = rig === false ? undefined : rig && 'update' in rig ? rig :
+    createFollowCamera({ bounds: options.cameraBounds, ...rig })
   const camera = createGameCamera(options.cameraTransitionSeconds)
+  const observed = { x: 0, y: 0, z: 0 }
   let active = false
   let heading = options.heading ?? 0
   let last: Vec3 | undefined
@@ -59,10 +66,12 @@ export function createMotionController(options: ControllerOptions = {}) {
     })
   }
 
-  function reset(facing = options.heading ?? 0) {
+  function reset(facing = options.heading ?? 0, settleSeconds = 0) {
+    if (follow) camera.settle(settleSeconds)
     heading = facing
     last = launch = undefined
     clock.reset()
+    rider?.reset()
     marks?.clear()
     follow?.reset()
     active = heldJump = queuedJump = false
@@ -86,17 +95,36 @@ export function createMotionController(options: ControllerOptions = {}) {
     }
   }
 
+  /** For contacts resolved outside sweep, after applying collision impulses. */
+  function impact(speed: number, normal: { x: number; z: number }) {
+    return !!rider?.canEject(speed) && eject(speed, normal)
+  }
+
+  function eject(speed: number, normal: { x: number; z: number }) {
+    if (!rider?.eject(speed, normal)) return false
+    // Switch from the vehicle's contact plane to the avatar's feet without a velocity spike.
+    if (options.footHeight) {
+      sim.body.position.y += options.footHeight
+      if (last) last.y += options.footHeight
+    }
+    return true
+  }
+
   function update(dt: number, input: MotionInput & { hold?: boolean }) {
     const player = Transform.getOrNull(engine.PlayerEntity)?.position
     if (!player) return
-    const at = options.footHeight ? { ...player, y: player.y - options.footHeight } : player
     const info = AvatarMovementInfo.getOrNull(engine.PlayerEntity)
     const body = sim.body
-    const distance = Math.hypot(at.x - body.position.x, at.y - body.position.y, at.z - body.position.z)
-    if (active && distance > 2 + (info?.previousStepTime ?? dt) * Math.hypot(body.velocity.x, body.velocity.y, body.velocity.z)) reset(body.heading)
+    // After a late rebound the simulation can be several metres ahead of the avatar.
+    const distance = Math.hypot(player.x - observed.x, player.y - observed.y, player.z - observed.z)
+    const motion = info?.actualVelocity ?? body.velocity
+    if (active && distance > 2 + (info?.previousStepTime ?? dt) * Math.hypot(motion.x, motion.y, motion.z)) reset(body.heading)
+    Object.assign(observed, player)
+    let at = options.footHeight && !rider?.crashed ? { ...player, y: player.y - options.footHeight } : player
     const entering = !active
     if (entering) {
       sim.reset(at, heading)
+      rider?.mount()
       if (launch) sim.impulse(launch)
       launch = undefined
       active = true
@@ -117,7 +145,7 @@ export function createMotionController(options: ControllerOptions = {}) {
     }
     const push = info?.externalVelocity
     // The first report belongs to the previous controller and can include a spawn correction.
-    if (push && !entering && !input.hold) sim.impulse(push)
+    if (push && !entering && !input.hold && !rider?.crashed) sim.impulse(push)
     if (input.jump && !heldJump) queuedJump = true
     heldJump = !!input.jump
     const step = info && info.stepTime > 0 ? info.stepTime : undefined
@@ -127,9 +155,17 @@ export function createMotionController(options: ControllerOptions = {}) {
       queuedJump = false
     }
     const tick = input.hold ? { elapsed: 0, remainder: 0, discontinuity: false } : clock.advance(dt, seconds => {
-      sim.step(seconds, queuedJump ? { ...input, jump: true } : input)
+      if (rider?.crashed) {
+        sim.step(seconds, { coast: 7 })
+        rider.step(seconds)
+      } else {
+        const hit = sim.step(seconds, queuedJump ? { ...input, jump: true } : input)
+        if (hit && rider) eject(hit.speed ?? 0, hit.normal)
+      }
+      options.afterStep?.(sim.body, seconds)
       queuedJump = false
     }, step)
+    if (rider?.crashed) at = player
     if (tick.discontinuity) {
       sim.reset(at, body.heading, undefined, body.time)
       marks?.clear()
@@ -142,8 +178,11 @@ export function createMotionController(options: ControllerOptions = {}) {
     function command(axis: keyof Vec3) {
       if (input.hold || tick.discontinuity) return 0
       if (!step || !tick.elapsed) return v[axis] + Math.max(-1.5, Math.min(1.5, (p[axis] - at[axis]) * 6))
-      // A rebound can change direction partway through a single engine frame.
-      const mean = (p[axis] - start[axis]) / tick.elapsed
+      // The engine may already have carried the last command past a stop or reversal.
+      let mean = (p[axis] - start[axis]) / tick.elapsed
+      const gap = p[axis] - at[axis]
+      if (mean * v[axis] <= 0 && mean * gap < 0) mean = v[axis]
+      if (v[axis] === 0 && Math.abs(gap) < Math.abs(mean * step)) mean = gap / step
       const error = p[axis] - mean * step - at[axis]
       const settle = Math.max(step, info?.previousStepTime ?? 0, 1 / 40)
       const correction = Math.sign(error) * Math.max(0, Math.abs(error) - 0.01) / settle
@@ -158,14 +197,18 @@ export function createMotionController(options: ControllerOptions = {}) {
       groundDirection: { x: 0, y: -1, z: 0 }
     }
     last = { ...p }
+    const gear = rider?.render(tick.remainder)
     if (follow) {
-      const view = follow.update({ ...frame, position: player }, tick.elapsed, sim.surface)
-      camera.set({ position: view.position, rotation: Quaternion.fromEulerDegrees(view.pitch, view.yaw, view.roll), fov: view.fov })
+      const view = follow.update({ ...frame, position: player }, tick.elapsed, sim.surface, gear)
+      camera.set({ position: view.position, rotation: Quaternion.fromEulerDegrees(view.pitch, view.yaw, view.roll), fov: view.fov }, dt, player)
     }
-    marks?.update(frame, at)
+    if (!rider?.crashed) marks?.update(frame, at)
     for (const event of frame.contacts) cue(event)
-    return { ...frame, movement }
+    return { ...frame, movement, elapsed: tick.elapsed }
   }
 
-  return { update, reset, stop, impulse }
+  return {
+    update, reset, stop, impulse, impact,
+    get crashed() { return !!rider?.crashed }
+  }
 }

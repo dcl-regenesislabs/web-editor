@@ -5,8 +5,9 @@ import type { Vec3 } from './worldTransform'
 const rad = Math.PI / 180
 
 /** For a single-level track. Stacked crossings need a game-specific surface selector. */
-export function courseSurface(track: ReturnType<typeof makeCourse>, width: number | ((distance: number) => number), material = 'road') {
+export function courseSurface(track: ReturnType<typeof makeCourse>, width: number | ((distance: number) => number), material = 'road', railInset = 0.6) {
   if (typeof width === 'number' && !(width > 0 && Number.isFinite(width))) throw Error('Expected a positive course width.')
+  if (!(railInset >= 0 && Number.isFinite(railInset))) throw Error('Expected a non-negative rail inset.')
   function halfWidth(distance: number) {
     const w = typeof width === 'number' ? width : width(distance)
     if (!(Number.isFinite(w) && w >= 0)) throw Error('Expected a non-negative width or zero for gaps.')
@@ -67,9 +68,15 @@ export function courseSurface(track: ReturnType<typeof makeCourse>, width: numbe
     return profile(at)
   }
 
+  // Leave room for the avatar capsule and physical railing before the engine clips the incoming velocity.
+  function railOffset(distance: number) {
+    const half = halfWidth(distance)
+    return half - Math.min(railInset, half / 2)
+  }
+
   function sweep(_from: Vec3, to: Vec3) {
     const { distance, right, sin, cos, inside } = locate(to.x, to.z)
-    const half = halfWidth(distance)
+    const half = railOffset(distance)
     if (!half || !inside || Math.abs(right) < half) return
     const side = Math.sign(right)
     const edge = track.at(distance, side * half)
@@ -78,7 +85,7 @@ export function courseSurface(track: ReturnType<typeof makeCourse>, width: numbe
     if (typeof width === 'function') {
       // The rail tangent follows the edge, which can turn even on a straight centreline.
       const sample = (s: number) => {
-        const w = halfWidth(Math.max(0, Math.min(track.length, s)))
+        const w = railOffset(Math.max(0, Math.min(track.length, s)))
         return w ? track.at(s, side * w) : edge
       }
       const a = sample(distance - 0.05), b = sample(distance + 0.05)
@@ -89,5 +96,21 @@ export function courseSurface(track: ReturnType<typeof makeCourse>, width: numbe
     return { point, normal, material: 'rail', bounce: 0.15 }
   }
 
-  return { locate, surface, deck, sweep }
+  function cameraBounds(eye: Vec3, pivot: Vec3) {
+    const camera = { x: eye.x, z: eye.z }
+    // At a bend the line of sight can cross the inside rail even with both endpoints on the road.
+    for (const at of [pivot, camera]) {
+      const { distance, p, inside, cos, sin } = locate(at.x, at.z)
+      const half = halfWidth(distance)
+      if (!inside || !half) continue
+      const limit = Math.max(0, half * Math.cos(p.bank * rad) - .35)
+      const right = (camera.x - p.x) * cos - (camera.z - p.z) * sin
+      const shift = Math.max(-limit, Math.min(limit, right)) - right
+      camera.x += cos * shift
+      camera.z -= sin * shift
+    }
+    if (camera.x !== eye.x || camera.z !== eye.z) return camera
+  }
+
+  return { locate, surface, deck, sweep, cameraBounds }
 }

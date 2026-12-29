@@ -56,3 +56,22 @@ it('still hides UI while editing and restores the exact root on Play', async () 
   expect(sceneUi.hidden).toBe(false)
   expect(host.write).toHaveBeenLastCalledWith('512', 'UiTransform', JSON.stringify(transform))
 })
+
+it('keeps every HUD panel visible when Play interrupts a hide between panels', async () => {
+  const panel = { parent: 0, display: 0 }
+  host.state.snapshot = { '512': { UiTransform: panel }, '513': { UiTransform: panel } }
+  let finish!: () => void
+  const firstWrite = new Promise<void>(resolve => { finish = resolve })
+  host.write.mockImplementationOnce(() => firstWrite)
+  autoHideSceneUi()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(host.write).toHaveBeenCalledWith('512', 'UiTransform', JSON.stringify({ ...panel, display: 1 }))
+  const playing = releaseAutoHiddenSceneUi()
+  await vi.advanceTimersByTimeAsync(0)
+  finish()
+  await playing
+  await vi.advanceTimersByTimeAsync(0)
+  const panels = { ...host.state.snapshot }
+  for (const [id, name, json] of host.write.mock.calls) panels[id] = { [name]: JSON.parse(json) }
+  expect(panels).toEqual(host.state.snapshot)
+})

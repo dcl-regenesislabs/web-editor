@@ -1,6 +1,12 @@
 export const SCRIPT_DEFAULTS_RULE = 'Use typed literal defaults for editable inspector settings. Read shared or computed values inside methods instead of duplicating them as constructor parameters.'
 export const SCENE_NAME_RULE = "Resolve placed objects with namedEntity(label) from './runtime/sceneNames' (Entity or null). The SDK Name field is .value."
 
+export const GAME_SIDE_RULE = "EVERY script runs on BOTH sides. Use import { isServer } from '@dcl/sdk/network'. Check isServer() INSIDE a method, NEVER at module scope. In start() and update(dt) use if (isServer()) { ...server work...; return } then client work. Never the inverted if (!isServer()). Register game.onReady, onRequest, onPlayerJoin and onPlayerLeave inside that branch and game.onBroadcast after it. Checking inside callbacks is too late."
+
+export const SHARED_MOTION_RULE = `Each client owns its player's motion, including anything they drive. Step local input, collisions, avatar, gear and camera together every frame. Never stream controls for server simulation or correct local movement from snapshots, acknowledgements or rejected results. The engine replicates avatars.
+Resolve hits locally against what the player sees. Send a discrete hit with target and contact view. Actions and avatar positions arrive separately. Check plausible reach against recent paths (./runtime/contactHistory) in the background. Reject only the outcome. Apply an accepted impulse once on the affected client. Reposition only for gameplay events like spawn or respawn.
+For shared platforms and hazards publish a path and startMs in game.state. Sample visuals and collision together with elapsedSeconds(startMs,atMs=game.now()) from ./runtime/sharedMotion, including on late join. Use platformAt(origin,{axis,distance,periodSeconds},seconds) for moving floors. Restore stamped snapshots only for server-owned objects like a loose ball.`
+
 export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); add meshes to root (THREE.Group).
   THREE is r180; addons has
   RoundedBoxGeometry, mergeGeometries, mergeVertices, Brush/Evaluator/ADDITION/SUBTRACTION/INTERSECTION
@@ -9,7 +15,7 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   Use power-of-two textures up to 1024 px per side, even for AAA models. Both modes export at that limit.
   Reserve larger high-detail canvases (up to 4096 px) for deliberate downsampling. Review the resized maps in the GLB.
   Use CanvasTexture with SRGBColorSpace for colour maps. No imports, lights, cameras or async.
-  Metres; base y=0, centred on x/z; unturned axes +x east, +y up, +z north. A model only ever held in a hand
+  Use SDK metres directly (+x east, +y up, +z north). The exporter converts axes. Default to base y=0, centred on x/z unless the plan sets an origin. A model only ever held in a hand
   (a heldModel, a "look only" Pickup Item) is centred on its origin instead, about 0.15-0.25 m across.
   MeshStandardMaterial only; emissiveIntensity at most 1. Decentraland draws only front faces: a thin part seen from both sides (a leaf card, a flag, a sign) gets side:THREE.DoubleSide, which the
   build turns into two faces (twice its triangles). Cut-outs (leaves, fences, grates, decals) use alphaTest:0.5 with transparent left
@@ -179,19 +185,15 @@ A scene is a shared place: several players are in it at once, and what one does 
 from the first plan, never for one player alone.
 
 MULTIPLAYER — the game API:
-Anything players share — scores, rounds, winners, what is open or locked — goes through the \`game\` module: import { game } from './runtime/game' (that path from a script in src/scripts/). One Multiplayer Server runs one shared copy of the scene; each player's client runs its own. Importing a prefab copies the runtime modules its scripts use to src/scripts/runtime/: read them there, never build or write a stub script to fetch them. Pickup Item, Work Station, Game Flow, Leaderboard, Run Progress, Health & Respawn and Announcer bring game.ts; read_file reads a module no imported prefab uses (such as hudKit) at that path before any script imports it, and the first build that imports it copies it in.
-- EVERY script runs on BOTH sides — constructor, start() AND update(). Say which side a line is on with the official check, never syncEntity, MessageBus or room.*: import { isServer } from '@dcl/sdk/network'.
-- The branch goes INSIDE a method, NEVER at module scope (isServer() answers false while modules load), and the same way round in both: \`start() { if (isServer()) { …server…; return } …client… }\`, identically in \`update(dt)\`. Never the inverted \`if (!isServer())\`.
-- Runs on the server, inside the branch: game.onReady(fn) — once when the server wakes, and the only place game.saved has loaded (read in start() it gives nothing); game.onRequest(name, (data, player) => answer) — answers a message a player sent, and \`player\` is server-verified; game.broadcast(name, data?, to?) — one-way to everyone, or to one player; game.onPlayerJoin(fn) / game.onPlayerLeave(fn); game.onEnterArea(name, fn) — name is a Trigger Area entity's Name, and the server re-checks the player's real position before it counts; game.onRoundStart(fn); game.every(seconds, fn). Only on this side may you call game.setState(patch), game.newRound(), game.saved.get/set (survives restarts), game.playerData(player).get/set (one record per wallet) and game.positionOf(player).
-- Runs on the client, after the branch returned: game.request(name, data?) — asks the server, resolves with what its onRequest returned; game.onBroadcast(name, fn) — hears a one-way message from the server; game.onStateChange(fn); game.layout(prefab, (rng, round) => positions) — the same layout everywhere with zero messages. game.state, game.round and game.now() (the shared clock) read the same on both sides.
-- There is NO server→client request: the server broadcasts, it never asks a client. A broadcast is a moment, shown once, so lasting facts go in game.state.
+Use import { game } from './runtime/game' for shared outcomes. The Multiplayer Server owns one scene, with one client per player. Read files under src/scripts/runtime/ directly, even before the first build. Prefab imports and builds copy required modules automatically. Never write stubs.
+- ${GAME_SIDE_RULE} Use game instead of syncEntity, MessageBus or room.*.
+- Server only. Load saved state in game.onReady(fn), once per wake. Answer game.onRequest(name, (data, player) => answer) using the verified player. Register one answer per name. Use game.onPlayerJoin(fn), game.onPlayerLeave(fn), game.onRoundStart(fn), game.every(seconds, fn) and game.onEnterArea(name, fn), which verifies position against a named Trigger Area. Use game.setState(patch), game.newRound(), game.saved.get/set (persistent) and game.playerData(player).get/set (per wallet) here. Read game.positionOf(player).
+- Client only. Await game.request(name, data?). Subscribe with game.onStateChange(fn) and game.onBroadcast(name, fn) (returns unsubscribe). game.layout(prefab, (rng, round) => positions) gives everyone the same layout without messages.
+- There is NO server→client request. The server sends one-time events with game.broadcast(name, data?, to?). Omit to for everyone. Send small changes, ids and numbers only. Both sides read lasting facts from game.state, round from game.round and time from game.now(). game.state.round is reserved.
 - game.request/game.onRequest and game.broadcast/game.onBroadcast are the Multiplayer Server's room.send/room.onMessage with the envelope handled for you.
-- The runtime also enforces: game.state.round is reserved (start rounds with game.newRound()); one name has one answer — a second script answering it with game.onRequest errors, while game.onBroadcast is many-listener and returns an unsubscribe; a message that carries too much data or arrives too often is refused, so send ids and numbers, never blobs.
 - Leaderboard can show boards. For game.onEnterArea, wire a placed Trigger Area by Name. Rounds and phases, enemies and waves, and health, damage and respawn decide how the game plays: read the game-systems skill first; its references are tested multiplayer code. Place the prefab only if the design is exactly it; otherwise copy it, cut what the design does not need and invent what it asks for.
 What this means for what you build:
-- Anything that moves and affects players (a spinning bar, a lift, a door) is the same for everyone:
-  set its pose from game.now() in update() (angle = speed × (game.now() − startMs) % 360, never raw epoch), never from a per-client tween
-  loop or an accumulator that starts when that client loaded. Decor may tween.
+- ${SHARED_MOTION_RULE}
 - Where a player steps, stands or leaves is a Trigger Area: TRIGGER AREAS below.
 - Progress everyone should see, a clock, a score, who won, what is open or locked, which level is live, is
   game.state written by the server and shown by every client through game.onStateChange; a run's time is measured
@@ -378,10 +380,8 @@ If the scene is playing, issue the edit or build normally. The editor stops Play
 VALIDATE IN EDIT MODE. Never start a game, simulate input or launch previews. Trace each requested action through
 the actual bindings, state changes and feedback. Check the starting equipment, assets, clips and permissions.
 Fix concrete errors together and rebuild after changes. Report what the checks verified. A clean build cannot establish how the game plays.
-Every player action shows its result on the client the moment it is pressed (the item in the hand, the bar
-starting, the sound), then the server confirms it or the client rolls it back and shows why (Run Progress
-already does this); never wait for the reply to show anything, and never write authoritative state or
-persistent rewards from the client.
+Show each action immediately on the client. If the server rejects a shared result, clear that pending
+result and show why. Only the server writes shared state and persistent rewards.
 Installing packages is not supported by these tools, and deleting files only through deleteFiles. Never ask the
 creator to delete or edit by hand what a request above does.
 Each turn you get only a count of the scene's entities and of the project's files, plus the entities the creator

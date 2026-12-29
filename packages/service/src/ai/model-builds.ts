@@ -256,7 +256,7 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, detail: level, placePrefab, actionClip, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [], site, cover }: ModelSpec & { cover?: Cover }, style: string,
+  async function build({ into, brief, detail: level, placePrefab, actionClip, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [], site, cover, strokeGrips }: ModelSpec & { cover?: Cover; strokeGrips?: number[][] }, style: string,
     design: Pick<RecordedDesign, 'look' | 'place' | 'source'> | undefined,
     signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
     const started = Date.now()
@@ -269,7 +269,7 @@ export function createModelBuilds(options: {
     collisions ??= retry?.collisions
     triangles ??= retry?.triangles
     const high = (level ?? retry?.detail) === 'high'
-    const quality = high ? { detail: 'high' as const } : {}
+    const quality = { ...(high ? { detail: 'high' as const } : {}), ...(strokeGrips ? { strokeGrips } : {}) }
     const instructions = high ? `\n\n${HIGH_DETAIL_PROMPT}`
       : !site && also.length ? `\nThis design appears in ${also.length + 1} instances. Preserve the silhouette, moving parts and close details. Paint small repeated trim, seams and rivets into the material. Avoid tessellating every small fitting or hidden face. Reuse geometry inside loops.` : ''
     // a correction cannot name its site again: the spots are taken, so the footprint and triangles come from the first order

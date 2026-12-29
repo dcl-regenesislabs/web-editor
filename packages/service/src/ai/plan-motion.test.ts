@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { checkMotions, bakeMotions } from './plan-motion.ts'
 import { designOf, gamePlanReceipt, modelAssignment } from './game-plan.ts'
-import { revisionReceipt } from './scene-design.ts'
+import { prepareSceneDesign, revisionReceipt } from './scene-design.ts'
 import { expandLayout } from './prefab-plan.ts'
 import { encodeSceneDesign, readSceneDesign } from '../../../contract/src/scene-design.ts'
 
@@ -42,6 +42,16 @@ it('rejects the stand-in rider plan and a prop-only pickup in a new game', () =>
   expect(() => checkMotions({ bindings: { actions: [action] } })).not.toThrow()
 })
 
+it('plays an environmental clip on native landing while keeping manual interactions animated', () => {
+  const landing = { id: 'land', input: 'Jump on the pressure plate', target: 'Plate', result: 'Open gate', via: 'Gate', avatar: 'walk', clip: 'Sink' }
+  const plan = (fields: Record<string, unknown>) => ({ ...build, bindings: { actions: [{ ...landing, ...fields }] } })
+  const design = designOf(checkMotions(plan({}), true))
+  expect(modelAssignment({ into: 'Plate', brief: 'Brass' }, design)).toMatchObject({ requiredClips: ['Sink'], autoplay: false })
+  expect(() => checkMotions(plan({ avatar: 'ui' }), true)).toThrow(/prop clip/)
+  expect(() => checkMotions(plan({ tool: 'Hammer' }), true)).toThrow(/avatarMotions/)
+  expect(() => checkMotions(plan({ contact: 'Hand on switch' }), true)).toThrow(/avatarMotions/)
+})
+
 it('checks player actions before dispatch without changing planning-only drafts', () => {
   const plan = (fields: Record<string, unknown>) => ({ ...build, bindings: { actions: [{ ...prep, ...fields }] } })
   expect(() => checkMotions(plan({ avatar: undefined }))).toThrow('avatarMotions')
@@ -63,7 +73,7 @@ it('rejects clip actions without a resolved motion even on design-only edits', (
   const { bindings } = script
   expect(() => checkMotions({ bindings })).toThrow('avatarMotions')
   const previous = [{ action: 'slice', path: 'animations/Chop_emote.glb' }]
-  expect(() => checkMotions({ bindings, revise: 'v1' }, false, [{ action: 'old' }])).toThrow('full plan')
+  expect(() => checkMotions({ bindings, revise: 'v1' }, false, [{ action: 'old' }])).toThrow('slice needs avatarMotions')
   expect(() => checkMotions({ bindings }, true, previous)).toThrow('avatarMotions')
   expect(checkMotions({ bindings, revise: 'v1' }, false, previous).avatarClips).toEqual(previous)
   expect(checkMotions({ bindings, avatarMotions: [clip] }, false, previous)).not.toHaveProperty('avatarClips')
@@ -111,6 +121,28 @@ it('reports missing fields for all player actions in one correction', () => {
     .toThrow('slice needs feedback. lift needs contact, cancel.')
 })
 
+it('uses baked working joints for repeated effort, rejects a planted stance and keeps paths out of writer prompts', async () => {
+  const job = { ...clip, ref: undefined, playback: 'movement', cycle: ['RightHand'], code: 'pose(0,{});pose(.1,{})' }
+  const plan = checkMotions({ ...script, avatarMotions: [job] })
+  const points = [[.25,1,.4],[.25,1.1,.6],[.25,1.2,.5],[.25,1,.4]]
+  const traces = { RightHand: points }
+  const call = vi.fn(async () => JSON.stringify({ path: 'animations/Pull_emote.glb', seconds: .1, traces }))
+  const baked = await bakeMotions(plan, call)
+  expect(call).toHaveBeenCalledWith('scene_request', expect.objectContaining({
+    request: expect.objectContaining({ joints: job.cycle })
+  }), undefined)
+  expect(readSceneDesign(encodeSceneDesign(baked))).toEqual({ cycles: { Slice: { seconds: .1, paths: traces } } })
+  const design = designOf(baked)
+  expect(design?.text).not.toContain(JSON.stringify(points))
+  expect(modelAssignment({ into: 'Board', brief: '' }, design).brief).toContain('sceneDesign.cycles')
+  expect(modelAssignment({ into: 'Counter', brief: '' }, design).brief).not.toContain('sceneDesign.cycles')
+  const edited = checkMotions({ ...script, revise: 'later' }, false, baked.avatarClips, { prior: script.bindings })
+  expect(encodeSceneDesign(edited)).toBe(encodeSceneDesign(baked))
+  traces.RightHand = points.map(() => points[0])
+  await expect(bakeMotions(plan, call)).rejects.toThrow('RightHand stays fixed')
+  expect(() => checkMotions({ ...script, avatarMotions: [{ ...job, loop: false }] })).toThrow('cycle')
+})
+
 it('shares a reversible control across the generated clip, prop, script and later edits', async () => {
   const control = { axis: [1,0,0], range: [-.12,.12],
     grips: [{ at: [.22,1.18,.42], axis: [0,1,0], back: [1,0,0] }] }
@@ -144,7 +176,8 @@ it('shares a stroke from the pose job through baking, controller generation and 
   const stroke = { axis: [0,-1,0], keys: [[0,0],[.3,.1],[.7,0]], contact: .3 }
   const job = { ...clip, ref: undefined, loop: false, stroke, code: 'stroke.poses((t,f)=>pose(t,{}))' }
   const plan = checkMotions({ ...script, avatarMotions: [job] })
-  const call = vi.fn(async () => JSON.stringify({ path: 'animations/Stamp_emote.glb', seconds: .7 }))
+  const at = [.26, 1.19, .31]
+  const call = vi.fn(async () => JSON.stringify({ path: 'animations/Stamp_emote.glb', seconds: .7, fixedHands: { right: { kind: 'grip', at } } }))
   const baked = await bakeMotions(plan, call)
   expect(call).toHaveBeenCalledWith('scene_request', expect.objectContaining({
     request: expect.objectContaining({ code: expect.stringContaining('makeStroke(' + JSON.stringify(stroke) + ')') })
@@ -152,13 +185,68 @@ it('shares a stroke from the pose job through baking, controller generation and 
   expect(readSceneDesign(encodeSceneDesign(plan))).toEqual({ strokes: { slice: stroke } })
   const edited = checkMotions({ ...script, revise: 'later' }, false, baked.avatarClips, { prior: script.bindings })
   expect(encodeSceneDesign(edited)).toBe(encodeSceneDesign(plan))
-  expect(designOf(baked)?.text).not.toContain(JSON.stringify(stroke))
+  const brief = designOf(baked)?.text
+  expect(brief).not.toContain(JSON.stringify(stroke))
   const model = (into: string) => modelAssignment({ into, brief: 'Equipment' }, designOf(baked)).brief
   expect(model('Board')).toContain(JSON.stringify(stroke))
   expect(model('Counter')).not.toContain(JSON.stringify(stroke))
+  const design = designOf({ ...baked, bindings: { actions: [{ ...script.bindings.actions[0], tool: 'Knife' }] } })
+  expect(modelAssignment({ into: 'Knife', brief: '' }, design)).toMatchObject({ strokeGrips: [at] })
+  expect(expandLayout({ type: 'buildModel', into: 'Knife', script: 'models/src/knife.js' }, design)).toMatchObject({ strokeGrips: [at] })
+  const board = modelAssignment({ into: 'Board', brief: '' }, design)
+  expect(board).not.toHaveProperty('strokeGrips')
+  expect(board.brief).not.toContain(JSON.stringify(stroke))
   expect(() => checkMotions({ ...script, avatarMotions: [{ ...job, loop: true }] })).toThrow(/non-looping/)
   call.mockResolvedValue(JSON.stringify({ path: 'animations/Stamp_emote.glb', seconds: .4 }))
   await expect(bakeMotions(plan, call)).rejects.toThrow(/whole stroke/)
+})
+
+it('reuses a stroke grip for a neutral stance without scheduling an impact', async () => {
+  const stroke = { axis: [1,0,0], keys: [[0,0],[.5,0],[1,0]], contact: .5 }
+  const code = 'stroke.poses((t,f)=>pose(t,{...f.grip({at:[.2,1.2,.3],axis:[0,1,0],back:[1,0,0]})}))'
+  const job = { ...clip, ref: undefined, stroke, code }
+  const plan = checkMotions({ ...script, avatarMotions: [job] })
+  const fixedHands = { right: { kind: 'grip', at: [.2,1.2,.3] } }
+  const baked = await bakeMotions(plan, async () => JSON.stringify({ path: 'animations/hold_emote.glb', seconds: 1, fixedHands }))
+  expect(readSceneDesign(encodeSceneDesign(plan))).not.toHaveProperty('strokes')
+  expect(readSceneDesign(encodeSceneDesign(baked))).toEqual({ fixedHands: { Slice: fixedHands } })
+  expect(baked).toMatchObject({ avatarClips: [{ loop: true, fixedHands }] })
+})
+
+it('writes the active joint samples only after baking, keeping each side of one action distinct', async () => {
+  const trace = Array.from({ length: 16 }, (_, i) => [i / 30, 1, .2])
+  const jobs = ['Left', 'Right'].map(side => ({
+    action: 'slice', name: side, playback: 'movement', loop: false, code: 'pose(0,{});pose(.5,{})',
+    reach: { joint: side + 'Hand', start: .1, end: .3, radius: .09 }
+  }))
+  const plan = checkMotions({ ...script, avatarMotions: jobs })
+  const write = vi.fn().mockResolvedValueOnce(JSON.stringify({ content: null, revision: null }))
+    .mockResolvedValueOnce(JSON.stringify({ revision: 'saved' }))
+  const save = await prepareSceneDesign(plan, undefined, write)
+  const call = vi.fn(async () => JSON.stringify({ path: 'animations/test_emote.glb', seconds: .5, trace }))
+  const baked = await bakeMotions(plan, call)
+  expect(call).toHaveBeenCalledWith('scene_request', expect.objectContaining({ request: expect.objectContaining({ joint: 'RightHand' }) }), undefined)
+  await save?.(baked)
+  expect(readSceneDesign(write.mock.calls[1][1].content)).toMatchObject({ reaches: {
+    Left: { joint: 'LeftHand', points: trace.slice(3, 10) }, Right: { joint: 'RightHand', radius: .09 }
+  } })
+  const brief = designOf(baked)?.text
+  expect(brief).toContain('"farthestXZ":[0.3,1,0.2]')
+  expect(brief).not.toContain(JSON.stringify(trace.slice(3, 10)))
+  expect(() => checkMotions({ ...script, avatarMotions: [{ ...jobs[0], loop: true }] })).toThrow(/non-looping/)
+  await expect(bakeMotions(plan, vi.fn(async () => JSON.stringify({ path: 'animations/x_emote.glb', seconds: .5 })))).rejects.toThrow(/joint path/)
+})
+
+it('shares a fixed grip with its model and runtime spawns in the same coordinate frame', async () => {
+  const fixedHands = { left: { kind: 'grip', at: [-.06,1.98,.08] } }
+  const baked = await bakeMotions({ ...script, avatarMotions: [{ ...clip, ref: undefined, code: 'pose(0,{});pose(.5,{})' }] },
+    async () => JSON.stringify({ path: 'animations/slice_emote.glb', seconds: .5, fixedHands }))
+  const design = designOf(baked)!
+  const brief = (into: string) => modelAssignment({ into, brief: 'Equipment' }, design).brief
+  expect(brief('Board')).toContain('addons.sceneDesign.fixedHands')
+  expect(brief('Scenery')).not.toContain('fixedHands')
+  expect(design.text).toContain('sceneDesign.fixedHands')
+  expect(readSceneDesign(encodeSceneDesign(baked))).toEqual({ fixedHands: { Slice: fixedHands } })
 })
 
 it('imports an exact catalog match before writing the controller and rejects untrusted paths', async () => {

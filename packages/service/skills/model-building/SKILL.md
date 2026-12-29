@@ -87,6 +87,12 @@ for player poses use [avatar motion](../game-feel/avatar-motion.md) with avatar:
 
 ## Keep gameplay stable while changing art
 
+For runtime spawns reuse a GLB or prefab, or use SDK primitives for variable shapes.
+Keep pivot, grip and scale consistent. Read `addons.sceneDesign` here and `sceneDesign`
+in scripts. For a fixed contact use `fixedHands[clipName].left` or `.right` when present.
+Its `at` is the handle center (`grip`) or joint (`wrist`) in SDK metres (+X right).
+Only raw poses use +X left. Never mount a prop at a free hand's `toward` point.
+
 For an interactive prop, keep scripts, triggers and physical collision on a stable root and appropriate
 collision children. Use a separate empty visual child as the `into` target. Prefer unit-scale roots and
 put dimensions on the primitive visual/collider children. The model uses local metres, base y=0 and a
@@ -206,9 +212,7 @@ then call `buildModel` with `script:"models/src/<name>.js"` and `into` instead o
 resending the whole script as `code`. Use exactly one of `script` and `code`.
 The saved script runs through the same sandbox, budget checks and previews.
 
-Use `view` in edit mode to inspect a standalone model at scene scale under scene lighting.
-If the preview fails, the model was still saved: do not create another copy to get one. State any view you did not take.
+Use `view` in edit mode to check scale and lighting. A failed preview still saves
+the model. Report the missing view and reuse the saved model.
 
-For a whole scene, inspect each distinct asset, then reuse it. Do not spend a full
-modeling pass on every repeated chair, tree or rock. A feature too small to see
-from the intended camera is a poor use of both triangles and generation time.
+Inspect each distinct asset once and reuse it. Skip details invisible from the game camera.

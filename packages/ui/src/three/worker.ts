@@ -231,7 +231,7 @@ function capGeometry(detail?: ModelDetail): void {
   }
 }
 
-async function build({ code, name: model, surface, detail, avatar, sceneDesign }: Extract<ThreeRequest, { kind: 'build' }>): Promise<void> {
+async function build({ code, name: model, surface, detail, avatar, loop, sceneDesign }: Extract<ThreeRequest, { kind: 'build' }>): Promise<void> {
   // a build worker runs one script and is thrown away, so it is locked for good
   const now = performance.now.bind(performance)
   const started = now()
@@ -240,8 +240,8 @@ async function build({ code, name: model, surface, detail, avatar, sceneDesign }
   const refused = refusedSyntax(code)
   if (refused !== null) throw new Error(refused)
   if (avatar) {
-    const samples = sampleAvatar(code, avatar)
-    reply({ kind: 'posed', samples }, [samples.buffer])
+    const pose = sampleAvatar(code, avatar, loop)
+    reply({ kind: 'posed', ...pose }, [pose.samples.buffer])
     return
   }
   capGeometry(detail)

@@ -18,7 +18,7 @@ and a `<Name>_Prop` clip of the same length (≤3k triangles, 2 materials, 2 tex
 
 ## Actions in generated games
 
-The [game design skill](../packages/service/skills/game-design/SKILL.md#avatar)
+The [game design skill](../packages/service/skills/game-design/SKILL.md#play)
 defines the choices. A held chopping action names its Work Station in the
 plan. Placement sets its work animation and the station plays it while the
 player works. A timed cooker can run without an avatar.
@@ -60,9 +60,36 @@ still count as failures. This workaround does not provide `AvatarMovement`.
 
 Ask the assistant to create an emote, for example “Make a looping bow with a short pause at the bottom.”
 It writes [pose keyframes](../packages/service/skills/game-feel/avatar-motion.md) using the avatar mode of
-`buildModel`. The existing model worker interpolates turns and can keep feet planted
-or guide a wrist to a target relative to the ground, hips or head. It checks
-reachability at every requested contact time, including between samples.
+`buildModel`. Hips and free joints carry speed through intermediate poses and
+across loop boundaries when motion continues in the same direction.
+Repeat a pose to pause. The worker can keep feet planted or
+guide a wrist or ankle relative to the ground, hips or head. For a free hand,
+`LeftReach: {from: "Hips", toward: [.65,.2,.3]}` eases into the rig's arm limit.
+Use `at` to require exact wrist, ankle or grip contact. The editor checks contact
+at every key, even between sampled frames. Overhead grips lift the clavicle up
+to 25 degrees unless the clip sets that shoulder's rotation.
+For explicit `at` contacts held through every frame, read `sceneDesign.fixedHands[clipName]` in
+gameplay or `addons.sceneDesign.fixedHands[clipName]` during model creation.
+Each available `left` or `right` has an `at` point in SDK metres from the player's
+feet (+X right). The `kind` is `grip` for a handle center or `wrist` for a joint.
+Keep carried visuals and their connected parts under the same moving parent.
+With `engine.PlayerEntity` as parent, use `at` directly and convert any world
+endpoint to player space. Detach or remove the visual on release or reset.
+
+For a variable-length part, `MeshRenderer.setCylinder(e,.5,.5)` gives a unit
+cylinder centered on its origin. Convert both endpoints to the parent's frame,
+place it at the midpoint, align local Y with the span and scale by
+`[diameter, length, diameter]`.
+
+Continuous controls and timed strokes have their own paths. A looping ready
+pose can reuse a stroke's grip with all key values at zero. This creates a
+hold without a timed hit.
+
+For a prop that follows a moving hand, build a visual with the grip at its origin. At runtime
+spawn the visual, attach it with `mountHand` from `./runtime/hand` on contact,
+and call the returned release function before placing or throwing it. Keep the
+collider separate. Use the baked joint path for strikes. An aim point can be
+farther away than the avatar's hand.
 The editor checks sample counts, rotations, hip positions and loop closure. It reuses the verified Chop file's
 rig and replaces all of its animation tracks. There is no separate motion service or Blender step.
 
@@ -74,6 +101,7 @@ when releasing control. The build checks both operations statically. For rigid e
 [`ride`](../packages/kit/runtime-modules/ride.ts) from `./runtime/ride`. It mounts a visual once on
 the player and converts scene headings and lean to Bevy angles. Model the gear with +Z forward
 and match the sole offset and foot positions to the bindings across all clips.
+For worn gear use the [rider joint attachment](MOTION.md#rider-collisions) so the visual follows the pose through turns and tumbles.
 Other clients may need a fallback. Hand contact with props still needs individual choreography.
 
 ## What ships

@@ -36,7 +36,7 @@ import { bakeMotions, checkMotions } from './plan-motion.ts'
 import { gameReview, loadedClean, validationPrompt } from './game-review.ts'
 import { turnIntent, withIntent } from './turn-intent.ts'
 import { turnTiming } from './turn-timing.ts'
-import { designOf, gamePlanReceipt, checkDesign, recordedDesign, scopeQuote } from './game-plan.ts'
+import { designOf, gamePlanReceipt, checkDesign, recordedDesign, scopeQuote, type RecordedDesign } from './game-plan.ts'
 import { clipSummary, prepareSceneDesign, revisionReceipt } from './scene-design.ts'
 import { COMPACTION_FOCUS, editorCompaction, type CompactionPreparation } from './compaction.ts'
 import { createSkillsComponent } from '../adapters/skills.ts'
@@ -362,8 +362,6 @@ export async function createPiFactory(login: string | ModelRuntime, preferredMod
               (planned === undefined ? '' : ' sounds=' + chars(planned)))
           }
           if (!object(args)) throw Error('Invalid plan.')
-          const planned = designOf(args)
-          if (!planned) throw Error('Supply the complete design before starting new files.')
           const jobs = args.revise ? undefined : args.modules
           const models = !args.revise && Array.isArray(args.models) ? args.models : undefined
           const audio = args.revise || sounds.tool === undefined ? undefined : args.sounds
@@ -373,10 +371,13 @@ export async function createPiFactory(login: string | ModelRuntime, preferredMod
           const building = !args.revise && (newGame || jobs !== undefined || models !== undefined)
           const grow = object(args.footprint) ? args.footprint.fit : undefined
           const fit = (grow === undefined ? newGame : grow === true) && building && (jobs !== undefined || models !== undefined || object(args.world))
+          let planned: RecordedDesign | undefined
           let checks: string
           let world: ReturnType<typeof gameWorld>
           let resolvedPlan: Record<string, unknown>
           try {
+            planned = designOf(args)
+            if (!planned) throw Error('Supply the complete design before starting new files.')
             checks = checkDesign(args, planned, newGame)
             if (newGame) checkAssignments(args)
             for (const model of models ?? []) {
@@ -388,7 +389,6 @@ export async function createPiFactory(login: string | ModelRuntime, preferredMod
             world = gameWorld(args, planned, building)
             resolvedPlan = checkMotions(args, newGame, design?.source?.avatarClips, { prior: design?.source?.bindings, planningOnly: intent.planningOnly() })
           } catch (error) {
-            if (args.revise) throw error
             draft.reject(args)
             throw Error((error instanceof Error ? error.message : 'Invalid design.') +
               ' Retry plan_game with retry:true and corrected fields only. Nothing started.')
@@ -439,7 +439,7 @@ export async function createPiFactory(login: string | ModelRuntime, preferredMod
             }
           }
           signal?.throwIfAborted()
-          await saveDesign?.()
+          await saveDesign?.(resolvedPlan)
           const resolved = resolvedPlan === args ? planned : designOf(resolvedPlan)!
           review.plan()
           intent.accept()

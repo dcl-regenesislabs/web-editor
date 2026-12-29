@@ -53,9 +53,14 @@ Rules for modules in this folder:
 | `hand` | Mount a visual on either animated hand and restore its placement on release |
 | `playerControls` | Read each button press once per controller. Hold the local avatar in place and release overlapping holds independently. |
 | `avatarGravity` | Keep native walking and use the motion controller for jumps and falls under the world's gravity |
+| `motion` | Drive the avatar, camera and loose objects on a shared physics clock. The rider option supports fixed mounts, worn gear and release on hard impacts. |
+| `avatarMount` | Mount a visual on a player or an animated joint and restore it on release. Shared by hand and ride. |
+| `pure/strike` | Sweep an animated joint against moving targets and time contacts to the playing clip |
+| `pure/cycle` | Sample repeated limb and equipment motion at the same point in a player-driven cycle |
+| `localLife` | Manage defeat, checkpoint return, retry and temporary protection for the local avatar |
 | `gameCamera` | Blend into a local view and return to the previous camera on release. `camera.aimOverShoulder` follows the avatar and returns the sight line. |
 | `emoteResult` | Handle missing mobile emote replies for custom actions and Work Stations |
-| `ride` | Convert scene heading and lean for Bevy AvatarMovement and mount rigid gear at the player’s feet |
+| `ride` | Convert heading and lean for Bevy AvatarMovement. Use `mountGear(visual, offset, avatarId)` for a remote player, omitting the ID for the local player. |
 | `propMotion` | One-shot and looping motion on an interaction's direct model child |
 | `timeSync` | one clock: server time, offset, readiness |
 | `schedule` | `interval` / `after` systems, and the phase helpers over `pure/phase.ts` |
@@ -130,7 +135,10 @@ Rules for modules in this folder:
 | `pure/interactPick` | nearest candidate within range, prompt text per device, and where a kind goes in a verb |
 | `juice` | client-side game feel: one-shot particle bursts by name (`burst`, `burstOn`), a scale `punch`, and `celebrate(winners)` (confetti, the winner's emote, a banner naming them) |
 | `pure/juicePresets` | the bursts as data: hit, sparkle, confetti, explosion, dust, smoke, sized for the phone's and Unity's particle budgets |
-| `shove` | one player knocks another back: the server picks the victim in front from trusted positions, the victim's client applies the impulse and a short stun; `startShove`, `shove`, `onShoved`, `onShoveLanded` |
+| `avatarView` | Client-side positions of nearby avatars during interpolated movement |
+| `contactHistory` | Matches a player's view at input to paths recorded by the server. Shared by contact actions such as tags and shoves. |
+| `sharedMotion` | Sample platform position and velocity at the same server time as a collision or animation. |
+| `shove` | The server picks the nearest eligible opponent using `contactHistory`. The victim's client applies the impulse and a short stun. |
 | `pure/shoveRules` | who a shove hits (range, cone, height), the push direction, the cooldown |
 | `playerMarkers` | a coloured badge over any player's head (team, role, rank) that phones draw too, unlike AvatarNametag; client only |
 
