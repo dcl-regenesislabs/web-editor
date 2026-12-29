@@ -131,12 +131,14 @@ export interface PiTuning {
  * leaves compaction to pi, which waits until the model's window is nearly full. With `modelChoicePath`, a model an admin
  * chose (`models.set`) is kept there and outlives a restart, over `preferredModel` (AI_MODEL).
  */
-export async function createPiFactory(authPath: string, preferredModel?: string, setupToken?: string, skills?: SkillsComponent,
+export async function createPiFactory(login: string | ModelRuntime, preferredModel?: string, setupToken?: string, skills?: SkillsComponent,
   logger?: { info(message: string): void }, accounts?: AccountPool, tuning: PiTuning = {}): Promise<AgentFactory> {
   const { compactAtTokens = DEFAULT_COMPACT_AT_TOKENS, cacheWarming = DEFAULT_CACHE_WARMING, codeReview: codeReviewSettings = {} } = tuning
   const skillLibrary = skills ?? await createSkillsComponent()
-  if (setupToken !== undefined) await seedSetupToken(authPath, setupToken)
-  const runtime = await ModelRuntime.create({ authPath, credentials: accounts?.store, modelsPath: null, refreshOnCreate: false })
+  if (typeof login === 'string' && setupToken !== undefined) await seedSetupToken(login, setupToken)
+  const runtime = typeof login === 'string'
+    ? await ModelRuntime.create({ authPath: login, credentials: accounts?.store, modelsPath: null, refreshOnCreate: false })
+    : login
   for (const id of Object.values(PROVIDERS)) {
     const provider = runtime.getProvider(id)
     const oauth = provider?.auth.oauth
