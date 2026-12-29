@@ -138,11 +138,11 @@ it('stays in contact beside a rail instead of repeatedly landing on a continuous
 it('realigns the wheels after a glancing hit instead of pushing against the rail', () => {
   const road = courseSurface(makeCourse([[0, 0, 0], [0, 0, 50]]), 8)
   const sim = createSurfaceMotion({ ...road, tune: { turnRadius: 8 } })
-  sim.reset({ ...origin, x: 3.8 }, 30, { x: 6, y: 0, z: 10.4 })
+  sim.reset({ ...origin, x: 3.2 }, 30, { x: 6, y: 0, z: 10.4 })
   for (let i = 0; i < 120; i++) sim.step(1 / 120, {})
   const recovered = sim.sample()
   expect(recovered.contacts.filter(c => c.kind === 'impact')).toHaveLength(1)
-  expect(recovered.position.x).toBeLessThan(4)
+  expect(recovered.position.x).toBeLessThan(3.4)
   expect(Math.abs(recovered.heading)).toBeLessThan(5)
   expect(recovered.sliding).toBe(false)
   expect(recovered.velocity.z).toBeGreaterThan(7)
@@ -151,12 +151,22 @@ it('realigns the wheels after a glancing hit instead of pushing against the rail
 it('keeps powered steering independent of the direction a rail pushes the wheels', () => {
   const road = courseSurface(makeCourse([[0, 0, 0], [0, 0, 50]]), 8)
   const sim = createSurfaceMotion({ ...road, tune: { turnRadius: 8 } })
-  sim.reset({ ...origin, x: 3.8 }, 30, { x: 6, y: 0, z: 10.4 })
+  sim.reset({ ...origin, x: 3.2 }, 30, { x: 6, y: 0, z: 10.4 })
   for (let i = 0; i < 120; i++) sim.step(1 / 120, { drive: 1 })
   expect(sim.body.heading).toBeCloseTo(30)
-  expect(sim.body.position.x).toBeLessThanOrEqual(4.001)
+  expect(sim.body.position.x).toBeLessThanOrEqual(3.401)
   for (let i = 0; i < 120; i++) sim.step(1 / 120, { drive: 1, turn: -1 })
   expect(sim.body.position.x).toBeLessThan(3)
+})
+
+it('lets a blocked driver steer away from a wall without a reverse control', () => {
+  const road = courseSurface(makeCourse([[0, 0, 0], [0, 0, 50]]), 10)
+  const sim = createSurfaceMotion({ ...road, tune: { turnRadius: 6.8, wallFriction: 0.5 } })
+  sim.reset({ ...origin, x: 4.2, z: 25 }, 90)
+  for (let i = 0; i < 120; i++) sim.step(1 / 120, { drive: 1 })
+  for (let i = 0; i < 240; i++) sim.step(1 / 120, { drive: 1, turn: -1 })
+  expect(sim.body.position.x).toBeLessThan(4)
+  expect(sim.body.velocity.x).toBeLessThan(0)
 })
 
 it('steers rolling equipment by distance, with no pivot at rest or in midair', () => {
@@ -312,7 +322,7 @@ it('lands once for a held jump, reports impact strength and consumes each event 
 })
 
 it.each([8, 18])('reports the closing speed on a %i m/s rail strike and preserves travel along the wall', speed => {
-  const sim = createSurfaceMotion(courseSurface(makeCourse([[0, 0, 0], [0, 0, 50]]), 6))
+  const sim = createSurfaceMotion(courseSurface(makeCourse([[0, 0, 0], [0, 0, 50]]), 6, 'road', 0))
   sim.reset({ ...origin, x: 2.99 }, 0, { x: speed, y: 0, z: 7 })
   sim.step(1 / 120, {})
   const bounced = sim.sample()

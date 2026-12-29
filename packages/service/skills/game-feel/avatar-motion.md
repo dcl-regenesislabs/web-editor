@@ -200,8 +200,10 @@ Use `courseSurface(track, track.widthAt)` from `./runtime/pure/courseSurface`.
 For manual steering let `pilot.update` move in world space. Read progress from
 `road.locate(frame.position.x, frame.position.z)`. Following the track heading
 automatically suits guided rides.
-For rough barriers set `tune.wallFriction` on the controller. Check a glancing
-hit and a hard corner. Avoid applying a second slowdown in the impact effect.
+Rail sweeps allow 0.6 m per side for the avatar and rail. For thicker barriers
+pass the clearance in metres as `courseSurface(track, track.widthAt, 'road', clearance)`.
+Set `tune.wallFriction` for rough barriers. Test a scrape, steering out of a stop
+and a fast head-on hit against the visible rail.
 For open edges pass `surface: road.deck` alone. A zero width removes the floor and rails.
 Align the start and recovery points to solid ground.
 

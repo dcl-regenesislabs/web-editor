@@ -5,8 +5,9 @@ import type { Vec3 } from './worldTransform'
 const rad = Math.PI / 180
 
 /** For a single-level track. Stacked crossings need a game-specific surface selector. */
-export function courseSurface(track: ReturnType<typeof makeCourse>, width: number | ((distance: number) => number), material = 'road') {
+export function courseSurface(track: ReturnType<typeof makeCourse>, width: number | ((distance: number) => number), material = 'road', railInset = 0.6) {
   if (typeof width === 'number' && !(width > 0 && Number.isFinite(width))) throw Error('Expected a positive course width.')
+  if (!(railInset >= 0 && Number.isFinite(railInset))) throw Error('Expected a non-negative rail inset.')
   function halfWidth(distance: number) {
     const w = typeof width === 'number' ? width : width(distance)
     if (!(Number.isFinite(w) && w >= 0)) throw Error('Expected a non-negative width or zero for gaps.')
@@ -67,9 +68,15 @@ export function courseSurface(track: ReturnType<typeof makeCourse>, width: numbe
     return profile(at)
   }
 
+  // Leave room for the avatar capsule and physical railing before the engine clips the incoming velocity.
+  function railOffset(distance: number) {
+    const half = halfWidth(distance)
+    return half - Math.min(railInset, half / 2)
+  }
+
   function sweep(_from: Vec3, to: Vec3) {
     const { distance, right, sin, cos, inside } = locate(to.x, to.z)
-    const half = halfWidth(distance)
+    const half = railOffset(distance)
     if (!half || !inside || Math.abs(right) < half) return
     const side = Math.sign(right)
     const edge = track.at(distance, side * half)
@@ -78,7 +85,7 @@ export function courseSurface(track: ReturnType<typeof makeCourse>, width: numbe
     if (typeof width === 'function') {
       // The rail tangent follows the edge, which can turn even on a straight centreline.
       const sample = (s: number) => {
-        const w = halfWidth(Math.max(0, Math.min(track.length, s)))
+        const w = railOffset(Math.max(0, Math.min(track.length, s)))
         return w ? track.at(s, side * w) : edge
       }
       const a = sample(distance - 0.05), b = sample(distance + 0.05)

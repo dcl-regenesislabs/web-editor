@@ -383,8 +383,10 @@ export function createSurfaceMotion(options: MotionOptions = {}, acceptImpact?: 
         const dx = floor.dx ?? 0, dz = floor.dz ?? 0
         next.y += (next.x - initial.x) * dx + (next.z - initial.z) * dz
         v.y += (v.x - initialVelocity.x) * dx + (v.z - initialVelocity.z) * dz
-        // Align coasting wheels with the rebound. Under power that would steer around bends for the driver.
-        if (rolling && !input.drive) {
+        // Pinned wheels cannot steer by distance. Fade out the assist by 1 m/s.
+        if (rolling && input.drive && grip > 0 && speed < 1) {
+          body.heading += Math.sign(input.drive) * body.lean * tune.turnRate * (1 - speed) * dt
+        } else if (rolling && !input.drive) {
           const forward = v.x * sin + v.z * cos
           if (Math.abs(forward) > 0.5) {
             const deflection = Math.atan((v.x * cos - v.z * sin) / forward) / rad

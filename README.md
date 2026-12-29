@@ -549,6 +549,8 @@ and [shared platforms](docs/MOTION.md#moving-floors). A tool that fits its measu
 only after reflection goes back to the model writer. A strike uses the animated joint path.
 For [repeated effort](docs/MOTION.md#repeated-effort), the avatar and moving equipment
 sample the same joint paths at a rate the scene controls.
+On railed courses, the controller allows 0.6 m per side for the avatar and rail.
+Riders can steer out of a slow stop or fall on a hard hit with `ejectSpeed`.
 Each client controls its avatar, vehicle and camera. The server can reject a hit
 or score without moving a player. Shared platforms and hazards use server
 timestamps so a late joiner can sample the current pose.

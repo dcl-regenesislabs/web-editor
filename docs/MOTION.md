@@ -125,7 +125,7 @@ and call its release function on dismount or departure.
 For a breakaway mount, replace the joint with `ejectSpeed` in closing m/s.
 Sweeps and custom `impact` events with speed trigger ejection. For a separate
 body collision, call `pilot.impact(speed, normal)` with the outward normal.
-Filter contacts with `canEject: hit => active && hit?.material !== 'rail'`.
+To disable ejection outside a race, use `canEject: () => active`.
 The solver checks each candidate at contact, before any rebound, and uses
 the strongest eligible hit. Explicit `pilot.impact` calls supply no hit.
 A scrape preserves the ride. A hard hit separates the avatar and gear.
@@ -505,8 +505,12 @@ For pucks and bots, advance `createSurfaceMotion` instances together with `creat
 To replace the movement law, supply `integrate(body,input,dt,emit)`. Update position, velocity, heading, lean and grounded directly. The controller advances time and presents the result. Emit contacts at the physical interaction. A custom camera can provide `update(frame,dt,surface)` returning `{position,yaw,pitch,roll,fov}` in metres and degrees, plus `reset()`. See the [motion trials](../packages/kit/fixtures/motion-lab/games.ts).
 
 For a narrowing course, share the mesh’s width function with the controller.
-The rails follow the slope of the edge. A width of zero removes the floor and both
-rails, even when spreading `...road`. Use `road.deck` alone for open sides.
+Rails follow the slope of the edge. The sweep reserves 0.6 m on each side for
+the avatar and rail so it catches the impact before the engine stops the rider.
+Set `courseSurface(track, track.widthAt, 'road', insetMetres)` to match the
+colliders, or pass zero for a point. The inset is capped at a quarter of the
+road width per side. The deck keeps its full width. Use `road.deck` alone for
+open sides. A width of zero removes both the floor and rails.
 
 The default motion solver preserves speed along a smooth wall. Set
 `tune.wallFriction` to a nonnegative coefficient for rough contact. At 0.5,
@@ -693,7 +697,7 @@ const pilot = createMotionController({
 - Start with the player's feet `footHeight` metres above the road. The returned position follows the contact surface. Keep the board at the soles.
 - For manual steering, read progress with `road.locate(frame.position.x, frame.position.z)`. Use `track.at` for markers, resets and guided travel. Setting the rider's heading from the track each frame takes the turns for them.
 - Pass `drive`, `turn`, `brake`, `tuck` and `slide` to `pilot.update`. At full lean the radius is in metres. Available grip and `turnRate` limit cornering at speed. Reversing reverses steering. A stationary board cannot pivot.
-- Under power a rail deflects velocity while the driver controls heading. Coasting wheels realign after a glancing hit. Let a blocked driver reverse or return to a checkpoint.
+- Under power a rail deflects velocity while the driver controls heading. Below 1 m/s a blocked driver can steer away while applying power. Coasting wheels realign after a glancing hit.
 - Turn and slide together to swing out the deck and scrub speed. The default `slideAngle` is 42° and must be below 90°. Use `frame.sliding` to select the avatar's pose through recovery. The view follows `frame.travelHeading` while the deck faces `frame.heading`.
 - For marks on a solid surface, match the wheel spacing, rear axle offset and tyre width in metres to the model. The marks use up to 48 pooled, collider-free segments. They stop over gaps and disappear on reset or exit. Omit `skidMarks` for other surfaces.
 

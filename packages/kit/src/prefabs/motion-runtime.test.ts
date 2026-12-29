@@ -2,6 +2,8 @@ import { AvatarAnchorPointType, type Entity } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createArenaSweep } from '../../runtime-modules/pure/arena'
+import { makeCourse } from '../../runtime-modules/pure/course'
+import { courseSurface } from '../../runtime-modules/pure/courseSurface'
 import { createGroupCamera } from '../../runtime-modules/pure/groupCamera'
 import { createMotionController } from '../../runtime-modules/motion'
 import { createControl } from '../../runtime-modules/control'
@@ -123,6 +125,26 @@ it('keeps worn gear on one animated joint through a fall and releases it on retr
   pilot.stop()
   expect(gear).toEqual(initial)
   expect(sdk.remove.mock.calls).toEqual([[first], [second]])
+})
+
+it('throws a rider before the solid rail can stop the avatar capsule', () => {
+  sdk.getProp.mockReturnValue({ parent: 0, position: Vector3.Zero(), rotation: Quaternion.Identity() })
+  const track = makeCourse([[0, 0, 0], [0, 0, 40]])
+  const pilot = createMotionController({
+    ...courseSurface(track, 10), heading: 90, camera: false,
+    rider: { gear: 3 as Entity, ejectSpeed: 8, canEject: hit => hit?.material === 'rail' }
+  })
+  sdk.position = Vector3.create(4, 0, 12)
+  sdk.time = 1 / 60
+  pilot.impulse(Vector3.create(10, 0, 0))
+  for (let i = 0; i < 5 && !pilot.crashed; i++) {
+    const frame = pilot.update(sdk.time, {})!
+    // A rail extending 15 cm onto the road stops the avatar centre 45 cm from the edge.
+    expect(frame.position.x).toBeLessThanOrEqual(4.55)
+    sdk.position = frame.position
+  }
+  expect(pilot.crashed).toBe(true)
+  pilot.stop()
 })
 
 it.each([undefined, 6])('resolves a hard hit during a scrape cooldown with ejectSpeed %s', ejectSpeed => {
