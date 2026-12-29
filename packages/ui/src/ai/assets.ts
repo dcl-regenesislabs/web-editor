@@ -33,11 +33,13 @@ function page<T>(entries: T[], request: Record<string, unknown>, searchable: (en
   return { ...pageOf(scored.map(item => item.entry), request), partial: true }
 }
 
-// A built-in plays by id and is imported by nobody; a clip is imported first and played by its path.
 function animationResult(entry: AvatarAnimation) {
   const { ref, source, name, category, description, tags } = entry
-  if (entry.source === 'built-in') return { ref, source, name, category, loop: entry.loop, description, tags, play: builtinPlayCall(entry), requiredPermission: PLAY_EMOTE_PERMISSION }
-  return { ref, source, name, category, seconds: entry.seconds, ...(entry.loop !== undefined ? { loop: entry.loop } : {}), description, tags }
+  const result = { ref, source, name, category, description, tags, loop: entry.loop }
+  if (entry.source === 'built-in') {
+    return { ...result, importable: false, play: builtinPlayCall(entry), requiredPermission: PLAY_EMOTE_PERMISSION }
+  }
+  return { ...result, importable: true, seconds: entry.seconds }
 }
 
 // the project's files as the host holds them: the browser's copy

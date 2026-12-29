@@ -41,7 +41,7 @@ import { modelStats, optimizePlacedModel } from './optimize-model'
 import { earlierCopies, refreshDesignModels } from './model-targets'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
-import { fitModelHeight, fitNewDisplay, hasPlacementScale, modelCollisions, replacementPose, staleAnimator, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
+import { checkStrokeGrips, fitModelHeight, fitNewDisplay, hasPlacementScale, modelCollisions, replacementPose, staleAnimator, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
 import { ignoreModelScripts, modelSource } from './model-source'
 import { clearModelBinding, modelBinding } from './model-design'
 import { previewCatalogModels } from './catalog-preview'
@@ -651,6 +651,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const modelBuildMs = Math.round(performance.now() - buildStarted)
   if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')
   checkExport(info.clipDetails ?? [], warnings)
+  checkStrokeGrips(info.bounds, request.strokeGrips)
   // the only files a built model may point at are the shared materials written beside it
   const allowed = new Map(library.flatMap((name) => MATERIAL_MAPS.map((map) => [materialFile(name, map), { name, map }] as const)))
   const outside = info.sharedImages.filter((uri) => !allowed.has(uri))

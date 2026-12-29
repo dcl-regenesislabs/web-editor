@@ -323,6 +323,28 @@ it('traces movement clips to the player and checks release even in a separate cl
   expect(keyed('jump ? "air" : "idle"')).toEqual([])
   expect(keyed('"idle"')).toHaveLength(1)
   expect(keyed('currentAction()')).toHaveLength(1)
+  expect(keyed('currentAction()\nfunction currentAction() { if (jump) return "air"; return "idle" }')).toEqual([])
+  expect(keyed('currentAction()\nfunction currentAction() { function unused() { return "air" } return "idle" }')).toHaveLength(1)
+  const phase = (active: string) => check(table + `
+    class Pilot {
+      phase: 'air' | 'idle' | 'done'
+      tick() {
+        const key = this.phase === '${active}' ? this.phase : 'idle'
+        ${start.replace('{ src }', '{ src: clips[key] }')}
+      }
+    }`)
+  expect(phase('air')).toEqual([])
+  expect(phase('idle')).toHaveLength(1)
+  expect(keyed('state.phase\ndeclare const state: { phase: "air" | "idle" }')).toHaveLength(1)
+  const spread = (pose: string, override = '') => check(`
+    const clips = { air: { src, loop: true }, idle: { src: 'other.glb' } }
+    function play(clip: keyof typeof clips) {
+      ${start.replace('{ src }', `{ ...clips[clip], speed: 1 ${override} }`)}
+    }
+    play(${pose})`)
+  expect(spread('jump ? "air" : "idle"')).toEqual([])
+  expect(spread('"idle"')).toHaveLength(1)
+  expect(spread('"air"', ', src: "other.glb"')).toHaveLength(1)
   expect(check('const choose = () => src\n' + start.replace('{ src }', '{ src: choose() }'))).toEqual([])
   expect(check(`
     class Rider {
@@ -377,7 +399,7 @@ it('accepts a new wrist-targeted gesture baked on the real avatar rig', () => {
     pose(.4, { RightReach: { at: [-.2, 1.35, .4] } })
     pose(.8, { RightReach: { at: [-.2, 1.25, .23] } })
   `
-  const clip = rig.exportClip('press', sampleAvatar(code, rig.nodes), false)
+  const clip = rig.exportClip('press', sampleAvatar(code, rig.nodes).samples, false)
   const path = 'animations/press_emote.glb'
   const files = scene()
   files.set(path, clip.bytes)

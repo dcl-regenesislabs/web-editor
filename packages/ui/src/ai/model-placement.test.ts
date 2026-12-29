@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { displayPlacement } from '@dcl-editor/contract'
-import { fitModelHeight, fitNewDisplay } from './model-placement'
+import { checkStrokeGrips, fitModelHeight, fitNewDisplay } from './model-placement'
+
+it('rejects a tool exported behind its grip without prescribing a forward stance', () => {
+  const model = {
+    min: { x: -.56, y: .05, z: -1.1 }, max: { x: .5, y: 1.24, z: -.28 }, size: { x: 1.06, y: 1.19, z: .82 }
+  }
+  expect(() => checkStrokeGrips(model, [[.26, 1.19, .31]])).toThrow(/\+Z forward/)
+  expect(() => checkStrokeGrips(model, [[.26, 1.19, -.31]])).not.toThrow()
+  expect(() => checkStrokeGrips(model, undefined)).not.toThrow()
+})
 
 const bounds = {
   min: { x: -15.1598985, y: 33.6317639, z: -15.9243192 },

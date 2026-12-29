@@ -11,10 +11,180 @@ const template = readFileSync(new URL('../../../kit/animations/Chop_emote.glb', 
 
 function bake(code: string, loop = false) {
   const rig = avatarTemplate(template)
-  return rig.exportClip('low-reach', sampleAvatar(code, rig.nodes), loop)
+  const { samples, fixedHands } = sampleAvatar(code, rig.nodes, loop)
+  return { ...rig.exportClip('low-reach', samples, loop), fixedHands }
 }
 
 describe('avatar motion', () => {
+  it('raises the shoulder for an overhead grip without sliding the hand or stretching the arm', async () => {
+    const code = (height: number) => `
+      for (const t of [0,.5,1]) pose(t,{
+        LeftGrip:{at:[.06,${height},.08],radius:.03},
+        RightGrip:{at:[-.06,1.94,.08],radius:.03},
+        LeftLeg:[40+8*Math.cos(t*2*Math.PI),0,0]
+      })
+    `
+    const clip = bake(code(1.98), true)
+    expect(clip.fixedHands).toEqual({
+      left: { kind: 'grip', at: [-.06,1.98,.08] },
+      right: { kind: 'grip', at: [.06,1.94,.08] }
+    })
+    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const at = (name: string) => scene.getObjectByName('Avatar_Left' + name)!.getWorldPosition(new Vector3())
+    const height = at('Arm').y
+    const mixer = new AnimationMixer(scene)
+    mixer.clipAction(animations[0]).play()
+    for (let frame = 0; frame <= 30; frame++) {
+      mixer.setTime(frame / 30)
+      expect(at('Arm').y).toBeGreaterThan(height + .03)
+      expect(at('Hand').distanceTo(new Vector3(.06,2.026,.009))).toBeLessThan(.0001)
+      expect(at('Arm').distanceTo(at('ForeArm'))).toBeCloseTo(.27324, 4)
+    }
+    expect(() => bake(code(2.4))).toThrow('Left wrist out of reach')
+    expect(() => bake(code(1.98).replace('LeftGrip:', 'LeftShoulder:[0,0,0],LeftGrip:'))).toThrow('Left wrist out of reach')
+  })
+
+  it('drops a handle when the hand opens even if the wrist aims at the same point', () => {
+    const clip = bake(`
+      pose(0,{RightGrip:{at:[-.25,1.3,.3],radius:.03}})
+      pose(.4,{RightReach:{at:[-.25,1.3,.3]}})
+    `)
+    expect(clip.fixedHands).toBeUndefined()
+  })
+
+  it('aims a free hand through a turning stance while reserving exact targets for contact', async () => {
+    const guard = bake('for (const t of [0,.5]) pose(t,{RightReach:{toward:[-.17,1.52,.32]}})')
+    expect(guard.fixedHands).toBeUndefined()
+    const code = `
+      plant([.035,-.36,72],[-.035,.36,38])
+      for(const t of [0,.6,1.2]) pose(t,{
+        offset:[0,t===.6?-.26:-.21,-.035],Hips:[0,53,0],Spine:[16,-24,0],Spine1:[7,-10,0],
+        LeftReach:{from:'Hips',toward:[.63,.32,-.24]},RightReach:{from:'Hips',toward:[-.59,.41,.34]}
+      })
+    `
+    const { scene, animations } = await new GLTFLoader().parseAsync(bake(code, true).bytes.buffer, '')
+    const at = (name: string) => scene.getObjectByName('Avatar_' + name)!.getWorldPosition(new Vector3())
+    const mixer = new AnimationMixer(scene)
+    mixer.clipAction(animations[0]).play()
+    const length = at('LeftArm').distanceTo(at('LeftForeArm')) + at('LeftForeArm').distanceTo(at('LeftHand'))
+    for (let frame = 0; frame <= 36; frame++) {
+      mixer.setTime(frame / 30)
+      const aim = new Vector3(.63,.32,-.24).applyAxisAngle(new Vector3(0,1,0), 53*Math.PI/180).add(at('Hips'))
+      const hand = at('LeftHand').sub(at('LeftArm'))
+      expect(hand.angleTo(aim.sub(at('LeftArm')))).toBeLessThan(.001)
+      expect(hand.length()).toBeLessThan(length)
+      expect(hand.length()).toBeGreaterThan(length * .94)
+    }
+    expect(() => bake(code.replace(/toward:/g, 'at:'))).toThrow('Left wrist out of reach')
+  })
+
+  it('keeps the elbow on a continuous path as a throw crosses the bend direction', async () => {
+    const clip = bake(`
+      plant()
+      for (const [t,yaw,x,y,z] of [[0,0,-.32,-.15,.23],[.17,50,-.65,.06,-.3],[.28,-12,-.39,.08,.62],[.41,-45,.24,.24,.53]])
+        pose(t,{Spine:[10,yaw,0],RightReach:{from:'Hips',toward:[x,y,z]}})
+    `)
+    expect(clip.fixedHands).toBeUndefined()
+    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const mixer = new AnimationMixer(scene)
+    mixer.clipAction(animations[0]).setLoop(LoopOnce, 1).play()
+    const elbow = scene.getObjectByName('Avatar_RightForeArm')!
+    let previous = elbow.getWorldQuaternion(new Quaternion())
+    for (let i = 1; i < clip.frames - 1; i++) {
+      mixer.setTime(i / 30)
+      const current = elbow.getWorldQuaternion(new Quaternion())
+      expect(previous.angleTo(current)).toBeLessThan(Math.PI / 2)
+      previous = current
+    }
+  })
+
+  it('reaches a raised foothold with one leg while maintaining a handhold on the same side', async () => {
+    const script = `
+      for (const [t,h] of [[0,.18],[.3,.4],[.6,.53]]) {
+        pose(t,{offset:[0,-.16,0],RightFootReach:{at:[-.17,h,.43]},RightReach:{at:[-.32,1.3,.32]}})
+      }
+    `
+    const clip = bake(script)
+    expect(clip.fixedHands).toEqual({ right: { kind: 'wrist', at: [.32,1.3,.32] } })
+    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const mixer = new AnimationMixer(scene)
+    mixer.clipAction(animations[0]).play()
+    mixer.setTime(.3)
+    const at = (name: string) => scene.getObjectByName('Avatar_Right' + name)!.getWorldPosition(new Vector3())
+    expect(at('Foot').distanceTo(new Vector3(-.17,.4,.43))).toBeLessThan(.001)
+    expect(at('Hand').distanceTo(new Vector3(-.32,1.3,.32))).toBeLessThan(.001)
+    mixer.setTime(10 / 30)
+    expect(at('Foot').y).toBeGreaterThan(.414)
+    expect(() => bake('plant();' + script)).toThrow(/plant/)
+    expect(() => bake(script.replace('-.17,h', '-2,h'))).toThrow(/Right foot out of reach.*Try at/)
+  })
+
+  it('traces the exported toe in SDK metres through rotations and hip travel', async () => {
+    const rig = avatarTemplate(template)
+    const pose = 'pose(0,{});pose(.3,{offset:[.1,0,.2], Hips:[0,30,0],RightUpLeg:[-50,0,-35]})'
+    const clip = rig.exportClip('strike', sampleAvatar(pose, rig.nodes).samples, false, 'RightToeBase')
+    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const mixer = new AnimationMixer(scene)
+    const action = mixer.clipAction(animations[0]).setLoop(LoopOnce, 1)
+    action.clampWhenFinished = true
+    action.play()
+    expect(clip.trace).toHaveLength(10)
+    for (const [i, point] of clip.trace!.entries()) {
+      mixer.setTime(i / 30)
+      const toe = scene.getObjectByName('Avatar_RightToeBase')!.getWorldPosition(new Vector3())
+      toe.x *= -1
+      expect(toe.distanceTo(new Vector3().fromArray(point))).toBeLessThan(.001)
+    }
+  })
+
+  it('keeps a stride moving across the loop boundary but eases into a single take', async () => {
+    const code = `
+      for (const [t, k] of [[0,0],[.3,1],[.6,0],[.9,-1],[1.2,0]])
+        pose(t, { offset:[0,0,.12*k], RightUpLeg:[30*k,0,0] })
+    `
+    for (const loop of [true, false]) {
+      const { animations } = await new GLTFLoader().parseAsync(bake(code, loop).bytes.buffer, '')
+      const hips = animations[0].tracks.find(t => t.name === 'Avatar_Hips.position')!
+      const leg = animations[0].tracks.find(t => t.name === 'Avatar_RightUpLeg.quaternion')!
+      const hipAt = (i: number) => new Vector3().fromArray(hips.values, i * 3)
+      const legAt = (i: number) => new Quaternion().fromArray(leg.values, i * 4)
+      const step = (i: number) => hipAt(i).distanceTo(hipAt(i + 1))
+      const turn = (i: number) => legAt(i).angleTo(legAt(i + 1))
+      for (const change of [step, turn]) {
+        expect(change(0)).toBeCloseTo(change(35), 4)
+        if (loop) expect(change(0)).toBeCloseTo(change(18), 4)
+        else expect(change(0)).toBeLessThan(change(18) / 2)
+      }
+    }
+  })
+
+  it('carries a strike through the windup keys and holds the contact pose on time', async () => {
+    const clip = bake(`
+      for (const [t, k] of [[0,0],[.3,1],[.6,2],[.9,2],[1.2,0]])
+        pose(t, { offset:[0,0,.12*k], RightUpLeg:[0,0,-30*k] })
+    `)
+    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const mixer = new AnimationMixer(scene)
+    mixer.clipAction(animations[0]).setLoop(LoopOnce, 1).play()
+    const sample = (frame: number) => {
+      mixer.setTime(frame / 30)
+      return {
+        hips: scene.getObjectByName('Avatar_Hips')!.getWorldPosition(new Vector3()),
+        leg: scene.getObjectByName('Avatar_RightUpLeg')!.quaternion.clone()
+      }
+    }
+    const start = sample(0), mid = sample(9), hit = sample(18)
+    expect(start.hips.distanceTo(mid.hips)).toBeCloseTo(.12, 4)
+    expect(start.leg.angleTo(hit.leg)).toBeCloseTo(Math.PI / 3, 4)
+    for (const frame of [8, 10]) {
+      const near = sample(frame)
+      expect(near.hips.distanceTo(mid.hips)).toBeGreaterThan(.01)
+      expect(near.leg.angleTo(mid.leg)).toBeGreaterThan(.045)
+    }
+    expect(sample(23).hips.distanceTo(hit.hips)).toBeLessThan(.0001)
+    expect(sample(23).leg.angleTo(hit.leg)).toBeLessThan(.001)
+  })
+
   it('keeps fingers on a sliding handle and a foot grounded through reversals', async () => {
     const def = { axis: [1, 0, 0], range: [-1.2, 1.2], travel: .85,
       grips: [{ at: [.22, 1.18, .42], axis: [0, 1, 0], back: [1, 0, 0], radius: .027 }] }
@@ -175,6 +345,15 @@ describe('avatar motion', () => {
     expect(span()).toBeCloseTo(open, 5)
   })
 
+  it('accepts a grip rounded to the nearest millimetre at full extension', () => {
+    const grip = (depth: number) => `for (const t of [0, .5]) pose(t, {
+      offset:[0,-.11,-.1], Spine:[20,0,0], Spine1:[12,0,0],
+      LeftGrip:{at:[.36,1.19,${depth}],axis:[1,0,0],back:[0,1,0]}
+    })`
+    expect(() => bake(grip(.52))).not.toThrow()
+    expect(() => bake(grip(.521))).toThrow('Left wrist out of reach')
+  })
+
   it('suggests a reachable handle center in the original frame', () => {
     const grip = (at: string) => `for(const t of [0,1]) pose(t,{
       Spine:[12,15,0], LeftGrip:{at:${at},from:"Head",axis:[0,0,1],radius:.031}
@@ -280,6 +459,9 @@ describe('avatar motion', () => {
     ['pose(0,{})', /two timed/],
     ['pose(0,{RightGrip:{at:[0,1,0],radius:-1}})', /radius/],
     ['pose(0,{LeftGrip:{at:[0,1,0],axis:[0,0,0]}})', /axis/],
+    ['pose(0,{RightGrip:{toward:[0,1,0]}})', /at/],
+    ['pose(0,{LeftReach:{toward:[0,1,0],at:[0,1,0]}})', /toward/],
+    ['pose(0,{LeftFootReach:{toward:[0,1,0]}})', /at/],
     ['pose(0,{LeftGrip:{at:[0,1,0],axis:[0,1,0],back:[0,1,0]}})', /parallel/],
     ['pose(0,{RightGrip:{at:[0,1,0]},RightReach:{at:[0,1,0]}})', /both/],
     ['pose(0,{LeftGrip:{at:[0,1,0]},LeftHandIndex2:[0,0,0]})', /finger/],
@@ -302,7 +484,7 @@ describe('avatar motion', () => {
 
   it('checks untrusted samples before writing any GLB', () => {
     const rig = avatarTemplate(template)
-    const samples = sampleAvatar('pose(0,{});pose(.1,{})', rig.nodes)
+    const { samples } = sampleAvatar('pose(0,{});pose(.1,{})', rig.nodes)
     const exportSamples = (values: Float32Array) => rig.exportClip('pose', values, false)
     expect(() => exportSamples(samples.slice(1))).toThrow(/count/)
     expect(() => exportSamples(samples.slice().fill(0))).toThrow(/rotation/)

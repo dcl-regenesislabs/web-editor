@@ -2,7 +2,7 @@ import ts from 'typescript'
 import { actionChecks } from './action-checks'
 import { localSymbols, movementBindings } from './movement-bindings'
 import { sdkCallErrors } from './sdk-calls'
-import { object } from '@dcl-editor/contract'
+import { object, SCENE_DESIGN_PATH } from '@dcl-editor/contract'
 import { inspectModel } from '@ui/model-info'
 import { PLAY_EMOTE_PERMISSION } from '@ui/avatar-animations'
 import { runtimeModuleOf } from '@ui/prefabs/vendoring'
@@ -89,6 +89,7 @@ export function reviewScripts(files: ReadonlyMap<string, Uint8Array>, args: Reco
   const { plannedActions, plannedAvatarClips: plannedClips, modelBuilds } = args
   const reviewMotion = args.reviewMotion === true
   const changed = new Set(Array.isArray(args.written) ? args.written : [])
+  const designChanged = changed.has(SCENE_DESIGN_PATH)
   const sdkFiles: ts.SourceFile[] = []
   const decode = new TextDecoder()
   let permission: boolean | null = null
@@ -119,7 +120,7 @@ export function reviewScripts(files: ReadonlyMap<string, Uint8Array>, args: Reco
   const identifiers = new Set<string>()
   const moving = clips.some(c => c.playback === 'movement' && bound.some(a => a.id === c.action))
   for (const [path, bytes] of files) {
-    if (!reviewMotion && !changed.has(path)) continue
+    if (!reviewMotion && !designChanged && !changed.has(path)) continue
     if (/^custom\/.+_emote\.glb$/i.test(path)) bundled++
     if (/^animations\/.+_emote\.glb$/i.test(path)) imported++
     if (!/^src\/(?!scripts\/runtime\/)[\w./-]+\.tsx?$/.test(path)) continue
@@ -130,7 +131,10 @@ export function reviewScripts(files: ReadonlyMap<string, Uint8Array>, args: Reco
       directPlayback ||= /\btrigger(?:Scene)?Emote\s*\(/.test(source)
       stop ||= /\bstopEmote\s*\(/.test(source)
     }
-    const checkSdk = changed.has(path) && (source.includes('@dcl/sdk/math') || (source.includes('@dcl/sdk/ecs') && source.includes('Name')))
+    const consumesDesign = (changed.has(path) || designChanged) && source.includes('/sceneDesign')
+    const checkSdk = consumesDesign || (changed.has(path) && (source.includes('@dcl/sdk/math') ||
+      source.includes('@dcl/sdk/network') || source.includes('@dcl/sdk/platform') ||
+      (source.includes('@dcl/sdk/ecs') && (source.includes('Name') || source.includes('getEntitiesWith')))))
     const checkMotion = reviewMotion && (clips.length || source.includes('AvatarMovement') || source.includes('InputModifier') ||
       (bound.length && source.includes('avatarAction')) || (plannedActions && source.includes('AMT_HIDE_AVATARS')))
     if (!checkSdk && !checkMotion) continue
@@ -143,6 +147,9 @@ export function reviewScripts(files: ReadonlyMap<string, Uint8Array>, args: Reco
       issues.push(path + ' still allows jogging. For stationary actions use lockTravel from ./runtime/playerControls or set disableJog too.')
     if (moving && hides) blockers.push(path + ' sets AMT_HIDE_AVATARS without exclusions. Remove it or exclude the player ID.')
   }
+  const design = files.get(SCENE_DESIGN_PATH)
+  if (design && sdkFiles.length)
+    scripts.set(SCENE_DESIGN_PATH, ts.createSourceFile(SCENE_DESIGN_PATH, decode.decode(design), ts.ScriptTarget.Latest, true))
   const symbols = sdkFiles.length ? localSymbols(scripts) : undefined
   const errors = symbols && sdkCallErrors(sdkFiles, symbols)
   const sdkErrors = errors?.length ? errors : undefined

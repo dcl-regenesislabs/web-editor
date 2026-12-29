@@ -1,5 +1,6 @@
 import { encodeGlb } from '../three/encode-glb'
 import { AVATAR_FPS, MAX_AVATAR_FRAMES, type RigNode } from '../three/protocol'
+import { composeWorld } from '../../../kit/runtime-modules/pure/worldTransform'
 
 // Only the hash-verified kit template supplies the skeleton, bind matrices and track layout.
 interface Template {
@@ -23,7 +24,7 @@ export function avatarTemplate(bytes: Uint8Array) {
       : target.path !== 'rotation' || target.node !== i)) throw Error('Unexpected avatar rig track layout.')
   const bind = bytes.subarray(28 + size, 28 + size + json.bufferViews[0].byteLength)
 
-  function exportClip(name: string, samples: Float32Array, loop: boolean) {
+  function exportClip(name: string, samples: Float32Array, loop: boolean, joint?: string) {
     // Scripts run in a disposable worker. Never accept a container or file paths from it.
     if (!(samples instanceof Float32Array) || !(samples.buffer instanceof ArrayBuffer)) throw Error('Expected avatar samples.')
     const count = samples.length / (4 * bones + 3)
@@ -53,9 +54,29 @@ export function avatarTemplate(bytes: Uint8Array) {
     json.asset.generator = 'Decentraland avatar motion'
     const clip = name.replace(/-/g, '_') + '_Avatar'
     json.animations[0].name = clip
-    return { bytes: encodeGlb(json, bin), clip, seconds, frames: count }
+    const trace = joint ? jointPath(json.nodes, samples, count, joint) : undefined
+    return { bytes: encodeGlb(json, bin), clip, seconds, frames: count, trace }
   }
   return { nodes: json.nodes, exportClip }
+}
+
+function jointPath(nodes: RigNode[], samples: Float32Array, count: number, joint: string) {
+  const tip = nodes.findIndex(n => n.name === 'Avatar_' + joint)
+  if (tip < 0) throw Error('Unknown contact joint ' + joint)
+  const chain: number[] = []
+  for (let i = tip; i >= 0; i = nodes.findIndex(n => n.children?.includes(i))) chain.unshift(i)
+  const xyz = (v: ArrayLike<number>) => ({ x: v[0], y: v[1], z: v[2] })
+  const hipTrack = (nodes.length - 1) * count * 4
+  return Array.from({ length: count }, (_, frame) => {
+    const { position: p } = composeWorld(chain.map(i => {
+      const node = nodes[i], offset = (i * count + frame) * 4
+      const [x, y, z, w] = i === nodes.length - 1 ? node.rotation! : samples.subarray(offset, offset + 4)
+      const position = node.name === 'Avatar_Hips' ? samples.subarray(hipTrack + 3 * frame) : node.translation ?? [0, 0, 0]
+      return { parent: 0, position: xyz(position), rotation: { x, y, z, w }, scale: xyz(node.scale ?? [1, 1, 1]) }
+    }))
+    // The pose rig has +X on the avatar's left. Scene coordinates have +X on the right.
+    return [-p.x, p.y, p.z].map(n => Math.round(n * 1000) / 1000)
+  })
 }
 
 function checkTrack(track: Float32Array, width: number, loop: boolean) {
