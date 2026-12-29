@@ -25,7 +25,7 @@ import {
 } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
 import { movePlayerTo } from '~system/RestrictedActions'
-import { game, reportProblem, type Player } from '~runtime/game'
+import { game, positionWaived, reportProblem, type Player } from '~runtime/game'
 import type { EntityNames } from '~runtime/authoring'
 import { declareTouchButtons } from '~runtime/hudLayout'
 import { actionIcon } from '~runtime/actionIcons'
@@ -209,9 +209,9 @@ export class PropHunt {
       const origin = vec(data?.origin)
       const direction = vec(data?.direction)
       const feet = game.positionOf(player)
-      if (origin === null || direction === null || feet === null) return { ok: false }
+      if (origin === null || direction === null || (feet === null && !positionWaived(player))) return { ok: false }
       // a shot starts at the hunter's camera, which a Camera Rig can hold far away
-      if (Math.hypot(origin.x - feet.x, origin.y - feet.y, origin.z - feet.z) > MAX_RANGE_M) return { ok: false }
+      if (feet !== null && Math.hypot(origin.x - feet.x, origin.y - feet.y, origin.z - feet.z) > MAX_RANGE_M) return { ok: false }
       this.lastFire.set(player, now)
       game.broadcast(SHOT, { by: player, origin, direction })
       return { ok: true }
@@ -223,6 +223,7 @@ export class PropHunt {
       const refused = refuseHit({
         fact, shooter: player, target, nowMs: game.now(),
         shooterAt: game.positionOf(player), targetAt: game.positionOf(target),
+        waived: positionWaived(player) || positionWaived(target),
         lastHitMs: this.lastHit.get(player) ?? 0
       })
       if (refused !== null) return { ok: false, reason: refused }

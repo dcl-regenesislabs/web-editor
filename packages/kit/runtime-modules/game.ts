@@ -13,7 +13,7 @@ import { AUTH_SERVER_PEER_ID } from '@dcl/sdk/network/message-bus-sync'
 import { Storage } from '@dcl/sdk/server'
 import { createRpc, type Rpc } from './rpc'
 import { markServerReady, serverLifeState, startServerLife, type ServerLifeState } from './serverLife'
-import { previewLog, protectSynced } from './protectedSync'
+import { inPreview, previewLog, protectSynced } from './protectedSync'
 import { serverState, type ServerState } from './serverState'
 import { FlushDebouncer } from './playerStore'
 import { playerPosition } from './playerPositions'
@@ -390,6 +390,7 @@ function makePorts(self: () => GameDriver): CorePorts {
     dropPlayer: (player) => self().rpc.forget(player),
     findZones: (key) => findZoneVolumes(key),
     playerPosition: (player) => playerPosition(player),
+    inPreview,
     noteRequest: (name, outcome) => {
       const recent = self().recent
       const entry: RecentRequest = { name, at: Number(getServerTime()) }
@@ -1036,6 +1037,12 @@ export const game = {
  * they have. False for a player who left, inside their onPlayerLeave handlers too. */
 export function playerIsHere(player: Player): boolean {
   return driver().core.playerIsHere(player)
+}
+
+/** Server: the player's position is missing and this is a creator's own preview, where several open tabs are enough to
+ * lose it. Their game must go on; in a published scene a range check refuses a player it cannot place. */
+export function positionWaived(player: Player): boolean {
+  return inPreview() && driver().core.positionOf(player) === null
 }
 
 /**

@@ -42,6 +42,8 @@ export interface CorePorts {
   /** server only, boot: retire a stale fact that survived the last run's
    * snapshot. SDK half: remove the entity (defer-a-tick rule applies there). */
   retireFact(key: string, rev: number): void
+  /** server: a creator is playing their own scene */
+  inPreview?(): boolean
   /** server: published facts whose entity is gone, each named once */
   lostFacts?(): string[]
   /** surface an error card ([server] / [you]) — never silent */
@@ -1180,6 +1182,10 @@ export class GameCore {
     const volumes = this.ports.findZones(key)
     if (volumes.length === 0) throw new Error(`no zone named "${zone.trim()}"`)
     const position = this.positionOf(player)
+    if (position === null && this.ports.inPreview?.() === true) {
+      this.admitZoneMember(key, player)
+      return { ok: true, verified: false }
+    }
     if (position === null) {
       // Late-joiner grace: rejecting every arriving player's first entry would
       // be worse than holding it — the sweep admits them once their position

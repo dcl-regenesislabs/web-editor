@@ -253,6 +253,11 @@ export function previewLog(line: string): void {
   publish(line)
 }
 
+/** A creator is playing their own scene. False until the realm answers. */
+export function inPreview(): boolean {
+  return devRealm === true
+}
+
 function flushQueue(): void {
   const lines = queued.splice(0)
   if (devRealm !== true) return

@@ -264,7 +264,8 @@ vi.mock('@dcl/sdk/server', () => ({
 }))
 // Preview is the realm the editor plays in, and the realm the ladder line the
 // Game strip reads is gated on.
-vi.mock('~system/Runtime', () => ({ getRealm: async () => ({ realmInfo: { isPreview: true } }) }))
+const realm = vi.hoisted(() => ({ isPreview: true }))
+vi.mock('~system/Runtime', () => ({ getRealm: async () => ({ realmInfo: { ...realm } }) }))
 
 vi.mock('~system/RestrictedActions', () => ({
   movePlayerTo: async (spec: unknown) => void host.moved.push(spec)
@@ -366,6 +367,7 @@ let clockOffsetMs = 0
 
 beforeEach(() => {
   host.reset()
+  realm.isPreview = true
   vi.resetModules()
   clockOffsetMs = 0
   vi.spyOn(Date, 'now').mockImplementation(() => realNow.call(Date) + clockOffsetMs)
@@ -1091,6 +1093,13 @@ describe('Pickup Item and Work Station', () => {
     await act('0xBob', { type: 'pick', item: 'ball' })
     expect(await act('0xBob', { type: 'throw', from: { x: 500, y: 0, z: 0 }, to: { x: 500, y: -900, z: 0 } })).toEqual({ ok: true })
     expect((game.state.carry as { items: Record<string, unknown> }).items.ball).toMatchObject({ from: { x: 0, y: 1.2, z: 0 }, pos: { x: 8, y: -3, z: 0 } })
+  })
+
+  it.each([[true, { ok: true }], [false, { ok: false, message: 'Move closer' }]])('answers a player whose position never arrives (preview: %s)', async (isPreview, answer) => {
+    realm.isPreview = isPreview
+    await kitchen()
+    host.transform.values.delete(700)
+    expect(await act('0xAda', { type: 'pick', item: 'tomato crate' })).toEqual(answer)
   })
 
   it('gives nothing to a player who left', async () => {
