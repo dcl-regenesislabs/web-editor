@@ -12,6 +12,7 @@ const server = vi.hoisted(() => {
   }
   return {
     time: 0,
+    opensAt: 0,
     positions,
     joins: new Set<(player: string) => void>(),
     leaves: new Set<(player: string) => void>(),
@@ -46,12 +47,13 @@ const view = { pressedAt: 1000, origin, seen: { rival: { x: 1.5, y: 0, z: 1.5 } 
 const press = { ...dir, view }
 beforeAll(() => {
   const cover = createArenaSweep(0.05, [{ a: { x: -0.25, z: 0.65 }, b: { x: 0.25, z: 0.65 } }])
-  startShove({ allow: (_, victim) => victim !== 'ally', clear: (a, b) => !cover(a, b, 0, 0), onShove })
+  startShove({ allow: (_, victim) => victim !== 'ally', clear: (a, b, atMs = server.time) => atMs >= server.opensAt && !cover(a, b, 0, 0), onShove })
 })
 
 beforeEach(() => {
   server.rounds.forEach(start => start())
   server.time = 1000
+  server.opensAt = 0
   server.positions.me = { ...origin }
   server.positions.rival = { x: 1.5, y: 0, z: 1.5 }
   server.positions.farther.x = -3
@@ -147,10 +149,10 @@ it.each(['arrives', 'too late', 'round', 'rejoin'] as const)('handles movement a
   expect((await pending).ok).toBe(event === 'arrives')
 })
 
-it.each(['cover', 'teleport', 'rejoin', 'expired'] as const)('prevents a late hit after %s', async change => {
+it.each(['cover', 'teleport', 'rejoin', 'expired', 'gate opened'] as const)('prevents a late hit after %s', async change => {
   server.ticks.forEach(tick => tick())
   server.time += change === 'expired' ? 400 : 200
-  server.positions.rival.x = 2.5
+  if (change === 'gate opened') server.opensAt = view.pressedAt + 100
   if (change === 'cover') server.positions.rival.x = 0
   if (change === 'teleport') server.positions.rival.x = 12
   if (change === 'rejoin') {

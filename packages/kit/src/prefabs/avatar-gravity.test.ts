@@ -29,10 +29,11 @@ it('keeps the next movement tick when an effect ends', async () => {
 
 it('restores travel without dropping a movement tick when a shove wears off', async () => {
   const impulse = vi.spyOn(Physics, 'applyImpulseToPlayer').mockImplementation(() => {})
-  startShove({ stunSeconds: 0.1, rewindMs: 0 })
+  startShove({ force: 0, stunSeconds: 0.1, rewindMs: 0 })
   const move = vi.fn()
   try {
     listeners.get('kit.shoved')?.({ attacker: 'opponent', x: 0, z: 1 })
+    expect(impulse).not.toHaveBeenCalled()
     expect(InputModifier.get(engine.PlayerEntity).mode?.standard?.disableWalk).toBe(true)
     engine.addSystem(move)
     await engine.update(0.12)

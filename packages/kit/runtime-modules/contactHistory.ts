@@ -133,13 +133,12 @@ export function createContactHistory({ range, maxTravel = range, rewindMs = MAX_
     if (current.size < tracks.size) {
       for (const player of tracks.keys()) if (!current.has(player)) game.positionOf(player)
     }
-    const time = view?.pressedAt
-    if (!view || !(limit > 0) || typeof time !== 'number' || !(time <= received && received - time <= limit)) {
-      return { current, atPress: current, confirmed: (id: string) => !view || finite(view.seen?.[id]) }
-    }
+    if (!view || !(limit > 0)) return { current, atPress: current, pressedAt: received, confirmed: (_id: string) => true }
+    const time = view.pressedAt
     const atPress = new Map<string, Vector3>()
     const confirmed = new Set<string>()
-    const contact = { current, atPress, confirmed: (id: string) => confirmed.has(id) }
+    const contact = { current, atPress, pressedAt: time, confirmed: (id: string) => confirmed.has(id) }
+    if (!Number.isFinite(time) || time > received || received - time > limit) return contact
     const track = tracks.get(actor)
     const start = track && before(track, time)
     if (!track || !start || !finite(view.origin) || !view.seen || !Object.keys(view.seen).length) return contact

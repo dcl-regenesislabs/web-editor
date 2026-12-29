@@ -920,7 +920,7 @@ export const game = {
   onBroadcast<T = unknown>(name: string, fn: (data: T) => void): () => void {
     return driver().core.onBroadcast(name, fn as (data: unknown) => void)
   },
-  /** The shared clock — the same number on the server and on every client. */
+  /** Server time in milliseconds, estimated on clients. */
   now(): number {
     return Number(getServerTime())
   },

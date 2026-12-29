@@ -52,7 +52,8 @@ telegraph, keep distance and shoot, guard a spot.
   Reset with freshTrade. Balance races include this API automatically.
 - Use `via: "runtime:shove"` for pushes. For other player contact such as tags or
   handoffs use `via: "runtime:contactHistory"`. Capture the view on input and
-  let the server choose the target and apply consequences.
+  let the server choose the target and apply consequences. For moving cover,
+  sample its shared path in `clear(from, to, atMs)` at the supplied server time.
 - For equipment use the carry module's setKindLook and equipItemDisplay.
   Replace the visible item on upgrade.
 - For timed runs confirm the player and start before releasing controls.

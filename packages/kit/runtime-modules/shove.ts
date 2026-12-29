@@ -34,7 +34,8 @@ export interface ShoveOptions extends Partial<ShoveRules> {
   stunSeconds?: number
   rewindMs?: number
   allow?: (attacker: string, victim: string) => boolean
-  clear?: (from: Point, to: Point) => boolean
+  /** Evaluate moving cover at this server timestamp, in milliseconds. */
+  clear?: (from: Point, to: Point, atMs: number) => boolean
   onShove?: (attacker: string, victim: string) => void
 }
 
@@ -91,10 +92,11 @@ function startServer(history: ReturnType<typeof createContactHistory>): void {
     const direction = facing(data?.fx, data?.fz)
     if (!direction) return { ok: false, reason: 'nobody' }
     last.set(attacker, now)
-    const { current, atPress, confirmed } = await history.resolve(attacker, data.view)
+    const { current, atPress, pressedAt, confirmed } = await history.resolve(attacker, data.view)
     const from = atPress.get(attacker)
     const here = current.get(attacker)
     if (!here || !from) return { ok: false, reason: 'nobody' }
+    const effectAt = game.now()
     const candidates: Array<{ player: string; position: Point }> = []
     for (const [player, position] of atPress) {
       if (player !== attacker) candidates.push({ player, position })
@@ -103,8 +105,8 @@ function startServer(history: ReturnType<typeof createContactHistory>): void {
     const target = pickShoveTarget(from, direction, candidates, options, (player, position) => {
       const there = current.get(player)
       if (!there) return false
-      if (options.allow?.(attacker, player) === false || options.clear?.(from, position) === false ||
-          (atPress !== current && options.clear?.(here, there) === false)) {
+      if (options.allow?.(attacker, player) === false || options.clear?.(from, position, pressedAt) === false ||
+          (atPress !== current && options.clear?.(here, there, effectAt) === false)) {
         refused = true
         return false
       }
@@ -124,7 +126,7 @@ function startServer(history: ReturnType<typeof createContactHistory>): void {
 function beShoved(message: ShovedMessage): void {
   const direction = facing(message.x, message.z)
   if (direction === null) return
-  Physics.applyImpulseToPlayer(Vector3.create(direction.x, options.lift, direction.z), options.force)
+  if (options.force > 0) Physics.applyImpulseToPlayer(Vector3.create(direction.x, options.lift, direction.z), options.force)
   if (options.stunSeconds > 0 && stun === null) {
     stun = { left: options.stunSeconds, release: lockTravel() }
   }
