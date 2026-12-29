@@ -193,12 +193,13 @@ it('gives each action owner its runtime, even when another file requests the sam
   const source = {
     playthrough: { defeat: { action: 'fall', respawn: 'checkpoint' } },
     bindings: { owner: 'local', actions: [
-      { id: 'fall', via: files[1].path },
+      { id: 'fall', via: files[1].path }, { id: 'drive', via: files[1].path },
       { id: 'turn', via: 'Rules' }, { id: 'jump', via: files[1].path },
       { id: 'raise', via: 'Rules.ts' }, { id: 'lower', via: 'Effects' }
     ] },
     avatarClips: [
       { action: 'turn', playback: 'movement', control: {} },
+      { action: 'drive', playback: 'movement', cycle: { paths: { LeftFoot: [] } } },
       { action: 'jump', playback: 'movement', reach: { joint: 'LeftHand' } },
       { action: 'raise', playback: 'emote' }, { action: 'lower', playback: 'emote' }
     ]
@@ -211,7 +212,7 @@ it('gives each action owner its runtime, even when another file requests the sam
   }, () => ({ ...design(), source }))
   await run([{ ...files[0], runtime: ['avatarAction.ts'] }, { ...files[1], runtime: [] }, files[2]])
   expect(prompts.get(files[0].path)).toEqual(['avatarAction.ts', 'control.ts'])
-  expect(prompts.get(files[1].path)).toEqual(['avatarAction.ts', 'localLife.ts', 'motion.ts', 'pure/follow.ts', 'pure/motion.ts', 'pure/strike.ts'])
+  expect(prompts.get(files[1].path)).toEqual(['avatarAction.ts', 'localLife.ts', 'motion.ts', 'pure/cycle.ts', 'pure/follow.ts', 'pure/motion.ts', 'pure/strike.ts'])
   expect(prompts.get(files[2].path)).toEqual(['game.ts'])
   source.bindings.owner = 'server'
   await run([files[0], { ...files[1], runtime: [] }, files[2]])

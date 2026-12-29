@@ -73,7 +73,7 @@ it('lets a slack line shorten, catches the descent and carries the release veloc
   expect(Math.hypot(x, y - 10, z)).toBeCloseTo(5, 7)
   expect(x * v.x + (y - 10) * v.y + z * v.z).toBeCloseTo(0, 6)
   sim.step(0.05, {})
-  expect(body.position.y).toBeCloseTo(flightHeight(y, v.y, 10, 0.05), 7)
+  expect(body.position.y).toBeCloseTo(y + v.y * .05 - .0125, 7)
   expect(body.position.z).toBeCloseTo(z + v.z * 0.05, 7)
   const second = { anchor: { x: body.position.x, y: body.position.y + 4, z: body.position.z }, length: 4 }
   sim.step(0.01, { tether: second })
@@ -277,15 +277,16 @@ it.each([30, 60, 120])('catches a ledge just below the apex of a swinging releas
     tune: { gravity: 12, drag: 0 }
   })
   sim.reset(origin, 0, { x: 0, y: 4, z: 6 })
-  const t = landingTime(0, 4, 12, 0.66)!
-  expect(t).toBeGreaterThan(4 / 12)
-  expect(flightHeight(0, 4, 12, t)).toBeCloseTo(0.66, 8)
+  // y = 4t - 6t² crosses the ledge at .3 s going up and 11/30 s coming down.
+  const descent = 11 / 30
+  expect(landingTime(0, 4, 12, .66)).toBeCloseTo(descent, 8)
+  expect(flightHeight(0, 4, 12, descent)).toBeCloseTo(.66, 8)
   for (let i = 0; i < hz / 2; i++) sim.step(1 / hz, {})
   const frame = sim.sample()
   expect(frame.grounded).toBe(true)
   expect(frame.position.y).toBe(0.66)
   expect(frame.contacts.map(event => event.kind)).toEqual(['land'])
-  expect(frame.contacts[0].time).toBeCloseTo(Math.ceil(t * hz) / hz, 8)
+  expect(frame.contacts[0].time).toBeCloseTo(descent, 8)
 })
 
 it('only predicts reachable landings, including coasting in zero gravity', () => {

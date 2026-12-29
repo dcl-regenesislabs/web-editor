@@ -15,6 +15,15 @@ function bake(code: string, loop = false) {
   return { ...rig.exportClip('low-reach', samples, loop), fixedHands }
 }
 
+async function playClip(clip: Pick<ReturnType<typeof bake>, 'bytes'>, loop = false) {
+  const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+  const mixer = new AnimationMixer(scene)
+  const action = mixer.clipAction(animations[0])
+  if (!loop) action.setLoop(LoopOnce, 1)
+  action.play()
+  return { scene, mixer, action }
+}
+
 describe('avatar motion', () => {
   it('raises the shoulder for an overhead grip without sliding the hand or stretching the arm', async () => {
     const code = (height: number) => `
@@ -29,11 +38,9 @@ describe('avatar motion', () => {
       left: { kind: 'grip', at: [-.06,1.98,.08] },
       right: { kind: 'grip', at: [.06,1.94,.08] }
     })
-    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const { scene, mixer } = await playClip(clip, true)
     const at = (name: string) => scene.getObjectByName('Avatar_Left' + name)!.getWorldPosition(new Vector3())
     const height = at('Arm').y
-    const mixer = new AnimationMixer(scene)
-    mixer.clipAction(animations[0]).play()
     for (let frame = 0; frame <= 30; frame++) {
       mixer.setTime(frame / 30)
       expect(at('Arm').y).toBeGreaterThan(height + .03)
@@ -62,10 +69,8 @@ describe('avatar motion', () => {
         LeftReach:{from:'Hips',toward:[.63,.32,-.24]},RightReach:{from:'Hips',toward:[-.59,.41,.34]}
       })
     `
-    const { scene, animations } = await new GLTFLoader().parseAsync(bake(code, true).bytes.buffer, '')
+    const { scene, mixer } = await playClip(bake(code, true), true)
     const at = (name: string) => scene.getObjectByName('Avatar_' + name)!.getWorldPosition(new Vector3())
-    const mixer = new AnimationMixer(scene)
-    mixer.clipAction(animations[0]).play()
     const length = at('LeftArm').distanceTo(at('LeftForeArm')) + at('LeftForeArm').distanceTo(at('LeftHand'))
     for (let frame = 0; frame <= 36; frame++) {
       mixer.setTime(frame / 30)
@@ -85,9 +90,7 @@ describe('avatar motion', () => {
         pose(t,{Spine:[10,yaw,0],RightReach:{from:'Hips',toward:[x,y,z]}})
     `)
     expect(clip.fixedHands).toBeUndefined()
-    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
-    const mixer = new AnimationMixer(scene)
-    mixer.clipAction(animations[0]).setLoop(LoopOnce, 1).play()
+    const { scene, mixer } = await playClip(clip)
     const elbow = scene.getObjectByName('Avatar_RightForeArm')!
     let previous = elbow.getWorldQuaternion(new Quaternion())
     for (let i = 1; i < clip.frames - 1; i++) {
@@ -106,9 +109,7 @@ describe('avatar motion', () => {
     `
     const clip = bake(script)
     expect(clip.fixedHands).toEqual({ right: { kind: 'wrist', at: [.32,1.3,.32] } })
-    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
-    const mixer = new AnimationMixer(scene)
-    mixer.clipAction(animations[0]).play()
+    const { scene, mixer } = await playClip(clip, true)
     mixer.setTime(.3)
     const at = (name: string) => scene.getObjectByName('Avatar_Right' + name)!.getWorldPosition(new Vector3())
     expect(at('Foot').distanceTo(new Vector3(-.17,.4,.43))).toBeLessThan(.001)
@@ -123,11 +124,8 @@ describe('avatar motion', () => {
     const rig = avatarTemplate(template)
     const pose = 'pose(0,{});pose(.3,{offset:[.1,0,.2], Hips:[0,30,0],RightUpLeg:[-50,0,-35]})'
     const clip = rig.exportClip('strike', sampleAvatar(pose, rig.nodes).samples, false, 'RightToeBase')
-    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
-    const mixer = new AnimationMixer(scene)
-    const action = mixer.clipAction(animations[0]).setLoop(LoopOnce, 1)
+    const { scene, mixer, action } = await playClip(clip)
     action.clampWhenFinished = true
-    action.play()
     expect(clip.trace).toHaveLength(10)
     for (const [i, point] of clip.trace!.entries()) {
       mixer.setTime(i / 30)
@@ -163,9 +161,7 @@ describe('avatar motion', () => {
       for (const [t, k] of [[0,0],[.3,1],[.6,2],[.9,2],[1.2,0]])
         pose(t, { offset:[0,0,.12*k], RightUpLeg:[0,0,-30*k] })
     `)
-    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
-    const mixer = new AnimationMixer(scene)
-    mixer.clipAction(animations[0]).setLoop(LoopOnce, 1).play()
+    const { scene, mixer } = await playClip(clip)
     const sample = (frame: number) => {
       mixer.setTime(frame / 30)
       return {
@@ -191,9 +187,7 @@ describe('avatar motion', () => {
     const clip = bake('makeControl(' + JSON.stringify(def) + ').poses()')
     const control = makeControl(def)
     expect(clip.seconds).toBeCloseTo(control.seconds)
-    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
-    const mixer = new AnimationMixer(scene)
-    mixer.clipAction(animations[0]).setLoop(LoopOnce, 1).play()
+    const { scene, mixer } = await playClip(clip)
     const joint = (name: string) => scene.getObjectByName('Avatar_' + name)!.getWorldPosition(new Vector3())
     const ground = joint('RightFoot').y
     let still = 0
@@ -218,9 +212,7 @@ describe('avatar motion', () => {
     const def = { axis: [0, 0, 1], pivot: [0, 1.22, .41], range: [-40, 40], grips }
     const clip = bake('makeControl(' + JSON.stringify(def) + ').poses()')
     const wheel = makeControl(def)
-    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
-    const mixer = new AnimationMixer(scene)
-    mixer.clipAction(animations[0]).setLoop(LoopOnce, 1).play()
+    const { scene, mixer } = await playClip(clip)
     const joint = (name: string) => scene.getObjectByName('Avatar_' + name)!.getWorldPosition(new Vector3())
     mixer.setTime(wheel.at(0).playbackTime)
     const feet = ['RightFoot', 'LeftFoot'].map(joint)
@@ -254,9 +246,7 @@ describe('avatar motion', () => {
       stroke.poses((t,f) => pose(t,{ offset:[0,-.04,0], Spine:[6,0,0],
         ...f.grip({at:[.26,1.27,.4],axis:[0,1,0],back:[1,0,0],radius:.027})
       }))`)
-    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
-    const mixer = new AnimationMixer(scene)
-    mixer.clipAction(animations[0]).setLoop(LoopOnce, 1).play()
+    const { scene, mixer } = await playClip(clip)
     const joint = scene.getObjectByName('Avatar_RightHandMiddle2')!
     const stroke = makeStroke(def)
     for (let i = 0; i < clip.frames - 1; i++) {
@@ -280,9 +270,7 @@ describe('avatar motion', () => {
           LeftGrip:{at:[.23,1.31,.38], radius:${radius}, back},
           RightGrip:{at:[-.23,1.31,.38], radius:${radius}, back} })
       }`, true)
-    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
-    const mixer = new AnimationMixer(scene)
-    mixer.clipAction(animations[0]).play()
+    const { scene, mixer } = await playClip(clip, true)
     const at = (name: string) => scene.getObjectByName('Avatar_' + name)!.getWorldPosition(new Vector3())
     for (let frame = 0; frame < clip.frames; frame++) {
       mixer.setTime(frame / 30)
@@ -324,11 +312,9 @@ describe('avatar motion', () => {
       })
       pose(1,{})
     `, true)
-    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const { scene, mixer } = await playClip(clip, true)
     const hips = scene.getObjectByName('Avatar_Hips')!
     const rest = hips.getWorldQuaternion(new Quaternion()).invert()
-    const mixer = new AnimationMixer(scene)
-    mixer.clipAction(animations[0]).play()
     const at = (name: string) => scene.getObjectByName('Avatar_RightHand' + name)!.getWorldPosition(new Vector3())
     const span = () => at('Middle1').distanceTo(at('Middle4'))
     const open = span()
@@ -380,12 +366,9 @@ describe('avatar motion', () => {
     `, true)
     expect(clip).toMatchObject({ clip: 'low_reach_Avatar', frames: 37, seconds: 1.2 })
     expect(inspectModel(clip.bytes)).toMatchObject({ animations: [clip.clip], externalResources: [] })
-    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
-    expect(animations[0].tracks).toHaveLength(63)
-    const mixer = new AnimationMixer(scene)
-    const action = mixer.clipAction(animations[0]).setLoop(LoopOnce, 1)
+    const { scene, mixer, action } = await playClip(clip)
+    expect(action.getClip().tracks).toHaveLength(63)
     action.clampWhenFinished = true
-    action.play()
     const at = (name: string) => scene.getObjectByName('Avatar_' + name)!.getWorldPosition(new Vector3())
     mixer.setTime(0)
     const start = at('Head')
@@ -412,9 +395,7 @@ describe('avatar motion', () => {
         })
       }
     `, true)
-    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
-    const mixer = new AnimationMixer(scene)
-    mixer.clipAction(animations[0]).play()
+    const { scene, mixer } = await playClip(clip, true)
     const at = (name: string) => scene.getObjectByName('Avatar_' + name)!.getWorldPosition(new Vector3())
     for (let frame = 0; frame < clip.frames; frame++) {
       mixer.setTime(frame / 30)
@@ -439,11 +420,9 @@ describe('avatar motion', () => {
       hold(1.4,30)
       pose(1.8,{})
     `, true)
-    const { scene, animations } = await new GLTFLoader().parseAsync(clip.bytes.buffer, '')
+    const { scene, mixer } = await playClip(clip, true)
     const head = scene.getObjectByName('Avatar_Head')!
     const neutral = head.getWorldQuaternion(new Quaternion()).invert()
-    const mixer = new AnimationMixer(scene)
-    mixer.clipAction(animations[0]).play()
     for (let frame = 12; frame <= 42; frame++) {
       mixer.setTime(frame / 30)
       const facing = head.getWorldQuaternion(new Quaternion()).multiply(neutral)

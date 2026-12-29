@@ -65,6 +65,7 @@ it('keeps every HUD panel visible when Play interrupts a hide between panels', a
   host.write.mockImplementationOnce(() => firstWrite)
   autoHideSceneUi()
   await vi.advanceTimersByTimeAsync(1000)
+  expect(host.write).toHaveBeenCalledWith('512', 'UiTransform', JSON.stringify({ ...panel, display: 1 }))
   const playing = releaseAutoHiddenSceneUi()
   await vi.advanceTimersByTimeAsync(0)
   finish()

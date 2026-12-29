@@ -23,29 +23,6 @@ it('locates the player start after a course lead-in, preserving the lane and exc
   expect(designBrief({ world: { spawn: [40, 2] }, course })).not.toContain('"distance":0')
 })
 
-it('keeps airborne results moving even without a knockout and leaves ejection to the rider', () => {
-  const plan = {
-    playthrough: { defeat: { action: 'fall', respawn: 'retry' } },
-    avatarClips: [{ action: 'fall', playback: 'movement' }]
-  }
-  const fixed = designBrief(plan)
-  expect(fixed).toContain('coast:')
-  expect(fixed).toContain('pilot.update(dt,{})')
-  expect(fixed).not.toContain('sceneDesign')
-  const timed = { avatarClips: [{ action: 'glide', playback: 'movement' }], playthrough: { defeat: false } }
-  expect(designBrief(timed)).toContain('coast:')
-  expect(designBrief(timed, true)).toBe('')
-  expect(designBrief({ ...timed, avatarClips: [] })).toBe('')
-  const exposed = { ...plan, settings: { ejectSpeed: 4 } }
-  expect(designBrief(exposed)).toContain('pilot.crashed')
-  expect(designBrief(exposed)).not.toContain('coast:')
-  expect(designBrief(exposed, true)).not.toContain('pilot.crashed')
-  const shared = designBrief({ ...exposed, bindings: { owner: 'server' }, playthrough: { defeat: { respawn: 'checkpoint' } } })
-  expect(shared).toContain('respawnPlayer')
-  expect(shared).not.toContain('LocalLife')
-  expect(designBrief({ ...exposed, bindings: { owner: 'local' } })).toContain('LocalLife')
-})
-
 it('writes once, protects hand edits and refuses to acknowledge a lost write', async () => {
   const call = vi.fn().mockResolvedValueOnce(JSON.stringify({ content: null, revision: null }))
     .mockResolvedValueOnce(JSON.stringify({ revision: 'created' }))

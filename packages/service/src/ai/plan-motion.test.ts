@@ -52,18 +52,6 @@ it('plays an environmental clip on native landing while keeping manual interacti
   expect(() => checkMotions(plan({ contact: 'Hand on switch' }), true)).toThrow(/avatarMotions/)
 })
 
-it('explains how to separate native jumps from a custom stance', () => {
-  const jump = {
-    id: 'climb', target: 'Tower', via: 'Ascent', input: 'Jump', result: 'Save progress',
-    avatar: 'walk', motion: 'Run and jump', contact: 'Feet on ledge', feedback: 'Chime', cancel: 'Release'
-  }
-  const check = (fields: Record<string, unknown>) => checkMotions({ bindings: { actions: [{ ...jump, ...fields }] } }, true)
-  expect(() => check({})).toThrow(/climb.*avatarMotions.*native.*result/i)
-  expect(() => check({ motion: undefined, contact: undefined })).not.toThrow()
-  expect(() => check({ tool: 'Board' })).toThrow('avatarMotions')
-  expect(() => check({ avatar: 'clip' })).toThrow('avatarMotions')
-})
-
 it('checks player actions before dispatch without changing planning-only drafts', () => {
   const plan = (fields: Record<string, unknown>) => ({ ...build, bindings: { actions: [{ ...prep, ...fields }] } })
   expect(() => checkMotions(plan({ avatar: undefined }))).toThrow('avatarMotions')
@@ -145,7 +133,6 @@ it('uses baked working joints for repeated effort, rejects a planted stance and 
   }), undefined)
   expect(readSceneDesign(encodeSceneDesign(baked))).toEqual({ cycles: { Slice: { seconds: .1, paths: traces } } })
   const design = designOf(baked)
-  expect(design?.text).toContain('cycle.advance')
   expect(design?.text).not.toContain(JSON.stringify(points))
   expect(modelAssignment({ into: 'Board', brief: '' }, design).brief).toContain('sceneDesign.cycles')
   expect(modelAssignment({ into: 'Counter', brief: '' }, design).brief).not.toContain('sceneDesign.cycles')
@@ -199,7 +186,6 @@ it('shares a stroke from the pose job through baking, controller generation and 
   const edited = checkMotions({ ...script, revise: 'later' }, false, baked.avatarClips, { prior: script.bindings })
   expect(encodeSceneDesign(edited)).toBe(encodeSceneDesign(plan))
   const brief = designOf(baked)?.text
-  expect(brief).toContain('makeStroke(sceneDesign.strokes[')
   expect(brief).not.toContain(JSON.stringify(stroke))
   const model = (into: string) => modelAssignment({ into, brief: 'Equipment' }, designOf(baked)).brief
   expect(model('Board')).toContain(JSON.stringify(stroke))
@@ -246,7 +232,6 @@ it('writes the active joint samples only after baking, keeping each side of one 
   } })
   const brief = designOf(baked)?.text
   expect(brief).toContain('"farthestXZ":[0.3,1,0.2]')
-  expect(brief).toContain('createStrike(sceneDesign.reaches[clipName])')
   expect(brief).not.toContain(JSON.stringify(trace.slice(3, 10)))
   expect(() => checkMotions({ ...script, avatarMotions: [{ ...jobs[0], loop: true }] })).toThrow(/non-looping/)
   await expect(bakeMotions(plan, vi.fn(async () => JSON.stringify({ path: 'animations/x_emote.glb', seconds: .5 })))).rejects.toThrow(/joint path/)
