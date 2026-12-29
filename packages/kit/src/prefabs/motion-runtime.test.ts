@@ -335,9 +335,10 @@ it('launches a mount from a countdown at floor level with the rider above the wh
   sdk.time = 1 / 60
   sdk.info = { stepTime: sdk.time }
   const pilot = createMotionController({ camera: false, footHeight: .36, surface: () => ({ height: 0 }) })
-  expect(pilot.update(sdk.time, { hold: true })!.movement.velocity.y).toBe(0)
+  expect(pilot.update(sdk.time, { hold: true })).toMatchObject({ elapsed: 0, movement: { velocity: { y: 0 } } })
   for (let i = 0; i < 60; i++) {
     const frame = pilot.update(sdk.time, { drive: 1 })!
+    expect(frame.elapsed).toBeCloseTo(sdk.time)
     expect(frame.grounded).toBe(true)
     const v = frame.movement.velocity
     sdk.position.y += v.y * sdk.time

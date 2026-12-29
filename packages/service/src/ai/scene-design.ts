@@ -18,7 +18,8 @@ export async function prepareSceneDesign(plan: Record<string, unknown>, previous
   const last = sharedDesign(previous)
   const baking = Array.isArray(plan.avatarMotions) && plan.avatarMotions.some(c => c.code)
   const planned = sharedDesign(plan)
-  if (!baking && !planned && !(plan.revise && last) && !last?.strokes && !last?.controls && !last?.reaches && !last?.fixedHands) return
+  const hadMotion = last?.strokes || last?.controls || last?.reaches || last?.fixedHands || last?.cycles
+  if (!baking && !planned && !(plan.revise && last) && !hadMotion) return
   const content = encodeSceneDesign(plan)
   const prior = encodeSceneDesign(previous ?? {})
   const current: unknown = JSON.parse(await call('read_file', { path }, signal))
@@ -49,7 +50,8 @@ function reachSummary(reach: unknown) {
 
 export function clipSummary(plan?: Record<string, unknown>): Record<string, unknown>[] | undefined {
   if (!Array.isArray(plan?.avatarClips)) return
-  return plan.avatarClips.filter(object).map(({ control, stroke, reach, ...clip }) => ({
+  return plan.avatarClips.filter(object).map(({ control, stroke, reach, cycle, ...clip }) => ({
+    cycle: object(cycle) && object(cycle.paths) ? Object.keys(cycle.paths) : undefined,
     ...clip, control: control ? true : undefined, stroke: stroke ? true : undefined, reach: reachSummary(reach)
   }))
 }
@@ -86,7 +88,9 @@ function recoveryBrief(plan: Record<string, unknown>) {
   if (recoveryRuntime(plan)?.name === 'respawn.ts')
     text += '\nServer: use setRespawnPoint(player,safeFloor) and respawnPlayer(player) from ./runtime/respawn. Clear on leave. Client: handle onLocalRespawn once via LocalRestart. Wait for pending({requireArrival:true}) to clear. Reset only on arrival, offer retry on failure.'
   if (object(plan.settings) && typeof plan.settings.ejectSpeed === 'number') {
-    const gate = shared ? 'Gate canEject on server phase. Report once and restore on rejection.' : 'Use canEject:()=>life.vulnerable with LocalLife.'
+    const gate = shared
+      ? 'Gate canEject on server phase. React locally at contact. A report can arrive before the server sees the movement. Treat it as pending until a fresh sweep confirms or rules it out. Clear stale notices on phase change. Restore control on rejection or timeout.'
+      : 'Use canEject:()=>life.vulnerable with LocalLife.'
     return text + '\nPass rider:{gear,offset,ejectSpeed:sceneDesign.settings.ejectSpeed} to createMotionController. ' + gate +
       ' Sweeps eject automatically. Use pilot.impact(speed,normal) only for separate collisions. While pilot.crashed stop attacks and scoring, play the fall once and keep calling pilot.update(dt,{}). Reset on arrival to remount.'
   }
@@ -105,6 +109,7 @@ export function designBrief(plan?: Record<string, unknown>, model = false) {
   let text = model ? '' : `\nImport { sceneDesign } from "./sceneDesign". Only these fields exist: ${keys.join(', ')}. Never copy constants.`
   if (plan.settings) text += '\nRead relevant ' + target + '.settings fields directly. Current values: ' + JSON.stringify(plan.settings)
   if (!model && shared.reaches) text += '\n' + strikeUsage
+  if (!model && shared.cycles) text += '\nFor each cycle use createCycle(sceneDesign.cycles[clipName]) from "./runtime/pure/cycle" once per actor. After physics call c=cycle.advance(frame.elapsed,turnsPerSecond). Drive cadence from effort and motion. Zero holds the pose during rest or coasting. Use animation:{src,playbackTime:c.playbackTime,speed:0,loop:true,idle:false,sounds:[]}. Move the working parts with c.point(jointName) in SDK metres from the feet, subtracting gear offset. Reset on restart. For shared parts sample cycle.at(stampedPhase+rate*elapsedSeconds(startMs)).'
   if (!model && shared.strokes) text += '\nCreate swing=makeStroke(sceneDesign.strokes[actionId]) from "./runtime/pure/stroke" once per actor. Keys give travel in metres or rotation in degrees. Sweep swing.at(seconds).point(neutralTip) from the model’s resting geometry in avatar space. ' +
     'Call swing.start() with playAction. Apply position and rotation from f=swing.advance(dt). Seek remote tools with swing.at(elapsedSeconds(startMs)) from the accepted start. Skip finished strokes. For throws release once on f.hit using point(local) and velocityAt(local) from swing.at(swing.contact). Simulate f.afterContact seconds. Recover on f.done and cancel with swing.reset().'
   if (!model && shared.fixedHands) text += '\nRead sceneDesign.fixedHands[clipName].left or .right when present. at is the grip center or wrist joint in SDK metres from the feet. Convert at to a Vector3 position. Use mountAvatar(visual,{position,avatarId}) from ./runtime/avatarMount for the holder. Omit avatarId for the local player. Detach on release or reset. ' +
@@ -152,7 +157,7 @@ export function runtimeBrief(name: string, plan?: Record<string, unknown>): stri
       : '') +
       'Create one pilot with createMotionController. After placement call pilot.reset(heading). Each tick use const f=pilot.update(dt,input) in seconds, waiting if absent. Use drive and turn to steer, target:{x,z} for guided m/s or move:{x,z} for free acceleration. For moving surfaces return {height,carry:{x,z},rise} in metres and m/s. ' +
       'For chained swings use tune:{drag:0,gravity}, surface returning undefined in gaps, one pilot.impulse at launch and pilot.update(dt,{tether:held && anchor ? {anchor} : undefined}). This takes up slack. Set length only for a fixed rope. Keep the same pilot through flight and recasts. Custom integrate replaces the built-in tether and landing logic. ' +
-      'Write AvatarMovement.createOrReplace(engine.PlayerEntity,{...f.movement,animation:{src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}}). Use hold:true for countdown and stationary results. On arrival ease out with pilot.reset(heading,.35). On exit call pilot.stop() and AvatarMovement.deleteFrom(engine.PlayerEntity).'
+      'Write AvatarMovement.createOrReplace(engine.PlayerEntity,{...f.movement,animation}). For free playback use {src,loop,speed:1,idle:false,transitionSeconds:.12,sounds:[]}. Use hold:true for countdown and stationary results. On arrival ease out with pilot.reset(heading,.35). On exit call pilot.stop() and AvatarMovement.deleteFrom(engine.PlayerEntity).'
   if (name === 'control.ts' && sharedDesign(plan)?.controls)
     return 'Create station=createControl(sceneDesign.controls[actionId]) once. Frame with camera.set(station.view(neutralFeet,headingDegrees,field,{insets,obstacles})) on entry and resize. Supply world field points, fractional HUD insets and blocking spheres. Keep the path clear.' + ' ' +
       'After physics use f=station.sample(value,neutralFeet,headingDegrees). Call f.applyTo(movingEntity) even at rest on a scene-root prop in its neutral pose. When f.movement exists write AvatarMovement.createOrReplace(engine.PlayerEntity,{...f.movement,animation:{src,playbackTime:f.playbackTime,speed:0,loop:false,idle:false,transitionSeconds:.06,sounds:[]}}). Delete AvatarMovement on lost movement, release, reset or exit.'

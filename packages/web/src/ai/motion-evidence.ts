@@ -177,6 +177,8 @@ export function reviewScripts(files: ReadonlyMap<string, Uint8Array>, args: Reco
           blockers.push(action.id + ' needs AvatarMovement on the player with ' + clip.path + '. Use a literal path or local constant for animation.src.')
         else if (clip.control && !sampled.has(clip.path))
           blockers.push(action.id + ' needs animation.playbackTime from the live control sample. A fixed pose cannot follow the handle.')
+        else if (clip.cycle && !sampled.has(clip.path))
+          blockers.push(action.id + ' needs animation.playbackTime from cycle.advance(frame.elapsed, turnsPerSecond). Use speed:0 and the same sample for moving parts.')
         continue
       }
       const args = JSON.stringify([action.id, clip.path, clip.loop, clip.upperBody === true])

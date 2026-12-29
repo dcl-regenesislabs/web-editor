@@ -24,7 +24,7 @@ export function avatarTemplate(bytes: Uint8Array) {
       : target.path !== 'rotation' || target.node !== i)) throw Error('Unexpected avatar rig track layout.')
   const bind = bytes.subarray(28 + size, 28 + size + json.bufferViews[0].byteLength)
 
-  function exportClip(name: string, samples: Float32Array, loop: boolean, joint?: string) {
+  function exportClip(name: string, samples: Float32Array, loop: boolean, joints?: string | string[]) {
     // Scripts run in a disposable worker. Never accept a container or file paths from it.
     if (!(samples instanceof Float32Array) || !(samples.buffer instanceof ArrayBuffer)) throw Error('Expected avatar samples.')
     const count = samples.length / (4 * bones + 3)
@@ -54,8 +54,10 @@ export function avatarTemplate(bytes: Uint8Array) {
     json.asset.generator = 'Decentraland avatar motion'
     const clip = name.replace(/-/g, '_') + '_Avatar'
     json.animations[0].name = clip
-    const trace = joint ? jointPath(json.nodes, samples, count, joint) : undefined
-    return { bytes: encodeGlb(json, bin), clip, seconds, frames: count, trace }
+    const path = (key: string) => jointPath(json.nodes, samples, count, key)
+    const trace = typeof joints === 'string' ? path(joints) : undefined
+    const traces = Array.isArray(joints) ? Object.fromEntries(joints.map(key => [key, path(key)])) : undefined
+    return { bytes: encodeGlb(json, bin), clip, seconds, frames: count, trace, traces }
   }
   return { nodes: json.nodes, exportClip }
 }

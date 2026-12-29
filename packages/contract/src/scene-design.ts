@@ -18,13 +18,15 @@ export function sharedDesign(plan?: Record<string, unknown>) {
   const { course, settings } = plan
   const strokes = actionPaths('stroke', plan)
   const controls = actionPaths('control', plan)
-  function byClip(field: 'reach' | 'fixedHands') {
+  function byClip(field: 'reach' | 'fixedHands' | 'cycle') {
     const clips = Array.isArray(plan?.avatarClips) ? plan.avatarClips.filter(c => c?.[field] && typeof c.name === 'string') : []
     return clips.length ? Object.fromEntries(clips.map(c => [c.name, c[field]])) : undefined
   }
   const reaches = byClip('reach')
   const fixedHands = byClip('fixedHands')
-  if (course || settings || strokes || controls || reaches || fixedHands) return { course, settings, strokes, controls, reaches, fixedHands }
+  const cycles = byClip('cycle')
+  if (course || settings || strokes || controls || reaches || fixedHands || cycles)
+    return { course, settings, strokes, controls, reaches, fixedHands, cycles }
 }
 
 export function encodeSceneDesign(plan: Record<string, unknown>) {

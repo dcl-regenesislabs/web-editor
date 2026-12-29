@@ -85,6 +85,36 @@ For a shared attack, start the local clip now. The server checks the press
 timestamp, cooldown and round, waits only for the remaining wind-up, then
 checks contact before awarding damage.
 
+## Repeated effort
+
+For a repeating action give the `avatarMotions` job `playback:"movement"`,
+`loop:true`, the working joints in `cycle` and one complete repetition in
+`code`. The editor measures each joint on the baked skeleton at 30 Hz.
+The cycle belongs to the clip, so the same action can have a separate rest
+or reaction pose.
+
+```ts
+import { createCycle } from './runtime/pure/cycle'
+
+// Once per actor for a clip named Drive with cycle: ["LeftFoot", "RightFoot"].
+const cycle = createCycle(sceneDesign.cycles.Drive)
+
+// After pilot.update, let the same effort that drives physics set the cadence.
+const c = cycle.advance(frame.elapsed, effort * maxTurnsPerSecond)
+AvatarMovement.createOrReplace(engine.PlayerEntity, {
+  ...frame.movement,
+  animation: { src: drivePath, playbackTime: c.playbackTime, speed: 0, loop: true, idle: false, sounds: [] }
+})
+const ankle = c.point('LeftFoot')
+```
+
+`point` returns SDK metres from the avatar's feet. Offset the joint to the
+contact surface and convert into the equipment's local space. Leave those
+moving parts out of the static model. Zero cadence holds the current pose
+while momentum continues. Negative rates reverse the motion. Reset the
+cycle on restart. For a shared mechanism send phase, rate and server time
+on changes. Sample `cycle.at(phase + rate * elapsedSeconds(startMs))` on join.
+
 ## Rider collisions
 
 Pass `rider: {gear, offset}` to `createMotionController`. Face the collider-free

@@ -133,6 +133,29 @@ it('reports missing fields for all player actions in one correction', () => {
     .toThrow('slice needs feedback. lift needs contact, cancel.')
 })
 
+it('uses baked working joints for repeated effort, rejects a planted stance and keeps paths out of writer prompts', async () => {
+  const job = { ...clip, ref: undefined, playback: 'movement', cycle: ['RightHand'], code: 'pose(0,{});pose(.1,{})' }
+  const plan = checkMotions({ ...script, avatarMotions: [job] })
+  const points = [[.25,1,.4],[.25,1.1,.6],[.25,1.2,.5],[.25,1,.4]]
+  const traces = { RightHand: points }
+  const call = vi.fn(async () => JSON.stringify({ path: 'animations/Pull_emote.glb', seconds: .1, traces }))
+  const baked = await bakeMotions(plan, call)
+  expect(call).toHaveBeenCalledWith('scene_request', expect.objectContaining({
+    request: expect.objectContaining({ joints: job.cycle })
+  }), undefined)
+  expect(readSceneDesign(encodeSceneDesign(baked))).toEqual({ cycles: { Slice: { seconds: .1, paths: traces } } })
+  const design = designOf(baked)
+  expect(design?.text).toContain('cycle.advance')
+  expect(design?.text).not.toContain(JSON.stringify(points))
+  expect(modelAssignment({ into: 'Board', brief: '' }, design).brief).toContain('sceneDesign.cycles')
+  expect(modelAssignment({ into: 'Counter', brief: '' }, design).brief).not.toContain('sceneDesign.cycles')
+  const edited = checkMotions({ ...script, revise: 'later' }, false, baked.avatarClips, { prior: script.bindings })
+  expect(encodeSceneDesign(edited)).toBe(encodeSceneDesign(baked))
+  traces.RightHand = points.map(() => points[0])
+  await expect(bakeMotions(plan, call)).rejects.toThrow('RightHand stays fixed')
+  expect(() => checkMotions({ ...script, avatarMotions: [{ ...job, loop: false }] })).toThrow('cycle')
+})
+
 it('shares a reversible control across the generated clip, prop, script and later edits', async () => {
   const control = { axis: [1,0,0], range: [-.12,.12],
     grips: [{ at: [.22,1.18,.42], axis: [0,1,0], back: [1,0,0] }] }

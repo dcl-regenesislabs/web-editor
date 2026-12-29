@@ -40,6 +40,11 @@ continuous controls and reactions four more fields.
 - Pair `result` with `feedback`. For example, “gain altitude while held” and “thrusters flare on press”.
 - `cancel` says what stops the action and how the player regains control.
 
+For human-powered travel trace a start on flat ground, a coast and a restart
+after braking. What moves the player forward? In `avatarMotions.cycle` name
+the joints doing repeated work. Specify the parts they touch, how effort
+changes cadence and what stops it. Preserve intentionally passive travel.
+
 For holding or hanging use `LeftGrip` and `RightGrip` with `at`. Free hands
 can use joint angles or `Reach` with `toward`. Share grip, pivot and release time with the model
 and script writers, including for spawned equipment. A forced return to a

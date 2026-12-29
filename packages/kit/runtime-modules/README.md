@@ -56,6 +56,7 @@ Rules for modules in this folder:
 | `motion` | Drive the avatar, camera and loose objects on a shared physics clock. The rider option supports fixed mounts, worn gear and release on hard impacts. |
 | `avatarMount` | Mount a visual on a player or an animated joint and restore it on release. Shared by hand and ride. |
 | `pure/strike` | Sweep an animated joint against moving targets and time contacts to the playing clip |
+| `pure/cycle` | Sample repeated limb and equipment motion at the same point in a player-driven cycle |
 | `localLife` | Manage defeat, checkpoint return, retry and temporary protection for the local avatar |
 | `gameCamera` | Blend into a local view and return to the previous camera on release. `camera.aimOverShoulder` follows the avatar and returns the sight line. |
 | `emoteResult` | Handle missing mobile emote replies for custom actions and Work Stations |

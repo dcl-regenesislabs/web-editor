@@ -70,6 +70,7 @@ function runtimeJobs(design: RecordedDesign, files: Part[]) {
     if (clip.playback === 'movement') assign(clip.action, clip.control ? 'control.ts' : 'motion.ts')
     if (clip.playback === 'emote') assign(clip.action, 'avatarAction.ts')
     if (clip.reach) assign(clip.action, 'pure/strike.ts')
+    if (clip.cycle) assign(clip.action, 'pure/cycle.ts')
   }
 
   const shared = new Set<string>()

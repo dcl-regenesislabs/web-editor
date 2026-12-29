@@ -547,6 +547,8 @@ The same plan drives [moving equipment](docs/MOTION.md#moving-controls),
 [body contact](docs/MOTION.md#animated-contact), [riders](docs/MOTION.md#rider-collisions)
 and [shared platforms](docs/MOTION.md#moving-floors). A tool that fits its measured grip
 only after reflection goes back to the model writer. A strike uses the animated joint path.
+For [repeated effort](docs/MOTION.md#repeated-effort), the avatar and moving equipment
+sample the same joint paths at a rate the scene controls.
 Shared motion uses server timestamps so a late joiner can sample the current pose.
 For a fall, name the reaction and return rule or declare that defeat cannot happen.
 Edits reuse resolved clips for unchanged action

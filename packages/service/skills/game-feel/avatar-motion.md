@@ -2,6 +2,7 @@
 
 Choose playback by what the body does, independent of theme or input.
 - The game controls travel or balance. Use movement on the player for the base stance and each maneuver.
+- Repeated physical effort drives a cycle. Animate the working joints through a complete push and return. Use the same phase for the body and moving equipment.
 - The hands follow the position of equipment. Use a continuous control for the grip.
 - The player keeps walking while acting. Use emote with upperBody:true and keep hips and legs free.
 - The whole body performs a timed action in place. Use emote, including the bend, contact and recovery.
@@ -18,6 +19,17 @@ For a new game, use `plan_game.avatarMotions` with one
 `{action, name, playback:"movement"|"emote", loop, code}` per clip. The editor
 bakes them before sending their paths to writers. Replace `code` with a matching
 catalog `ref` only when `importable:true`. Built-in emotes have no clip file.
+
+For repeated effort use `playback:"movement",loop:true,cycle:["LeftFoot","RightFoot"]`
+or list whichever joints do the work. Write `code` for one closed loop. For
+opposing contacts use a half-turn phase offset between sides. For example,
+sample `a=2*Math.PI*i/30` for i from 0 through 30 and use `pose(i/30,...)`
+with moving ankle targets (`LeftFootReach` and `RightFootReach`, no `plant`).
+Keep fixed grips on supports. The editor extracts each named joint's actual
+path in SDK coordinates. Give the script writer the offset from joint to
+contact and leave moving parts out of the static model. Drive the cycle
+from the same effort as physics. Let independent parts coast.
+
 For hands that follow a variable control, even when held or reversed, replace
 `code` with `control` and use `playback:"movement",loop:false`. Example slide
 `{axis:[1,0,0],range:[-.8,.8],travel:.85,grips:[{at:[.22,1.18,.42],axis:[0,1,0],back:[1,0,0],radius:.027}]}`.

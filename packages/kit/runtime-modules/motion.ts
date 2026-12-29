@@ -200,7 +200,7 @@ export function createMotionController(options: ControllerOptions = {}) {
     }
     if (!rider?.crashed) marks?.update(frame, at)
     for (const event of frame.contacts) cue(event)
-    return { ...frame, movement }
+    return { ...frame, movement, elapsed: tick.elapsed }
   }
 
   return {

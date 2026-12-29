@@ -10,7 +10,11 @@ export const avatarMotions = Type.Optional(Type.Array(Type.Object({
   action: Type.String({ minLength: 1, description: 'ID of the player action in bindings.actions.' }),
   name: Type.String({ minLength: 1, maxLength: 44 }),
   playback: Type.Union([Type.Literal('movement'), Type.Literal('emote')]),
-  loop: Type.Boolean(),
+  loop: Type.Boolean({ description: 'For human-powered travel include a looping drive with cycle. A static stance can cover passive travel.' }),
+  cycle: Type.Optional(Type.Array(Type.String({ pattern: '^[A-Za-z][A-Za-z0-9]*$' }), {
+    minItems: 1, uniqueItems: true,
+    description: 'For repeated effort list the moving joints, e.g. ["LeftFoot","RightFoot"]. Use movement, loop:true and code posing one full cycle. Equipment will follow those baked joints.'
+  })),
   reach: Type.Optional(Type.Object({
     joint: Type.String({ pattern: '^[A-Za-z][A-Za-z0-9]*$' }), radius: Type.Number({ exclusiveMinimum: 0 }),
     start: Type.Number({ minimum: 0 }), end: Type.Number({ exclusiveMinimum: 0 })
@@ -67,11 +71,13 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     if (!slug || names.has(slug)) throw Error('Give each avatar motion a distinct name with letters or numbers.')
     names.add(slug)
     if (!actions.some(action => action.id === motion.action)) throw Error('Unknown avatar motion action ID ' + motion.action)
+    if ((motion.cycle || motion.reach) && (motion.name === '__proto__' || retained.some(c => c.name === motion.name)))
+      throw Error('Give each joint path a unique clip name.')
+    if (motion.cycle && (!motion.code || motion.control || motion.stroke || motion.reach || !motion.loop || motion.playback !== 'movement'))
+      throw Error('A cycle needs custom looping movement with one full repetition.')
     if (motion.reach) {
       if (!motion.code || motion.control || motion.stroke || motion.loop || motion.playback !== 'movement')
         throw Error('A joint path needs a custom non-looping movement clip.')
-      if (motion.name === '__proto__' || retained.some(c => c.name === motion.name))
-        throw Error('Give each joint path a unique clip name.')
       if (Math.round(motion.reach.start * 30) >= Math.round(motion.reach.end * 30))
         throw Error('Contact needs at least one frame at 30 fps.')
     }
@@ -131,17 +137,36 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
   return retained.length ? { ...rest, avatarClips: retained } : rest
 }
 
+function jointPath(points: unknown, seconds: number, joint: string): number[][] {
+  if (!Array.isArray(points) || points.length < 2 || points.length !== Math.round(seconds * 30) + 1 ||
+      points.some(p => !Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite)))
+    throw Error('Expected a joint path covering the active frames of ' + joint)
+  return points
+}
+
+function cyclePaths(joints: string[], traces: unknown, seconds: number) {
+  const paths = Object.fromEntries(joints.map(joint => {
+    const path = jointPath(object(traces) && traces[joint], seconds, joint)
+    const [x, y, z] = path[0]
+    if (!path.some(p => Math.hypot(p[0] - x, p[1] - y, p[2] - z) > .01))
+      throw Error(joint + ' stays fixed. Animate the working limb through a full cycle. Omit planted joints from cycle.')
+    return [joint, path]
+  }))
+  return { seconds, paths }
+}
+
 export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCall, signal?: AbortSignal) {
   if (!Array.isArray(plan.avatarMotions)) return plan
   const avatarClips = Array.isArray(plan.avatarClips) ? [...plan.avatarClips] : []
-  for (const { action, playback, name, loop, code, ref, upperBody, stroke, control, reach } of plan.avatarMotions as Motion[]) {
+  for (const { action, playback, name, loop, code, ref, upperBody, stroke, control, reach, cycle } of plan.avatarMotions as Motion[]) {
     signal?.throwIfAborted()
     const script = control ? 'const control = makeControl(' + JSON.stringify(control) + ');\n' + (code ?? 'control.poses()')
       : stroke ? 'const stroke = makeStroke(' + JSON.stringify(stroke) + ');\n' + code : code
     const result: unknown = JSON.parse(ref
       ? await call('asset_request', { action: 'import_animation', ref, label: 'Importing ' + name }, signal)
       : await call('scene_request', {
-          request: { type: 'buildModel', avatar: true, name, loop, code: script, ...(reach ? { joint: reach.joint } : {}) }, label: 'Animating ' + name
+          request: { type: 'buildModel', avatar: true, name, loop, code: script,
+            ...(reach ? { joint: reach.joint } : {}), ...(cycle ? { joints: cycle } : {}) }, label: 'Animating ' + name
         }, signal))
     if (!object(result) || typeof result.seconds !== 'number' || typeof result.path !== 'string' || !/^animations\/[\w-]+_emote\.glb$/i.test(result.path)) {
       throw Error('Missing avatar clip for ' + name)
@@ -158,6 +183,7 @@ export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCa
       throw Error('Give each clip with fixed contacts a unique name.')
     const clip = {
       action, playback, name, loop, path: result.path, seconds: result.seconds,
+      ...(cycle ? { cycle: cyclePaths(cycle, result.traces, result.seconds) } : {}),
       ...(upperBody ? { upperBody } : {}), ...(timed ? { stroke } : {}),
       ...(strokeGrips.length ? { strokeGrips } : {}),
       ...(control ? { control } : {}), ...(fixedHands ? { fixedHands } : {})
@@ -167,11 +193,10 @@ export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCa
       continue
     }
     const first = Math.round(reach.start * 30), last = Math.round(reach.end * 30)
-    if (!Array.isArray(result.trace) || result.trace.length !== Math.round(result.seconds * 30) + 1 ||
-        last >= result.trace.length || result.trace.some(p => !Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite)))
-      throw Error('Expected a joint path covering the active frames of ' + name)
+    const trace = jointPath(result.trace, result.seconds, name)
+    if (last >= trace.length) throw Error('Expected a joint path covering the active frames of ' + name)
     avatarClips.push({ ...clip, reach: { joint: reach.joint, start: first / 30, seconds: result.seconds,
-      radius: reach.radius, points: result.trace.slice(first, last + 1) } })
+      radius: reach.radius, points: trace.slice(first, last + 1) } })
   }
   const { avatarMotions: _jobs, ...rest } = plan
   return { ...rest, avatarClips }
