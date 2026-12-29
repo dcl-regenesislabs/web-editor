@@ -81,6 +81,7 @@ The viewport is a live scene, paused. A few things are worth knowing:
 On first Play and after Stop, the editor uses the default spawn's camera target when one
 is set. Pause and resume keep your position. Stop reloads the client scene. A multiplayer
 server can retain progress, so use the game's restart control for a fresh attempt.
+Play restores HUD panels the editor hid automatically and respects a manual choice to hide them.
 Closing one project keeps previews open in other tabs. If the server cannot locate
 a player for 10 seconds after a game requests their position, check the runtime log.
 Close unused preview tabs and reconnect before retrying pickups or checkpoints.
@@ -473,7 +474,11 @@ Review edited or optimized files before replacing them. The editor keeps
 dependency records in `models/src` out of published scenes.
 
 For [custom poses](packages/service/skills/game-feel/avatar-motion.md#pose-script),
-the editor suggests reachable hand targets. Use [continuous grips](docs/MOTION.md#continuous-grips)
+use `RightReach: {toward: [x,y,z]}` for a free gesture and `at` for exact
+contact. The editor uses the avatar's arm lengths, raises the shoulder for
+overhead grips and suggests reachable hand and ankle targets. Hips and free joints carry speed
+through intermediate poses and across loops. Repeat a pose to hold it.
+Use [continuous grips](docs/MOTION.md#continuous-grips)
 for steering and [timed strokes](docs/MOTION.md#moving-controls) for actions with a
 contact or release point. The [camera guide](docs/MOTION.md#camera-handoffs)
 covers shoulder aiming and returning to the player's view.
@@ -518,7 +523,10 @@ require an accepted `plan_game` before project changes in any language. Standalo
 scenery, assets and targeted edits can proceed directly. Planning stays read-only.
 A new game records
 the opening strategy, what rewards adapting, the payoff and the responsible
-action in `playthrough`. This design step leaves Play closed.
+action in `playthrough`. For skill challenges, the planner considers a full
+round with everyone idle, then repeating one input from spawn after each reset.
+For contests, it also considers how an opponent can block or interrupt that move.
+This design step leaves Play closed.
 The plan supplies
 ready script and art jobs together and explains each missing job in `defer`.
 Model writers share the opening view (`firstTenSeconds`), camera (`place`)
@@ -528,15 +536,20 @@ player for the opening third-person camera. For a varied skyline, put two
 `site: "trees"` models with different shapes in the same plan. They share
 the available spots. Mark hand-placed
 scenery with `surroundings: true` or explain existing coverage in `defer.surroundings`.
-When building a game, each action in `bindings.actions` defaults to an
-animation on the player. Work Station and Resource Node can play bundled
-motions. For other physical actions the editor imports a matching catalog
-clip or [builds a custom pose](docs/EMOTES.md) on the player's rig.
-Use the [motion controller](docs/MOTION.md) for travel or reuse
-`createMovementClock()` from `./runtime/ride` with a custom solver.
-Use `avatar: "walk"` for standard travel, `"ui"` for menu commands and
-`"world"` for automatic events. Writers receive the clip paths, equipment
-contacts and feedback cues. Edits reuse resolved clips for unchanged action
+Game designs default to `bindings.owner: "server"`. Clients drive their own avatar and camera.
+The server decides contacts, progress and [respawns](docs/MOTION.md#defeat-and-respawn).
+Each action links the input, target and result to its controller. Use `avatar: "walk"`
+for native movement, `"ui"` for menus and `"world"` for automatic events.
+For physical actions, describe motion, contact, feedback and cancellation.
+The editor imports or [bakes the clip](docs/EMOTES.md) on the player's rig.
+
+The same plan drives [moving equipment](docs/MOTION.md#moving-controls),
+[body contact](docs/MOTION.md#animated-contact), [riders](docs/MOTION.md#rider-collisions)
+and [shared platforms](docs/MOTION.md#moving-floors). A tool that fits its measured grip
+only after reflection goes back to the model writer. A strike uses the animated joint path.
+Shared motion uses server timestamps so a late joiner can sample the current pose.
+For a fall, name the reaction and return rule or declare that defeat cannot happen.
+Edits reuse resolved clips for unchanged action
 IDs. Send `avatarMotions` for new or changed poses.
 Static checks look for playback, permissions and cleanup, including the clip
 assigned to the player and release of `AvatarMovement`. The assistant also
