@@ -63,7 +63,7 @@ import { sceneOutline } from './roster'
 import { refreshSceneChecks } from '../features/editor/scene-check-context'
 import { materialsGrowthWarning } from '../features/editor/scene-check-budget'
 import { isPictureRequest, pictureRequest } from './picture-requests'
-import { addSound, saveSound, soundPaths } from './sound-requests'
+import { addSound, confirmVoices, saveSound, soundPaths } from './sound-requests'
 import { deleteSpareFiles, deploySize } from '../deploy-files'
 
 function entity(ref: unknown): string {
@@ -329,6 +329,7 @@ export async function browserSceneRequest(request: unknown, signal: AbortSignal,
     if (set !== undefined && index.sets[set] === undefined) throw new Error(`findIcons set is one of: ${Object.keys(index.sets).join(', ')}.`)
     return { icons: searchIcons(index, request.query, limit, set), total: index.icons.length }
   }
+  if (request.type === 'confirmVoices') return confirmVoices(request, signal)
   // only files, written while the turn goes on: a game the creator is playing meanwhile is left alone
   if (request.type === 'soundPaths') return soundPaths(request)
   if (request.type === 'saveSound') return saveSound(request, signal)

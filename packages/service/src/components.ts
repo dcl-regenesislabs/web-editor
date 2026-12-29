@@ -23,6 +23,7 @@ import {
 } from './ai/pi.ts'
 import { codexTokenSource, createCodexImageProvider } from './ai/images.ts'
 import { canMakeSounds, createCodexSoundProvider } from './ai/sounds.ts'
+import { createVoiceStore } from './ai/voice-store.ts'
 import { createMediaPlan } from './ai/media-plan.ts'
 import type { AgentFactory } from './ai/types.ts'
 import { createRateLimiter, createUploadGate, envFromConfig, DEFAULT_LIMITS, walletAllowlist } from './config.ts'
@@ -199,6 +200,7 @@ export async function initComponents(options: ComponentOptions = {}): Promise<Ap
       ...(!makesSounds ? {} : {
         sounds: {
           provider: createCodexSoundProvider({ token: imageToken }),
+          voices: createVoiceStore(join(dirname(imageAuthPath), 'sound-voices')),
           usage: createUsageMeter(join(dirname(imageAuthPath), 'sound-usage'), { daily: limits.soundsPerDay, weekly: limits.soundsPerDay * 7 })
         }
       })

@@ -1,5 +1,6 @@
 import { avatarMotions, withWorkMotion } from './plan-motion.ts'
 import { GAME_WORLD } from './game-world.ts'
+import { SOUND_CUES, plannedSounds, retainedAudio, type PlannedSound } from './sound-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette } from './scene-palette.ts'
 import { Type } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
@@ -91,6 +92,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   world: Type.Optional(GAME_WORLD),
   place: section('How the setting affects the avatar, objects and atmosphere from arrival through recovery. Include scale.'),
   screen: section(SECTIONS.screen),
+  soundCues: Type.Optional(SOUND_CUES),
   bindings: BINDINGS,
   settings: Type.Optional(Type.Record(Type.String(), Type.Union([setting, Type.Array(Type.Record(Type.String(), setting))]), {
     description: 'Shared rules and dimensions. Use simple keys. Group repeated elements in one list of records, e.g. markers:[{name:"Arch",at:[8,1,3]}]. Replace a list in full with revise.'
@@ -146,6 +148,8 @@ Give each controller one client owner. Read the relevant ./runtime API. Use play
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item or "edit" for a focused change to existing work. Preserve the surrounding world.
 Use "plan" for advice or design only. Keep the project read-only.
+For every new game include soundCues. Default to effects, ambience and optional instrumental music. Keep countdowns, starts and wins nonverbal by default. Infer speech from the creator’s brief, such as overhearing suspects or following whispered clues. An NPC or timer alone does not call for a voice. For deliberate silence set soundCues to "silent" and omit all sound jobs.
+Start with what gives the setting its character and what changes as you approach a hazard or moving object. Then cover action and reset. Give each cue one client owner, emitter, trigger and exit or rearm rule. Find library names with findSounds. When implementing, copy each with addSound after planning and before build.
 Share one palette and direction across model jobs. Use direction.reference for a physical detail from life or a supplied image. Set referenceImage on relevant models.
 Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}, even for one area. Choose the light, weather and terrain for the requested mood. Use #rrggbb. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Tune mistColor, clouds, rim, stars and sun for the atmosphere. Use wear:0 for clean graphics.
 If the camera can see the map edge, choose world.skyline for the setting. Use coast for headlands even on flat water, ridges for hills or city for rooftops.
@@ -155,6 +159,7 @@ Omit jobs for planning requests.`
 interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
 
 export interface RecordedDesign {
+  audio?: { clips: PlannedSound[] }
   source?: Record<string, unknown>
   revision?: string
   origins?: AreaOrigin[]
@@ -216,6 +221,8 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
   if (Array.isArray(plan.assumptions)) sections.push('ASSUMPTIONS. ' + JSON.stringify(plan.assumptions))
   if (object(plan.playthrough)) sections.push('PLAYTHROUGH. Implement the change and payoff. Show the cue before the player commits. ' + JSON.stringify(plan.playthrough))
   if (object(plan.bindings)) sections.push('SHARED BINDINGS. Use these names and values for scripts and HUD. ' + JSON.stringify(plan.bindings))
+  if (plan.soundCues === 'silent') sections.push('SOUND. Keep the game silent.')
+  if (Array.isArray(plan.soundCues)) sections.push('SOUND CUES. Only the owner plays each cue. ' + JSON.stringify(plan.soundCues))
   const clips = clipSummary(plan)
   if (clips) sections.push('PLAYER AVATAR. Use these exact clip paths. ' + JSON.stringify(clips))
   if (plan.singleView === true) sections.push('SINGLE VIEW. Keep the complete play space visible. Preserve clear approaches, action cues and progression.')
@@ -284,7 +291,11 @@ export function recordedDesign(entries: readonly unknown[]): RecordedDesign | un
     } else if (message.role === 'toolResult' && message.toolName === 'plan_game' && message.isError !== true && typeof message.toolCallId === 'string') {
       const call = asked.get(message.toolCallId)
       const plan = object(message.details) && object(message.details.resolvedPlan) ? message.details.resolvedPlan : call
-      recorded = designOf(plan) ?? recorded
+      const design = designOf(plan)
+      if (!design) continue
+      const audio = object(message.details) && message.details.audio
+      if (object(audio)) design.audio = retainedAudio(design.source?.soundCues, { clips: plannedSounds(audio.clips) })
+      recorded = design
     }
   }
   const owners = recorded?.source?.implementation
