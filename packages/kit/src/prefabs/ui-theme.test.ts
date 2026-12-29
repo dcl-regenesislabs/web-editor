@@ -175,6 +175,8 @@ describe('an Own style', () => {
     expect(shaped).not.toHaveProperty('hud')
     expect(normalRecipe({ ...christmas, drawing: '0badc0de', hud: true }).hud).toBe(true)
     expect(normalRecipe({ ...christmas, hud: true })).not.toHaveProperty('hud')
+    expect(normalRecipe({ ...christmas, drawing: '0badc0de', hud: true, shapes: true }).shapes).toBe(true)
+    expect(normalRecipe({ ...christmas, drawing: '0badc0de', shapes: true })).not.toHaveProperty('shapes')
     expect(stylePieces(recipeArt(shaped))).toEqual(expect.arrayContaining(['roller', 'left', 'right']))
     // one drawn before there were shapes asks for none of their pictures, and a baked one has no shape
     expect(stylePieces(art)).not.toContain('left')

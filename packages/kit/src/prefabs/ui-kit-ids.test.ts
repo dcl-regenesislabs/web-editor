@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { DclButton, DclModal, DclProgressBar, dclModalSize } from '../../runtime-modules/dclKit'
-import { HudBoard, HudChip, HudTimer, hudChipHeight } from '../../runtime-modules/hudKit'
+import { HudBar, HudBoard, HudChip, HudObjective, HudStatus, HudTimer, hudChipHeight } from '../../runtime-modules/hudKit'
 import { UiText, uiSizes } from '../../runtime-modules/uiComponents'
 import { BODY_LINE, labelHeight } from '../../runtime-modules/pure/dclModalLayout'
 import { ActionHint } from '../../runtime-modules/actionIcons'
@@ -8,6 +8,7 @@ import { mountStatusHud } from '../../runtime-modules/statusHud'
 import { mountInteractHint } from '../../runtime-modules/interactHint'
 import { createUiTheme, normalRecipe, recipeArt, type StyleArt } from '../../runtime-modules/pure/uiTheme'
 import { lineRoom } from '../../runtime-modules/pure/textFit'
+import { ResultsScreen } from '../../runtime-modules/gameScreens'
 import { UiChoiceGrid, UiWindow, UiWindowActions, UiWindowText, uiChoiceGridHeight } from '../../runtime-modules/uiWindow'
 
 const host = vi.hoisted(() => ({ items: [] as Array<() => unknown>, phone: true, art: undefined as StyleArt | undefined }))
@@ -197,4 +198,42 @@ it('draws the clock, the bar and the medals of a style that has them, and the ki
   for (const piece of ['timer', 'coin', 'bar', 'fill', 'gold', 'silver', 'bronze', 'heading']) expect(all, piece).toContain(piece)
   for (const piece of ['timer', 'coin', 'bar', 'gold', 'heading']) expect(pictures(false), piece).not.toContain(piece)
   expect(drawn(true).map((node) => node.text?.replace('<b>', ''))).toEqual(expect.arrayContaining(['0:09', '3/10', 'Best', 'P3']))
+})
+
+it('draws a shaped style\'s counters, clock, bar and lines in its own silhouettes, with no chip behind them', () => {
+  host.art = recipeArt(normalRecipe({ shape: 'Cozy', panel: '#FFFBEF', button: '#5FA84E', rim: '#E0B465', text: '#6B3F17', titleFont: 'Fredoka', bodyFont: 'Fredoka', heading: 'None', drawing: '0badc0de', hud: true, shapes: true }))
+  const drawn = checked([HudTimer({ seconds: 9 }), HudChip({ coin: true, label: 'Gold', value: '20', id: 'gold' }), HudChip({ mark: 'goal', label: 'Pearls', value: '3/12', id: 'pearls' }), HudChip({ label: 'Lap', value: '2', id: 'lap' }),
+    HudBar({ id: 'health', value: 40, max: 100, label: 'Health' }), HudObjective({ text: 'Round 2' }), HudStatus({ text: 'Two left' })])
+  const pieces = new Set(drawn.flatMap((node) => /drawn-0badc0de-(\w+)\.png/.exec(node.image ?? '')?.[1] ?? []))
+  expect([...pieces].sort()).toEqual(['clock', 'coin', 'fill', 'gauge', 'goal', 'life', 'ribbon'])
+  expect(drawn.map((node) => node.text?.replace('<b>', ''))).toEqual(expect.arrayContaining(['0:09', '20', 'Gold', '3/12', '2', '40 / 100', 'Round 2', 'Two left']))
+  expect(drawn.map((node) => node.id)).toEqual(expect.arrayContaining(['gold', 'gold-label', 'health-value', 'hud-objective', 'hud-status']))
+})
+
+const DRAWN = { titleFont: 'Luckiest Guy', bodyFont: 'Nunito', heading: 'ribbon', drawing: 'drawn-1a2b3c4d', hud: true, shapes: true }
+interface Placed { width?: unknown; height?: unknown }
+function boxes(node: unknown, out: Placed[] = []): Placed[] {
+  if (Array.isArray(node)) { for (const child of node) boxes(child, out); return out }
+  if (node === null || typeof node !== 'object') return out
+  const { type, props, children } = node as { type?: unknown; props?: Record<string, unknown> | null; children?: unknown[] }
+  if (typeof type === 'function') return boxes((type as (props: unknown) => unknown)({ ...props, ...(children !== undefined && children.length > 0 ? { children } : {}) }), out)
+  if (props?.uiTransform !== undefined) out.push(props.uiTransform as Placed)
+  boxes(props?.children, out)
+  return boxes(children, out)
+}
+
+it.each(['Sign', 'Scroll', 'Shield', 'Frame'])('keeps a full results window on a phone, and no box the mobile client hides, in a drawn %s', (window) => {
+  host.art = recipeArt(normalRecipe({ ...DRAWN, window }))
+  const view = { id: 'results', title: 'Fábrica de Golosinas', kicker: 'Se acabó el tiempo', headline: '300 pts', note: 'Esperá a que pase la gomita y corré',
+    stats: [{ label: 'Monedas', value: '+15' }, { label: 'Mejor', value: '300' }, { label: 'Caramelos', value: '3/8' }], actions: [{ label: 'Jugar de nuevo', onPress() {} }], onClose() {} }
+  const drawn = boxes({ type: ResultsScreen, props: view })
+  const panel = drawn.find((box) => (box as { elementId?: string }).elementId === 'results')
+  expect(panel?.height).toBeLessThanOrEqual(640)
+  expect(checked({ type: ResultsScreen, props: view }).some((node) => node.id === 'results-description' && !node.text?.includes('…'))).toBe(true)
+  const play = boxes([{ type: HudBar, props: { id: 'hp', value: 40, max: 100, label: 'Vida' } }, { type: HudObjective, props: { id: 'goal', text: 'Faltan 5' } }])
+  host.phone = false
+  for (const box of [...drawn, ...play, ...boxes({ type: ResultsScreen, props: view })]) {
+    expect(box.width).not.toBe(0)
+    expect(box.height).not.toBe(0)
+  }
 })

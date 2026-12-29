@@ -1,6 +1,6 @@
 // The pixels of a UI style sheet an image model drew over our layout template (ui-sheet.ts): the magenta backdrop
 // taken out, each piece found and its stretching strips evened, and what makes a piece unusable named.
-import { UI_STYLE_SLICES, UI_WINDOW_SHAPES, contrastOf, hexColor, hexOf, type UiHudPiece, type UiSlices, type UiWindowShape } from '../../../kit/runtime-modules/pure/uiTheme'
+import { UI_STYLE_SLICES, UI_WINDOW_SHAPES, contrastOf, hexColor, hexOf, type UiHudPiece, type UiShapedPiece, type UiSlices, type UiWindowShape } from '../../../kit/runtime-modules/pure/uiTheme'
 import { HUD_ART } from '../../../kit/runtime-modules/pure/hudArt'
 import { ROLLER_CAP, SHIELD } from '../../../kit/runtime-modules/pure/windowShape'
 
@@ -11,7 +11,7 @@ export type SheetPiece = 'frame' | 'title' | 'button' | 'secondary' | 'chip' | '
  *  `worn`: its torn sides stretch as they are; `loose`: its ornaments may reach past its place; `grow`: its picture
  *  is its place and this much round it, whatever was drawn there, so its face is always at the same spot; `face`: the
  *  calm part that text or a bar's fill goes on, shares of the place from its left, top, right and bottom. */
-export interface Zone extends Box { out: [number, number]; slices?: UiSlices; round?: true; object?: true; free?: true; worn?: true; loose?: true; grow?: number; face?: [number, number, number, number] }
+export interface Zone extends Box { out: [number, number]; slices?: UiSlices; round?: true; object?: true; free?: true; worn?: true; loose?: true; grow?: number; face?: [number, number, number, number]; fitted?: true }
 export type SheetZones = Partial<Record<SheetPiece, Zone>>
 
 export const SHEET = { width: 1536, height: 1024 }
@@ -19,7 +19,7 @@ const COMMON: SheetZones = {
   button: { x: 960, y: 64, w: 480, h: 128, out: [300, 80], slices: UI_STYLE_SLICES.button },
   secondary: { x: 960, y: 256, w: 480, h: 128, out: [300, 80], slices: UI_STYLE_SLICES.secondary },
   chip: { x: 960, y: 448, w: 480, h: 136, out: [240, 68], slices: UI_STYLE_SLICES.chip },
-  close: { x: 960, y: 648, w: 160, h: 160, out: [96, 96], round: true },
+  close: { x: 960, y: 648, w: 160, h: 160, out: [96, 96], round: true, object: true },
   emblem: { x: 1200, y: 664, w: 256, h: 256, out: [192, 192], round: true, object: true, free: true }
 }
 const frame = (x: number, y: number, w: number, h: number): Zone => ({ x, y, w, h, out: [320, 280], slices: UI_STYLE_SLICES.frame })
@@ -30,30 +30,30 @@ const ROLLER_SLICES: UiSlices = { top: 0, right: ROLLER_CAP, bottom: 0, left: RO
 /** Where each piece of a window shape's sheet goes, and the size of the picture it becomes (the built-in styles' sizes). */
 export const SHEET_ZONES: Record<UiWindowShape, SheetZones> = {
   Frame: { frame: frame(64, 64, 560, 490), title: TITLE, ...COMMON, left: beside(688, 64, 176), right: beside(688, 304, 176) },
-  Scroll: { frame: { ...frame(64, 232, 560, 490), worn: true }, roller: { x: 64, y: 64, w: 800, h: 104, out: [600, 78], slices: ROLLER_SLICES }, ...COMMON,
+  Scroll: { frame: { ...frame(64, 232, 560, 490), worn: true }, roller: { x: 64, y: 64, w: 800, h: 104, out: [600, 78], slices: ROLLER_SLICES, loose: true }, ...COMMON,
     left: beside(688, 232, 176), right: beside(688, 472, 176) },
   Sign: { frame: frame(64, 64, 480, 420), title: TITLE, chain: { x: 672, y: 64, w: 96, h: 560, out: [56, 326], free: true }, ...COMMON,
     left: beside(64, 552, 204), right: beside(340, 552, 204) },
   Shield: { frame: frame(608, 64, 288, 252), title: TITLE, shield: { x: 64, y: 64, w: SHIELD.width, h: SHIELD.height, out: [SHIELD.width, SHIELD.height] }, ...COMMON,
     left: beside(608, 376, 164), right: beside(608, 600, 164) }
 }
-const cut = (piece: 'bar' | 'fill', x: number, y: number, w: number, h: number): Zone => {
-  const { cap, width, height } = HUD_ART[piece]
-  return { x, y, w, h, out: [width, height], slices: { top: 0, right: cap, bottom: 0, left: cap } }
-}
 const mark = (x: number, y: number, w: number, h: number, out: [number, number]): Zone => ({ x, y, w, h, out, object: true, free: true })
-const plaque = (piece: 'timer' | 'award', x: number, y: number, w: number, h: number): Zone =>
-  ({ x, y, w, h, out: [Math.round((w + 2 * HUD_ART[piece].grow) * 0.85), Math.round((h + 2 * HUD_ART[piece].grow) * 0.85)], free: true, grow: HUD_ART[piece].grow, face: HUD_ART[piece].face })
+const plaque = (piece: 'clock' | 'award', x: number, y: number, w: number, h: number): Zone =>
+  ({ x, y, w, h, out: [Math.round((w + 2 * HUD_ART[piece].grow) * 0.85), Math.round((h + 2 * HUD_ART[piece].grow) * 0.85)], free: true, fitted: true, grow: HUD_ART[piece].grow, face: HUD_ART[piece].face })
+const token = (x: number): Zone => mark(x, 350, 134, 134, [160, 160])
+const strip = (cap: number): UiSlices => ({ top: 0, right: cap, bottom: 0, left: cap })
+const medal = (x: number): Zone => mark(x, 440, 119, 156, [120, 160])
 /** The second sheet: what stays on screen while the game plays. */
-export const HUD_ZONES: Record<UiHudPiece, Zone> = {
-  bar: { ...cut('bar', 40, 50, 850, 114), face: HUD_ART.bar.face },
-  fill: cut('fill', 60, 230, 800, 60),
-  timer: plaque('timer', 990, 60, 480, 220),
-  coin: { ...mark(60, 380, 180, 180, [160, 160]), round: true },
-  life: { ...mark(310, 380, 180, 180, [160, 160]), round: true },
-  gold: mark(580, 370, 160, 210, [120, 160]), silver: mark(820, 370, 160, 210, [120, 160]), bronze: mark(1060, 370, 160, 210, [120, 160]),
+export const HUD_ZONES: Record<UiShapedPiece, Zone> = {
+  gauge: { x: 56, y: 62, w: 840, h: 110, out: [700, 152], free: true, grow: HUD_ART.gauge.grow, face: HUD_ART.gauge.face, slices: strip(HUD_ART.gauge.cap) },
+  fill: { x: 60, y: 232, w: 800, h: 60, out: [HUD_ART.fill.width, HUD_ART.fill.height], slices: strip(HUD_ART.fill.cap) },
+  clock: plaque('clock', 1070, 130, 360, 240),
+  coin: { ...token(60), round: true }, life: token(250), goal: token(440), score: token(630),
+  knob: { ...token(820), face: [0.25, 0.25, 0.25, 0.25] },
+  gold: medal(1010), silver: medal(1185), bronze: medal(1360),
   award: plaque('award', 60, 690, 840, 270),
-  heading: { x: 1020, y: 740, w: 450, h: 118, out: [536, 140], loose: true, slices: UI_STYLE_SLICES.title }
+  ribbon: { x: 1020, y: 670, w: 450, h: 100, out: [540, 120], loose: true, slices: strip(HUD_ART.ribbon.cap) },
+  heading: { x: 1020, y: 850, w: 450, h: 118, out: [536, 140], loose: true, slices: UI_STYLE_SLICES.title }
 }
 export function windowShape(value: unknown): UiWindowShape { return UI_WINDOW_SHAPES.find((shape) => shape === value) ?? 'Frame' }
 
@@ -61,13 +61,15 @@ const NAMES: Record<SheetPiece, string> = {
   frame: 'window', title: 'title banner', button: 'main button', secondary: 'second button', chip: 'counter chip', close: 'close button', emblem: 'emblem',
   roller: 'roller', chain: 'chain', shield: 'shield', left: 'left object', right: 'right object',
   bar: 'health bar\'s frame', fill: 'bar\'s fill', timer: 'timer plaque', coin: 'coin', life: 'health icon', gold: 'gold medal', silver: 'silver medal', bronze: 'bronze medal',
-  award: 'win banner', heading: 'title plaque'
+  award: 'win banner', heading: 'title plaque', clock: 'clock', goal: 'collected object', score: 'score badge', knob: 'round button', ribbon: 'ribbon', gauge: 'health bar\'s frame'
 }
 const ZONE_MARGIN = 28
 // an object is cut out whole wherever it reaches; past this it has run into a neighbour
 const OBJECT_MARGIN = 90
 const SPILL_REACH = 4
-const MAX_DRIFT = 0.2
+const MAX_DRIFT = 0.25
+// a strip whose ornaments may stand past its edge
+const MAX_LOOSE_DRIFT = 0.4
 // a colour step on a stretched line past which it is an ornament, not a faint pattern such as mown stripes
 const ORNAMENT_STEP = 36
 const MAX_UNEVEN = 45
@@ -109,11 +111,37 @@ function backdropOf(magenta: Float32Array, width: number, height: number): Uint8
   return found
 }
 
+// A hole a few pixels wide (a key's eye) is blended with its edge all through, so none of it is as magenta as a wide
+// one: it is told by its hue, red and blue alike, and its size. A larger patch of that hue is a piece's own colour.
+const SMALL_HOLE = { most: 500, edge: 0.45, peak: 0.6, hue: 30 }
+function smallHoles({ data, width, height }: Pixels, magenta: Float32Array, backdrop: Uint8Array): void {
+  const seen = new Uint8Array(magenta.length)
+  const pink = (at: number) => seen[at] === 0 && backdrop[at] === 0 && magenta[at] > SMALL_HOLE.edge && Math.abs(data[at * 4] - data[at * 4 + 2]) < SMALL_HOLE.hue
+  for (let start = 0; start < magenta.length; start++) {
+    if (!pink(start)) continue
+    seen[start] = 1
+    const blob = [start]
+    let peak = 0
+    for (let i = 0; i < blob.length; i++) {
+      const at = blob[i]
+      const x = at % width
+      peak = Math.max(peak, magenta[at])
+      for (const next of [x > 0 ? at - 1 : -1, x < width - 1 ? at + 1 : -1, at - width, at + width]) {
+        if (next < 0 || next >= width * height || !pink(next)) continue
+        seen[next] = 1
+        blob.push(next)
+      }
+    }
+    if (blob.length <= SMALL_HOLE.most && peak > SMALL_HOLE.peak) for (const at of blob) backdrop[at] = 1
+  }
+}
+
 /** Makes the magenta backdrop transparent, in place, and takes its light off the pieces' edges. */
 export function clearBackdrop({ data, width, height }: Pixels): void {
   const magenta = new Float32Array(width * height)
   for (let at = 0; at < magenta.length; at++) magenta[at] = Math.max(0, Math.min(data[at * 4], data[at * 4 + 2]) - data[at * 4 + 1]) / 255
   const backdrop = backdropOf(magenta, width, height)
+  smallHoles({ data, width, height }, magenta, backdrop)
   const beside = (at: number) => {
     const x = at % width
     const y = (at - x) / width
@@ -287,7 +315,7 @@ function shieldMiddle({ width, height }: Pixels): Box {
   return { x: Math.round(width * (side + inset)), y: Math.round(height * (top + inset)), w: Math.round(width * (1 - 2 * (side + inset))), h: Math.round(height * (1 - top - foot - 2 * inset)) }
 }
 
-const NO_TEXT: SheetPiece[] = ['close', 'emblem', 'roller', 'chain', 'left', 'right', 'bar', 'fill', 'coin', 'life', 'gold', 'silver', 'bronze']
+const NO_TEXT: SheetPiece[] = ['close', 'emblem', 'roller', 'chain', 'left', 'right', 'bar', 'gauge', 'fill', 'coin', 'life', 'goal', 'score', 'gold', 'silver', 'bronze']
 
 // a zone's face in its cut picture, less its edge, where a drawn rim may round in
 const FACE_EDGE = 0.1
@@ -301,12 +329,62 @@ function faceBox({ width, height }: Pixels, { w, h, grow = 0, face = [0, 0, 0, 0
     w: Math.max(1, Math.round(across * (1 - 2 * FACE_EDGE) * x)), h: Math.max(1, Math.round(down * (1 - 2 * FACE_EDGE) * y)) }
 }
 
+// a colour this far from a face's own is its rim or an ornament
+const FACE_STEP = 46
+const FACE_CALM = 0.97
+const FACE_SCALE = { least: 0.6, most: 1.6, step: 0.04, over: 1.15 }
+const FACE_REACH = 48
+
+/** The part of the sheet to cut a plaque from so that the empty face it was drawn with lands where its words go: a
+ *  clock comes with its face a little higher, lower or larger than its place. Null when no calm face is there, or the
+ *  plaque is too large round it. `box` is what was drawn. */
+export function fitFace({ data, width, height }: Pixels, zone: Zone, box: Box): Box | null {
+  const { grow = 0, face = [0, 0, 0, 0] } = zone
+  const wide = zone.w * (1 - face[0] - face[2])
+  const tall = zone.h * (1 - face[1] - face[3])
+  const middleX = Math.round(zone.x + zone.w * face[0] + wide / 2)
+  const middleY = Math.round(zone.y + zone.h * face[1] + tall / 2)
+  const own = [0, 1, 2].map((channel) => {
+    const values: number[] = []
+    for (let y = middleY - 10; y <= middleY + 10; y++) for (let x = middleX - 10; x <= middleX + 10; x++) values.push(data[(y * width + x) * 4 + channel])
+    return values.sort((a, b) => a - b)[values.length >> 1]
+  })
+  // how many calm pixels lie above and left of each point, so a rectangle is counted at once
+  const calm = new Uint32Array((width + 1) * (height + 1))
+  for (let y = 0; y < height; y++) for (let x = 0, row = 0; x < width; x++) {
+    const i = (y * width + x) * 4
+    if (data[i + 3] > 250 && Math.hypot(data[i] - own[0], data[i + 1] - own[1], data[i + 2] - own[2]) < FACE_STEP) row++
+    calm[(y + 1) * (width + 1) + x + 1] = calm[y * (width + 1) + x + 1] + row
+  }
+  const isCalm = (x: number, y: number, scale: number): boolean => {
+    const [left, right] = [Math.round(x - wide * scale / 2), Math.round(x + wide * scale / 2)]
+    const [top, bottom] = [Math.round(y - tall * scale / 2), Math.round(y + tall * scale / 2)]
+    if (left < 0 || top < 0 || right > width || bottom > height) return false
+    const at = (column: number, line: number) => calm[line * (width + 1) + column]
+    return at(right, bottom) - at(left, bottom) - at(right, top) + at(left, top) >= FACE_CALM * (right - left) * (bottom - top)
+  }
+  for (let room = FACE_SCALE.most; room >= FACE_SCALE.least; room -= FACE_SCALE.step) {
+    const found: Array<[number, number]> = []
+    for (let y = middleY - FACE_REACH; y <= middleY + FACE_REACH; y += 4) for (let x = middleX - FACE_REACH; x <= middleX + FACE_REACH; x += 4) if (isCalm(x, y, room)) found.push([x, y])
+    if (found.length === 0) continue
+    const x = found.reduce((sum, spot) => sum + spot[0], 0) / found.length
+    const y = found.reduce((sum, spot) => sum + spot[1], 0) / found.length
+    const before = { x: middleX - zone.x + grow, y: middleY - zone.y + grow }
+    const after = { x: zone.w + 2 * grow - before.x, y: zone.h + 2 * grow - before.y }
+    const whole = Math.max((x - box.x) / before.x, (box.x + box.w - x) / after.x, (y - box.y) / before.y, (box.y + box.h - y) / after.y)
+    if (whole > room * FACE_SCALE.over) return null
+    const scale = Math.max(whole, Math.min(room, 1))
+    return { x: x - before.x * scale, y: y - before.y * scale, w: (before.x + after.x) * scale, h: (before.y + after.y) * scale }
+  }
+  return null
+}
+
 /** What is wrong with where a piece was drawn, as an instruction for the next drawing. */
 export function placeProblem(piece: SheetPiece, zone: Zone, box: ReturnType<typeof findPiece>): string | null {
   if (box === null) return `The ${NAMES[piece]} is missing from its place.`
   if (box.spills) return `The ${NAMES[piece]} spills out of its place: keep flat magenta all round it.`
   const drift = Math.max(Math.abs(box.w - zone.w) / zone.w, Math.abs(box.h - zone.h) / zone.h)
-  return drift > MAX_DRIFT && zone.free !== true ? `The ${NAMES[piece]} is ${box.w}x${box.h}, not ${zone.w}x${zone.h}: fill its grey shape exactly.` : null
+  return drift > (zone.loose === true || zone.object === true ? MAX_LOOSE_DRIFT : MAX_DRIFT) && zone.free !== true ? `The ${NAMES[piece]} is ${box.w}x${box.h}, not ${zone.w}x${zone.h}: fill its grey shape exactly.` : null
 }
 
 /** Evens a cut piece's sides, in place, and names what keeps it from being used with text in `text`. */
@@ -334,7 +412,8 @@ const MIN_FILL_STEP = 0.3
 /** What keeps the pieces of the second sheet from being used together: a fill lost in its bar, a medal on a plate. */
 export function hudProblems(pictures: Partial<Record<SheetPiece, { pixels: Pixels; color: string }>>): string[] {
   const problems: string[] = []
-  if (pictures.bar !== undefined && pictures.fill !== undefined && colorStep(pictures.bar.color, pictures.fill.color) < MIN_FILL_STEP) {
+  const frame = pictures.gauge ?? pictures.bar
+  if (frame !== undefined && pictures.fill !== undefined && colorStep(frame.color, pictures.fill.color) < MIN_FILL_STEP) {
     problems.push('The fill hardly shows inside the health bar\'s frame: make the channel dark and the fill bright.')
   }
   for (const piece of MEDALS) {
