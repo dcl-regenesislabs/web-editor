@@ -164,7 +164,8 @@ const GAME_PLAN_RECORDED = 'Design recorded. All model writers share the look an
   'Read avatarMotion.actions.planned after build. Trace unconfirmed targets in code for runtime spawns. Resolve reported mismatches.'
 
 export const PLAYER_RULE = `Show the player's Decentraland avatar and wearables. Keep walking native. For physical actions use one motion sample for the pose, equipment, camera and swept contact. Give immediate local feedback. Resolve collisions before scoring. Preserve momentum on release. Restore control and camera on exit.
-Use bindings.owner for outcomes. The server validates shared hits, physics, checkpoints, respawns and scores. Test a stationary opponent, a near miss and a late join. Keep retries personal.
+Use bindings.owner for outcomes. The server validates shared hits, physics, checkpoints, respawns and scores. Test a stationary opponent, a near miss and a late join.
+Keep retries personal. If a fall only costs the caller progress, request a reset for the current attempt. The server checks phase and cooldown, keeps elapsed time and returns the caller to its last earned checkpoint. A rebound can happen between samples, so this reset needs no second collision check.
 Use avatarMotions.reach for body strikes. For rides pass rider:{gear,offset} to createMotionController. Use anchorPointId for worn gear. Only breakaway mounts need settings.ejectSpeed (closing m/s) and a playthrough.defeat movement clip.`
 
 export const GAME_PLAN_RULE = `Interpret each request in its language with the conversation, images and project. Set intent on the first tool call, including a read. Keep it through retries.

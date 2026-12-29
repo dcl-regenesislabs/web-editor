@@ -149,6 +149,12 @@ Set defeat to `false` when the player cannot be knocked out.
 
 ### Shared play
 
+For a fall that only costs the caller progress, request a personal reset.
+The server checks the active attempt and cooldown, keeps the clock running
+and chooses the last earned checkpoint. A rebound can happen between position
+samples. Requiring a second collision check here can strand the player.
+Validate damage to others, scores and progress separately on the server.
+
 The server tracks health, checkpoint and phase per player. Use Health & Respawn
 or call `setRespawnPoint(player, floor)` and `respawnPlayer(player)` from
 `./runtime/respawn`. Clear the point on leave. For elimination wait for the next round.

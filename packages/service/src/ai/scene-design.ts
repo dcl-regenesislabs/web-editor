@@ -89,7 +89,7 @@ function recoveryBrief(plan: Record<string, unknown>) {
     text += '\nServer: use setRespawnPoint(player,safeFloor) and respawnPlayer(player) from ./runtime/respawn. Clear on leave. Client: handle onLocalRespawn once via LocalRestart. Wait for pending({requireArrival:true}) to clear. Reset only on arrival, offer retry on failure.'
   if (object(plan.settings) && typeof plan.settings.ejectSpeed === 'number') {
     const gate = shared
-      ? 'Gate canEject on server phase. React locally at contact. A report can arrive before the server sees the movement. Treat it as pending until a fresh sweep confirms or rules it out. Clear stale notices on phase change. Restore control on rejection or timeout.'
+      ? 'Gate canEject on server phase. React locally at contact. For shared consequences check recent server motion and allow for late samples. Clear stale notices on phase change. Restore control on rejection or timeout.'
       : 'Use canEject:()=>life.vulnerable with LocalLife.'
     return text + '\nPass rider:{gear,offset,ejectSpeed:sceneDesign.settings.ejectSpeed} to createMotionController. ' + gate +
       ' For selective impacts use canEject:hit=>active && hit?.material!==excluded. Read the contact directly, never a last-sweep flag.' +
