@@ -166,7 +166,8 @@ it('shares a stroke from the pose job through baking, controller generation and 
   const stroke = { axis: [0,-1,0], keys: [[0,0],[.3,.1],[.7,0]], contact: .3 }
   const job = { ...clip, ref: undefined, loop: false, stroke, code: 'stroke.poses((t,f)=>pose(t,{}))' }
   const plan = checkMotions({ ...script, avatarMotions: [job] })
-  const call = vi.fn(async () => JSON.stringify({ path: 'animations/Stamp_emote.glb', seconds: .7 }))
+  const at = [.26, 1.19, .31]
+  const call = vi.fn(async () => JSON.stringify({ path: 'animations/Stamp_emote.glb', seconds: .7, fixedHands: { right: { kind: 'grip', at } } }))
   const baked = await bakeMotions(plan, call)
   expect(call).toHaveBeenCalledWith('scene_request', expect.objectContaining({
     request: expect.objectContaining({ code: expect.stringContaining('makeStroke(' + JSON.stringify(stroke) + ')') })
@@ -174,10 +175,18 @@ it('shares a stroke from the pose job through baking, controller generation and 
   expect(readSceneDesign(encodeSceneDesign(plan))).toEqual({ strokes: { slice: stroke } })
   const edited = checkMotions({ ...script, revise: 'later' }, false, baked.avatarClips, { prior: script.bindings })
   expect(encodeSceneDesign(edited)).toBe(encodeSceneDesign(plan))
-  expect(designOf(baked)?.text).not.toContain(JSON.stringify(stroke))
+  const brief = designOf(baked)?.text
+  expect(brief).toContain('makeStroke(sceneDesign.strokes[')
+  expect(brief).not.toContain(JSON.stringify(stroke))
   const model = (into: string) => modelAssignment({ into, brief: 'Equipment' }, designOf(baked)).brief
   expect(model('Board')).toContain(JSON.stringify(stroke))
   expect(model('Counter')).not.toContain(JSON.stringify(stroke))
+  const design = designOf({ ...baked, bindings: { actions: [{ ...script.bindings.actions[0], tool: 'Knife' }] } })
+  expect(modelAssignment({ into: 'Knife', brief: '' }, design)).toMatchObject({ strokeGrips: [at] })
+  expect(expandLayout({ type: 'buildModel', into: 'Knife', script: 'models/src/knife.js' }, design)).toMatchObject({ strokeGrips: [at] })
+  const board = modelAssignment({ into: 'Board', brief: '' }, design)
+  expect(board).not.toHaveProperty('strokeGrips')
+  expect(board.brief).not.toContain(JSON.stringify(stroke))
   expect(() => checkMotions({ ...script, avatarMotions: [{ ...job, loop: true }] })).toThrow(/non-looping/)
   call.mockResolvedValue(JSON.stringify({ path: 'animations/Stamp_emote.glb', seconds: .4 }))
   await expect(bakeMotions(plan, call)).rejects.toThrow(/whole stroke/)

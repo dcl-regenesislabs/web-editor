@@ -12,7 +12,7 @@ import { makeCourse, type CourseDesign } from '../../../kit/runtime-modules/pure
 
 export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
   spec: T, design?: Pick<RecordedDesign, 'source' | 'revision'>
-): T {
+): T & { strokeGrips?: number[][] } {
   const course = designBrief(design?.source, true)
   if (course) spec = { ...spec, brief: spec.brief + course }
   const models = design?.source?.models
@@ -31,25 +31,31 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
   if (!actions.length) return spec
   const clips = actions.flatMap(a => (a.target === target || a.target === spec.into) && typeof a.clip === 'string' ? [a.clip] : [])
   const { controls, strokes, fixedHands } = sharedDesign(design?.source) ?? {}
-  const use = actions.map(({ id, target, tool, avatar, motion, contact, feedback, clip }) =>
-    ({ id, target, tool: id === upgradedWork ? spec.into : tool, avatar, motion, contact, feedback, clip,
-      control: typeof id === 'string' && controls && Object.hasOwn(controls, id) ? controls[id] : undefined,
-      stroke: typeof id === 'string' && strokes && Object.hasOwn(strokes, id) ? strokes[id] : undefined }))
+  const drives = (tool: unknown) => !tool || tool === spec.into || tool === target
+  const use = actions.map(({ id, target: hit, tool, avatar, motion, contact, feedback, clip }) => {
+    const held = id === upgradedWork ? spec.into : tool
+    const driven = drives(held) && typeof id === 'string'
+    return { id, target: hit, tool: held, avatar, motion, contact, feedback, clip,
+      control: driven && controls && Object.hasOwn(controls, id) ? controls[id] : undefined,
+      stroke: driven && strokes && Object.hasOwn(strokes, id) ? strokes[id] : undefined }
+  })
   const play = design?.source?.playthrough
   const cue = object(play) && actions.some(a => a.id === play.action) ? '\nMake this decision readable: ' + String(play.change) : ''
   const avatar = design?.source?.avatarClips
-  const holds = fixedHands && Array.isArray(avatar) ? avatar.filter(c => c.fixedHands && actions.some(a => a.id === c.action)).map(c => c.name) : []
+  const motions = Array.isArray(avatar) ? avatar.filter(object).filter(c => use.some(a => a.id === c.action && drives(a.tool))) : []
+  const holds = fixedHands ? motions.filter(c => c.fixedHands).map(c => c.name) : []
   const anchors = holds.length ? '\nUse addons.sceneDesign.fixedHands[clipName] for ' + JSON.stringify(holds) +
     '. Each left/right at is in SDK metres from the feet. A grip marks the handle center, a wrist marks the joint.' : ''
-  const tool = Array.isArray(avatar) && avatar.some(c => object(c) && actions.some(a =>
-    a.id === c.action && (a.tool === spec.into || a.tool === target || a.id === upgradedWork)))
-  const equipment = tool ? '\nModel the equipment without a body. Match the exact grip and pivot in SDK metres (+X right). Keep the same origin and scale for spawned copies. A gesture’s toward point is only an aim.' : ''
+  const tools = motions.filter(c => use.some(a => a.id === c.action && a.tool))
+  const strokeGrips = tools.flatMap(c => Array.isArray(c.strokeGrips) ? c.strokeGrips : [])
+  const equipment = tools.length ? '\nModel the equipment without a body. Match the exact grip and pivot in SDK metres (+X right). Keep the same origin and scale for spawned copies. A gesture’s toward point is only an aim.' : ''
   const moving = use.some(a => a.control)
     ? '\nBuild the controlled part separately at its planned neutral placement. Read pivot and grip geometry from addons.sceneDesign.controls[actionId]. These coordinates are relative to the player’s feet (+X right, +Z forward). Subtract the model origin once. Leave the player path clear of colliders.'
-    : use.some(a => a.stroke) ? '\nAuthor the moving part separately in the SDK frame (+X right, +Z forward, origin at the feet). The controller drives it. Leave clearance for the full stroke.' : ''
-  const brief = spec.brief + equipment + moving + anchors + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
+    : use.some(a => a.stroke) ? '\nBuild the moving part separately at rest, origin at the feet. Use SDK coordinates directly in THREE.Vector3 (+X right, +Z forward). The exporter converts axes. Match the same contact points as the controller.' : ''
+  const grip = strokeGrips.length ? '\nRun the handle through these grip centers in metres: ' + JSON.stringify(strokeGrips) : ''
+  const brief = spec.brief + equipment + moving + grip + anchors + '\nDesign ' + design?.revision + ' action requirements ' + JSON.stringify(use) + cue
   return {
-    ...spec, brief, ...(placement ? { placePrefab: placement } : {}),
+    ...spec, brief, ...(placement ? { placePrefab: placement } : {}), ...(strokeGrips.length ? { strokeGrips } : {}),
     ...(clips.length ? { autoplay: false, requiredClips: [...new Set([...(spec.requiredClips ?? []), ...clips])] } : {})
   }
 }

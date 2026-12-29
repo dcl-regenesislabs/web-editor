@@ -3,7 +3,7 @@ import { displayPlacement } from '../../../contract/src/display-placement.ts'
 import { validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { Type } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
-import { GAME_PLAN_DESCRIPTION, GAME_PLAN_SCHEMA, type RecordedDesign } from './game-plan.ts'
+import { GAME_PLAN_DESCRIPTION, GAME_PLAN_SCHEMA, modelAssignment, type RecordedDesign } from './game-plan.ts'
 import { PLANNED_SOUNDS } from './make-sounds.ts'
 import { withWorkMotion } from './plan-motion.ts'
 import { physicalActionHint } from './design-bindings.ts'
@@ -249,7 +249,16 @@ export function expandLayout(request: unknown, design?: RecordedDesign): unknown
   if (!object(request)) return request
   const batch = request.type === 'batch' && Array.isArray(request.requests)
   const input: unknown[] = batch ? request.requests as unknown[] : [request]
-  const bind = (item: unknown) => object(item) && item.type === 'placePrefab' ? withWorkMotion(item, design?.source?.bindings) : item
+  function bind(item: unknown) {
+    if (!object(item)) return item
+    if (item.type === 'placePrefab') return withWorkMotion(item, design?.source?.bindings)
+    const into = item.into ?? item.name
+    if (item.type === 'buildModel' && !item.avatar && typeof into === 'string' && design?.source?.avatarClips) {
+      const { strokeGrips } = modelAssignment({ into, brief: '' }, design)
+      if (strokeGrips) return { ...item, strokeGrips }
+    }
+    return item
+  }
   if (input.some(item => object(item) && item.type === 'buildModel' && item.terrain !== undefined))
     throw Error('Use plan_game.world for outdoor games. For existing terrain edit its saved script.')
   if (!input.some(isLayout)) {

@@ -151,12 +151,15 @@ export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCa
     if (stroke && Math.abs(result.seconds - makeStroke(stroke).seconds) > 1/60 + 1e-6)
       throw Error(name + ' must cover the whole stroke. Use stroke.poses((t,f)=>pose(t,{...})).')
     const timed = stroke && !loop
+    const strokeGrips = timed && object(result.fixedHands) ? Object.values(result.fixedHands).filter(object)
+      .filter(hand => hand.kind === 'grip' && Array.isArray(hand.at)).map(hand => hand.at) : []
     const fixedHands = !control && !timed && object(result.fixedHands) ? result.fixedHands : undefined
     if (fixedHands && (name === '__proto__' || avatarClips.some(c => c.name === name)))
       throw Error('Give each clip with fixed contacts a unique name.')
     const clip = {
       action, playback, name, loop, path: result.path, seconds: result.seconds,
       ...(upperBody ? { upperBody } : {}), ...(timed ? { stroke } : {}),
+      ...(strokeGrips.length ? { strokeGrips } : {}),
       ...(control ? { control } : {}), ...(fixedHands ? { fixedHands } : {})
     }
     if (!reach) {
