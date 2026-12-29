@@ -13,7 +13,9 @@ export function makeCourse(input: Samples | CourseDesign) {
   const knots = points.map(([x, y, z, bank = 0]) => [x, y, z, bank])
   const spans = knots.slice(1).map(([x, y, z], i) => {
     const a = knots[i]
-    if (Math.hypot(x - a[0], z - a[2]) < 0.001) throw Error('Course points need horizontal separation.')
+    if (Math.hypot(x - a[0], z - a[2]) < 0.001) {
+      throw Error(`Course points ${i + 1} and ${i + 2} need horizontal separation. In [x, y, z], Y is height. Change X or Z.`)
+    }
     return Math.hypot(x - a[0], y - a[1], z - a[2])
   })
   const tangents = knots.map((p, i) => {

@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Vector3 } from '@dcl/sdk/math'
 import { LocalRestart } from '../../runtime-modules/localRestart'
+import { LocalLife } from '../../runtime-modules/localLife'
 
 const host = vi.hoisted(() => ({
   player: null as { position: Vector3 } | null,
-  movePlayerTo: vi.fn<() => Promise<{ success?: boolean }>>()
+  movePlayerTo: vi.fn<() => Promise<{ success?: boolean }>>(),
+  unlock: vi.fn()
 }))
+vi.mock('../../runtime-modules/playerControls', () => ({ lockTravel: () => host.unlock }))
 vi.mock('~system/RestrictedActions', () => ({ movePlayerTo: host.movePlayerTo }))
 vi.mock('@dcl/sdk/ecs', () => ({
   engine: { PlayerEntity: 1 },
@@ -20,12 +23,59 @@ describe('LocalRestart', () => {
     vi.useFakeTimers()
     vi.spyOn(console, 'log').mockImplementation(() => {})
     host.player = { position: pickup }
+    host.unlock.mockClear()
     host.movePlayerTo.mockReset().mockResolvedValue({ success: true })
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+
+  it('plays one defeat, waits for the actual respawn and protects the first frames back', async () => {
+    const life = new LocalLife(.5)
+    const checkpoint = { ...start }
+    expect(life.defeat(1, checkpoint)).toBe(true)
+    checkpoint.x = 40
+    life.update(.7)
+    expect(life.phase).toBe('down')
+    expect(life.defeat(1)).toBe(false)
+    expect(host.movePlayerTo).not.toHaveBeenCalled()
+    life.update(.4)
+    life.respawn(pickup)
+    await Promise.resolve()
+    expect(host.movePlayerTo).toHaveBeenCalledTimes(1)
+    expect(host.movePlayerTo).toHaveBeenCalledWith({ newRelativePosition: { ...start, y: start.y + 0.05 }, cameraTarget: undefined })
+    expect(life.update(1)).toBe(false)
+    expect(life.phase).toBe('moving')
+    expect(host.unlock).not.toHaveBeenCalled()
+    host.player = { position: start }
+    expect(life.update(.1)).toBe(true)
+    expect(life.phase).toBe('active')
+    expect(host.unlock).toHaveBeenCalledTimes(1)
+    expect(life.defeat(1)).toBe(false)
+    expect(life.update(.5)).toBe(false)
+    expect(life.defeat(.5)).toBe(true)
+    life.update(2)
+    expect(life.phase).toBe('out')
+    expect(host.movePlayerTo).toHaveBeenCalledTimes(1)
+    life.cancel()
+    expect(host.unlock).toHaveBeenCalledTimes(2)
+  })
+
+  it('never revives a falling player off checkpoint on rejection and permits a manual retry', async () => {
+    host.movePlayerTo.mockResolvedValueOnce({ success: false })
+    const life = new LocalLife()
+    life.respawn(start)
+    host.player = { position: { ...pickup, y: -5 } }
+    await Promise.resolve()
+    expect(life.update(.1)).toBe(false)
+    expect(life.phase).toBe('failed')
+    expect(host.unlock).toHaveBeenCalledTimes(1)
+    life.respawn(start)
+    host.player = { position: start }
+    expect(life.update(.1)).toBe(true)
+    expect(life.phase).toBe('active')
   })
 
   it('blocks the old pickup after RPC success and re-arms on the first observed arrival', async () => {

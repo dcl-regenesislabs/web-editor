@@ -89,5 +89,21 @@ export function courseSurface(track: ReturnType<typeof makeCourse>, width: numbe
     return { point, normal, material: 'rail', bounce: 0.15 }
   }
 
-  return { locate, surface, deck, sweep }
+  function cameraBounds(eye: Vec3, pivot: Vec3) {
+    const camera = { x: eye.x, z: eye.z }
+    // At a bend the line of sight can cross the inside rail even with both endpoints on the road.
+    for (const at of [pivot, camera]) {
+      const { distance, p, inside, cos, sin } = locate(at.x, at.z)
+      const half = halfWidth(distance)
+      if (!inside || !half) continue
+      const limit = Math.max(0, half * Math.cos(p.bank * rad) - .35)
+      const right = (camera.x - p.x) * cos - (camera.z - p.z) * sin
+      const shift = Math.max(-limit, Math.min(limit, right)) - right
+      camera.x += cos * shift
+      camera.z -= sin * shift
+    }
+    if (camera.x !== eye.x || camera.z !== eye.z) return camera
+  }
+
+  return { locate, surface, deck, sweep, cameraBounds }
 }

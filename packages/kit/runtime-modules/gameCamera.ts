@@ -26,9 +26,22 @@ function retireCameras(dt: number) {
 /** One per local view. The engine blends on acquisition, not on subsequent pose updates. */
 export function createGameCamera(transitionSeconds = 0.4) {
   let camera: Entity | undefined
+  let duration = 0, elapsed = 0
   const time = Number.isFinite(transitionSeconds) ? Math.max(0, transitionSeconds) : 0.4
 
-  function set({ position, rotation, fov = 60 }: { position: Vector3; rotation: Quaternion; fov?: number }) {
+  /** At a teleport, ease out from the destination along the new camera arm. */
+  function settle(seconds: number) {
+    duration = Number.isFinite(seconds) ? Math.max(0, seconds) : 0
+    elapsed = 0
+  }
+
+  function set({ position, rotation, fov = 60 }: { position: Vector3; rotation: Quaternion; fov?: number },
+    dt = 0, pivot?: Vector3) {
+    if (elapsed < duration && pivot) {
+      const t = elapsed / duration
+      position = Vector3.lerp(position, pivot, .16 * (1 - t) ** 2 * (1 + 2 * t))
+      elapsed += Math.max(0, dt)
+    } else duration = 0
     const current = owner()
     const degrees = Number.isFinite(fov) ? Math.max(1, Math.min(179, fov)) : 60
     if (camera === undefined) {
@@ -63,6 +76,7 @@ export function createGameCamera(transitionSeconds = 0.4) {
   }
 
   function release() {
+    settle(0)
     if (camera === undefined) return
     const restore = previous.get(camera)
     if (owner() === camera) MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: restore })
@@ -78,5 +92,5 @@ export function createGameCamera(transitionSeconds = 0.4) {
     camera = undefined
   }
 
-  return { set, aimOverShoulder, release }
+  return { set, settle, aimOverShoulder, release }
 }
