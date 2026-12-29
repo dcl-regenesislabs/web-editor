@@ -331,6 +331,22 @@ it('keeps the player and camera at the finish while controls are held, then star
   expect(sdk.camera.virtualCameraEntity).toBe(8)
 })
 
+it('launches a mount from a countdown at floor level with the rider above the wheels', () => {
+  sdk.time = 1 / 60
+  sdk.info = { stepTime: sdk.time }
+  const pilot = createMotionController({ camera: false, footHeight: .36, surface: () => ({ height: 0 }) })
+  expect(pilot.update(sdk.time, { hold: true })!.movement.velocity.y).toBe(0)
+  for (let i = 0; i < 60; i++) {
+    const frame = pilot.update(sdk.time, { drive: 1 })!
+    expect(frame.grounded).toBe(true)
+    const v = frame.movement.velocity
+    sdk.position.y += v.y * sdk.time
+    sdk.position.z += v.z * sdk.time
+  }
+  expect(sdk.position.z).toBeGreaterThan(1)
+  expect(sdk.position.y).toBeCloseTo(.36, 1)
+})
+
 it('lays a bounded pair of wheel tracks on the bank only during slip and clears them on exit', () => {
   const pilot = createMotionController({
     camera: false, footHeight: 0.15, skidMarks: { track: 0.24, rear: 0.43, width: 0.05 },

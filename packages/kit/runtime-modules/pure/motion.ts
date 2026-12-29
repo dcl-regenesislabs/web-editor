@@ -154,17 +154,21 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
   let lastWall = -Infinity
   let coasting = false
 
+  function place(point: Vec3, time: number, velocity?: Vec3) {
+    const floor = surface(point.x, point.z, time)
+    body.grounded = !!floor && point.y <= floor.height + 0.02 && (!velocity || velocity.y <= (floor.rise ?? 0))
+    body.position = { ...point, y: body.grounded && floor ? floor.height : point.y }
+    return body.grounded ? floor : undefined
+  }
+
   function reset(point: Vec3, heading = 0, velocity?: Vec3, time = 0) {
     base = point.y
-    const floor = surface(point.x, point.z, time)
-    const grounded = !!floor && point.y <= floor.height + 0.02 && (!velocity || velocity.y <= (floor.rise ?? 0))
-    body.position = { ...point, y: grounded && floor ? floor.height : point.y }
+    const floor = place(point, time, velocity)
     body.velocity = velocity ? { ...velocity } : zero()
-    if (grounded && floor?.carry && !velocity) Object.assign(body.velocity, { x: floor.carry.x, z: floor.carry.z })
-    if (grounded && floor) body.velocity.y = (floor.rise ?? 0) + body.velocity.x * (floor.dx ?? 0) + body.velocity.z * (floor.dz ?? 0)
+    if (floor?.carry && !velocity) Object.assign(body.velocity, { x: floor.carry.x, z: floor.carry.z })
+    if (floor) body.velocity.y = (floor.rise ?? 0) + body.velocity.x * (floor.dx ?? 0) + body.velocity.z * (floor.dz ?? 0)
     body.heading = heading
     body.time = time
-    body.grounded = grounded
     body.lean = 0
     drift = 0
     lastWall = jumpUntil = supportedUntil = -Infinity
@@ -184,7 +188,8 @@ export function createSurfaceMotion(options: MotionOptions = {}) {
   }
 
   function hold(point: Vec3, jump = false) {
-    body.position = { ...point }
+    if (options.integrate) body.position = { ...point }
+    else place(point, body.time)
     body.velocity = zero()
     body.lean = drift = 0
     jumpUntil = supportedUntil = -Infinity
