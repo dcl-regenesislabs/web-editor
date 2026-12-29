@@ -1,5 +1,5 @@
 import { Transform, type Entity } from '@dcl/sdk/ecs'
-import { game } from '~runtime/game'
+import { elapsedSeconds, platformAt } from '~runtime/sharedMotion'
 
 export class MovingPlatform {
   private origin: { x: number; y: number; z: number } | null = null
@@ -21,8 +21,11 @@ export class MovingPlatform {
     if (this.origin === null || !['x', 'y', 'z'].includes(this.axis)) return
     const transform = Transform.getMutableOrNull(this.entity)
     if (transform === null) return
-    const period = Number.isFinite(this.periodSeconds) ? Math.max(2, this.periodSeconds) : 6
-    const distance = Number.isFinite(this.distance) ? Math.max(0, Math.min(16, this.distance)) : 0
-    transform.position[this.axis] = this.origin[this.axis] + Math.sin(game.now() / 1000 / period * Math.PI * 2) * distance
+    const path = {
+      axis: this.axis,
+      periodSeconds: Number.isFinite(this.periodSeconds) ? Math.max(2, this.periodSeconds) : 6,
+      distance: Number.isFinite(this.distance) ? Math.max(0, Math.min(16, this.distance)) : 0
+    }
+    transform.position[this.axis] = platformAt(this.origin, path, elapsedSeconds(0)).position[this.axis]
   }
 }
