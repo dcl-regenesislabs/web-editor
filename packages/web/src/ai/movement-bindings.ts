@@ -67,6 +67,12 @@ export function movementBindings(files: Map<string, ts.SourceFile>, symbols?: ts
     const seen = new Set<ts.Expression>()
     const results: ts.Expression[] = []
     const queue = [expression]
+    function collectReturns(node: ts.Node) {
+      if (ts.isFunctionLike(node)) return
+      if (ts.isReturnStatement(node)) {
+        if (node.expression) queue.push(node.expression)
+      } else ts.forEachChild(node, collectReturns)
+    }
     while (queue.length) {
       const node = queue.pop()!
       if (seen.has(node)) continue
@@ -85,27 +91,59 @@ export function movementBindings(files: Map<string, ts.SourceFile>, symbols?: ts
         const body = localFunction(node)?.body
         if (!body) results.push(node)
         else if (!ts.isBlock(body)) queue.push(body)
-        else for (const statement of body.statements) {
-          if (ts.isReturnStatement(statement) && statement.expression) queue.push(statement.expression)
-        }
+        else collectReturns(body)
       } else results.push(node)
     }
     return results
   }
 
-  function field(expression: ts.Expression, name: string) {
+  function field(expression: ts.Expression, name: string, visiting = new Set<ts.Expression>()): ts.Expression[] {
+    if (visiting.has(expression)) return []
+    visiting.add(expression)
     const fields: ts.Expression[] = []
     for (const value of values(expression)) {
+      if (ts.isElementAccessExpression(value)) {
+        for (const entry of entries(value, visiting)) fields.push(...field(entry, name, visiting))
+      }
       if (!ts.isObjectLiteralExpression(value)) continue
-      const prop = value.properties.find(p => p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === name)
-      if (prop && ts.isPropertyAssignment(prop)) fields.push(prop.initializer)
-      if (prop && ts.isShorthandPropertyAssignment(prop)) fields.push(prop.name)
+      // A later source overrides the same property supplied by an earlier spread.
+      for (let i = value.properties.length - 1; i >= 0; i--) {
+        const prop = value.properties[i]
+        if (ts.isSpreadAssignment(prop)) {
+          const spread = field(prop.expression, name, visiting)
+          if (!spread.length) continue
+          fields.push(...spread)
+        } else {
+          if (!prop.name || !(ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) || prop.name.text !== name) continue
+          if (ts.isPropertyAssignment(prop)) fields.push(prop.initializer)
+          if (ts.isShorthandPropertyAssignment(prop)) fields.push(prop.name)
+        }
+        break
+      }
     }
+    visiting.delete(expression)
     return fields
+  }
+
+  function entries(value: ts.ElementAccessExpression, visiting?: Set<ts.Expression>) {
+    return clipKeys(value.argumentExpression).flatMap(key => field(value.expression, key, visiting))
   }
 
   function strings(expression: ts.Expression) {
     return values(expression).filter(ts.isStringLiteralLike).map(value => value.text)
+  }
+
+  function clipKeys(expression: ts.Expression) {
+    return values(expression).flatMap(value => {
+      if (ts.isStringLiteralLike(value)) return [value.text]
+      if (!ts.isPropertyAccessExpression(value)) return []
+      const declaration = symbol(value)?.valueDeclaration
+      if (!declaration) return []
+      const type = checker.getTypeAtLocation(value)
+      // An unguarded state type alone doesn't show which clips the game uses.
+      if (type === checker.getTypeAtLocation(declaration)) return []
+      return (type.isUnion() ? type.types : [type]).flatMap(t => t.isStringLiteral() ? [t.value] : [])
+    })
   }
 
   function animation(expression: ts.Expression) {
@@ -121,8 +159,7 @@ export function movementBindings(files: Map<string, ts.SourceFile>, symbols?: ts
         for (const value of values(src)) {
           if (ts.isStringLiteralLike(value)) record(value.text)
           if (!ts.isElementAccessExpression(value)) continue
-          const entries = strings(value.argumentExpression).flatMap(key => field(value.expression, key))
-          for (const path of entries.flatMap(strings)) record(path)
+          for (const path of entries(value).flatMap(strings)) record(path)
         }
       }
     }
