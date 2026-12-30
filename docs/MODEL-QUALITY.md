@@ -1,5 +1,7 @@
 # Browser model quality
 
+See the [first-pass model comparison](model-quality/first-pass.md) for the curved surface and material changes.
+
 Assessment begun 2026-12-01, against the model-generation branch at `931a4cd`.
 
 The browser already has enough geometry tools for substantially better furniture,

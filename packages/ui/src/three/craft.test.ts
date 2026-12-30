@@ -4,6 +4,21 @@ import { craft, prepareCraft } from './craft'
 import { canopy, shell } from './craft-surfaces'
 import { mergeStatic, toSceneAxes } from './build-passes'
 
+it('spends wire segments on bends and changes of thickness, keeping the length of the texture', () => {
+  const root = new T.Group()
+  const kit = craft(root, [])
+  const path = [[0, 0, 0], [0, 1, 0], [0, 2, 0]] as const
+  const straight = kit.wire(root, '#ffffff', [...path], 0.04).geometry
+  const bulge = kit.wire(root, '#ffffff', [...path], [0.04, 0.09, 0.04]).geometry
+  const bent = kit.wire(root, '#ffffff', [path[0], [1, 1, 0], path[2]], 0.04).geometry
+  expect(straight.index!.count / 3).toBe(32)
+  expect(Math.max(...straight.getAttribute('uv').array)).toBeCloseTo(2)
+  bulge.computeBoundingBox()
+  bent.computeBoundingBox()
+  expect(bulge.boundingBox!.max.x).toBeCloseTo(0.09)
+  expect(bent.boundingBox!.max.x).toBeCloseTo(1.04)
+})
+
 it('keeps the hero smooth while fitting a dense trail of small fittings in one model', () => {
   const root = new T.Group()
   const kit = craft(root, [])
@@ -95,6 +110,12 @@ it('reduces both dimensions of repeated lofts and keeps attachment points on the
   }
 })
 
+it('keeps attachments on the last ring when a loft requests more sides than supported', () => {
+  const root = new T.Group()
+  const body = craft(root, []).loft(root, '#116677', [[0, 0, 0, 1], [0, 0, 2, 0.5]], 96)
+  expect(body.surface(1, 1)).toEqual([0, 0.5, 2])
+})
+
 it('fits trim to the rendered triangles across a curved loft, including its seam and end rings', () => {
   const root = new T.Group()
   const body = craft(root, []).loft(root, '#116677', [
@@ -113,6 +134,28 @@ it('fits trim to the rendered triangles across a curved loft, including its seam
   expect(body.surface(0, 0)).toEqual(at(0).toArray())
   expect(body.surface(1, 1)).toEqual(body.surface(0, 1))
   expect(() => body.surface(0, 2)).toThrow(/along/)
+})
+
+it('fits details to the two visible sides of a curved sheet without resampling its formula', () => {
+  const root = new T.Group()
+  const { patch } = craft(root, [])
+  const sheet = patch(root, '#ac673f', (u, v) => [u, v, u * u + v * v], 4, 4)
+  const point = new T.Vector3(...sheet.surface(0.4, 0.6))
+  for (const sign of [1, -1]) {
+    const direction = new T.Vector3(0, 0, sign)
+    const ray = new T.Raycaster(point.clone().sub(direction), direction)
+    expect(ray.intersectObject(sheet)[0]?.distance).toBeCloseTo(1, 5)
+  }
+  expect(new T.Vector3(...sheet.surface(0.4, 0.6, 0.01)).distanceTo(point)).toBeCloseTo(0.01)
+  const shared = new T.MeshStandardMaterial({ side: T.DoubleSide })
+  const front = patch(root, shared, (u, v) => [u, v, 0], 2, 2, 'front')
+  const behind = new T.Raycaster(new T.Vector3(0.5, 0.5, -1), new T.Vector3(0, 0, 1))
+  expect(behind.intersectObject(front)).toHaveLength(0)
+  expect(shared.side).toBe(T.DoubleSide)
+  expect(() => patch(root, '#fff', () => [0, 0, NaN])).toThrow(/finite/)
+  const strip = patch(root, '#fff', (u, v) => [u, v, 0], 288, 4, 'front')
+  expect(strip.surface(0.25, 0.75)).toEqual([0.25, 0.75, 0])
+  expect(() => patch(root, '#fff', () => [0, 0, 0], 288, 128)).toThrow()
 })
 
 it('interpolates three design rails and supplies both faces', () => {

@@ -8,12 +8,21 @@ function canvas(w: number, h = w) {
   return ctx
 }
 
-export function reliefMaps(height: Float32Array, size: number, flipY = true) {
-  const normal = canvas(size),
-    orm = canvas(size)
-  const n = normal.createImageData(size, size),
-    o = orm.createImageData(size, size)
-  const at = (x: number, y: number) => height[((y + size) % size) * size + ((x + size) % size)]
+function tile(ctx: OffscreenCanvasRenderingContext2D, pixels: ImageData, flipY: boolean) {
+  ctx.putImageData(pixels, 0, 0)
+  const map = new T.CanvasTexture(ctx.canvas)
+  map.flipY = flipY
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  return map
+}
+
+type Height = (x: number, y: number) => number
+const wrapped = (height: Float32Array, size: number): Height =>
+  (x, y) => height[((y + size) % size) * size + ((x + size) % size)]
+
+function normalTexture(at: Height, size: number, flipY: boolean) {
+  const normal = canvas(size)
+  const n = normal.createImageData(size, size)
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
       const i = x + y * size,
@@ -25,6 +34,30 @@ export function reliefMaps(height: Float32Array, size: number, flipY = true) {
       n.data[k + 1] = 128 + dy * length
       n.data[k + 2] = 128 + length
       n.data[k + 3] = 255
+    }
+  return tile(normal, n, flipY)
+}
+
+export const relief = measureSurface(function (sample: Height, size: number = 256) {
+  if (!T.MathUtils.isPowerOfTwo(count(size, 'relief size', 16, 1024))) throw Error('Use a power of two for relief size.')
+  const height = new Float32Array(size * size)
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const h = Math.fround(sample((x + 0.5) / size, (y + 0.5) / size))
+      if (!Number.isFinite(h)) throw Error('Use a finite relief height.')
+      height[x + y * size] = h
+    }
+  return normalTexture(wrapped(height, size), size, false)
+})
+
+export function reliefMaps(height: Float32Array, size: number, flipY = true) {
+  const at = wrapped(height, size)
+  const normalMap = normalTexture(at, size, flipY)
+  const orm = canvas(size)
+  const o = orm.createImageData(size, size)
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = x + y * size, k = i * 4
       // Local horizon approximation in texture space. The three channels share one glTF image.
       let shadow = 0
       for (const d of [1, 4, 10]) {
@@ -36,14 +69,7 @@ export function reliefMaps(height: Float32Array, size: number, flipY = true) {
       o.data[k + 2] = 255
       o.data[k + 3] = 255
     }
-  normal.putImageData(n, 0, 0)
-  orm.putImageData(o, 0, 0)
-  const normalMap = new T.CanvasTexture(normal.canvas),
-    packed = new T.CanvasTexture(orm.canvas)
-  for (const map of [normalMap, packed]) {
-    map.flipY = flipY
-    map.wrapS = map.wrapT = T.RepeatWrapping
-  }
+  const packed = tile(orm, o, flipY)
   return { normalMap, roughnessMap: packed, metalnessMap: packed, aoMap: packed }
 }
 
@@ -117,7 +143,7 @@ export const paint = measureSurface(function (source: T.MeshStandardMaterial, ma
   return finish(source, ctx)
 })
 
-export const venation = measureSurface(function (source: T.MeshStandardMaterial, ink: T.Color, ribs: number) {
+export const venation = measureSurface(function (source: T.MeshStandardMaterial, ink: T.Color, ribs: number, midrib: boolean) {
   const size = 256,
     ctx = baseCanvas(source, size)
   const depth = canvas(size)
@@ -128,6 +154,10 @@ export const venation = measureSurface(function (source: T.MeshStandardMaterial,
       target.scale(1, -1)
     }
     target.strokeStyle = target === ctx ? ink.getStyle() : '#fff'
+    if (midrib) {
+      target.fillStyle = target.strokeStyle
+      target.fillRect(0.49, 0, 0.02, 1)
+    }
     target.globalAlpha = target === ctx ? 0.67 : 1
     target.lineWidth = 0.008
     for (let i = 1; i <= ribs; i++)

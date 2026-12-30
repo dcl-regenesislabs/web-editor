@@ -157,9 +157,14 @@ components; see the [service README](../packages/service/README.md).
   The script runs in a worker inside a sandboxed frame with an origin of its own and a
   policy that allows no network; the page checks the reply (size caps, known material
   names) and measures the exported GLB. The editor reports advisory thresholds (8,000 triangles,
-  6 materials, 4 custom textures). Writers receive the visual brief. The browser applies the
-  creator’s optional triangle target to a copy after the master exports. Both modes preserve
-  the authored triangle count in the master. Standard builds allow up to 16 materials, 16 custom textures, 1024 px per side and a 20 MiB GLB.
+  6 materials, 4 custom textures). Writers receive the visual brief. Standard `addons.craft`
+  builds reduce straight wire spans and bake color-only midribs into existing vein maps.
+  Scripts can share a `relief` normal map across parts with shallow detail.
+  The export pass simplifies eligible rigid meshes with a relative error tolerance of 0.001.
+  It locks borders and axis extremes and skips tagged colliders, terrain, atmosphere, skinned
+  models and morph targets. High detail and scripts without `addons.craft` skip this pass.
+  The creator’s optional triangle target still applies to a copy after the master exports.
+  Standard builds allow up to 16 materials, 16 custom textures, 1024 px per side and a 20 MiB GLB.
   The worker has 20 seconds for a build and counts up to one million vertices across geometry construction.
   Explicit AAA or high-detail requests use `detail: "high"` on the relevant `build_models` item,
   game plan model or direct `buildModel` request. Keep that field when rebuilding a saved script.

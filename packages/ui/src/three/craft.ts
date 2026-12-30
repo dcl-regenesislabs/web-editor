@@ -1,13 +1,13 @@
 import * as T from 'three'
 import { bevelBox } from './bevel-box'
 import { takeGrainMapping } from './library-glb'
-import { count, lathe, tube, type Point3 } from './model-geometry'
-import { canopy, loftSurface, point, shell, type Section } from './craft-surfaces'
+import { count, lathe, resolution, tube, type Point3 } from './model-geometry'
+import { canopy, gridSurface, point, sheet, shell, type Section } from './craft-surfaces'
 import { computeSurfaceTangents } from './surface-tangents'
 import { mergeStatic } from './build-passes'
 import { bladeRails, brushed, pile, type Pattern } from './craft-detail'
 import { sculptGeometry } from './craft-sculpt'
-import { paint, venation, furRelief } from './craft-paint'
+import { paint, venation, furRelief, relief } from './craft-paint'
 import { motion } from './craft-motion'
 import { packHides, registerHide } from './craft-atlas'
 import { ramps } from './craft-ramp'
@@ -17,23 +17,28 @@ import { parts } from './craft-parts'
 import { figure } from './craft-figure'
 import { soft } from './craft-soft'
 import { anatomy } from './craft-anatomy'
-import { finishes, tiledFinish, wrapFinish } from './craft-material'
+import { finishes, tiledFinish, tileSize, tileTube, wrapFinish } from './craft-material'
+import type { ModelDetail } from './protocol'
 
 type Paint = T.Material | T.ColorRepresentation
 type Node = T.Object3D
 const zero: Point3 = [0, 0, 0]
 
 const crafted = new WeakSet<T.Group>()
-export function craft(root: T.Group, clips: unknown[]) {
-  const tools = basics(root, clips)
+export function isCrafted(root: T.Group) {
+  return crafted.has(root)
+}
+
+export function craft(root: T.Group, clips: unknown[], detail?: ModelDetail) {
+  const tools = basics(root, clips, detail)
   function smallParts() {
-    const { oval, rod, wire, ring, turn, loft } = basics(root, clips, true, tools.mat)
+    const { oval, rod, wire, ring, turn, loft } = basics(root, clips, detail, true, tools.mat)
     return { oval, rod, wire, ring, turn, loft }
   }
   return { ...tools, smallParts, ...parts(tools), ...structure(tools), ...ramps(tools), ...growth(tools), ...anatomy(root, tools), ...figure(tools), ...soft(tools) }
 }
 
-export function basics(root: T.Group, clips: unknown[], small = false, mat = finishes()) {
+export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, small = false, mat = finishes()) {
   crafted.add(root)
   function add<N extends Node>(p: Node, node: N, at: Point3, rot: Point3 = zero) {
     node.position.copy(point(at))
@@ -48,7 +53,8 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
   }
   function mesh(p: Node, m: Paint, geo: T.BufferGeometry, at: Point3 = zero, rot: Point3 = zero) {
     if (takeGrainMapping(geo) && m instanceof T.Material && tiledFinish(m) === 'wood') offsetTile(geo, at)
-    return add(p, new T.Mesh(geo, m instanceof T.Material ? m : mat(m)), at, rot)
+    const material = m instanceof T.Material ? m : mat(m)
+    return add(p, new T.Mesh(tileTube(geo, material), material), at, rot)
   }
   const group = (p: Node, at: Point3 = zero, rot: Point3 = zero) => add(p, new T.Group(), at, rot)
   function box(p: Node, m: Paint, at: Point3, size: Point3, bevel = 0.016, rot: Point3 = zero) {
@@ -88,7 +94,7 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
     const part = mesh(
       p,
       m,
-      new T.CylinderGeometry(tip, r, a.distanceTo(b), count(sides, 'sides', 3, 96)),
+      new T.CylinderGeometry(tip, r, a.distanceTo(b), resolution(sides, 'sides', 3, 96)),
       a.clone().lerp(b, 0.5).toArray()
     )
     wrapFinish(part.geometry, part.material, Math.PI * (tip + r))
@@ -99,12 +105,15 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
     return mesh(
       p,
       m,
-      tube({
-        points,
-        radii: Array.isArray(radius) ? radius : [radius],
-        segments: Math.min(72, small ? (points.length - 1) * 2 : points.length * 4),
-        sides
-      })
+      tube(
+        {
+          points,
+          radii: Array.isArray(radius) ? radius : [radius],
+          segments: Math.min(72, small ? (points.length - 1) * 2 : points.length * 4),
+          sides
+        },
+        detail !== 'high'
+      )
     )
   }
   function ring(p: Node, m: Paint, at: Point3, r: number, thick: number, axis: 'x' | 'y' | 'z' = 'y') {
@@ -127,10 +136,21 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
     return mesh(p, m, sculptGeometry(...args))
   }
   function loft(p: Node, m: Paint, sections: Section[], sides = small ? 12 : 24, profile = 2) {
+    sides = resolution(sides, 'sides', 4, 80)
     const steps = small ? 2 : 4
     const geometry = shell(sections, sides, steps, profile)
-    const surface = loftSurface(geometry, (sections.length - 1) * steps, sides)
+    const surface = gridSurface(geometry, (sections.length - 1) * steps, sides)
     return Object.assign(mesh(p, m, geometry), { surface })
+  }
+  function patch(p: Node, m: Paint, sample: (u: number, v: number) => Point3, cols = 32, rows = 16, side: 'both' | 'front' = 'both') {
+    if (side !== 'both' && side !== 'front') throw Error("Use 'both' or 'front' for the patch side")
+    const both = side === 'both' && !(m instanceof T.Material && m.side === T.DoubleSide)
+    const geometry = sheet(rows, cols, (u, v) => point(sample(u, v)), tileSize(m), both)
+    if (side === 'front' && m instanceof T.Material && m.side !== T.FrontSide) {
+      m = m.clone()
+      m.side = T.FrontSide
+    }
+    return Object.assign(mesh(p, m, geometry), { surface: gridSurface(geometry, rows, cols) })
   }
   function panel(
     p: Node,
@@ -142,7 +162,7 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
     ribs = 3,
     radius = 0.009
   ) {
-    const { geometry, sample } = canopy(left, mid, right)
+    const { geometry, sample } = canopy(left, mid, right, tileSize(m))
     const part = mesh(p, m, geometry)
     if (trim !== undefined) {
       count(ribs, 'ribs', 0, 16)
@@ -211,10 +231,12 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
           : vein instanceof T.Material
             ? new T.Color(0xffffff)
             : new T.Color(vein)
-      const key = [base.uuid, color.getHexString(), ribs].join('/')
-      const known = leaves.get(key) ?? venation(base, color, ribs)
+      const midrib = detail !== 'high' && !(vein instanceof T.Material)
+      const key = [base.uuid, color.getHexString(), ribs, midrib].join('/')
+      const known = leaves.get(key) ?? venation(base, color, ribs, midrib)
       leaves.set(key, known)
       finish = known
+      if (midrib) return mesh(p, finish, geometry)
     }
     const leaf = mesh(p, finish, geometry)
     if (vein != null) {
@@ -257,6 +279,7 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
   }
   return {
     mat,
+    relief,
     mesh,
     group,
     box,
@@ -268,6 +291,7 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
     ring,
     turn,
     loft,
+    patch,
     sculpt,
     paint,
     panel,
@@ -280,7 +304,7 @@ export function basics(root: T.Group, clips: unknown[], small = false, mat = fin
 }
 
 export function prepareCraft(root: T.Group, clips: T.AnimationClip[]): T.Object3D {
-  if (!crafted.has(root)) return root
+  if (!isCrafted(root)) return root
   packHides(root)
   const pivots = new Set<T.Group>()
   for (const clip of clips)

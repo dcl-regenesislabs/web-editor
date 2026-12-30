@@ -1,11 +1,10 @@
 import { expect, it } from 'vitest'
 import * as T from 'three'
-import { craft } from './craft'
 import { runScript } from './run-script'
 
 function run(code: string) {
   const root = new T.Group()
-  runScript(code, { craft }, root, [])
+  runScript(code, {}, root, [])
   return root.children.map((n) => n.position.y)
 }
 
@@ -23,4 +22,15 @@ it('executes model transforms and notes once when a script uses an implicit help
   runScript("root.position.y += 1; addons.note(); oval(root, '#ffffff', [0, 0, 0], 1)", { note: () => notes++ }, root, [])
   expect(root.position.y).toBe(1)
   expect(notes).toBe(1)
+})
+
+it('keeps the full wire mesh in high detail with both ways of calling craft', () => {
+  const code = "const args = [root, '#fff', [[0,0,0],[0,1,0]], 0.1]; wire(...args); addons.craft(root, clips).wire(...args)"
+  const root = new T.Group()
+  runScript(code, {}, root, [])
+  runScript(code, {}, root, [], 'high')
+  const [standard, explicit, high, full] = root.children.map(node => (node as T.Mesh).geometry.index!.count)
+  expect(standard).toBe(explicit)
+  expect(high).toBe(full)
+  expect(high).toBeGreaterThan(standard)
 })

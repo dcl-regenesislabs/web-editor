@@ -101,7 +101,33 @@ describe('modeling geometry', () => {
     valid(geometry)
   })
 
+  it('closes a turned part with solid end faces and no collapsed triangles at the axis', () => {
+    const g = lathe([[0, 0], [1, 0], [1, 2], [0, 2]], 12)
+    const normals = Array.from({ length: g.index!.count / 3 }, (_, i) => faceNormal(g, i))
+    expect(normals.every(n => n.lengthSq() > 0.99)).toBe(true)
+    const shading = g.getAttribute('normal')
+    expect(normals.filter(n => n.y === 1)).toHaveLength(12)
+    expect(normals.filter(n => n.y === -1)).toHaveLength(12)
+    for (const [i, vertex] of g.index!.array.entries()) {
+      expect(shading.getY(vertex)).toBeCloseTo(normals[Math.floor(i / 3)].y)
+    }
+  })
+
+  it('bounds curve sampling while preserving the span of a spring and the radius of a rim', () => {
+    const points = Array.from({ length: 113 }, (_, i) => new THREE.Vector3(Math.cos(i), i / 16, Math.sin(i)).toArray())
+    const spring = tube({ points, radii: [0.02], segments: 144, sides: 8 })
+    expect(spring.index!.count / 3).toBe(128 * 8 * 2 + 16)
+    spring.computeBoundingBox()
+    expect(spring.boundingBox!.max.y).toBeCloseTo(7, 1)
+    expect(spring.boundingBox!.min.y).toBeCloseTo(0, 1)
+    const rim = lathe([[0.3, 0], [0.4, 1]], 128)
+    expect(rim.index!.count / 3).toBe(96 * 2)
+    rim.computeBoundingBox()
+    expect(rim.boundingBox!.max.x).toBeCloseTo(0.4)
+  })
+
   it('rejects excessive work and degenerate inputs before allocating geometry', () => {
+    for (const sides of [0, -1, 8.5, NaN, Infinity]) expect(() => lathe([[1, 0], [1, 1]], sides)).toThrow('sides')
     expect(() => tube({ points: [[0, 0, 0], [0, 0, 0]], radii: [1, 1] })).toThrow('distinct')
     expect(() => tube({ points: [[0, 0, 0], [0, 1, 0], [1, 1, 0]], radii: [1, 0.5] })).toThrow('one radius')
     expect(() => tube({ points: [[0, 0, 0], [0, 1, 0]], radii: [] })).toThrow('one radius')

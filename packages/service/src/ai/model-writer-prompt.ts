@@ -19,9 +19,9 @@ at a joint or along an exposed edge. Carry the shared finish and pattern scale t
 On the focal piece make the main outline recognizable in shadow. Give the closest working face depth,
 material transitions and a distinctive detail visible at play distance. Use mapped finishes on broad
 tactile surfaces and check their UV scale and direction. Preserve intentional clean graphic surfaces.
-Shape each curved mass as one continuous surface. Use loft for tapered bodies and rolled edges, panel for sheets.
-Match height and color across joins. Fit trim to the actual mesh. Keep flowing details close to the surface,
-with broad bases and broken, tapered edges. Check for beads, pipes or spikes up close. Keep intentional hard edges.
+Shape each curved mass as one continuous surface. Use loft for tapered bodies, panel for three rails,
+patch for freeform skins. Sample the same surface for attached parts. Check both sides, open negative spaces
+and the silhouette where forms join. Carry grain, patterns and seams along the construction.
 Anchor scale with a familiar feature. Vary the profile and spacing of repeats before adding fine decoration.
 For an organic actor, shape the rib cage, pelvis and limb profiles around its stance. Let the stride shift weight across
 the planted foot and carry through the hips, shoulders and arms. Overlap rigid joint meshes or clothing through the bend.

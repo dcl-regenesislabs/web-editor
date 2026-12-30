@@ -10,6 +10,20 @@ import { metresPerTile } from './materials'
 import { keepUVs } from './model-geometry'
 
 describe('a model build', () => {
+  it('reuses private vertex buffers during axis conversion and mirrors shared data only once', () => {
+    const part = new THREE.Mesh(new RoundedBoxGeometry(1, 1, 1, 1, 0.1))
+    const positions = part.geometry.getAttribute('position').array
+    const panel = new THREE.PlaneGeometry(2, 2)
+    const face = new THREE.Mesh(panel)
+    const line = new THREE.Line(panel)
+    const other = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', panel.getAttribute('position')))
+    toSceneAxes(new THREE.Group().add(part, face, line, other), [])
+    expect(part.geometry.getAttribute('position').array).toBe(positions)
+    for (const node of [face, line, other]) expect(node.geometry.getAttribute('position').getX(0)).toBe(1)
+    expect(Array.from(face.geometry.index!.array)).toEqual([0, 1, 2, 2, 1, 3])
+    expect(Array.from(line.geometry.index!.array)).toEqual([0, 2, 1, 2, 3, 1])
+  })
+
   it('bakes shared mirrored geometry once without exhausting the script vertex budget', () => {
     const root = new THREE.Group()
     const tile = new THREE.PlaneGeometry(1, 1)

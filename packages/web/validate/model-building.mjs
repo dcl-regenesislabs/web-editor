@@ -50,6 +50,10 @@ const bundled = await build({
         return {triangles, bytes:bytes.byteLength, materials, sharedImages, clipDetails, indexed};
       }
       const source = describe(bytes);
+      const panel = "addons.craft(root,clips).mesh(root,'#344b6a',new THREE.PlaneGeometry(2,2,32,32))";
+      const standard = await buildCodeModel(panel,'Panel',signal);
+      const high = await buildCodeModel(panel,'Panel',signal,undefined,'high');
+      const panelTriangles = [standard, high].map(model => inspectModel(model.bytes).triangles);
       const target = Math.ceil(source.triangles / 3);
       const runs = [];
       for (const cache of ['first', 'cached']) {
@@ -59,7 +63,7 @@ const bundled = await build({
         const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',reduced));
         runs.push({cache,optimizeMs,sha256:Array.from(hash,b=>b.toString(16).padStart(2,'0')).join(''),...describe(reduced)});
       }
-      return {source,buildMs,target,runs};
+      return {source,buildMs,target,runs,panelTriangles};
     };
     window.run = async (name, code) => {
       const start = performance.now();
@@ -125,6 +129,10 @@ try {
     `
     const result = await page.evaluate(code => window.checkOptimization(code), code)
     assert.equal(optimizerFetches, 1)
+    const [standard, high] = result.panelTriangles
+    assert.equal(high, 32 * 32 * 2)
+    assert.ok(standard > 0 && standard < high)
+    assert.equal(result.source.triangles, 96 * 63 * 2)
     assert.ok(result.source.indexed && result.source.materials.length > 0)
     assert.ok(result.source.sharedImages.includes('materials/T_RustyMetal_RM.png'))
     const [clip] = result.source.clipDetails
@@ -146,7 +154,7 @@ try {
     for (const [name, code] of Object.entries(scripts)) {
       const { glb, preview, ...result } = await page.evaluate(([name, code]) => window.run(name, code), [name, code])
       assert.equal(preview.mimeType, 'image/jpeg')
-      assert.equal(preview.width, 1152)
+      assert.equal(preview.width, 1536)
       if (result.clipDetails.some(clip => clip.durationSeconds > 0 && clip.tracks > 0)) assert.ok(preview.height > 384)
       else assert.equal(preview.height, 384)
       assert.ok(preview.image.length > 1000)

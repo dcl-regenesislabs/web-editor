@@ -54,7 +54,7 @@ export function bevelBox(w: number, h: number, d: number, r: number, tiled?: 'wo
   const shortest = Math.min(w, h, d)
   if (!(r > 0) || r > shortest * 0.24) {
     const box = r > 0 ? new RoundedBoxGeometry(w, h, d, 1, r) : new BoxGeometry(w, h, d)
-    if (!tiled || (r > 0 && tiled === 'surface')) return box
+    if (!tiled) return box
     const uv = box.getAttribute('uv')
     // RoundedBoxGeometry assigns each side its flat span and two eighth-circle arcs.
     const inset = r > 0 ? Math.min(r, shortest / 2) * (2 - Math.PI / 2) : 0

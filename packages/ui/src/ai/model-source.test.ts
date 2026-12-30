@@ -5,8 +5,16 @@ import { modelSource } from './model-source'
 
 vi.mock('../engine/datalayer', () => ({ dataLayerReadFileBytes: vi.fn() }))
 
+it('reads full-width digits in draft numbers without changing lettering or saved scripts', async () => {
+  const code = "const dial１ = .１５1; paint(dial１, '第１２号')"
+  expect((await modelSource({ code })).code).toBe("const dial１ = .151; paint(dial１, '第１２号')")
+  vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode(code))
+  expect((await modelSource({ script: 'models/src/dial.js' })).code).toBe(code)
+})
+
 it('rebuilds the same saved geometry script with the current gameplay dimensions', async () => {
   const read = vi.mocked(dataLayerReadFileBytes)
+  read.mockClear()
   const code = 'const r = addons.sceneDesign.settings.ringRadius'
   const script = 'models/src/rings.js'
   const encode = (s: string) => new TextEncoder().encode(s)

@@ -3,7 +3,7 @@ import { MeshoptSimplifier } from 'meshoptimizer/meshopt_simplifier.module.js'
 import { align4 } from './encode-glb'
 import { unpack, repack, type Model } from './glb-parts'
 
-const RELATIVE_ERROR = 0.01
+const CRAFT = { ratio: 0.1, error: 0.001, shadingWeight: 0.125 }
 const VECTOR_SIZE: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }
 const INDEX_ARRAYS = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array } as const
 
@@ -94,7 +94,21 @@ function colliderMeshes(model: Model): Set<number> {
   return meshes
 }
 
-function reducePrimitive(model: Model, ids: Record<string, number>, index: GLTFAccessor, target: number, reserved: Set<number>) {
+// Keep one vertex at each extreme so placement and scale survive even on shallow curves.
+function lockBounds(positions: Float32Array) {
+  const locks = new Uint8Array(positions.length / 3)
+  for (let axis = 0; axis < 3; axis++) {
+    let min = axis, max = axis
+    for (let i = axis + 3; i < positions.length; i += 3) {
+      if (positions[i] < positions[min]) min = i
+      if (positions[i] > positions[max]) max = i
+    }
+    locks[(min - axis) / 3] = locks[(max - axis) / 3] = 1
+  }
+  return locks
+}
+
+function reducePrimitive(model: Model, ids: Record<string, number>, index: GLTFAccessor, target: number, reserved: Set<number>, craft: boolean) {
   const Index = INDEX_ARRAYS[index.componentType as keyof typeof INDEX_ARRAYS]
   if (!Index || index.type !== 'SCALAR') throw Error('Invalid triangle indices.')
   const data = packed(model, index, Index.BYTES_PER_ELEMENT, reserved)
@@ -112,8 +126,9 @@ function reducePrimitive(model: Model, ids: Record<string, number>, index: GLTFA
   if (indices.some(i => i >= position.a.count)) throw Error('Geometry index lies outside its vertex buffer.')
 
   const shading = [...attributes].filter(([name]) => name !== 'POSITION')
-  const weights = shading.flatMap(([name, stream]) => Array<number>(stream.width).fill(name === 'NORMAL' || name === 'TANGENT' ? 0.25 : 1))
-  if (weights.length > 32) return
+  const shadingWeight = craft ? CRAFT.shadingWeight : 0.25
+  const weights = shading.flatMap(([name, stream]) => Array<number>(stream.width).fill(name === 'NORMAL' || name === 'TANGENT' ? shadingWeight : 1))
+  if (weights.length > 32 || (craft && !weights.length)) return
   const appearance = new Float32Array(position.a.count * weights.length)
   let offset = 0
   for (const [, { width, values }] of shading) {
@@ -122,9 +137,11 @@ function reducePrimitive(model: Model, ids: Record<string, number>, index: GLTFA
     }
     offset += width
   }
+  const locks = craft ? lockBounds(position.values) : null
+  const tolerance = craft ? CRAFT.error : 0.01
   const [reduced, error] = weights.length
-    ? MeshoptSimplifier.simplifyWithAttributes(indices, position.values, 3, appearance, weights.length, weights, null, target, RELATIVE_ERROR, ['LockBorder'])
-    : MeshoptSimplifier.simplify(indices, position.values, 3, target, RELATIVE_ERROR, ['LockBorder'])
+    ? MeshoptSimplifier.simplifyWithAttributes(indices, position.values, 3, appearance, weights.length, weights, locks, target, tolerance, ['LockBorder'])
+    : MeshoptSimplifier.simplify(indices, position.values, 3, target, tolerance, ['LockBorder'])
   if (!reduced.length || reduced.length >= index.count) return
   const removed = (index.count - reduced.length) / 3
   function commit() {
@@ -140,7 +157,8 @@ function reducePrimitive(model: Model, ids: Record<string, number>, index: GLTFA
 
 type Reduction = NonNullable<ReturnType<typeof reducePrimitive>>
 
-export async function simplifyGeneratedGlb(bytes: Uint8Array, ratio: number, limit?: number) {
+export async function simplifyGeneratedGlb(bytes: Uint8Array, request: number | 'craft', limit?: number) {
+  const ratio = request === 'craft' ? CRAFT.ratio : request
   if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 1) throw Error('Mesh reduction ratio must be between 0 and 1.')
   const model = unpack(bytes, 'mesh')
   const { json } = model
@@ -178,7 +196,7 @@ export async function simplifyGeneratedGlb(bytes: Uint8Array, ratio: number, lim
     const target = Math.max(1, Math.ceil(count / 3 * ratio))
     if (target * 3 >= count || primitive.indices === undefined || colliders.has(meshId) || /_collider/i.test(String(mesh.name ?? ''))) continue
     const index = model.accessors[primitive.indices]
-    const retry = (goal: number) => reducePrimitive(model, primitive.attributes, index, goal * 3, reserved)
+    const retry = (goal: number) => reducePrimitive(model, primitive.attributes, index, goal * 3, reserved, request === 'craft')
     const first = retry(target)
     if (!first) continue
     const left = count / 3 - first.removed

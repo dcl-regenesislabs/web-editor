@@ -12,6 +12,11 @@ export function count(value: number, name: string, min: number, max: number): nu
   return bounded(value, name, min, max)
 }
 
+export function resolution(value: number, name: string, min: number, max: number): number {
+  if (!Number.isSafeInteger(value) || value < 1) throw new Error(`${name} must be a positive integer.`)
+  return THREE.MathUtils.clamp(value, min, max)
+}
+
 export function seededRandom(seed = 1): () => number {
   bounded(seed, 'seed', -2147483648, 2147483647)
   let state = seed | 0
@@ -38,11 +43,39 @@ export interface TubeOptions {
   metresPerTile?: number
 }
 
+// Split at the worst fit. A short change in thickness matters even on a straight run.
+function wireStations(samples: { center: THREE.Vector3; radius: number }[], length: number) {
+  const keep = [0]
+  const chord = new THREE.Vector3()
+  function fit(a: number, b: number) {
+    const start = samples[a], end = samples[b]
+    let worst = 1, split = a
+    for (let i = a + 1; i < b; i++) {
+      const t = (i - a) / (b - a)
+      const { center, radius } = samples[i]
+      const offset = chord.lerpVectors(start.center, end.center, t).distanceTo(center)
+      const taper = Math.abs(radius - THREE.MathUtils.lerp(start.radius, end.radius, t))
+      const error = (offset + taper) / Math.min(length * 0.001, radius * 0.1)
+      if (error > worst) {
+        worst = error
+        split = i
+      }
+    }
+    if (split === a) keep.push(b)
+    else {
+      fit(a, split)
+      fit(split, b)
+    }
+  }
+  fit(0, samples.length - 1)
+  return keep
+}
+
 // Texture distance follows the curve, so grain runs along a branch, handle or pipe.
-export function tube({ points, radii: suppliedRadii, segments = 16, sides = 10, capped = true, metresPerTile = 1 }: TubeOptions): THREE.BufferGeometry {
+export function tube({ points, radii: suppliedRadii, segments = 16, sides = 10, capped = true, metresPerTile = 1 }: TubeOptions, adaptive = false): THREE.BufferGeometry {
   count(points.length, 'points.length', 2, 128)
-  count(segments, 'segments', 2, 128)
-  count(sides, 'sides', 3, 32)
+  segments = resolution(segments, 'segments', 2, 128)
+  sides = resolution(sides, 'sides', 3, 32)
   bounded(metresPerTile, 'metresPerTile', 0.001, 1000)
   if (suppliedRadii.length !== 1 && suppliedRadii.length !== points.length) throw new Error('Give one radius for the whole tube or one radius per point.')
   suppliedRadii.forEach((radius) => bounded(radius, 'radius', 0.00001, 1000))
@@ -56,16 +89,21 @@ export function tube({ points, radii: suppliedRadii, segments = 16, sides = 10, 
   const frames = curve.computeFrenetFrames(segments, false)
   const positions: number[] = [], uvs: number[] = [], indices: number[] = []
   const length = curve.getLength()
-  for (let i = 0; i <= segments; i++) {
+  const samples = Array.from({ length: segments + 1 }, (_, i) => {
     const t = i / segments
     const center = curve.getPointAt(t)
     const control = curve.getUtoTmapping(t, 0) * (radii.length - 1)
     const left = Math.min(Math.floor(control), radii.length - 2)
     const radius = THREE.MathUtils.lerp(radii[left], radii[left + 1], control - left)
+    return { center, radius, t }
+  })
+  const stations = adaptive ? wireStations(samples, length) : samples.map((_, i) => i)
+  for (const [i, station] of stations.entries()) {
+    const { center, radius, t } = samples[station]
     for (let j = 0; j <= sides; j++) {
       const angle = j / sides * Math.PI * 2
-      const offset = frames.normals[i].clone().multiplyScalar(-Math.cos(angle))
-        .addScaledVector(frames.binormals[i], Math.sin(angle)).multiplyScalar(radius)
+      const offset = frames.normals[station].clone().multiplyScalar(-Math.cos(angle))
+        .addScaledVector(frames.binormals[station], Math.sin(angle)).multiplyScalar(radius)
       positions.push(...center.clone().add(offset).toArray())
       uvs.push(j / sides * 2 * Math.PI * radii[0] / metresPerTile, t * length / metresPerTile)
       if (i > 0 && j > 0) {
@@ -75,9 +113,9 @@ export function tube({ points, radii: suppliedRadii, segments = 16, sides = 10, 
     }
   }
   if (capped) {
-    for (const end of [0, segments]) {
+    for (const end of [0, stations.length - 1]) {
       const centerIndex = positions.length / 3
-      const center = curve.getPointAt(end / segments)
+      const center = samples[stations[end]].center
       positions.push(...center.toArray())
       uvs.push(0.5, 0.5)
       for (let j = 0; j <= sides; j++) {
@@ -97,7 +135,7 @@ export function tube({ points, radii: suppliedRadii, segments = 16, sides = 10, 
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
   const normals = geometry.getAttribute('normal')
-  for (let i = 0; i <= segments; i++) {
+  for (let i = 0; i < stations.length; i++) {
     const a = i * (sides + 1), b = a + sides
     const n = new THREE.Vector3().fromBufferAttribute(normals, a).add(new THREE.Vector3().fromBufferAttribute(normals, b)).normalize()
     normals.setXYZ(a, n.x, n.y, n.z)
@@ -108,10 +146,29 @@ export function tube({ points, radii: suppliedRadii, segments = 16, sides = 10, 
 
 export function lathe(profile: readonly (readonly [number, number])[], sides = 32): THREE.BufferGeometry {
   count(profile.length, 'profile.length', 2, 128)
-  count(sides, 'sides', 6, 96)
-  const points = profile.map(([radius, height]) => new THREE.Vector2(bounded(radius, 'radius', 0, 1000), bounded(height, 'height', -1000, 1000)))
+  sides = resolution(sides, 'sides', 6, 96)
+  const path = profile.map(([radius, height]) => new THREE.Vector2(bounded(radius, 'radius', 0, 1000), bounded(height, 'height', -1000, 1000)))
+  // Give sharp rims separate normals. Otherwise a long wall tilts the highlights across its flat end.
+  const points = path.flatMap((p, i) => {
+    if (!i || i === path.length - 1) return [p]
+    const incoming = p.clone().sub(path[i - 1]), outgoing = path[i + 1].clone().sub(p)
+    return incoming.lengthSq() && outgoing.lengthSq() && incoming.dot(outgoing) <= 0 ? [p, p] : [p]
+  })
   const geometry = new THREE.LatheGeometry(points, sides)
   geometry.normalizeNormals()
+  if (points.some((p, i) => !p.x || (i && p.equals(points[i - 1])))) {
+    const faces: number[] = []
+    for (let i = 0; i < sides; i++) {
+      for (let j = 0; j + 1 < points.length; j++) {
+        if (points[j].equals(points[j + 1])) continue
+        const a = i * points.length + j, b = a + points.length
+        if (points[j].x > 0) faces.push(a, b, a + 1)
+        if (points[j + 1].x > 0) faces.push(b + 1, a + 1, b)
+      }
+    }
+    if (!faces.length) throw Error('A lathe needs at least one non-empty surface')
+    geometry.setIndex(faces)
+  }
   const uv = geometry.getAttribute('uv')
   const perimeter = 2 * Math.PI * Math.max(...points.map((p) => p.x))
   const distances = [0]

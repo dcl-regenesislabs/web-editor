@@ -20,7 +20,7 @@ export function unpack(input: Uint8Array, operation: 'textures' | 'mesh' = 'text
       !Number.isSafeInteger(buffer.byteLength) || buffer.byteLength <= 0 || align4(buffer.byteLength) !== bin.length ||
       !json.accessors || !json.meshes || !json.bufferViews) throw Error('Expected generated geometry in one embedded buffer.')
   const supported = (name: unknown) => typeof name === 'string' && (
-    /^(KHR_materials_\w+|KHR_texture_transform)$/.test(name) ||
+    /^(KHR_materials_\w+|KHR_texture_transform|EXT_materials_bump)$/.test(name) ||
     (operation === 'textures' && (name === 'EXT_mesh_gpu_instancing' || name === 'KHR_mesh_quantization'))
   )
   for (const extensions of [json.extensionsUsed, json.extensionsRequired]) {

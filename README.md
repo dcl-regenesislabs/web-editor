@@ -308,7 +308,19 @@ When repeated parts have several solid paints, the editor can group their
 faces by paint while keeping shared vertices intact.
 Different tints of the same textured finish share surface maps. Stone and wood
 boxes sample different patches at one tile per metre, even across different sizes.
-Both detail levels preserve the authored triangle count on export.
+Model scripts can call helpers like `rod`, `wire`, `turn` and `loft` directly.
+For new drafts the editor converts full-width digits in numeric literals to
+ASCII while preserving text, names and existing script files.
+On rods, tubes, lathes and lofts, the editor fits positive integer side counts
+and tube segment counts to the supported range before building the mesh.
+It keeps the supplied path, profile and number of parts. Standard builds
+sample wires more densely at bends and changes of thickness.
+On standard-material blades with branching veins, a vein color
+bakes the midrib into the same maps. Pass a vein material for a separate raised mesh.
+The editor keeps the editable script. Before export it trims redundant triangles
+from rigid meshes, skipping tagged colliders, terrain, atmosphere and models with
+skinning or morph targets.
+Choose high detail to keep the authored mesh on a new build or rebuild.
 The editor can resize compatible embedded textures and keeps the original images.
 Worker memory, build time, texture and file size safeguards still apply.
 Rebuilding a generated model updates copies that use the same file, including
@@ -402,6 +414,15 @@ The `loft` tool sweeps a smooth outline through a series of cross-sections. Its 
 argument sets the profile from oval (2) to a broad face with rounded edges (3–5).
 Use the returned mesh’s `surface(around, along, offset)` to attach trim to the rendered triangles.
 For small repeated details, `smallParts().loft` halves both the default sides and steps per section.
+For a freeform sheet such as a sail, `patch(parent, material, (u, v) => [x, y, z])` samples
+a two-sided surface. Both coordinates run from 0 to 1. Use `surface(u, v, offset)` on the returned
+mesh to fit a seam or trim. Scanned and built-in finishes follow the sheet's dimensions.
+Custom artwork keeps the full UV square. A patch can sample up to 16,641 points
+across both axes, including its edges.
+For shallow repeating detail, `relief((u, v) => heightInTexels, size)` returns a
+tileable tangent-space normal map. Use a power of two from 16 to 1024 (default 256).
+For example, assign `ribbed.normalMap = relief((u, v) => 0.6 * Math.cos(48 * Math.PI * v))`
+to a cloned material for 24 ribs along a cylinder.
 The toolkit supports textured bands on curved surfaces, tapered fibers,
 veined blades, raised circular markings, blended and carved volumes, UV paint, stitched seams,
 curved skeletons and two-link inverse kinematics. For furred animals, combine a proportioned

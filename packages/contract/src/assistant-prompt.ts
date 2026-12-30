@@ -68,8 +68,8 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   geometry: addons.rock({size:[1.4,0.9,1.1],seed:1,detail:3,roughness:0.18}) returns grounded irregular geometry.
   addons.tube({points:[[0,0,0],[0.1,1,0],[0.4,2,0]],radii:[0.15,0.1,0.02],segments:16,sides:10,capped:true})
   returns a tapered tube: one radius for all (radii:[0.02]) or one per point.
-  Tube paths take 2–128 distinct neighboring points, 2–128 segments and 3–32 sides.
-  addons.lathe([[radius,height],...],32) revolves a profile with 6–96 sides; include interior
+  Use 2–128 points with distinct neighbors. Positive integer counts are clamped to 2–128 segments and 3–32 sides.
+  addons.lathe([[radius,height],...],32) revolves a profile with 6–96 sides. Include interior
   points for hollow vessels. addons.foliage({size:[1.2,0.8,1.2],leaves:90,leafLength:0.22,seed:1,path:[[x,y,z],...]})
   makes folded leaves, optionally along a twig; use addons.leafMaterial('#607b38'). addons.random(seed) returns
   a deterministic random function. Geometry needs new THREE.Mesh(geometry,material) added to root.

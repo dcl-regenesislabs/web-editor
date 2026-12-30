@@ -5,7 +5,9 @@ import { architecture } from './district-architecture'
 import { districtSurfaces, type DistrictLayer, type DistrictSurfaces } from '@dcl-editor/contract'
 import { surfaceTime } from './surface-time'
 import { supplySurfaceTangents } from './surface-tangents'
-import { craft, prepareCraft } from './craft'
+import { isCrafted, prepareCraft } from './craft'
+import { simplifyGeneratedGlb } from './simplify-glb'
+import { log } from '../log'
 // The editor's only copy of three.js: builds the assistant's models and draws the catalog preview.
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
@@ -13,7 +15,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
-import { modelVertexLimit, type ModelDetail, type ThreeReply, type ThreeRequest } from './protocol'
+import { modelByteLimit, modelVertexLimit, type ModelDetail, type ThreeReply, type ThreeRequest } from './protocol'
 import { scriptError } from './script-error'
 import { runScript } from './run-script'
 import { observeDesign } from './design-inputs'
@@ -156,9 +158,10 @@ function note(...values: unknown[]): void {
 }
 
 let ground: DistrictSurfaces | undefined
+let hasTerrain = false
 
 const addons = {
-  note, craft, makeCourse,
+  note, makeCourse,
   architecture: (input: unknown) => architecture(input, libraryMaterial),
   district: (root: THREE.Group, clips: unknown[], input: unknown, layer: DistrictLayer, looks?: Looks): ReturnType<typeof generateDistrict> =>
     generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial, looks, custom => { ground = districtSurfaces(custom) }),
@@ -171,6 +174,7 @@ const addons = {
     leafMaterial: options.leafMaterial ?? leavesFor(treeKind(options.kind))
   }),
   terrain: (options: TerrainOptions & { theme?: string; ground?: string; rock?: string; path?: string; shore?: string; colors?: Partial<Record<TerrainColor, string>>; materials?: Looks }) => {
+    hasTerrain = true
     const theme = terrainTheme(options.theme)
     const colors = { ...theme?.colors, ...options.colors }
     const edge = options.edge ?? theme?.edge
@@ -249,7 +253,7 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   const root = new THREE.Group()
   const clips: unknown[] = []
   const inputs = observeDesign(sceneDesign)
-  runScript(code, { ...addons, sceneDesign: inputs.design, canvas: modelCanvas(detail) }, root, clips)
+  runScript(code, { ...addons, sceneDesign: inputs.design, canvas: modelCanvas(detail) }, root, clips, detail)
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
   expandVectorTracks(root, animations)
@@ -258,8 +262,12 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   singleSided(root)
   const project = libraryProjection()
   let surrounds = false
+  let simplify = detail !== 'high' && isCrafted(root) && !hasTerrain && !ground
+  let trs = true
   root.traverse((node) => {
+    if (!node.matrixAutoUpdate) trs = false
     if (!(node instanceof THREE.Mesh)) return
+    if (node instanceof THREE.SkinnedMesh || node.morphTargetInfluences?.length) simplify = false
     if (isAtmosphereLayer(node)) surrounds = true
     const name = libraryOf(node)
     if (name !== undefined) node.geometry = project(node.geometry, node.matrixWorld, metresPerTile(name))
@@ -273,9 +281,19 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   namer.nameAll(output)
   const surfaces = surfaceTime() - previous
   const ready = now()
-  const exported = await new GLTFExporter().parseAsync(output, { binary: true, animations })
+  // The DCL validator misreads translation in a glTF matrix. Keep matrices explicitly authored by the script.
+  const exported = await new GLTFExporter().parseAsync(output, { binary: true, animations, trs })
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
-  const { glb, used } = externalizeLibraryImages(exported)
+  const { glb: source, used } = externalizeLibraryImages(exported)
+  let glb = source
+  if (simplify && !surrounds && source.byteLength <= modelByteLimit()) {
+    try {
+      const { bytes } = await simplifyGeneratedGlb(new Uint8Array(source), 'craft')
+      if (bytes.buffer instanceof ArrayBuffer && bytes.byteLength < source.byteLength) glb = bytes.buffer
+    } catch (error) {
+      log.warn('Kept the original model geometry', error)
+    }
+  }
   const times = { geometry: Math.max(0, Math.round(ready - started - surfaces)), surfaces: Math.round(surfaces), glb: Math.round(now() - ready) }
   reply({ kind: 'built', glb, times, atmosphere: surrounds, surfaces: ground, clips: animations.map((clip) => clip.name), library: used, warnings, notes,
     designInputs: [...inputs.keys] }, [glb])

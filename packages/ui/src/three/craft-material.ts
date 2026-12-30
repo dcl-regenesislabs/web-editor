@@ -2,6 +2,7 @@ import { measureSurface } from './surface-time'
 import * as T from 'three'
 import { reliefMaps } from './craft-paint'
 import { seededRandom } from './model-geometry'
+import { isLibraryName, metresPerTile } from './materials'
 
 const presets = {
   enamel: [0.28, 0.04],
@@ -132,6 +133,35 @@ const tiled = new WeakMap<T.Material, { mapping: 'wood' | 'stone' | 'surface'; m
 export function tiledFinish(material: T.Material) {
   const entry = tiled.get(material)
   return entry && material instanceof T.MeshStandardMaterial && material.map === entry.map ? entry.mapping : undefined
+}
+
+export function tileSize(material: T.Material | T.ColorRepresentation) {
+  if (!(material instanceof T.Material)) return
+  const name = material.userData.library
+  if (isLibraryName(name)) return metresPerTile(name)
+  const kind = tiledFinish(material)
+  if (kind) return kind === 'surface' ? 0.5 : 1
+}
+
+export function tileTube(source: T.BufferGeometry, material: T.Material) {
+  if (!(source instanceof T.TubeGeometry) || source.userData.keepUVs || !(material instanceof T.MeshStandardMaterial)) return source
+  const map = material.map
+  if (!map || map.wrapS !== T.RepeatWrapping || map.wrapT !== T.RepeatWrapping || map.channel || !map.matrixAutoUpdate ||
+    map.repeat.x !== 1 || map.repeat.y !== 1 || map.rotation || map.image?.width !== map.image?.height) return source
+  // Only replace Three's default unit square. Preserve painted or hand-unwrapped tubes.
+  const uv = source.getAttribute('uv')
+  const { tubularSegments, radialSegments, path, radius } = source.parameters
+  if (!uv || uv.count !== (tubularSegments + 1) * (radialSegments + 1) || !(radius > 0)) return source
+  for (let i = 0; i < uv.count; i++) {
+    const row = Math.floor(i / (radialSegments + 1)), col = i % (radialSegments + 1)
+    if (uv.getX(i) !== Math.fround(row / tubularSegments) || uv.getY(i) !== Math.fround(col / radialSegments)) return source
+  }
+  const repeats = Math.round(path.getLength() / (2 * Math.PI * radius))
+  if (!Number.isFinite(repeats) || repeats <= 1) return source
+  const mapped = source.clone()
+  const tiled = mapped.getAttribute('uv')
+  for (let i = 0; i < tiled.count; i++) tiled.setX(i, uv.getX(i) * repeats)
+  return mapped
 }
 
 export function wrapFinish(geometry: T.BufferGeometry, material: T.Material, circumference: number) {

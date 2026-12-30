@@ -98,6 +98,23 @@ function samplesOneTexel(uv: THREE.BufferAttribute | THREE.InterleavedBufferAttr
   return true
 }
 
+function sharedGeometry(root: THREE.Object3D) {
+  const owners = new Map<ArrayBufferLike, THREE.BufferGeometry>()
+  const shared = new Set<THREE.BufferGeometry>()
+  root.traverse(node => {
+    if (!('geometry' in node) || !(node.geometry instanceof THREE.BufferGeometry)) return
+    const g: THREE.BufferGeometry = node.geometry
+    for (const attr of [g.index, ...Object.values(g.attributes), ...Object.values(g.morphAttributes).flat()]) {
+      if (!attr) continue
+      const buffer = attr.array.buffer
+      const owner = owners.get(buffer)
+      if (owner) shared.add(owner).add(g)
+      else owners.set(buffer, g)
+    }
+  })
+  return shared
+}
+
 // Decentraland reads glTF with x negated (left-handed), so x is mirrored here to make the script's +x the
 // scene's east; u turns too, so text and images still read forward from the front
 export function toSceneAxes(root: THREE.Object3D, clips: readonly THREE.AnimationClip[]): void {
@@ -107,12 +124,14 @@ export function toSceneAxes(root: THREE.Object3D, clips: readonly THREE.Animatio
     if (attribute === undefined) return
     for (let i = 0; i < attribute.count; i++) attribute[`set${component}`](i, -attribute[`get${component}`](i))
   }
+  const shared = sharedGeometry(root)
   const done = new Map<string, THREE.BufferGeometry>()
   const mirrored = (geometry: THREE.BufferGeometry, faces: boolean): THREE.BufferGeometry => {
     const key = `${geometry.uuid}:${faces}`
     let out = done.get(key)
     if (out !== undefined) return out
-    const copy = geometry.clone()
+    // Cloning a primitive constructs its default mesh before copying the actual vertices.
+    const copy = shared.has(geometry) ? geometry.clone() : geometry
     for (const name of ['position', 'normal'] as const) {
       negate(copy.getAttribute(name), 'X')
       for (const target of copy.morphAttributes[name] ?? []) negate(target, 'X')

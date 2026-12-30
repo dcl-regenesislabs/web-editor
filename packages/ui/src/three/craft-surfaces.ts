@@ -115,7 +115,7 @@ export function shell(sections: Section[], sides = 24, steps = 4, profile = 2): 
   return g.setIndex(faces)
 }
 
-export function loftSurface(geometry: T.BufferGeometry, rows: number, sides: number) {
+export function gridSurface(geometry: T.BufferGeometry, rows: number, sides: number) {
   const positions = geometry.getAttribute('position')
   const normals = geometry.getAttribute('normal')
   return (around: number, along: number, offset = 0): Point3 => {
@@ -136,7 +136,32 @@ export function loftSurface(geometry: T.BufferGeometry, rows: number, sides: num
   }
 }
 
-export function canopy(left: Point3[], ridge: Point3[], right: Point3[]) {
+export function sheet(rows: number, cols: number, sample: (u: number, v: number) => T.Vector3, tileSize?: number, both = true) {
+  const maxSamples = 129 * 129
+  count(rows, 'rows', 1, maxSamples)
+  count(cols, 'columns', 1, maxSamples)
+  count((rows + 1) * (cols + 1), 'patch samples', 4, maxSamples)
+  const side = grid(rows, cols, sample)
+  if (tileSize) {
+    // Use the average length of each strip to keep grain continuous across curved rows.
+    const uv = side.getAttribute('uv'), pos = side.getAttribute('position')
+    const widths = new Float64Array(cols + 1), heights = new Float64Array(rows + 1)
+    const p = new T.Vector3(), q = new T.Vector3()
+    for (let i = 0; i < pos.count; i++) {
+      const x = i % (cols + 1), y = Math.floor(i / (cols + 1))
+      p.fromBufferAttribute(pos, i)
+      if (x) widths[x] += p.distanceTo(q.fromBufferAttribute(pos, i - 1)) / (rows + 1)
+      if (y) heights[y] += p.distanceTo(q.fromBufferAttribute(pos, i - cols - 1)) / (cols + 1)
+    }
+    for (const lengths of [widths, heights]) {
+      for (let i = 1; i < lengths.length; i++) lengths[i] += lengths[i - 1]
+    }
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, widths[i % (cols + 1)] / tileSize, heights[Math.floor(i / (cols + 1))] / tileSize)
+  }
+  return both ? keepUVs(mergeParts([side, flipped(side)])) : side
+}
+
+export function canopy(left: Point3[], ridge: Point3[], right: Point3[], tileSize?: number) {
   const rails = [left, ridge, right].map((points) => {
     count(points.length, 'rail points', 2, 64)
     return new T.CatmullRomCurve3(points.map(point))
@@ -149,6 +174,5 @@ export function canopy(left: Point3[], ridge: Point3[], right: Point3[]) {
       .addScaledVector(a, (1 - u) * (1 - 2 * u))
       .addScaledVector(c, u * (2 * u - 1))
   }
-  const side = grid(16, 8, sample)
-  return { geometry: keepUVs(mergeParts([side, flipped(side)])), sample }
+  return { geometry: sheet(16, 8, sample, tileSize), sample }
 }

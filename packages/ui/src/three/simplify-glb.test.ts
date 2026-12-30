@@ -28,6 +28,20 @@ function chunks(bytes: Uint8Array) {
 }
 
 describe('a derived game model', () => {
+  it('trims standard craft meshes without flattening a shallow peak or changing collision geometry', async () => {
+    const source = await model((_, { geometry }) => {
+      const p = geometry.attributes.position
+      for (let i = 0; i < p.count; i++) p.setZ(i, 0.01 * (1 - (p.getX(i) ** 2 + 3 * p.getY(i) ** 2)))
+    })
+    const result = await simplifyGeneratedGlb(source, 'craft')
+    const loaded = await new GLTFLoader().parseAsync(result.bytes.slice().buffer, '')
+    const dial = loaded.scene.getObjectByName('Dial') as THREE.Mesh
+    expect(result.triangles).toBeLessThan(result.originalTriangles)
+    expect(result.maxError).toBeLessThanOrEqual(0.001)
+    expect(new THREE.Box3().setFromObject(dial, true).max.z).toBe(Math.fround(0.01))
+    expect((loaded.scene.getObjectByName('Collision_surface') as THREE.Mesh).geometry.index?.count).toBe(150)
+  })
+
   it('fits the whole animated model when repeated colliders cannot give up their share', async () => {
     const original = await model(root => root.add(root.children[1].clone()))
     const before = original.slice()
@@ -115,6 +129,8 @@ describe('a derived game model', () => {
     const material = json.materials![0]
     material.pbrMetallicRoughness!.baseColorTexture = { index: 0 }
     material.normalTexture = { index: 1 }
+    json.extensionsUsed = ['EXT_materials_bump']
+    material.extensions = { EXT_materials_bump: { bumpTexture: { index: 0 }, bumpFactor: 0.2 } }
 
     const result = await simplifyGeneratedGlb(encodeGlb(json, data), 0.5)
     expect(result.originalTriangles).toBe(1210)
