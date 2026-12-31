@@ -62,9 +62,10 @@ function gripPoses(name: ToolMoveName, radius: number, hold: boolean) {
   const grips = [{ ...right, radius, hand: 'right' }, ...(left ? [{ ...left, radius, hand: 'left' }] : [])]
     .map(grip => `...f.grip(${JSON.stringify(grip)})`).join(',')
   // Hips stay out of it: these play on the upper body over ordinary walking.
-  return `const stroke=makeStroke(${JSON.stringify(hold || !stroke ? still : stroke)});\n` + (hold || !stroke
-    ? `stroke.poses((t,f)=>{const b=Math.sin(Math.PI*t)**2;pose(t,{Spine:[6+b,0,0],Head:[-6-b,0,0],${grips}})})`
-    : `stroke.poses((t,f)=>{const u=f.value/${full};pose(t,{Spine:[6+5*u,${twist}*u,0],Head:[-6-4*u,${-twist}*u,0],${grips}})})`)
+  if (hold || !stroke) return `const stroke=makeStroke(${JSON.stringify(still)});\n` +
+    `stroke.poses((t,f)=>{const b=Math.sin(Math.PI*t)**2;pose(t,{Spine:[6+b,0,0],Head:[-6-b,0,0],${grips}})})`
+  return `const stroke=makeStroke(${JSON.stringify(stroke)});\n` +
+    `stroke.poses((t,f)=>{const u=f.value/${full};pose(t,{Spine:[6+5*u,${twist}*u,0],Head:[-6-4*u,${-twist}*u,0],${grips}})})`
 }
 export const movePoses = (name: ToolMoveName, radius = HANDLE_RADIUS) => gripPoses(name, radius, false)
 /** The looping pose between moves. */

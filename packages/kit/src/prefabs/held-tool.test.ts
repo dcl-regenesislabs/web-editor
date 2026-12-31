@@ -82,6 +82,17 @@ it.each([1 / 60, .1])('lets go of a thrown object once, ahead at shoulder height
   expect(ball.swing()).toBe(false)
 })
 
+it('never stops the pose of the next object when a thrown one finishes its clip', () => {
+  const throwing = { ...design, swings: [clip('throw')] }
+  const first = createHeldTool(7 as never, throwing)
+  first.swing()
+  while (!first.update(1 / 60)) { /* until it leaves the hand */ }
+  createHeldTool(8 as never, throwing)
+  for (let i = 0; i < 60; i++) first.update(1 / 60)
+  const [next] = mocks.play.mock.calls.at(-1)!
+  expect(mocks.stop.mock.calls.flat()).not.toContain(next)
+})
+
 it('carries a wide object between the palms and has no move to play', () => {
   const box = createHeldTool(7 as never, { radius: .02, width: .4, guard: 'carry.glb', swings: [] })
   expect(mocks.carry).toHaveBeenCalledWith(7, .4)

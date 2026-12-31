@@ -309,6 +309,15 @@ describe('held moves', () => {
     expect(plan(job('pedal'))).toMatchObject({ avatarMotions: [{ playback: 'movement', loop: true, cycle: ['LeftFoot', 'RightFoot'] }] })
   })
 
+  it('keeps one grip per tool when a later plan adds a move', async () => {
+    const { baked } = await bake(plan(job('slash')))
+    const actions = [bindings.actions[0], { ...bindings.actions[0], id: 'smash' }]
+    const revise = (move: string) => checkMotions({ ...script, revise: 'later', bindings: { actions }, avatarMotions: [{ ...job(move), action: 'smash' }] },
+      false, baked.avatarClips, { prior: bindings })
+    expect(() => revise('heavySlash')).toThrow(/one way/)
+    expect(revise('chop').avatarClips).toHaveLength(1)
+  })
+
   it('refuses a pose of its own, a missing tool, mixed grips and clips that cannot hold the tool', () => {
     expect(() => plan(job('slash', { code: 'pose(0,{})' }))).toThrow(/Omit code/)
     expect(() => checkMotions({ ...script, avatarMotions: [job('slash')] })).toThrow(/needs its tool/)

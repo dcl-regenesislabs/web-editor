@@ -111,7 +111,8 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     actions.some(a => a.avatar === 'clip' && a.id === c.action && (!before.size || samePose(a))) &&
     !jobs?.some(job => job.action === c.action)) : []
   const names = new Set<string>()
-  checkHeld(jobs ?? [], actions)
+  const kept = retained.filter(clip => clip.move).map(clip => ({ ...clip, ...clip.held }) as Motion)
+  checkHeld([...kept, ...jobs ?? []], actions)
   for (const motion of jobs ?? []) {
     const slug = modelSlug(motion.name)
     if (!slug || names.has(slug)) throw Error('Give each avatar motion a distinct name with letters or numbers.')

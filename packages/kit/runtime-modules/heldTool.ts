@@ -5,7 +5,7 @@ import { carryTool, gripTool } from './hand'
 import { createBladeSwing, type HeldToolDesign } from './pure/bladeSwing'
 import type { Vec3 } from './pure/worldTransform'
 
-const ACTION = 'held-tool'
+let tools = 0
 // The guard is requested before the move ends, so it takes over without a gap.
 const HANDOVER = .08
 
@@ -18,12 +18,13 @@ export function showHeldTool(visual: Entity, design: HeldToolDesign, avatarId: s
 export function createHeldTool(visual: Entity, design: HeldToolDesign, length = .3) {
   const release = design.width ? carryTool(visual, design.width) : gripTool(visual, { radius: design.radius })
   const blade = createBladeSwing(design, length)
-  let next = 0, seconds = 0, swinging = false, guarding = false, gone = false
-  let throwing = false
+  // Its own name, so a thrown object finishing its clip never stops the pose of the next one.
+  const action = 'held-tool-' + ++tools
+  let next = 0, seconds = 0, swinging = false, guarding = false, throwing = false, gone = false
 
   function guard() {
     guarding = true
-    void playAction(ACTION, design.guard, true, true)
+    void playAction(action, design.guard, true, true)
   }
   guard()
 
@@ -38,7 +39,7 @@ export function createHeldTool(visual: Entity, design: HeldToolDesign, length = 
     guarding = false
     throwing = !!design.swings[index].release
     seconds = blade.begin(index, feet)
-    void playAction(ACTION, design.swings[index].src, false, true)
+    void playAction(action, design.swings[index].src, false, true)
     return true
   }
 
@@ -56,7 +57,7 @@ export function createHeldTool(visual: Entity, design: HeldToolDesign, length = 
     if (blade.elapsed >= seconds) {
       swinging = false
       blade.stop()
-      if (gone) void stopAction(ACTION)
+      if (gone) void stopAction(action)
     }
     return from
   }
@@ -66,7 +67,7 @@ export function createHeldTool(visual: Entity, design: HeldToolDesign, length = 
     swinging = false
     gone = true
     blade.stop()
-    void stopAction(ACTION)
+    void stopAction(action)
     release()
   }
 
