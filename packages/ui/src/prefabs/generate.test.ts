@@ -452,6 +452,16 @@ describe('refreshing vendored runtime copies from this build', () => {
     expect(disk.get('src/scripts/runtime/timeSync.ts')).toBe(MASTER)
   })
 
+  it('brings the module a refreshed copy newly depends on', async () => {
+    disk.set('src/scripts/Sword.ts', "import { mountHand } from './runtime/hand'\n")
+    disk.set('src/scripts/runtime/hand.ts', STALE)
+
+    await regenerateSpawnables()
+
+    expect(disk.get('src/scripts/runtime/hand.ts')).toBe(readMaster('hand.ts'))
+    expect(disk.get('src/scripts/runtime/pure/handGrip.ts')).toBe(readMaster('pure/handGrip.ts'))
+  })
+
   it('leaves identical copies alone and never touches non-runtime files', async () => {
     disk.set('src/scripts/runtime/timeSync.ts', MASTER)
     disk.set('custom/game-flow/scripts/game-flow.ts', STALE)

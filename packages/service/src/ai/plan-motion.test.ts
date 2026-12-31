@@ -261,3 +261,21 @@ it('imports an exact catalog match before writing the controller and rejects unt
   call.mockResolvedValue(JSON.stringify({ path: 'animations/../Fake_emote.glb', seconds: 0.6 }))
   await expect(bakeMotions(plan, call)).rejects.toThrow('Missing avatar clip')
 })
+
+it('writes the grip, guard and combo of a swung tool without any pose from the plan', async () => {
+  const bindings = { actions: [{ ...script.bindings.actions[0], tool: 'Knife' }] }
+  const swings = ['slash', 'chop'].map(swing => ({ action: 'slice', name: swing, playback: 'emote', loop: false, swing }))
+  const plan = checkMotions({ ...script, bindings, avatarMotions: swings })
+  const call = vi.fn(async (_tool: string, args: Record<string, unknown>) => {
+    const { name } = args.request as { name: string }
+    return JSON.stringify({ path: 'animations/' + name.replace(' ', '-') + '_emote.glb', seconds: name === 'chop' ? 20 / 30 : 19 / 30 })
+  })
+  const baked = await bakeMotions(plan, call)
+  expect(readSceneDesign(encodeSceneDesign(baked))).toEqual({ heldTools: { Knife: expect.objectContaining({
+    guard: 'animations/Tool-guard_emote.glb',
+    swings: [expect.objectContaining({ name: 'slash', src: 'animations/slash_emote.glb' }), expect.objectContaining({ name: 'chop' })]
+  }) } })
+  expect(modelAssignment({ into: 'Knife', brief: '' }, designOf(baked)).brief).toContain('origin at the middle of the grip')
+  expect(() => checkMotions({ ...script, avatarMotions: swings })).toThrow(/needs its tool/)
+  expect(() => checkMotions({ ...script, bindings, avatarMotions: [{ ...swings[0], code: 'pose(0,{})' }] })).toThrow(/without code/)
+})

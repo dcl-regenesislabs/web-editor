@@ -295,8 +295,27 @@ successive presses.
 
 ## Holding a tool
 
-For a held visual, use `mountHand` from `./runtime/hand` on the client. Put the
-model origin at the grip and disable its colliders. Attach once at pickup.
+For a sword, bat, axe or hammer, plan `swing: "slash"`, `"backhand"` or `"chop"` in
+`avatarMotions`. The editor bakes the shipped poses (`packages/contract/src/held-swings.ts`)
+and a guard, and writes their data to `sceneDesign.heldTools`. `createHeldTool` from
+`./runtime/heldTool` holds the tool, plays the combo and reports contacts.
+
+```ts
+const sword = createHeldTool(visual, sceneDesign.heldTools.Sword, 0.9)
+// on press: sword.swing()   each frame: sword.update(dt); sword.hit(id, last, now, radius)
+```
+
+For any other tool with a handle, use `gripTool` from `./runtime/hand` on the client. Put the
+model origin at the grip with the shaft along +Y and the edge toward +Z, and disable
+its colliders. Attach once at pickup. The clip carries the tool, so scripts never move it.
+
+```ts
+const release = gripTool(sword, { hand: 'right', radius: .02 })
+```
+
+`at`, `axis` and `back` describe the handle of a model laid out another way.
+`pure/handGrip.ts` holds the palm offset. The pose baker reads the same numbers.
+For anything without a handle, use `mountHand`.
 
 ```ts
 const release = mountHand(visual, {

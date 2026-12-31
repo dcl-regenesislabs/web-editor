@@ -38,7 +38,7 @@ export function boundModelMotion(source: Record<string, unknown> | undefined, in
   const cycles = driven.filter(c => c.cycle).map(c => c.name)
   const equipment = driven.filter(c => drivers.get(c.action) === 'tool')
   const strokeGrips = equipment.flatMap(c => Array.isArray(c.strokeGrips) ? c.strokeGrips : [])
-  return { use, clips, holds, cycles, equipped: equipment.length > 0, strokeGrips }
+  return { use, clips, holds, cycles, equipped: equipment.length > 0, swung: equipment.some(c => c.swing), strokeGrips }
 }
 
 export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
@@ -58,7 +58,7 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
   const cue = object(play) && use.some(a => a.id === play.action) ? '\nMake this decision readable: ' + String(play.change) : ''
   const anchors = holds.length ? '\nUse addons.sceneDesign.fixedHands[clipName] for ' + JSON.stringify(holds) +
     '. Each left/right at is in SDK metres from the feet. A grip marks the handle center, a wrist marks the joint.' : ''
-  const equipment = bound.equipped ? '\nModel the equipment without a body. Match the exact grip and pivot in SDK metres (+X right). Keep the same origin and scale for spawned copies. A gesture’s toward point is only an aim.' : ''
+  const equipment = bound.swung ? '\nModel the tool alone for one hand. Put the origin at the middle of the grip, the shaft along +Y with the head or blade up and the cutting edge toward +Z. The handle radius is 0.02 m and the grip spans at least 0.12 m.' : bound.equipped ? '\nModel the equipment without a body. Match the exact grip and pivot in SDK metres (+X right). Keep the same origin and scale for spawned copies. A gesture’s toward point is only an aim.' : ''
   const moving = use.some(a => a.control)
     ? '\nBuild the controlled part separately at its planned neutral placement. Read pivot and grip geometry from addons.sceneDesign.controls[actionId]. These coordinates are relative to the player’s feet (+X right, +Z forward). Subtract the model origin once. Leave the player path clear of colliders.'
     : use.some(a => a.stroke) ? '\nBuild the moving part separately at rest, origin at the feet. Use SDK coordinates directly in THREE.Vector3 (+X right, +Z forward). The exporter converts axes. Match the same contact points as the controller.' : ''
@@ -177,7 +177,7 @@ Share dimensions, pacing and targets via settings and routes with tapers or gaps
 For custom gravity set settings.worldGravity (downward m/s²). For travel on foot include settings.jumpSpeed (m/s) and one avatar:walk action naming its controller.
 ${PLAYER_RULE}
 For human-powered movement include a way to accelerate from rest and regain speed after braking, even downhill. Plan active propulsion alongside coasting unless the creator asks for passive travel. For repeated effort give avatarMotions.cycle the working joints and animate one full push and return. A balance pose alone is incomplete.
-Read game-feel/avatar-motion.md for physical actions. Include incoming hits, falls and crashes in bindings.actions where relevant. Give the player's reaction its own avatarMotions clip. Use .control for continuous grips and .stroke for timed contact. Share contact points, axes, radii and origins. Model moving parts separately.
+Read game-feel/avatar-motion.md for physical actions. Include incoming hits, falls and crashes in bindings.actions where relevant. Give the player's reaction its own avatarMotions clip. For a sword, bat, axe or hammer use .swing. Use .control for continuous grips and .stroke for other timed contact. Share contact points, axes, radii and origins. Model moving parts separately.
 Read the relevant ./runtime API. Use playerControls for input, gameCamera for aim, motion for travel, pure/arena for contacts, pure/groupCamera for groups and pure/travel for timed paths. Extend these where needed.
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item.
@@ -215,10 +215,12 @@ export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = fal
   const prefab = object(bindings) && Array.isArray(bindings.actions) && bindings.actions.some(a =>
     object(a) && ['chop', 'stir', 'mine'].includes(String(a.avatar)))
   const emote = clips?.some(c => c.playback === 'emote')
+  const custom = clips?.some(c => c.playback === 'emote' && !c.swing)
   const permission = prefab || emote
     ? '\nDeclare ALLOW_TO_TRIGGER_AVATAR_EMOTE for scene emotes.' : ''
   return (design?.revision ? 'Design revision ' + design.revision + '. ' : '') + receipt(design, fitted) + areas + motion + permission +
-    (emote ? '\nUse playAction and stopAction from ./runtime/avatarAction for the local player.' : '')
+    (clips?.some(c => c.swing) ? '\nUse createHeldTool from ./runtime/heldTool with sceneDesign.heldTools for the swings.' : '') +
+    (custom ? '\nUse playAction and stopAction from ./runtime/avatarAction for the local player.' : '')
 }
 
 function receipt(design: RecordedDesign | undefined, fitted: boolean): string {

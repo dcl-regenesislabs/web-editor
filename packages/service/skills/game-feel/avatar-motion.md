@@ -9,9 +9,18 @@ Choose playback by what the body does, independent of theme or input.
 - For a body strike add `reach:{joint:"RightHand",start:.14,end:.27,radius:.10}` to the custom non-looping movement clip. Pick the contacting joint, seconds and radius in metres. Animate with joint angles and step or lean for range. The baked joint path determines contact. Use `createStrike(sceneDesign.reaches[clipName])` from `./runtime/pure/strike` for hit testing and playback.
 - On impact blend into a non-looping reaction. Preserve velocity and frame loose gear with `camera.focus`. Resume from the actual landing or checkpoint.
 
-For a prop that follows a moving hand, call `const release = mountHand(visual, { hand: 'right', position, rotation })`
-from `./runtime/hand` once. Use a collider-free visual with its origin at the grip.
-Offsets are hand-local. Animate wrist `turn` as well as position through a swing.
+For a sword, bat, axe or hammer swung with one hand, plan `swing: "slash"`, `"backhand"` or `"chop"` with
+`playback:"emote", loop:false` and no code. Several jobs on one action make a combo. In the script call
+`createHeldTool(visual, sceneDesign.heldTools[toolName], bladeLength)` from `./runtime/heldTool`. It owns the grip,
+guard, clips and contact. Write your own stroke only for a move these cannot cover. Put its pivot near the
+shoulder (X .17, Y 1.4, Z 0). A pivot near the hand folds the wrist.
+
+For any other tool with a handle, call `const release = gripTool(visual, { hand: 'right' })` from `./runtime/hand` once.
+Use a collider-free visual with its origin at the grip, the shaft along +Y and the edge toward +Z.
+For another layout pass the handle's `at`, `axis`, `back` and `radius` in model metres. Match the pose's `RightGrip` radius.
+Do not move the visual from script. The clip carries it, so animate the hand's axis through the swing.
+Keep the hand closed between swings: loop a ready clip with the same grip and start and end each swing in its pose.
+For a prop without a handle use `mountHand(visual, { hand: 'right', position, rotation })` with hand-local offsets.
 For two hands, anchor to one and pose the other on the same handle. Call `release()`
 on cancel, reset or before placing a projectile at the release point.
 Use an exact animation match or write the choreography yourself.

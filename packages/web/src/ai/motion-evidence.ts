@@ -181,6 +181,11 @@ export function reviewScripts(files: ReadonlyMap<string, Uint8Array>, args: Reco
           blockers.push(action.id + ' needs animation.playbackTime from cycle.advance(frame.elapsed, turnsPerSecond). Use speed:0 and the same sample for moving parts.')
         continue
       }
+      if (clip.swing) {
+        if (!identifiers.has('createHeldTool')) blockers.push(action.id + ' needs createHeldTool from ./runtime/heldTool with sceneDesign.heldTools.')
+        if (!permission) blockers.push(action.id + ' needs ALLOW_TO_TRIGGER_AVATAR_EMOTE.')
+        continue
+      }
       const args = JSON.stringify([action.id, clip.path, clip.loop, clip.upperBody === true])
       if (!starts.has(args)) blockers.push('Import playAction from ./runtime/avatarAction and call playAction(' + args.slice(1, -1) + ') on entry.')
       if (!stops.has(String(action.id))) blockers.push('Call stopAction(' + JSON.stringify(action.id) + ') on exit or interruption.')
@@ -192,18 +197,18 @@ export function reviewScripts(files: ReadonlyMap<string, Uint8Array>, args: Reco
     for (const clip of plannedClips) {
       if (!object(clip) || typeof clip.path !== 'string') continue
       if (!files.has(clip.path)) issues.push('Missing avatar file ' + clip.path)
-      else if (!paths.has(clip.path)) issues.push('No script reference found for ' + clip.path + '. Check the action controller.')
+      else if (!clip.swing && !paths.has(clip.path)) issues.push('No script reference found for ' + clip.path + '. Check the action controller.')
     }
     if (plannedClips.some(c => object(c) && c.playback === 'movement') && !movement) {
       issues.push('No player movement animation found. Bind the moving clips on engine.PlayerEntity via AvatarMovement.')
     }
-    if (plannedClips.some(c => object(c) && c.playback === 'emote') && ((!identifiers.has('triggerSceneEmote') && !starts.size) || !permission)) {
+    if (plannedClips.some(c => object(c) && c.playback === 'emote' && !c.swing) && ((!identifiers.has('triggerSceneEmote') && !starts.size) || !permission)) {
       issues.push('Check triggerSceneEmote and ALLOW_TO_TRIGGER_AVATAR_EMOTE for the planned scene emote.')
     }
   }
   if (identifiers.has('AMT_HIDE_AVATARS')) issues.push('Check AMT_HIDE_AVATARS. Keep the player and their wearables visible.')
-  directPlayback ||= starts.size > 0
-  stop ||= stops.size > 0
+  directPlayback ||= starts.size > 0 || identifiers.has('createHeldTool')
+  stop ||= stops.size > 0 || identifiers.has('createHeldTool')
   const review = movement && !directPlayback && bundled === 0
     ? 'Check the movement animation path, transitions and release of AvatarMovement on exit.'
     : permission !== true
