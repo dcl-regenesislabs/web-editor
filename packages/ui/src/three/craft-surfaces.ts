@@ -34,7 +34,7 @@ function grid(rows: number, cols: number, sample: (u: number, v: number) => T.Ve
 }
 
 export function shell(sections: Section[], sides = 24, steps = 4, profile = 2): T.BufferGeometry {
-  bounded(profile, 'loft profile', 2, 6)
+  if (!Number.isFinite(profile) || profile < 2) throw Error('Loft profile must be a finite number of at least 2.')
   count(sections.length, 'sections', 2, 96)
   count(sides, 'sides', 4, 80)
   count(steps, 'steps', 1, 12)
@@ -64,9 +64,12 @@ export function shell(sections: Section[], sides = 24, steps = 4, profile = 2): 
   const rim = Array.from({ length: sides }, (_, i) => {
     const angle = (i / sides) * 2 * Math.PI
     const x = Math.cos(angle), y = Math.sin(angle)
-    // Radial superellipse sampling keeps the cardinal radii and rounds the shoulders.
-    const scale = profile === 2 ? 1 : (Math.abs(x) ** profile + Math.abs(y) ** profile) ** (-1 / profile)
-    return [x * scale, y * scale]
+    if (profile === 2) return [x, y]
+    // Normalize first so both powers cannot underflow near a square corner.
+    const max = Math.max(Math.abs(x), Math.abs(y))
+    const a = x / max, b = y / max
+    const scale = (Math.abs(a) ** profile + Math.abs(b) ** profile) ** (-1 / profile)
+    return [a * scale, b * scale]
   })
   const g = grid(rows, sides, (u, v) => {
     const f = frames[Math.round(v * rows)]

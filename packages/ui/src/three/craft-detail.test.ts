@@ -64,18 +64,22 @@ it('paints stripes on a single shared map that also follows the skinned export',
   }
 })
 
-it('reduces tiny leaflets while retaining their outline and the detail of larger leaves', () => {
+it('reduces narrow leaves while retaining their outline and the detail of broad leaves', () => {
   const root = new T.Group()
   const standard = craft(root, []), high = craft(root, [], 'high')
-  const leaf = (kit: typeof standard, length: number) =>
-    kit.blade(root, 0, [0, 0, 0], [0, 0, length], 0.02, 0.01).geometry
+  const leaf = (kit: typeof standard, length: number, width = 0.02) =>
+    kit.blade(root, 0, [0, 0, 0], [0, 0, length], width, 0.01).geometry
   const small = leaf(standard, 0.06), full = leaf(high, 0.06)
   expect(small.index!.count).toBeLessThan(full.index!.count / 2)
   small.computeBoundingBox()
   full.computeBoundingBox()
   expect(small.boundingBox!.min.distanceTo(full.boundingBox!.min)).toBeLessThan(0.001)
   expect(small.boundingBox!.max.distanceTo(full.boundingBox!.max)).toBeLessThan(0.001)
-  expect(leaf(standard, 1).index!.count).toBe(leaf(high, 1).index!.count)
+  const medium = leaf(standard, 0.2, 0.06)
+  expect(medium.index!.count).toBeLessThan(full.index!.count / 2)
+  expect(medium.index!.count).toBeGreaterThan(small.index!.count)
+  expect(leaf(standard, 1).index!.count).toBeLessThan(leaf(high, 1).index!.count / 2)
+  expect(leaf(standard, 1, 0.4).index!.count).toBe(leaf(high, 1, 0.4).index!.count)
 })
 
 it('keeps both ends of an arched surface attached and adds branching details', () => {

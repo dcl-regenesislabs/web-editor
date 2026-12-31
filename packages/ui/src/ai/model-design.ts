@@ -53,7 +53,7 @@ export async function changedModels(files: Files, targets: ReadonlyMap<string, s
       if (saved.values === await fingerprint(design, designKeys(saved.keys))) continue
       name = saved.name
       script = 'models/src/' + saved.script
-      detail = saved.detail === 'high' ? 'high' : undefined
+      detail = saved.detail === 'high' || saved.detail === 'compact' ? saved.detail : undefined
       expected = saved.sourceHash
     } else {
       // Older projects have no read history. Learn it on the first design edit.

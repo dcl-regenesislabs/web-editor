@@ -305,30 +305,44 @@ four custom textures) produce warnings. The default browser build accepts up to 
 The editor can combine compatible solid paints into one small palette texture
 to meet the material limit or merge static parts into fewer draw calls.
 When repeated parts have several solid paints, the editor can group their
-faces by paint while keeping shared vertices intact.
+faces by paint while keeping shared vertices intact. If a model exceeds the
+material limit, unnamed parts under moving pivots can share a color texture
+with matching finishes. The pivots and animation tracks stay independent.
 Different tints of the same textured finish share surface maps. Stone and wood
 boxes sample different patches at one tile per metre, even across different sizes.
 Model scripts can call helpers like `rod`, `wire`, `turn` and `loft` directly.
+The `loft` profile starts at 2 for an oval. Larger values give squarer
+corners with the same number of triangles.
 For new drafts the editor converts full-width digits in numeric literals to
 ASCII while preserving text, names and existing script files.
 On rods, tubes, lathes and lofts, the editor fits positive integer side counts
 and tube segment counts to the supported range before building the mesh.
 It keeps the supplied path, profile and number of parts. Standard builds
-sample wires more densely at bends and changes of thickness. Small matte ovals
-and rings use fewer segments than glossy parts of the same size. Tiny leaves without
-veins use a lighter mesh that keeps the centre fold and both edges.
+sample wires more densely at bends and changes of thickness. Small matte ovals,
+rods and rings use fewer segments than glossy parts of the same size. Narrow leaves
+use fewer strips across their width while keeping the centre fold and both edges.
+For small scattered stones, `addons.rock({detail: 0})` uses 20 triangles.
 On standard-material blades with branching veins, a vein color
 bakes the midrib into the same maps. Pass a vein material for a separate raised mesh.
+The game plan gives model writers a shared visual direction and asks for the
+closest intended view of each piece. Writers inherit that view across batches.
+Missing choices default to normal play. For a new standard
+model the writer aims for 8,000 triangles, or 24,000 for a focal, interactive,
+close-up or standalone piece. The aim includes details repeated inside the
+model. It does not reject an otherwise valid model or trigger an extra review.
 The editor keeps the editable script. Before export it trims redundant triangles
-from rigid meshes, skipping tagged colliders, terrain, atmosphere and models with
-skinning or morph targets.
+from rigid meshes, including rigid parts of animated models. It preserves isolated
+triangles and two-triangle strips such as wire or grass blades. It skips tagged
+colliders, terrain, atmosphere and geometry driven by skinning or morph targets.
 For repeated standard models, the writer aims for up to 8,000 triangles per copy
 within 24,000 for the group. The editor uses simpler curves and checks the actual
 cost across placements, including on rebuilds. If the group still exceeds 72,000
 triangles, it asks for a lighter script before replacing any copies. An explicit
 triangle target or high detail overrides these defaults.
 Choose high detail to keep the authored mesh on a new build or rebuild.
-The editor can resize compatible embedded textures and keeps the original images.
+The editor keeps the original images when resizing oversized source textures.
+If a standard model exceeds 20 MiB, the exporter can halve the dimensions of
+its largest 1024 px maps until the file fits. The editable script stays intact.
 Worker memory, build time, texture and file size safeguards still apply.
 Rebuilding a generated model updates copies that use the same file, including
 an optimized version. Copies with their own collision settings keep them.

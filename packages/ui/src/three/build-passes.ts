@@ -294,14 +294,16 @@ const shown = (node: THREE.Object3D, root: THREE.Object3D): boolean => {
   return root.visible
 }
 
-// what a merge must leave alone: everything a clip moves, with whatever is above or below it
-function animatedNodes(root: THREE.Object3D, clips: readonly THREE.AnimationClip[]): Set<THREE.Object3D> {
+function animatedNodes(root: THREE.Object3D, clips: readonly THREE.AnimationClip[], scope: 'target' | 'tree' = 'tree') {
   const targets = new Set(clips.flatMap((clip) => clip.tracks.map((track) => THREE.PropertyBinding.parseTrackName(track.name).nodeName)))
   const held = new Set<THREE.Object3D>()
   root.traverse((node) => {
     if (!targets.has(node.name) && !targets.has(node.uuid)) return
-    node.traverse((below) => held.add(below))
-    node.traverseAncestors((above) => held.add(above))
+    if (scope === 'target') held.add(node)
+    else {
+      node.traverse((below) => held.add(below))
+      node.traverseAncestors((above) => held.add(above))
+    }
   })
   return held
 }
@@ -333,7 +335,8 @@ export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationC
     for (const m of materials.keys()) for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v)
     if (textures.size >= limits.textures) return
   }
-  const held = animatedNodes(root, clips)
+  // Swatches can follow a moving parent because they never reparent the mesh.
+  const held = animatedNodes(root, clips, rescue ? 'target' : 'tree')
   const groups = new Map<string, Map<THREE.MeshStandardMaterial, THREE.Mesh[]>>()
   root.traverse(node => {
     if (!(node instanceof THREE.Mesh) || node instanceof THREE.InstancedMesh || node instanceof THREE.SkinnedMesh ||

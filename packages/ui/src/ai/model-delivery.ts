@@ -41,7 +41,7 @@ export async function prepareModelExport(bytes: Uint8Array<ArrayBuffer>, detail:
     return { bytes: fitted, info: candidate, sourceTextures }
   } catch (error) {
     signal.throwIfAborted()
-    if (detail) throw error
+    if (detail === 'high') throw error
     return original
   }
 }

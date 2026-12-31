@@ -185,7 +185,7 @@ export interface RockOptions {
 }
 
 export function rock({ size = [1.4, 0.9, 1.1], seed = 1, detail = 3, roughness = 0.18 }: RockOptions = {}): THREE.BufferGeometry {
-  count(detail, 'detail', 1, 5)
+  count(detail, 'detail', 0, 5)
   bounded(roughness, 'roughness', 0, 0.45)
   size.forEach((n) => bounded(n, 'size', 0.001, 1000))
   const random = seededRandom(seed)

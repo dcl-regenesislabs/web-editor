@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { mergeStatic, singleSided } from './build-passes'
 import { encodeGlb } from './encode-glb'
 import { simplifyGeneratedGlb } from './simplify-glb'
 
@@ -28,6 +29,27 @@ function chunks(bytes: Uint8Array) {
 }
 
 describe('a derived game model', () => {
+  it('preserves narrow double-sided strips after static batching', async () => {
+    const source = await model(root => {
+      const metal = new THREE.MeshStandardMaterial({ name: 'Wire', side: THREE.DoubleSide })
+      for (let i = 0; i < 24; i++) {
+        const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.02, 3), metal)
+        strip.position.x = i * 0.5
+        root.add(strip)
+      }
+      singleSided(root)
+      mergeStatic(root, [])
+    })
+    const result = await simplifyGeneratedGlb(source, 'compact')
+    const { scene } = await new GLTFLoader().parseAsync(result.bytes.slice().buffer, '')
+    let triangles = 0
+    scene.traverse(node => {
+      if (node instanceof THREE.Mesh && node.material.name === 'Wire') triangles += node.geometry.index.count / 3
+    })
+    expect(triangles).toBe(24 * 2 * 2)
+    expect(result.triangles).toBeLessThan(result.originalTriangles)
+  })
+
   it('trims standard craft meshes without flattening a shallow peak or changing collision geometry', async () => {
     const source = await model((_, { geometry }) => {
       const p = geometry.attributes.position
@@ -146,6 +168,34 @@ describe('a derived game model', () => {
     const position = output.json.accessors![primitive.attributes.POSITION]
     const points = output.json.bufferViews![position.bufferView!]
     expect(new Float32Array(output.bin.buffer, output.bin.byteOffset + points.byteOffset!, position.count * 3)).toEqual(geometry.attributes.position.array)
+  })
+
+  it('trims the rigid parts of a model without touching its skin or morph targets', async () => {
+    const source = await model((root, surface) => {
+      const fabric = surface.geometry.clone()
+      const n = fabric.attributes.position.count
+      fabric.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(4 * n), 4))
+      fabric.setAttribute('skinWeight', new THREE.Float32BufferAttribute(new Float32Array(4 * n).map((_, i) => i % 4 ? 0 : 1), 4))
+      const bone = new THREE.Bone()
+      const flag = new THREE.SkinnedMesh(fabric, surface.material)
+      flag.name = 'Cloth'
+      flag.add(bone)
+      flag.bind(new THREE.Skeleton([bone]))
+      const face = surface.geometry.clone()
+      face.morphAttributes.position = [face.attributes.position.clone().setZ(0, 1)]
+      const mask = new THREE.Mesh(face, surface.material)
+      mask.name = 'Mask'
+      root.add(flag, mask)
+    })
+    const result = await simplifyGeneratedGlb(source, 'craft')
+    const { scene } = await new GLTFLoader().parseAsync(result.bytes.slice().buffer, '')
+    const cloth = scene.getObjectByName('Cloth') as THREE.SkinnedMesh
+    const mask = scene.getObjectByName('Mask') as THREE.Mesh
+    expect((scene.getObjectByName('Dial') as THREE.Mesh).geometry.index!.count).toBeLessThan(24 * 24 * 6)
+    expect(cloth.skeleton.bones).toHaveLength(1)
+    expect(cloth.geometry.index!.count).toBe(24 * 24 * 6)
+    expect(mask.geometry.morphAttributes.position?.[0].getZ(0)).toBe(1)
+    expect(mask.geometry.index!.count).toBe(24 * 24 * 6)
   })
 
   it('rejects deforming geometry and invalid requests without modifying the source', async () => {

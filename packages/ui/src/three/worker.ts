@@ -16,6 +16,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
 import { modelByteLimit, modelVertexLimit, type ModelDetail, type ThreeReply, type ThreeRequest } from './protocol'
+import { fitTextureBytes } from './texture-delivery'
 import { scriptError } from './script-error'
 import { runScript } from './run-script'
 import { observeDesign } from './design-inputs'
@@ -266,12 +267,11 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   singleSided(root)
   const project = libraryProjection()
   let surrounds = false
-  let simplify = detail !== 'high' && (isCrafted(root) || detail === 'repeated') && !hasTerrain && !ground
+  const simplify = detail !== 'high' && (isCrafted(root) || detail === 'compact') && !hasTerrain && !ground
   let trs = true
   root.traverse((node) => {
     if (!node.matrixAutoUpdate) trs = false
     if (!(node instanceof THREE.Mesh)) return
-    if (node instanceof THREE.SkinnedMesh || node.morphTargetInfluences?.length) simplify = false
     if (isAtmosphereLayer(node)) surrounds = true
     const name = libraryOf(node)
     if (name !== undefined) node.geometry = project(node.geometry, node.matrixWorld, metresPerTile(name))
@@ -292,10 +292,17 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   let glb = source
   if (simplify && !surrounds && source.byteLength <= modelByteLimit()) {
     try {
-      const { bytes } = await simplifyGeneratedGlb(new Uint8Array(source), detail === 'repeated' ? 'repeated' : 'craft')
+      const { bytes } = await simplifyGeneratedGlb(new Uint8Array(source), detail === 'compact' ? 'compact' : 'craft')
       if (bytes.buffer instanceof ArrayBuffer && bytes.byteLength < source.byteLength) glb = bytes.buffer
     } catch (error) {
       log.warn('Kept the original model geometry', error)
+    }
+  }
+  if (detail !== 'high' && glb.byteLength > modelByteLimit()) {
+    const fitted = await fitTextureBytes(new Uint8Array(glb), modelByteLimit())
+    if (fitted.byteLength < glb.byteLength) {
+      notes.push('Reduced embedded texture resolution to fit the model file size limit.')
+      glb = fitted.buffer
     }
   }
   const times = { geometry: Math.max(0, Math.round(ready - started - surfaces)), surfaces: Math.round(surfaces), glb: Math.round(now() - ready) }

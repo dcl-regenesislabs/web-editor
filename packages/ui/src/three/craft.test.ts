@@ -24,7 +24,8 @@ it('reduces small matte curves while preserving their size and glossy highlights
   const kit = craft(root, [])
   const trim = (tools: typeof kit, paint: T.Material) => [
     tools.oval(root, paint, [0, 0, 0], [0.05, 0.08, 0.02]),
-    tools.ring(root, paint, [0, 0, 0], 0.12, 0.025)
+    tools.ring(root, paint, [0, 0, 0], 0.12, 0.025),
+    tools.rod(root, paint, [0, 0, 0], [0, 1, 0], 0.035)
   ]
   const matte = kit.mat('#cccccc', 'matte')
   const standard = trim(kit, matte)
@@ -114,6 +115,14 @@ it('forms a broad deck with rolled edges in one continuous tapered mesh', () => 
   expect(oval.getAttribute('position').getY(mid + 3)).toBeCloseTo(0.05 * Math.SQRT1_2)
   expect(new T.Vector3().fromBufferAttribute(n, mid).distanceTo(new T.Vector3().fromBufferAttribute(n, mid + 24))).toBeLessThan(1e-6)
   expect(deck.index?.count).toEqual(oval.index?.count)
+  for (const profile of [8, 4096]) {
+    const square = loft(root, '#116677', sections, 24, profile).geometry
+    const corner = square.getAttribute('position')
+    const extent = 2 ** (-1 / profile)
+    expect(corner.getY(mid + 3)).toBeCloseTo(0.05 * extent, 6)
+    expect(Math.abs(corner.getX(mid + 3))).toBeCloseTo(0.4 * extent, 6)
+    expect(square.index?.count).toEqual(oval.index?.count)
+  }
   expect(() => loft(root, '#116677', sections, 24, Infinity)).toThrow(/profile/)
 })
 

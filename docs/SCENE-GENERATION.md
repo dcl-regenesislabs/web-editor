@@ -190,7 +190,16 @@ Pieces that share a site split its spots. The editor divides a 24,000-triangle t
 across placements of each repeated model, up to 8,000 per copy. It uses simpler
 curve defaults and trims rigid geometry in the export worker. Above 72,000
 triangles across the copies, the writer gets a correction request before placement.
-Single models, high detail and explicit targets keep their usual export settings.
+For individual models, plan a `role` (focal, interactive, support, background)
+and a `view` (close, play, distant) based on the closest view of any copy.
+The plan requests a view for each model. Later jobs inherit that choice unless
+they supply their own. Missing views resolve to `play` without a planning retry.
+Writers share the focal subjects, palette and art direction.
+For a new model, aim for 8,000 triangles across all parts and internal repeats.
+Close views, focal subjects, action targets and standalone pieces without a role
+get a 24,000-triangle aim. These are writing guidelines. Distant scenery and
+background models outside close view also use simpler curves unless focal or
+interactive. High detail and explicit targets override these defaults.
 Specify `triangles` only for a creator-requested delivery target. Each site takes one
 set of pieces. Refine them through their saved scripts or place more with `at`.
 

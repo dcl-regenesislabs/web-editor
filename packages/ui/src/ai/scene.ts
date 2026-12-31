@@ -645,10 +645,10 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const { code, script, sceneDesign } = await modelSource(request)
   const scriptPath = script ?? `models/src/${slug}.js`
   const detail = request.detail
-  if (detail !== undefined && detail !== 'high') throw new Error('buildModel detail must be "high" or omitted.')
+  if (detail !== undefined && detail !== 'high' && detail !== 'compact') throw new Error('buildModel detail must be "high", "compact" or omitted.')
   const buildStarted = performance.now()
   const budget = placementBudget(request, held, target, slug)
-  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces, designInputs } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), budget ? 'repeated' : detail, sceneDesign)
+  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces, designInputs } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), budget ? 'compact' : detail, sceneDesign)
   const { bytes, info, sourceTextures } = await prepareModelExport(raw, detail, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
   if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')

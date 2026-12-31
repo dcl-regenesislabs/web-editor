@@ -1,4 +1,4 @@
-import { Type } from 'typebox'
+import { Type, type Static } from 'typebox'
 import { object } from '../../../contract/src/assistant.ts'
 import { districtSurfaces, sceneLight, sceneSky, type DistrictSurfaces, type SceneLight, type SceneSky } from '../../../contract/src/district.ts'
 
@@ -23,6 +23,34 @@ export function readPalette(value: unknown): ScenePalette | undefined {
     colors[key] = color
   }
   return colors as ScenePalette
+}
+
+export const modelView = Type.Object({
+  role: Type.Optional(Type.Union([
+    Type.Literal('focal'), Type.Literal('interactive'), Type.Literal('support'), Type.Literal('background')
+  ], { description: 'Visual priority in play. Focal draws attention, interactive shows how to act, support gives context, background frames the scene.' })),
+  view: Type.Union([Type.Literal('close'), Type.Literal('play'), Type.Literal('distant')], {
+    description: 'Closest intended view of any copy. Use close for inspection or handheld items, play for normal gameplay, distant for small shapes on screen.'
+  })
+})
+export type ModelView = Partial<Static<typeof modelView>>
+
+export const visualBrief: Record<NonNullable<ModelView['role']>, string> = {
+  focal: 'Give the subject a distinctive silhouette and one characteristic material transition visible in play.',
+  interactive: 'Make the contact surface, moving parts and state changes easy to distinguish.',
+  support: 'Echo the focal shapes and finishes. Keep contrast and ornament secondary.',
+  background: 'Group large shapes into layers. Share a painted tile for repeated details and keep outlines distinct.'
+}
+
+export function modelViewFor(spec: ModelView & { site?: string }, planned: Record<string, unknown> | undefined, interactive: boolean): ModelView {
+  const requested = spec.role ?? planned?.role
+  let role: ModelView['role']
+  if (requested === 'focal') role = 'focal'
+  else if (interactive || requested === 'interactive') role = 'interactive'
+  else if (requested === 'background') role = 'background'
+  else if (requested === 'support' || planned?.surroundings || spec.site) role = 'support'
+  const view = spec.view ?? planned?.view
+  return { role, view: view === 'close' || view === 'play' || view === 'distant' ? view : undefined }
 }
 
 const facets = {

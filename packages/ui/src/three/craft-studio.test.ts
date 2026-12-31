@@ -277,6 +277,9 @@ it('packs local occlusion and roughness, and shares the painted veins across bla
     expect(leaf.material).toBe(blade().material)
     expect(leaf.material).toMatchObject({ normalMap: expect.any(T.Texture), aoMap: expect.any(T.Texture) })
     expect(leaf.children).toHaveLength(0)
+    const narrow = kit.blade(root, 0x118844, [0, 0, 0], [0, 0, 1], 0.02, 0.1, 0xffff88, 6)
+    expect(narrow.geometry.index!.count).toBeLessThan(leaf.geometry.index!.count)
+    expect(narrow.material).toBe(leaf.material)
     expect(craft(root, [], 'high').blade(root, 0x118844, [0, 0, 0], [0, 0, 1], 0.35, 0.1, 0xffff88, 6).children).toHaveLength(1)
     expect(kit.blade(root, 0x118844, [0, 0, 0], [0, 0, 1], 0.35, 0.1, brass, 6).children).toHaveLength(1)
   } finally {

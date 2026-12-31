@@ -158,6 +158,33 @@ it('passes the same physical reference and finish on to later batches', async ()
   }
 })
 
+it('shares the focal subject across batches and spends less detail away from the action', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'build()', usage }))
+  const call = vi.fn().mockResolvedValue(built)
+  const models = [
+    { into: 'Rotor', role: 'focal', view: 'close' },
+    { into: 'Hills', role: 'background', view: 'distant' },
+    { into: 'Balcony', role: 'background', view: 'close' },
+    { into: 'Signal', role: 'background', view: 'distant' },
+    { into: 'Balustrade', role: 'support' }
+  ]
+  const source = { models, bindings: { actions: [{ id: 'light', target: 'Signal' }] } }
+  const builds = createModelBuilds({ write, call, design: () => ({ look: 'Copper', place: 'Tower', source }) })
+  for (const { into } of models) {
+    await builds.tool.execute(into, { style: '', models: [{ into, brief: into }] }, undefined, undefined, {} as never)
+    await builds.settled()
+  }
+  const prompts = write.mock.calls.map(([turns]) => turns[0].text)
+  for (const prompt of prompts.slice(1)) expect(prompt).toContain('Rotor')
+  expect(prompts[0]).toContain('24000 triangles')
+  expect(prompts[4]).toContain('Closest gameplay view: play')
+  expect(prompts[4]).toContain('8000 triangles')
+  expect(call.mock.calls.map(([, args]) => [args.request.into, args.request.detail])).toEqual([
+    ['Rotor', undefined], ['Hills', 'compact'], ['Balcony', undefined], ['Signal', undefined], ['Balustrade', undefined]
+  ])
+  expect(call.mock.calls.every(([, args]) => args.request.triangles === undefined)).toBe(true)
+})
+
 it('uses local mood for named and world placements, keeping the whole route for copies and child offsets', async () => {
   const area = { x: 10, z: 10, height: 0, radius: 5, introduces: 'Explore' }
   const design = designOf({
@@ -237,7 +264,7 @@ it('scopes high detail to the requested model and still delivers an explicit tri
     .mockResolvedValueOnce(built)
   const builds = createModelBuilds({ write, call, atOnce: 1 })
   const order: Record<string, JsonValue> = { style: 'Enamel', models: [
-    { into: 'Range', brief: 'Working stove', detail: 'high', triangles: 120000 },
+    { into: 'Range', brief: 'Working stove', role: 'background', view: 'distant', detail: 'high', triangles: 120000 },
     { into: 'Tray', brief: 'Spare tray' }
   ] }
   const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'order', name: 'build_models', arguments: order })

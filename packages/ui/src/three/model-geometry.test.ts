@@ -90,6 +90,11 @@ describe('modeling geometry', () => {
     expect(a.boundingBox!.getSize(new THREE.Vector3()).toArray()).toEqual([2, 1, 3])
     expect(a.boundingBox!.min.y).toBe(0)
     valid(a)
+    const pebble = rock({ detail: 0, size: [0.5, 0.25, 0.5] })
+    expect(pebble.getAttribute('position').count).toBe(60)
+    expect(pebble.boundingBox!.getSize(new THREE.Vector3()).toArray()).toEqual([0.5, 0.25, 0.5])
+    expect(pebble.boundingBox!.min.y).toBe(0)
+    valid(pebble)
   })
 
   it('makes a lathed profile with the requested dimensions and preserves its mapping', () => {

@@ -3,8 +3,8 @@ import { MeshoptSimplifier } from 'meshoptimizer/meshopt_simplifier.module.js'
 import { align4 } from './encode-glb'
 import { unpack, repack, type Model } from './glb-parts'
 
-const CRAFT = { error: 0.001, shadingWeight: 0.125 }
-const REPEATED = { error: 0.005, shadingWeight: 0.05 }
+const CRAFT = { error: 0.001, shadingWeight: 0.05 }
+const COMPACT = { error: 0.005, shadingWeight: 0.05 }
 const VECTOR_SIZE: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }
 const INDEX_ARRAYS = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array } as const
 
@@ -18,7 +18,11 @@ function sharedStreams(model: Model): Set<number> {
   }
   for (const mesh of model.meshes) for (const p of mesh.primitives) {
     for (const i of Object.values(p.attributes)) visit(model.accessors[i]?.bufferView)
+    for (const target of p.targets ?? []) for (const i of Object.values(target)) visit(model.accessors[i]?.bufferView)
     if (p.indices !== undefined) visit(model.accessors[p.indices]?.bufferView)
+  }
+  for (const skin of model.json.skins ?? []) {
+    if (skin.inverseBindMatrices !== undefined) visit(model.accessors[skin.inverseBindMatrices]?.bufferView)
   }
   for (const image of model.json.images ?? []) visit(image.bufferView)
   for (const clip of model.json.animations ?? []) for (const sampler of clip.samplers) {
@@ -79,9 +83,10 @@ function compact(model: Model, { a, width, values }: Attribute, remap: Uint32Arr
   model.parts[a.bufferView!] = new Uint8Array(data.buffer)
 }
 
-function colliderMeshes(model: Model): Set<number> {
+function protectedMeshes(model: Model): Set<number> {
   const meshes = new Set<number>()
   const nodes = model.json.nodes ?? []
+  for (const node of nodes) if (node.skin !== undefined && node.mesh !== undefined) meshes.add(node.mesh)
   const pending = nodes.flatMap((n, i) => /_collider/i.test(String(n.name ?? '')) ? [i] : [])
   const visited = new Set<number>()
   while (pending.length) {
@@ -95,9 +100,15 @@ function colliderMeshes(model: Model): Set<number> {
   return meshes
 }
 
-// Keep one vertex at each extreme so placement and scale survive even on shallow curves.
-function lockBounds(positions: Float32Array) {
+function lockOutline(positions: Float32Array, indices: Uint32Array) {
   const locks = new Uint8Array(positions.length / 3)
+  // Batched back faces hide open borders. Protect isolated triangles and two-triangle strips.
+  const uses = new Uint8Array(locks.length)
+  for (const i of indices) if (uses[i] < 3) uses[i]++
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = indices[i], b = indices[i + 1], c = indices[i + 2]
+    if (uses[a] <= 2 && uses[b] <= 2 && uses[c] <= 2) locks[a] = locks[b] = locks[c] = 1
+  }
   for (let axis = 0; axis < 3; axis++) {
     let min = axis, max = axis
     for (let i = axis + 3; i < positions.length; i += 3) {
@@ -138,7 +149,7 @@ function reducePrimitive(model: Model, ids: Record<string, number>, index: GLTFA
     }
     offset += width
   }
-  const locks = craft ? lockBounds(position.values) : null
+  const locks = craft ? lockOutline(position.values, indices) : null
   const tolerance = craft?.error ?? 0.01
   const [reduced, error] = weights.length
     ? MeshoptSimplifier.simplifyWithAttributes(indices, position.values, 3, appearance, weights.length, weights, locks, target, tolerance, ['LockBorder'])
@@ -158,17 +169,18 @@ function reducePrimitive(model: Model, ids: Record<string, number>, index: GLTFA
 
 type Reduction = NonNullable<ReturnType<typeof reducePrimitive>>
 
-export async function simplifyGeneratedGlb(bytes: Uint8Array, request: number | 'craft' | 'repeated', limit?: number) {
-  const craft = request === 'craft' ? CRAFT : request === 'repeated' ? REPEATED : undefined
+export async function simplifyGeneratedGlb(bytes: Uint8Array, request: number | 'craft' | 'compact', limit?: number) {
+  const craft = request === 'craft' ? CRAFT : request === 'compact' ? COMPACT : undefined
   const ratio = typeof request === 'number' ? request : 0.1
   if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 1) throw Error('Mesh reduction ratio must be between 0 and 1.')
   const model = unpack(bytes, 'mesh')
   const { json } = model
-  if (json.skins?.length || model.accessors.some(a => a.sparse) || model.meshes.some(m => m.primitives.some(p => p.targets?.length))) {
+  const deforms = json.skins?.length || model.meshes.some(m => m.primitives.some(p => p.targets?.length))
+  if (model.accessors.some(a => a.sparse) || (!craft && deforms)) {
     throw Error('Mesh reduction supports rigid meshes and node animations. Skinning, morph targets and sparse accessors are unsupported.')
   }
   const reserved = sharedStreams(model)
-  const colliders = colliderMeshes(model)
+  const protectedIds = protectedMeshes(model)
   if (!MeshoptSimplifier.supported) throw Error('This browser cannot run the mesh simplifier.')
   await MeshoptSimplifier.ready
   MeshoptSimplifier.useExperimentalFeatures = true
@@ -196,7 +208,8 @@ export async function simplifyGeneratedGlb(bytes: Uint8Array, request: number | 
     if (mode !== 4 || count % 3 !== 0) throw Error('Invalid triangle primitive.')
     originalTriangles += count / 3 * copies
     const target = Math.max(1, Math.ceil(count / 3 * ratio))
-    if (target * 3 >= count || primitive.indices === undefined || colliders.has(meshId) || /_collider/i.test(String(mesh.name ?? ''))) continue
+    if (target * 3 >= count || primitive.indices === undefined || protectedIds.has(meshId) || /_collider/i.test(String(mesh.name ?? ''))) continue
+    if (primitive.targets?.length || primitive.attributes.JOINTS_0 !== undefined || primitive.attributes.WEIGHTS_0 !== undefined) continue
     const index = model.accessors[primitive.indices]
     const retry = (goal: number) => reducePrimitive(model, primitive.attributes, index, goal * 3, reserved, craft)
     const first = retry(target)

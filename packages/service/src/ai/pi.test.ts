@@ -1942,7 +1942,7 @@ it('starts planned visuals without waiting for the script to finish', async () =
   const events: string[] = []
   const modules = { contract: 'export go()', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
   const info = vi.fn<(line: string) => void>()
-  const models = [{ into: 'Market', at: [12, 0, 10], brief: 'A covered market around the stalls', surroundings: true }]
+  const models = [{ into: 'Market', at: [12, 0, 10], brief: 'A covered market around the stalls', surroundings: true, view: 'distant' }]
   const turn = await gameTurn([
     ...asks([['plan_game', { ...DESIGN, modules, models }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')
   ], async (tool, args) => {

@@ -131,13 +131,15 @@ describe('a model build', () => {
     expect(parts[0].material.map).toBeNull()
   })
 
-  it('keeps 42 paint colors without 42 materials or modifying reused or moving parts', () => {
+  it('packs solid colors on static and moving parts without changing their pivots or shared geometry', () => {
     const root = new THREE.Group()
     const shape = new THREE.BoxGeometry()
     const paints = Array.from({ length: 42 }, (_, i) => 0x956134 + 163 * i)
     const parts = paints.map(color => new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color })))
     const moving = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: '#550033' }))
     moving.name = 'Wheel'
+    const stripe = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: '#ff6622' }))
+    moving.add(stripe)
     const pane = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ transparent: true }))
     const tile = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ map: new THREE.Texture() }))
     const clips = [new THREE.AnimationClip('Roll', 1, [new THREE.NumberKeyframeTrack('Wheel.rotation[x]', [0, 1], [0, 1])])]
@@ -157,7 +159,9 @@ describe('a model build', () => {
     expect(tile.geometry).toBe(shape)
     expect(moving.geometry).toBe(shape)
     expect(moving.material.color.getHex()).toBe(0x550033)
+    expect(stripe.material).toBe(parts[0].material)
     mergeStatic(root, clips)
+    expect(stripe.parent).toBe(moving)
     expect(root.children).toHaveLength(4)
   })
 

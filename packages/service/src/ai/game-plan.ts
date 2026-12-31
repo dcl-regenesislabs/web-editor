@@ -1,9 +1,9 @@
 import { avatarMotions, withWorkMotion } from './plan-motion.ts'
 import { AREA_ATMOSPHERE, GAME_WORLD } from './game-world.ts'
 import { SOUND_CUES, plannedSounds, retainedAudio, type PlannedSound } from './sound-plan.ts'
-import { artBrief, directionSchema, paletteSchema, readDirection, readPalette } from './scene-palette.ts'
+import { artBrief, directionSchema, modelViewFor, type ModelView, paletteSchema, readDirection, readPalette } from './scene-palette.ts'
 import { Type } from 'typebox'
-import { object } from '../../../contract/src/assistant.ts'
+import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
 import { sharedDesign } from '../../../contract/src/scene-design.ts'
 import { createHash } from 'node:crypto'
@@ -41,16 +41,27 @@ export function boundModelMotion(source: Record<string, unknown> | undefined, in
   return { use, clips, holds, cycles, equipped: equipment.length > 0, strokeGrips }
 }
 
-export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
+type Assignment = ModelView & {
+  into: string; brief: string; script?: string; site?: string
+  placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean
+}
+
+export function modelAssignment<T extends Assignment>(
   spec: T, design?: Pick<RecordedDesign, 'source' | 'revision'>
-): T & { strokeGrips?: number[][] } {
+): T & ModelView & { strokeGrips?: number[][] } {
   const source = design?.source
   const course = designBrief(source, true)
   if (course) spec = { ...spec, brief: spec.brief + course }
-  if (Array.isArray(source?.models) && source.models.some(m => object(m) && m.into === spec.into && m.surroundings === true)) {
+  const models = Array.isArray(source?.models) ? source.models.filter(object) : []
+  const planned = models.find(m => m.into === spec.into) ?? models.find(m =>
+    spec.script && typeof m.into === 'string' && spec.script === 'models/src/' + modelSlug(m.into) + '.js')
+  const into = typeof planned?.into === 'string' ? planned.into : spec.into
+  const prefab = spec.placePrefab ?? planned?.placePrefab
+  const bound = boundModelMotion(source, into, object(prefab) && typeof prefab.name === 'string' ? prefab.name : undefined)
+  spec = { ...spec, ...modelViewFor(spec, planned, Boolean(bound || prefab)) }
+  if (planned?.surroundings === true || spec.role === 'background') {
     spec = { ...spec, brief: spec.brief + '\nFrame the play space with overlapping silhouettes at different depths. Preserve negative space around the action. Use simple profiles and grouped variation for distant repeats.' }
   }
-  const bound = boundModelMotion(source, spec.into, spec.placePrefab?.name)
   if (!bound) return spec
   const { use, clips, holds, cycles, strokeGrips } = bound
   const placement = spec.placePrefab && withWorkMotion(spec.placePrefab, source?.bindings)
@@ -185,7 +196,7 @@ Use "asset" for a standalone item.
 Use "plan" for advice or design only. Keep the project read-only.
 For every new game include soundCues. Default to effects, ambience and optional instrumental music. Keep countdowns, starts and wins nonverbal by default. Infer speech from the creator’s brief, such as overhearing suspects or following whispered clues. An NPC or timer alone does not call for a voice. For deliberate silence set soundCues to "silent" and omit all sound jobs.
 Start with what gives the setting its character and what changes as you approach a hazard or moving object. Then cover action and reset. Give each cue one client owner, emitter, trigger and exit or rearm rule. Find library names with findSounds. When implementing, copy each with addSound after planning and before build.
-Share one palette and direction across model jobs. Use direction.reference for a physical detail from life or a supplied image. Set referenceImage on relevant models.
+Give each model a role and view, including deferred build_models jobs. Pick a focal subject for each encounter. Account for zooms and pickups. Share palette, finishes, proportions and a motif via direction. Ground direction.reference in life or a supplied image. Set referenceImage on relevant models.
 Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}, even for one area. Choose the light, weather and terrain for the requested mood. Use #rrggbb. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Tune mistColor, clouds, rim, stars and sun for the atmosphere. Use wear:0 for clean graphics.
 When the mood changes along an outdoor route, express each change in areas[].atmosphere. Match the local ground, mist and ambient light to the materials of its landmark. Keep one sky. The editor handles transitions.
 If the camera can see the map edge, choose world.skyline for the setting. Use coast for headlands even on flat water, ridges for hills or city for rooftops.
@@ -299,13 +310,13 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
     sections.push(areaBrief(plan.areas))
   }
   if (Array.isArray(plan.models)) {
-    const targets = plan.models.filter(object).map(({ into, area, at, face, site, requiredClips, autoplay, placePrefab, also }) => {
+    const targets = plan.models.filter(object).map(({ into, role, view, area, at, face, site, requiredClips, autoplay, placePrefab, also }) => {
       const root = object(placePrefab) ? withWorkMotion({
         name: placePrefab.name, slug: placePrefab.slug, params: placePrefab.params
       }, plan.bindings) : undefined
       // the design goes to every writer: copies keep where they stand, the first 12 of a row, and how many there are
       const copies = Array.isArray(also) ? also.filter(object).map(({ into, area, at }) => ({ into, area, at })) : undefined
-      return { into, area, at, face, site, requiredClips, autoplay, root, also: copies?.slice(0, 12), copies: copies && copies.length > 12 ? copies.length : undefined }
+      return { into, role, view, area, at, face, site, requiredClips, autoplay, root, also: copies?.slice(0, 12), copies: copies && copies.length > 12 ? copies.length : undefined }
     })
     if (targets.length) sections.push('Planned targets. Use root.name for behavior, into for art. ' +
       'At is relative to area when named. Check placement before relying on a target. ' + JSON.stringify(targets))

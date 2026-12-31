@@ -30,7 +30,7 @@ export function isCrafted(root: T.Group) {
 }
 
 export function craft(root: T.Group, clips: unknown[], detail?: ModelDetail) {
-  const tools = basics(root, clips, detail, detail === 'repeated')
+  const tools = basics(root, clips, detail, detail === 'compact')
   function smallParts() {
     const { oval, rod, wire, ring, turn, loft } = basics(root, clips, detail, true, tools.mat)
     return { oval, rod, wire, ring, turn, loft }
@@ -91,7 +91,8 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, sm
       rod(frame, m, curve.getPointAt(i / n).toArray(), curve.getPointAt((i + 0.7) / n).toArray(), radius, radius, 5)
     return frame
   }
-  function rod(p: Node, m: Paint, start: Point3, end: Point3, r: number, tip = r, sides = small ? 8 : 20) {
+  function rod(p: Node, m: Paint, start: Point3, end: Point3, r: number, tip = r,
+    sides = small || (Math.max(r, tip) < 0.07 && matteTrim(m)) ? 8 : 20) {
     const a = point(start),
       b = point(end)
     if (a.distanceTo(b) < 1e-7) throw Error('A rod must have length')
@@ -225,10 +226,12 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, sm
     ribs = 5,
     roll = 0
   ) {
-    const { geometry, sample } = bladeRails(a, b, width, arch, roll, detail === 'high' || vein != null)
     const base = m instanceof T.Material ? m : mat(m)
+    const bakeVeins = vein != null && ribs !== 0 && base instanceof T.MeshStandardMaterial
+    const bakeMidrib = bakeVeins && detail !== 'high' && !(vein instanceof T.Material)
+    const { geometry, sample } = bladeRails(a, b, width, arch, roll, detail === 'high' || (vein != null && !bakeMidrib))
     let finish = base
-    if (vein != null && ribs && base instanceof T.MeshStandardMaterial) {
+    if (bakeVeins) {
       count(ribs, 'ribs', 0, 16)
       const color =
         vein instanceof T.MeshStandardMaterial
@@ -236,12 +239,11 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, sm
           : vein instanceof T.Material
             ? new T.Color(0xffffff)
             : new T.Color(vein)
-      const midrib = detail !== 'high' && !(vein instanceof T.Material)
-      const key = [base.uuid, color.getHexString(), ribs, midrib].join('/')
-      const known = leaves.get(key) ?? venation(base, color, ribs, midrib)
+      const key = [base.uuid, color.getHexString(), ribs, bakeMidrib].join('/')
+      const known = leaves.get(key) ?? venation(base, color, ribs, bakeMidrib)
       leaves.set(key, known)
       finish = known
-      if (midrib) return mesh(p, finish, geometry)
+      if (bakeMidrib) return mesh(p, finish, geometry)
     }
     const leaf = mesh(p, finish, geometry)
     if (vein != null) {

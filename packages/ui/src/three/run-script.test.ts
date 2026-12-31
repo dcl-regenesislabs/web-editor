@@ -10,7 +10,7 @@ function run(code: string) {
 
 it('keeps the silhouette of repeated curved parts without rebuilding every detail at close-up resolution', () => {
   const root = new T.Group()
-  runScript("for (let i=0;i<100;i++) oval(root, '#226644', [i,0,0], [.12,.04,.3])", {}, root, [], 'repeated')
+  runScript("for (let i=0;i<100;i++) oval(root, '#226644', [i,0,0], [.12,.04,.3])", {}, root, [], 'compact')
   const bounds = new T.Box3().setFromObject(root, true)
   expect(bounds.max.x).toBeCloseTo(99.12)
   expect(bounds.min.z).toBeCloseTo(-0.3)

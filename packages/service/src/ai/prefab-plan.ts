@@ -4,6 +4,7 @@ import { validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { Type } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_DESCRIPTION, GAME_PLAN_SCHEMA, boundModelMotion, type RecordedDesign } from './game-plan.ts'
+import { modelView } from './scene-palette.ts'
 import { PLANNED_SOUNDS } from './make-sounds.ts'
 import { withWorkMotion } from './plan-motion.ts'
 import { physicalActionHint } from './design-bindings.ts'
@@ -59,7 +60,8 @@ export const PART_PLAN_SCHEMA = Type.Object({
   }, { description: 'For each absent job name its dependency or why it is unnecessary. Land changes delay placement only.' })),
   models: Type.Optional(Type.Array(Type.Object({
     into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
-    surroundings: Type.Optional(Type.Boolean({ description: 'Mark the jobs that build the inhabited space around play, including sides and skyline. Required for new games unless defer.surroundings explains coverage.' })),
+    ...modelView.properties,
+    surroundings: Type.Optional(Type.Boolean({ description: 'Mark models that also frame the play space. Background and site jobs already count.' })),
     site: Type.Optional(Type.Union([Type.Literal('trees'), Type.Literal('cover')], {
       description: 'Outdoor scenery on the planned ground. Use trees for repeated tall pieces or cover for low dressing. Omit at, area, face, also and placePrefab.'
     })),
@@ -85,9 +87,9 @@ export function checkAssignments(plan: Record<string, unknown>): void {
       throw Error('Include ready ' + key + ' now or explain the dependency or reason in defer.' + key + '.')
     }
   }
-  if (Array.isArray(plan.models) && !plan.models.some(m => object(m) && (m.surroundings === true || m.site)) &&
+  if (Array.isArray(plan.models) && !plan.models.some(m => object(m) && (m.surroundings === true || m.role === 'background' || m.site)) &&
     !(object(plan.defer) && plan.defer.surroundings)) {
-    throw Error('Assign scenery with site or surroundings:true, or describe its existing coverage in defer.surroundings.')
+    throw Error('Assign scenery with role:"background", site or surroundings:true, or describe its existing coverage in defer.surroundings.')
   }
   const actions = object(plan.bindings) && plan.bindings.actions
   if (Array.isArray(actions) && actions.length && actions.every(a => object(a) && (a.avatar === 'ui' || a.avatar === 'world')) &&
@@ -150,9 +152,13 @@ export function planDraft(logger?: { info(message: string): void }, current?: ()
       if ((input.revise || (input.retry && failed?.revise)) && (input.models || input.modules || input.sounds || input.modelRows)) {
         throw Error('Send design edits without jobs.')
       }
-      const candidate: Record<string, unknown> = input.revise ? updateFields(base?.source ?? {}, input)
+      const merged: Record<string, unknown> = input.revise ? updateFields(base?.source ?? {}, input)
         : input.modelRows !== undefined ? patchModels(failed, input)
         : input.retry === true ? updateFields(failed ?? {}, input) : input
+      // Older plans and partial retries can predate the camera choice.
+      const candidate = Array.isArray(merged.models)
+        ? { ...merged, models: merged.models.map(model => object(model) ? { view: 'play', ...model } : model) }
+        : merged
       if (candidate.revise && candidate.revise !== base?.revision) throw Error('Stale design. Read the current revision.')
       if (input.retry && object(failed?.bindings) && Array.isArray(failed.bindings.actions) &&
           object(candidate.bindings) && Array.isArray(candidate.bindings.actions)) {
