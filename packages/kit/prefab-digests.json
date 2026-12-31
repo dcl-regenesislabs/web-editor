@@ -148,8 +148,8 @@
     "digest": "0f36ec0c78f0872992ca6ffe3490443d668c92be69c101dbfa49a808f40a0bbe"
   },
   "pickup-item": {
-    "version": "1.1.6",
-    "digest": "8f767ca318b647bbeb8e626c007f86670d4fae7f37a3116943351891becf1da6"
+    "version": "1.2.0",
+    "digest": "8e159cca4e45a88772f5d6549124bd4d27b6e56409ccefb65ae243675a877086"
   },
   "prop-hunt": {
     "version": "1.0.6",
