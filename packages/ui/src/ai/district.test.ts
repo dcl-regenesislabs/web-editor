@@ -33,7 +33,7 @@ it('exports separate, reproducible scripts and uses the matching arrival only af
   expect(host.build.mock.calls.map((c) => c[0].code)).toEqual(parts.map((p) => p.code))
   expect(host.build).toHaveBeenCalledOnce()
   expect(host.light).toHaveBeenCalledWith(expect.objectContaining({ hour: 20, ambient: '#8090c0', brightness: 0.6 }))
-  expect(host.weather).toHaveBeenCalledWith(result.art)
+  expect(host.weather).toHaveBeenCalledWith(expect.objectContaining({ texture: 'assets/weather/rain.png' }))
   expect(result.layers.at(-1)).toMatchObject({ name: 'District weather', script: 'src/scripts/DistrictWeather.ts' })
   expect(host.settings).toHaveBeenCalledWith({ spawnPoints: [result.spawn] })
   expect(result.landmark[0]).toEqual(result.spawn.cameraTarget.x)
@@ -115,6 +115,26 @@ it('skips precipitation on clear days and never exports a weather GLB', async ()
   expect(host.weather).not.toHaveBeenCalled()
   expect(host.build.mock.calls.some(([r]) => r.name === 'District weather')).toBe(false)
 })
+
+it('sets the arrival light once and adds a client script only for a change in the air', async () => {
+  const host = fixture()
+  const atmosphere = { ambient: '#ef9123', mist: 0.1 }
+  const areas = [
+    { name: 'Town', x: 32, z: 8, radius: 5, height: 0, atmosphere },
+    { name: 'Wood', x: 32, z: 48, radius: 5, height: 0, atmosphere: { ...atmosphere, ground: '#497552' } }
+  ]
+  const input = { setting: 'landscape', custom, map: { areas } }
+  await buildDistrict(input, host, signal)
+  expect(host.light).toHaveBeenCalledWith(expect.objectContaining({
+    hour: 20, ambient: atmosphere.ambient, brightness: 0.6, sky: expect.objectContaining({ mist: 0.1 })
+  }))
+  expect(host.weather).not.toHaveBeenCalled()
+  areas[1].atmosphere.mist = 0.7
+  await buildDistrict(input, host, signal)
+  expect(host.weather).toHaveBeenCalledWith(expect.objectContaining({ source: expect.stringContaining('applyLight(at)') }))
+  expect(host.weather.mock.calls[0]).not.toContainEqual(expect.objectContaining({ texture: expect.anything() }))
+})
+
 it.each(['src/scripts/DistrictWeather.ts', 'assets/weather/rain.png', 'models/src/district-weather.js'])(
   'protects %s before changing terrain',
   async (path) => {

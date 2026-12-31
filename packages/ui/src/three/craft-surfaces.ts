@@ -161,7 +161,7 @@ export function sheet(rows: number, cols: number, sample: (u: number, v: number)
   return both ? keepUVs(mergeParts([side, flipped(side)])) : side
 }
 
-export function canopy(left: Point3[], ridge: Point3[], right: Point3[], tileSize?: number) {
+export function canopy(left: Point3[], ridge: Point3[], right: Point3[], tileSize?: number, [rows, cols]: [number, number] = [16, 8]) {
   const rails = [left, ridge, right].map((points) => {
     count(points.length, 'rail points', 2, 64)
     return new T.CatmullRomCurve3(points.map(point))
@@ -174,5 +174,5 @@ export function canopy(left: Point3[], ridge: Point3[], right: Point3[], tileSiz
       .addScaledVector(a, (1 - u) * (1 - 2 * u))
       .addScaledVector(c, u * (2 * u - 1))
   }
-  return { geometry: sheet(16, 8, sample, tileSize), sample }
+  return { geometry: sheet(rows, cols, sample, tileSize), sample }
 }

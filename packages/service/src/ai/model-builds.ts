@@ -13,8 +13,9 @@ import { MODEL_PREVIEW_OMITTED, modelPreviewLimit, type EditorToolContent, type 
 import { MODEL_LIMIT_ERROR, modelBuildTimeout } from '../../../contract/src/model-budget.ts'
 import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCollisionMode, type ModelCopy } from '../../../contract/src/model-placement.ts'
 import { deliverModel, missingRequiredClips, shortBuildDetail } from './model-delivery.ts'
-import { modelAssignment, type RecordedDesign } from './game-plan.ts'
+import { areaBrief, modelAssignment, type RecordedDesign } from './game-plan.ts'
 import type { BrowserCall } from './types.ts'
+import { areaWeight } from '../../../kit/runtime-modules/pure/areaBlend.ts'
 
 export { MAX_MODEL_BUILDS }
 const DEFAULT_AT_ONCE = 8
@@ -73,6 +74,20 @@ export type ModelSpec = TargetSpec & { brief: string; site?: Site; detail?: 'hig
 
 type FocalExport = { into: string; preview: ModelPreview }
 type WriterImages = { reference?: ImageContent; preview?: ModelPreview; focal?: FocalExport }
+
+function writerArea({ area, at, parent, also, site }: ModelSpec, origins: RecordedDesign['origins']) {
+  if (also?.length || site) return undefined
+  if (area || !at || (parent && parent !== '0')) return area
+  let best = 0, name: string | undefined
+  for (const origin of origins ?? []) {
+    if (origin.radius === undefined) continue
+    const weight = areaWeight({ x: origin.x, z: origin.z, radius: origin.radius }, at[0], at[2])
+    if (weight < best) continue
+    name = weight === best ? undefined : origin.name
+    best = weight
+  }
+  return name
+}
 
 export interface ModelBuilds {
   tool: ToolDefinition
@@ -256,12 +271,15 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, detail: level, placePrefab, actionClip, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [], site, cover, strokeGrips }: ModelSpec & { cover?: Cover; strokeGrips?: number[][] }, style: string,
-    design: Pick<RecordedDesign, 'look' | 'place' | 'source'> | undefined,
-    signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
+  async function build(spec: ModelSpec & { cover?: Cover; strokeGrips?: number[][] }, style: string,
+    design: Pick<RecordedDesign, 'look' | 'place' | 'source' | 'origins'> | undefined,
+    signal: AbortSignal, images: WriterImages, target = spec.into): Promise<BuildResult> {
     const started = Date.now()
+    const { into, detail: level, placePrefab, actionClip, nearSpawn, showcase, autoplay, script, requiredClips = [], also = [], site, strokeGrips } = spec
+    let { brief, triangles, collisions, cover } = spec
+    const areas = areaBrief(design?.source?.areas, writerArea(spec, design?.origins))
     const opening = design?.source?.firstTenSeconds
-    const art = design === undefined ? '' : `The game's look, word for word from its design:\n${design.look}\n\nSetting and gameplay camera:\n${design.place}\n\n` +
+    const art = design === undefined ? '' : `The game's look, word for word from its design:\n${design.look}\n\nSetting and gameplay camera:\n${design.place}\n${areas}\n` +
       (typeof opening === 'string' ? `Opening view for context only:\n${opening}\n\n` : '')
     const motion = requiredClips.length === 0 ? '' : `\nRequired animation clips (exact names): ${requiredClips.join(', ')}. Include a resting pose as specified in the brief.`
     const retry = !script && into === target ? rejectedSources.get(target) : undefined

@@ -7,6 +7,15 @@ export interface DistrictPoint {
   height: number
   radius: number
   name: string
+  atmosphere?: AreaAtmosphere
+}
+export interface AreaAtmosphere {
+  ground?: string
+  path?: string
+  ambient?: string
+  brightness?: number
+  mistColor?: string
+  mist?: number
 }
 export interface Lot {
   x: number
@@ -38,6 +47,18 @@ function color(value: unknown, fallback: string) {
 }
 
 const LANDS = ['hills', 'flat', 'dunes', 'ridges', 'terraces'] as const
+
+function areaAtmosphere(value: unknown): AreaAtmosphere {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Use an object for area atmosphere.')
+  const input: Record<string, unknown> = { ...value }
+  const result: AreaAtmosphere = {}
+  for (const key of ['ground', 'path', 'ambient', 'mistColor'] as const) {
+    if (input[key] !== undefined) result[key] = color(input[key], '')
+  }
+  if (input.brightness !== undefined) result.brightness = field(input.brightness, 1, 0.2, 2, 'area brightness')
+  if (input.mist !== undefined) result.mist = field(input.mist, 0, 0, 1, 'area mist')
+  return result
+}
 
 function sunlight(value: unknown) {
   if (typeof value !== 'object' || !value || Array.isArray(value)) throw Error('sky.sun needs light settings')
@@ -153,7 +174,8 @@ function gameMap(input: unknown, width: number, depth: number) {
     if (!a || typeof a.name !== 'string' || !a.name.trim() || names.has(a.name) ||
       ![a.x, a.z, a.radius, a.height].every(Number.isFinite)) throw Error('Each area needs a unique name, x, z, height and radius.')
     const area = { name: a.name, x: field(a.x, 0, 0, width, 'x'), z: field(a.z, 0, 0, depth, 'z'),
-      height: field(a.height, 0, 0, 60, 'height'), radius: field(a.radius, 1, 1, 200, 'radius') }
+      height: field(a.height, 0, 0, 60, 'height'), radius: field(a.radius, 1, 1, 200, 'radius'),
+      ...(a.atmosphere === undefined ? {} : { atmosphere: areaAtmosphere(a.atmosphere) }) }
     names.set(area.name, area)
     return area
   })

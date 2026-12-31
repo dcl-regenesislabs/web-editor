@@ -1,5 +1,5 @@
 import { avatarMotions, withWorkMotion } from './plan-motion.ts'
-import { GAME_WORLD } from './game-world.ts'
+import { AREA_ATMOSPHERE, GAME_WORLD } from './game-world.ts'
 import { SOUND_CUES, plannedSounds, retainedAudio, type PlannedSound } from './sound-plan.ts'
 import { artBrief, directionSchema, paletteSchema, readDirection, readPalette } from './scene-palette.ts'
 import { Type } from 'typebox'
@@ -95,7 +95,8 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     height: Type.Number({ minimum: 0, description: 'Playable elevation in metres, under the build limit of 20 × log2(parcels + 1). For traversal design the vertical profile before placing art.' }),
     x: Type.Number(), z: Type.Number(), radius: positive,
     gate: Type.Optional(Type.String({ maxLength: 200, description: 'How access changes. Omit for open access.' })),
-    mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' })
+    mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' }),
+    atmosphere: Type.Optional(AREA_ATMOSPHERE)
   }), {
     description: 'For games about travel, plan the entire journey here first. Map each encounter from the opening to the climax in its own playable area in route order, in metres. Use custom geometry for vertical spaces. Origin at the base parcel south-west corner. X east, Z north. For terrain paths allow at most 0.4 m climb per metre between edges.'
   })),
@@ -186,6 +187,7 @@ For every new game include soundCues. Default to effects, ambience and optional 
 Start with what gives the setting its character and what changes as you approach a hazard or moving object. Then cover action and reset. Give each cue one client owner, emitter, trigger and exit or rearm rule. Find library names with findSounds. When implementing, copy each with addSound after planning and before build.
 Share one palette and direction across model jobs. Use direction.reference for a physical detail from life or a supplied image. Set referenceImage on relevant models.
 Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}, even for one area. Choose the light, weather and terrain for the requested mood. Use #rrggbb. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Tune mistColor, clouds, rim, stars and sun for the atmosphere. Use wear:0 for clean graphics.
+When the mood changes along an outdoor route, express each change in areas[].atmosphere. Match the local ground, mist and ambient light to the materials of its landmark. Keep one sky. The editor handles transitions.
 If the camera can see the map edge, choose world.skyline for the setting. Use coast for headlands even on flat water, ridges for hills or city for rooftops.
 Put spawn:[x,z] inside the first area. Aim face:[x,z] for the opening view. Use winding:true for curves. The editor builds the world and places site models automatically. Never order another ground, sky, district or sceneLight for it. The blank card meadow is fresh land.
 Omit jobs for planning requests.`
@@ -205,6 +207,21 @@ export interface RecordedDesign {
 
 const AREAS_HEADING = 'AREAS, in route order:'
 const AREAS_RECORDED = '\nUse the same area names, positions and heights for art and gameplay.'
+
+export function areaBrief(areas: unknown, name?: string): string {
+  if (!Array.isArray(areas) || !areas.length) return ''
+  const route = areas.filter(object)
+  const key = name?.trim().toLowerCase()
+  const local = key && route.find(a => typeof a.name === 'string' && a.name.trim().toLowerCase() === key)
+  const rows = route.map(a => {
+    const point = `${String(a.name)} at (${String(a.x)}, ${String(a.z)})`
+    if (local && local !== a) return `- ${point}. Landmark: ${String(a.landmark)}.`
+    return `- ${local ? 'This piece: ' : ''}${point}, radius ${String(a.radius)} m, height ${String(a.height)} m. ` +
+      `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.` +
+      (object(a.atmosphere) ? ' Local overrides to world: ' + JSON.stringify(a.atmosphere) : '')
+  })
+  return `${AREAS_HEADING}\n${rows.join('\n')}`
+}
 
 export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = false): string {
   const course = designBrief(design?.source)
@@ -275,15 +292,11 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
       const { name, x, z, height } = area
       if (typeof name === 'string' && typeof x === 'number' && typeof z === 'number' && typeof height === 'number' &&
         [x, z, height].every(Number.isFinite)) origins.push({
-          name, x, z, height, ...(typeof area.radius === 'number' ? { radius: area.radius } : {})
+          name, x, z, height, ...(typeof area.radius === 'number' ? { radius: area.radius } : {}),
+          ...(object(area.atmosphere) ? { atmosphere: area.atmosphere } : {})
         })
     }
-    const rows = plan.areas.filter(object).map((a) =>
-      `- ${String(a.name)} at (${String(a.x)}, ${String(a.z)}), radius ${String(a.radius)} m, height ${String(a.height)} m. ` +
-      `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
-    const route = `${AREAS_HEADING}\n${rows.join('\n')}`
-    sections.push(route)
-    place += '\n' + route
+    sections.push(areaBrief(plan.areas))
   }
   if (Array.isArray(plan.models)) {
     const targets = plan.models.filter(object).map(({ into, area, at, face, site, requiredClips, autoplay, placePrefab, also }) => {

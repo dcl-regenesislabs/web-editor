@@ -119,11 +119,12 @@ export function pile(sections: Section[], length: number) {
   return keepUVs(geo.setIndex(indices))
 }
 
-export function bladeRails(from: Point3, to: Point3, width: number, arch: number, roll: number) {
+export function bladeRails(from: Point3, to: Point3, width: number, arch: number, roll: number, fullDetail = false) {
   const start = point(from),
     end = point(to)
   const axis = end.clone().sub(start)
   if (axis.lengthSq() < 1e-10) throw Error('A blade needs two distinct points')
+  const small = !fullDetail && axis.length() <= 0.1 && width <= 0.03 && Math.abs(arch) <= 0.03
   axis.normalize()
   const across = new T.Vector3(0, 1, 0)
   if (Math.abs(axis.y) > 0.97) across.set(0, 0, 1)
@@ -147,5 +148,6 @@ export function bladeRails(from: Point3, to: Point3, width: number, arch: number
         .toArray()
     })
   }
-  return canopy(rail(-1), rail(0), rail(1))
+  // One strip on each side of the midrib keeps all nine authored points along each rail.
+  return canopy(rail(-1), rail(0), rail(1), undefined, small ? [8, 2] : undefined)
 }

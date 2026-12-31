@@ -1,4 +1,4 @@
-import { object, modelSlug, districtLamps, districtLight, planDistrict, type DistrictLayer, type DistrictSpec, type SceneLight, type SceneSky } from '@dcl-editor/contract'
+import { object, modelSlug, districtLamps, districtLight, planDistrict, type DistrictLayer, type SceneLight, type SceneSky } from '@dcl-editor/contract'
 import { cardTerrain, cardTerrainModel, TERRAIN_SCRIPT } from '../actions/terrain-ground'
 import { dataLayerListFiles, dataLayerReadFileBytes } from '../engine/datalayer'
 import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
@@ -72,7 +72,7 @@ interface DistrictHost {
   editing: () => boolean | Promise<boolean>
   build: (request: Record<string, unknown>) => Promise<Record<string, unknown>>
   light: (light: SceneLight & { sky: SceneSky }) => Promise<unknown>
-  weather: (spec: DistrictSpec) => Promise<{ id: string; script: string; texture: string }>
+  weather: (files: NonNullable<ReturnType<typeof weatherSource>>) => Promise<{ id: string; script: string; texture?: string }>
   settings?: SceneSettingsEditor
 }
 export async function buildDistrict(input: unknown, host: DistrictHost, signal: AbortSignal) {
@@ -91,12 +91,13 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
       'District needs untouched card terrain and scene settings. Keep the existing ground and build the individual parts instead.'
     )
   const files = new Set(await dataLayerListFiles())
-  if (plan.art.weather !== 'clear') {
-    const { texture } = weatherSource(plan.art)
+  const weather = weatherSource(plan.art)
+  if (weather) {
+    const { texture } = weather
     if (
       host.occupied(WEATHER_NAME) ||
       files.has(WEATHER_SCRIPT) ||
-      files.has(texture) ||
+      (texture && files.has(texture)) ||
       files.has('models/src/district-weather.js')
     )
       throw Error('Weather already exists. Edit its saved source.')
@@ -158,7 +159,7 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
         error: String(error),
         pending: [
           ...parts.slice(layers.length).map((p) => p.name),
-          ...(plan.art.weather === 'clear' ? [] : [WEATHER_NAME])
+          ...(weather ? [WEATHER_NAME] : [])
         ],
         spawnApplied: false
       }
@@ -167,6 +168,13 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
   signal.throwIfAborted()
   if (plan.art.custom) {
     const light = districtLight(plan.art.custom.sky)
+    const arrival = plan.art.map?.areas[0].atmosphere
+    if (arrival) {
+      light.ambient = arrival.ambient ?? light.ambient
+      light.brightness = arrival.brightness ?? light.brightness
+      light.sky.mist = arrival.mist ?? light.sky.mist
+      light.sky.mistColor = arrival.mistColor ?? light.sky.mistColor
+    }
     try {
       if (!(await host.editing())) throw Error(PLAYING)
       await host.light(light)
@@ -185,16 +193,16 @@ export async function buildDistrict(input: unknown, host: DistrictHost, signal: 
     spawnPoints: [plan.spawn],
     ...(plan.art.map && plan.art.map.edge !== 'open' ? { landscapeTerrain: false } : {})
   }
-  if (plan.art.weather !== 'clear') {
+  if (weather) {
     try {
       if (!(await host.editing())) throw Error(PLAYING)
-      layers.push({ name: WEATHER_NAME, ...(await host.weather(plan.art)) })
+      layers.push({ name: WEATHER_NAME, ...(await host.weather(weather)) })
     } catch (error) {
       signal.throwIfAborted()
-      const { texture } = weatherSource(plan.art)
+      const { texture } = weather
       const saved = new Set(await dataLayerListFiles().catch(() => []))
       const retry = [...(decoration?.retry ?? [])]
-      if (saved.has(WEATHER_SCRIPT) && saved.has(texture) && host.occupied(WEATHER_NAME)) {
+      if (saved.has(WEATHER_SCRIPT) && (!texture || saved.has(texture)) && host.occupied(WEATHER_NAME)) {
         retry.push({ type: 'attachScript', to: WEATHER_NAME, script: WEATHER_SCRIPT })
       }
       decoration = {

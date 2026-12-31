@@ -203,7 +203,7 @@ it('reports shortcuts without dictating a world shape, area count or minimum dis
 it('accepts open areas without retrying the route for empty gate fields', () => {
   const area = { x: 32, z: 32, radius: 10, height: 20, name: 'Port', landmark: 'Dock', introduces: 'Board the ferry', mood: 'Mist' }
   const plan = planDraft().prepare({ ...island, areas: [area] })
-  expect(designOf(plan)?.place).toContain('Gate: none')
+  expect(designOf(plan)?.text).toContain('Gate: none')
 })
 
 it('allows custom geometry beyond the dimensions of one terrain helper', () => {

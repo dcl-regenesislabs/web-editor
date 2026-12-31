@@ -220,7 +220,7 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, sm
     ribs = 5,
     roll = 0
   ) {
-    const { geometry, sample } = bladeRails(a, b, width, arch, roll)
+    const { geometry, sample } = bladeRails(a, b, width, arch, roll, detail === 'high' || vein != null)
     const base = m instanceof T.Material ? m : mat(m)
     let finish = base
     if (vein != null && ribs && base instanceof T.MeshStandardMaterial) {

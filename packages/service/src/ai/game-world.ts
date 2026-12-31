@@ -10,6 +10,12 @@ const point = Type.Array(Type.Number(), { minItems: 2, maxItems: 2 })
 const unit = Type.Number({ minimum: 0, maximum: 1 })
 const options = { additionalProperties: false }
 
+export const AREA_ATMOSPHERE = Type.Object({
+  ground: Type.Optional(shade), path: Type.Optional(shade),
+  ambient: Type.Optional(shade), brightness: Type.Optional(Type.Number({ minimum: 0.2, maximum: 2 })),
+  mistColor: Type.Optional(shade), mist: Type.Optional(unit)
+}, { ...options, description: 'Outdoor local overrides to world. The editor blends terrain, ambient light and mist between areas. Omit unchanged fields.' })
+
 export const GAME_WORLD = Type.Union([
   Type.Object({
     ground: shade, path: shade, rock: Type.Optional(shade), water: Type.Optional(shade),

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { blendAreas } from '../../../kit/runtime-modules/pure/areaBlend'
 import { districtLamps, districtSample, laneDistance, planDistrict, type DistrictPlan, type DistrictLayer, type DistrictSpec } from '@dcl-editor/contract'
 import { HIGH_DETAIL_GLB_BYTES } from './protocol'
 import { craft } from './craft'
@@ -468,6 +469,23 @@ function ownGround(root: T.Group, plan: DistrictPlan, make: Ground, surface: Sur
     if (!(node instanceof T.Mesh)) return
     if (paint && (node.material === materials.ground || node.material === materials.path)) return paint(node)
     const shade = washes.get(node.material)
+    const kind = node.material === materials.ground ? 'ground' : node.material === materials.path ? 'path' : undefined
+    if (kind && !looks[kind] && field && field.areas.some(a => a.atmosphere?.[kind])) {
+      const texture = own.textures[kind]
+      const areas = field.areas.map(a => {
+        const hex = a.atmosphere?.[kind] ?? own[kind]
+        return { ...a, values: new T.Color(texture ? tintOver(libraryName(texture), hex) : hex).toArray() }
+      })
+      if (shade) wash(node, '#ffffff')
+      const pos = node.geometry.getAttribute('position')
+      const colors = new Float32Array(3 * pos.count)
+      for (let i = 0; i < pos.count; i++) colors.set(blendAreas(areas, pos.getX(i), pos.getZ(i)), i * 3)
+      node.geometry.setAttribute('color', new T.BufferAttribute(colors, 3))
+      node.material = node.material.clone()
+      node.material.color.set(0xffffff)
+      node.material.vertexColors = true
+      return
+    }
     if (shade) wash(node, shade)
   })
   root.add(land.group)

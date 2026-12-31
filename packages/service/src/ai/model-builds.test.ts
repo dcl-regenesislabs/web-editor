@@ -2,6 +2,7 @@ import { validateToolArguments, type JsonValue } from '@earendil-works/pi-ai'
 import { expect, it, vi } from 'vitest'
 import { createModelBuilds, MAX_MODEL_BUILDS, MODEL_WRITER_PROMPT } from './model-builds.ts'
 import type { ModelWriter } from './model-builds.ts'
+import { designOf } from './game-plan.ts'
 import { MODEL_TARGET_HAS_ATTACHMENTS } from '../../../contract/src/model-placement.ts'
 
 const usage = { cost: 0.05, input: 10, output: 900, cacheRead: 0, cacheWrite: 0 }
@@ -155,6 +156,42 @@ it('passes the same physical reference and finish on to later batches', async ()
     expect(turns[0].text).toContain(reference)
     expect(turns[0].text).toContain(materials)
   }
+})
+
+it('uses local mood for named and world placements, keeping the whole route for copies and child offsets', async () => {
+  const area = { x: 10, z: 10, height: 0, radius: 5, introduces: 'Explore' }
+  const design = designOf({
+    game: 'Explore', look: 'Painted wood', place: 'Harbour', framing: 'Shoulder camera', firstTenSeconds: 'Arrive',
+    loop: 'Trade', content: 'Boats', session: 'Day', feedback: 'Coins', screen: 'Purse',
+    areas: [
+      { ...area, name: 'Pier', landmark: 'Lighthouse', mood: 'Sea spray' },
+      { ...area, name: 'Market', x: 30, landmark: 'Clocktower', mood: 'Amber lanterns', atmosphere: { ground: '#db9545', mist: 0.2 } }
+    ]
+  })
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'build()', usage }))
+  const builds = createModelBuilds({ write, design: () => design, call: async (_, args) =>
+    args.label === 'Placing model targets'
+      ? JSON.stringify({ results: ['512', '513', '514', '515'].map(id => ({ ok: true, result: { id } })) })
+      : built })
+  await builds.tool.execute('call', { style: '', models: [
+    { into: 'Stall', brief: 'Fruit', at: [0, 0, 0], area: 'market' },
+    { into: 'Lantern', brief: 'Brass', at: [36, 1, 10] },
+    { into: 'Sign', brief: 'Painted', at: [27, 1, 12], parent: 'Wall' },
+    { into: 'Barrel', brief: 'Oak', at: [2, 0, 0], area: 'Market', also: ['Spare'] }
+  ] }, undefined, undefined, {} as never)
+  await builds.settled()
+  const messages = write.mock.calls.map(([turns]) => turns[0].text)
+  expect(messages).toHaveLength(4)
+  for (const message of messages) {
+    expect(message).toContain('Amber lanterns')
+    expect(message).toContain('Clocktower')
+    expect(message).toContain('Shoulder camera')
+  }
+  expect(messages.find(m => m.includes('Fruit'))).not.toContain('Sea spray')
+  expect(messages.find(m => m.includes('Brass'))).not.toContain('Sea spray')
+  expect(messages.find(m => m.includes('Brass'))).toContain('#db9545')
+  expect(messages.find(m => m.includes('Build: Sign'))).toContain('Sea spray')
+  expect(messages.find(m => m.includes('Oak'))).toContain('Sea spray')
 })
 
 it('tells the writer how many instances share the design without adding another pass', async () => {

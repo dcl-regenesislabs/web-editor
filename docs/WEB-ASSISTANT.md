@@ -321,7 +321,13 @@ components; see the [service README](../packages/service/README.md).
 - `plan_game` records an editable design. The [game design skill](../packages/service/skills/game-design/SKILL.md)
   guides the coordinator. Supply exact targets, actions, producers and outcomes in `bindings`.
   The full design goes to script writers. The model writer receives the setting, look and the
-  physical actions involving its target. The receipt includes a revision ID. To change one
+  physical actions involving its target. A single model uses the mood of its named `area` or,
+  for world coordinates, the nearest area measured from its playable edge. Other landmarks
+  remain visible to the writer. Copies, child offsets and ties keep the full route.
+  In new outdoor games, `areas[].atmosphere` can override the world’s ground and path colors,
+  ambient light, brightness, mist and mist color. The editor bakes the terrain colors and
+  blends the light and fog locally as each player moves. The sky and time stay shared.
+  The receipt includes a revision ID. To change one
   decision, supply that ID in `revise` with the changed fields. Lists replace in full. A rejected
   draft can be repaired with `retry: true` during the same turn. A revision launches no jobs.
   The accepted design follows the conversation and can be restored from successful calls.

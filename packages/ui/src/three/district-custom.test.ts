@@ -195,6 +195,28 @@ it.each([[0, 1], [1, 0]])('keeps the opening camera clear of scattered scenery w
   for (const [x, , z] of ground(input).trees) expect(clearance(x, z)).toBeGreaterThan(2.5)
 })
 
+it('blends planned colors across the painted ground and the plain trail', () => {
+  const areas = trail.map.areas.map((a, i) => {
+    const tint = i ? '#0000ff' : '#ff0000'
+    return { ...a, atmosphere: { ground: tint, path: tint } }
+  })
+  const input = { ...trail, map: { ...trail.map, areas } }
+  const painted = ground(input).root.getObjectByName('Terrain ground')
+  const plain = ground({ ...input, custom: { ...input.custom, wear: 0 } }).root.getObjectByName('Terrain path')
+  if (!(painted instanceof T.Mesh && plain instanceof T.Mesh)) throw Error('Missing surfaces')
+  const { width, height, pixels } = painted.material.map.image
+  const pixel = (z: number) => (Math.floor(z * height / 64) * width + width / 2) * 4
+  expect(pixels[pixel(7)]).toBeGreaterThan(150)
+  expect(pixels[pixel(57) + 2]).toBeGreaterThan(150)
+  expect(Math.abs(pixels[pixel(32)] - pixels[pixel(32) + 2])).toBeLessThan(5)
+  const colors = plain.geometry.getAttribute('color')
+  const z = plain.geometry.getAttribute('position')
+  for (let i = 0; i < colors.count; i++) {
+    if (z.getZ(i) < 20) expect(colors.getX(i)).toBeGreaterThan(colors.getZ(i))
+    if (z.getZ(i) > 44) expect(colors.getZ(i)).toBeGreaterThan(colors.getX(i))
+  }
+})
+
 it('paints a winding trail on the exported ground without changing its shape or mirroring its bends', () => {
   const { root } = ground(trail)
   const path = root.getObjectByName('Terrain path')

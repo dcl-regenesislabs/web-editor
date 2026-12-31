@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { bounded, count, keepUVs, rock, seededRandom } from './model-geometry'
-import { DEFAULT_SEA_LEVEL, SEA_CLEARANCE, LAND_EDGES, LANDMARK_SHAPES, maxPathBend, MAX_CANOPY, MAX_PATH_GRADE } from '../../../contract/src/district'
+import { DEFAULT_SEA_LEVEL, SEA_CLEARANCE, LAND_EDGES, LANDMARK_SHAPES, maxPathBend, MAX_CANOPY, MAX_PATH_GRADE, type DistrictPoint } from '../../../contract/src/district'
 import { treeKind, type TreeKind } from './model-nature'
 
-export interface TerrainArea { name: string; x: number; z: number; radius: number; height: number; blend?: number; through?: boolean; lake?: boolean; footprint?: { width: number; depth: number } }
+export interface TerrainArea extends DistrictPoint { blend?: number; through?: boolean; lake?: boolean; footprint?: { width: number; depth: number } }
 export interface TerrainPath { from: string; to: string; width?: number; bend?: number }
 const TERRAIN_STYLES = ['hills', 'dunes', 'ridges', 'terraces'] as const
 export type TerrainEdge = (typeof LAND_EDGES)[number]

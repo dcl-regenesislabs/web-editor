@@ -64,6 +64,20 @@ it('paints stripes on a single shared map that also follows the skinned export',
   }
 })
 
+it('reduces tiny leaflets while retaining their outline and the detail of larger leaves', () => {
+  const root = new T.Group()
+  const standard = craft(root, []), high = craft(root, [], 'high')
+  const leaf = (kit: typeof standard, length: number) =>
+    kit.blade(root, 0, [0, 0, 0], [0, 0, length], 0.02, 0.01).geometry
+  const small = leaf(standard, 0.06), full = leaf(high, 0.06)
+  expect(small.index!.count).toBeLessThan(full.index!.count / 2)
+  small.computeBoundingBox()
+  full.computeBoundingBox()
+  expect(small.boundingBox!.min.distanceTo(full.boundingBox!.min)).toBeLessThan(0.001)
+  expect(small.boundingBox!.max.distanceTo(full.boundingBox!.max)).toBeLessThan(0.001)
+  expect(leaf(standard, 1).index!.count).toBe(leaf(high, 1).index!.count)
+})
+
 it('keeps both ends of an arched surface attached and adds branching details', () => {
   const { sample } = bladeRails([0, 0, 0], [0, 0, 1], 0.45, 0.1, 0.7)
   expect(sample(0.5, 0).length()).toBeCloseTo(0, 2)

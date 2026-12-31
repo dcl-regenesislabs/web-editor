@@ -314,7 +314,8 @@ ASCII while preserving text, names and existing script files.
 On rods, tubes, lathes and lofts, the editor fits positive integer side counts
 and tube segment counts to the supported range before building the mesh.
 It keeps the supplied path, profile and number of parts. Standard builds
-sample wires more densely at bends and changes of thickness.
+sample wires more densely at bends and changes of thickness. Tiny leaves without
+veins use a lighter mesh that keeps the centre fold and both edges.
 On standard-material blades with branching veins, a vein color
 bakes the midrib into the same maps. Pass a vein material for a separate raised mesh.
 The editor keeps the editable script. Before export it trims redundant triangles
@@ -343,6 +344,9 @@ The script still runs in a sandbox. A larger export can cost more to render or r
 See the [assistant guide](docs/WEB-ASSISTANT.md#tools-and-lifecycle) for worker limits.
 [Model quality analysis](docs/MODEL-QUALITY.md) distinguishes authoring choices from runtime constraints.
 
+The model writer uses the named area’s mood or the nearest area for a model
+placed in world coordinates, even beyond the playable radius. Other landmarks stay in view.
+Shared props and ambiguous placements keep the full route.
 Parallel model writers also receive construction and surface-finish guidance: shell
 thickness, openings, joined parts and material choices appropriate to paint, bare
 metal, ceramic or timber. Writers can use `smallParts()` for repeated fittings
@@ -479,7 +483,11 @@ source records the seed used for that layout.
 For new outdoor games, `plan_game.world` builds terrain, paths, a custom sky,
 lighting, weather and spawn on untouched starter land. It uses the game's footprint,
 area heights and routes, including forks and loops. Painted paths blend into the
-ground. Slopes pick up the chosen rock color, and the ground darkens in hollows
+ground. To change the mood along the route, use `areas[].atmosphere` to override
+`ground`, `path`, `ambient`, `brightness`, `mistColor` or `mist` from the world.
+The editor blends ground colors into the terrain. During play each client blends
+ambient light and fog at its avatar’s position under one sky.
+Slopes pick up the chosen rock color, and the ground darkens in hollows
 and around planned tree sites. Small props cluster along routes and under taller
 scenery. Low, wide pieces follow the slope where there’s room. Set `world.wear` to 0
 for crisp edges and use `world.weatherColor` to tint particles. Set `world.weatherIntensity`

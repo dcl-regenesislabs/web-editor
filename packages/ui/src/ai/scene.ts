@@ -3,7 +3,7 @@ import { rememberBounds } from './model-framing'
 import { buildDistrict } from './district'
 import { groundFor, interiorGround, terrainScript, TERRAIN_NAME, TERRAIN_SCRIPT } from '../actions/terrain-ground'
 import { parcelRects } from '../features/editor/scene-check-space'
-import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
+import { WEATHER_NAME, WEATHER_SCRIPT } from './district-weather'
 import { attachScript } from '../script/attach'
 import { isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
 import { MODEL_LIMIT_ERROR } from '../../../contract/src/model-budget'
@@ -392,14 +392,15 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       editing: () => takeScene(signal),
       build: part => buildModel(part, signal, settings, false),
       light: lightScene,
-      weather: async spec => {
-        const { texture, source, svg, origin } = weatherSource(spec)
-        const bytes = await iconPng(svg, 64)
+      weather: async ({ texture, source, svg, origin }) => {
+        const bytes = svg && await iconPng(svg, 64)
         const files = await dataLayerListFiles()
-        if (files.includes(WEATHER_SCRIPT) || files.includes(texture)) throw Error('Weather files changed. Inspect them first.')
+        if (files.includes(WEATHER_SCRIPT) || (texture && files.includes(texture))) throw Error('Weather files changed. Inspect them first.')
         signal.throwIfAborted()
-        await dataLayerSaveFileBytes(texture, bytes)
-        await ensureContentMapped(texture)
+        if (texture && bytes) {
+          await dataLayerSaveFileBytes(texture, bytes)
+          await ensureContentMapped(texture)
+        }
         await dataLayerSaveFile(WEATHER_SCRIPT, source)
         signal.throwIfAborted()
         const created = await browserSceneRequest({

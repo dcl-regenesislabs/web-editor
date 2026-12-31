@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { blendAreas } from '../../../kit/runtime-modules/pure/areaBlend'
 import { seededRandom, type Point3 } from './model-geometry'
 import type { terrainField } from './model-terrain'
 
@@ -41,6 +42,17 @@ function relief(field: Field, trees: Point3[]) {
 const size = (metres: number) => Math.min(1024, T.MathUtils.ceilPowerOfTwo(metres * 16))
 const rgb = (hex: string) => [1, 3, 5].map(start => parseInt(hex.slice(start, start + 2), 16))
 
+function areaColors({ areas, nx, nz, step }: Field, ground: string, path: string) {
+  if (!areas.some(a => a.atmosphere?.ground || a.atmosphere?.path)) return
+  const colors = areas.map(a => ({
+    ...a, values: [...rgb(a.atmosphere?.ground ?? ground), ...rgb(a.atmosphere?.path ?? path)]
+  }))
+  // Blend once per terrain vertex, then interpolate over the painted texture.
+  const grid = Array.from({ length: (nx + 1) * (nz + 1) }, (_, i) =>
+    blendAreas(colors, (i % (nx + 1)) * step, Math.floor(i / (nx + 1)) * step))
+  return colors[0].values.map((_, c) => smooth((x, z) => grid[z * (nx + 1) + x][c]))
+}
+
 export function paintGround(field: Field, seed: number, colors: { ground: string; path: string; rock?: string }, wear: number, trees: Point3[]) {
   const { W, D, pathAt, step } = field
   const { slope, shade } = relief(field, trees)
@@ -52,6 +64,7 @@ export function paintGround(field: Field, seed: number, colors: { ground: string
   if (!ctx) throw Error('Painted ground needs a 2D canvas')
   const image = ctx.createImageData(w, h)
   const soil = rgb(ground), trail = rgb(path), sample = noise(seed)
+  const local = areaColors(field, ground, path)
   for (let j = 0; j < h; j++) {
     const z = (j + 0.5) * D / h
     for (let i = 0; i < w; i++) {
@@ -68,8 +81,10 @@ export function paintGround(field: Field, seed: number, colors: { ground: string
       const tone = 1 + wear * (0.16 * patch + 0.085 * brush + 0.045 * fleck - 0.15 * verge - depth * (1 - mix))
       const offset = (j * w + i) * 4
       for (let c = 0; c < 3; c++) {
-        const base = soil[c] + (stone[c] - soil[c]) * exposure
-        image.data[offset + c] = (base + (trail[c] - base) * mix) * tone
+        const land = local ? local[c](x / step, z / step) : soil[c]
+        const track = local ? local[c + 3](x / step, z / step) : trail[c]
+        const base = land + ((rock ? stone[c] : land) - land) * exposure
+        image.data[offset + c] = (base + (track - base) * mix) * tone
       }
       image.data[offset + 3] = 255
     }
