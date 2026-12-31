@@ -30,7 +30,7 @@ export function isCrafted(root: T.Group) {
 }
 
 export function craft(root: T.Group, clips: unknown[], detail?: ModelDetail) {
-  const tools = basics(root, clips, detail)
+  const tools = basics(root, clips, detail, detail === 'repeated')
   function smallParts() {
     const { oval, rod, wire, ring, turn, loft } = basics(root, clips, detail, true, tools.mat)
     return { oval, rod, wire, ring, turn, loft }
@@ -64,9 +64,13 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, sm
     if (finish === 'wood' || finish === 'stone') offsetTile(geo, at)
     return mesh(p, m, geo, at, rot)
   }
+  function matteTrim(m: Paint) {
+    return detail !== 'high' && m instanceof T.MeshStandardMaterial && m.roughness >= 0.4
+  }
   function oval(p: Node, m: Paint, at: Point3, radii: number | Point3, rot: Point3 = zero) {
     const r = typeof radii === 'number' ? new T.Vector3().setScalar(radii) : point(radii)
-    const n = small || Math.max(...r.toArray()) < 0.07 ? 8 : 20
+    const radius = Math.max(r.x, r.y, r.z)
+    const n = small || radius < 0.07 ? 8 : radius < 0.15 && matteTrim(m) ? 12 : 20
     // Animation tracks replace node scale, so keep the authored radii in the mesh.
     return mesh(p, m, new T.SphereGeometry(1, n, n * 0.5).scale(r.x, r.y, r.z), at, rot)
   }
@@ -117,10 +121,11 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, sm
     )
   }
   function ring(p: Node, m: Paint, at: Point3, r: number, thick: number, axis: 'x' | 'y' | 'z' = 'y') {
+    const segments = small || (r + thick < 0.2 && matteTrim(m)) ? 16 : 40
     const part = mesh(
       p,
       m,
-      new T.TorusGeometry(r, thick, small ? 6 : 8, small ? 16 : 40),
+      new T.TorusGeometry(r, thick, small ? 6 : 8, segments),
       at,
       axis === 'y' ? [Math.PI / 2, 0, 0] : axis === 'x' ? [0, Math.PI / 2, 0] : zero
     )

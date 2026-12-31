@@ -409,6 +409,7 @@ it('keeps automatic ground cover within the exported mesh budget, including back
   if (!(mesh instanceof T.Mesh)) throw Error('Missing cover')
   const bytes = mesh.geometry.getAttribute('position').count * 32 + mesh.geometry.index.array.byteLength
   expect(bytes * 2).toBeLessThan(20 * 1024 * 1024)
+  expect(mesh.geometry.index.count / 3 * 2).toBeLessThanOrEqual(24_000)
 })
 
 it('scatters dense variants without an implicit triangle cutoff and honors a supplied target', () => {

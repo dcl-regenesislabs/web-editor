@@ -314,13 +314,19 @@ ASCII while preserving text, names and existing script files.
 On rods, tubes, lathes and lofts, the editor fits positive integer side counts
 and tube segment counts to the supported range before building the mesh.
 It keeps the supplied path, profile and number of parts. Standard builds
-sample wires more densely at bends and changes of thickness. Tiny leaves without
+sample wires more densely at bends and changes of thickness. Small matte ovals
+and rings use fewer segments than glossy parts of the same size. Tiny leaves without
 veins use a lighter mesh that keeps the centre fold and both edges.
 On standard-material blades with branching veins, a vein color
 bakes the midrib into the same maps. Pass a vein material for a separate raised mesh.
 The editor keeps the editable script. Before export it trims redundant triangles
 from rigid meshes, skipping tagged colliders, terrain, atmosphere and models with
 skinning or morph targets.
+For repeated standard models, the writer aims for up to 8,000 triangles per copy
+within 24,000 for the group. The editor uses simpler curves and checks the actual
+cost across placements, including on rebuilds. If the group still exceeds 72,000
+triangles, it asks for a lighter script before replacing any copies. An explicit
+triangle target or high detail overrides these defaults.
 Choose high detail to keep the authored mesh on a new build or rebuild.
 The editor can resize compatible embedded textures and keeps the original images.
 Worker memory, build time, texture and file size safeguards still apply.
@@ -476,7 +482,7 @@ After the assistant changes the scene lighting or rebuilds custom terrain, later
 writers in that conversation use the updated lighting and surfaces, even after reopening it.
 Villages, cities and invented worlds are designed for each request: `custom` colors build the land, paths, sky,
 mist and weather, and the assistant then designs every building, tree, lamp and plant for that world and names a `site` for each in `build_models`. The editor
-places the copies without assigning triangle targets ([how it works](docs/SCENE-GENERATION.md#worlds-with-their-own-look)).
+shares the repeated model budget across the copies ([how it works](docs/SCENE-GENERATION.md#worlds-with-their-own-look)).
 For rain, snow, leaves, petals, motes, embers, dust or bubbles it attaches `src/scripts/DistrictWeather.ts` and a sprite under
 `assets/weather/`. The client runs a particle emitter near the player in Play. Existing projects
 keep their authored weather. Model writers receive the shared palette and route. Use explicit terrain
@@ -496,7 +502,7 @@ and around planned tree sites. Tall scenery groups along trails and frames
 the opening where space allows. Near water, trunks need dry ground while
 crowns can overhang the shore. Small props cluster along routes and under taller
 scenery. Automatic ground cover uses up to 600 clumps per model, reducing
-copies to fit the estimated geometry size. Low, wide pieces follow the slope
+copies to fit the estimated file size and a default 24,000 triangles. Low, wide pieces follow the slope
 where there’s room. Set `world.wear` to 0
 for crisp edges and use `world.weatherColor` to tint particles. Set `world.weatherIntensity`
 from 0.05 to 1 for sparse drift through storms (default 0.5). Use `clear` for still air.

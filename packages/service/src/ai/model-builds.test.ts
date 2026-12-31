@@ -540,7 +540,7 @@ it('has the editor place a model on its other targets too, and reports how many 
     undefined, undefined, {} as never)
   await builds.settled()
   expect(call).toHaveBeenCalledTimes(1)
-  expect(call.mock.calls[0][1]).toEqual({ request: { type: 'buildModel', into: 'Counter 1', code: 'root.add(mesh)', collisions: 'model', also }, label: 'Building Counter 1' })
+  expect(call.mock.calls[0][1]).toEqual({ request: { type: 'buildModel', into: 'Counter 1', code: 'root.add(mesh)', collisions: 'model', triangles: 900, also }, label: 'Building Counter 1' })
   expect(builds.takeReport()?.text).toContain(`- "Counter 1": built (900 triangles, 2 materials, 20 kb); clips: none; The scene now has 31 of its 30 materials.; ` +
     `also on 2 targets; not on "Crate", "Crate 2": ${attached}; not on "Ghost": ${unknown}\n`)
 })

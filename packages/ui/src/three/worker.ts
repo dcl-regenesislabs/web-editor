@@ -266,7 +266,7 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   singleSided(root)
   const project = libraryProjection()
   let surrounds = false
-  let simplify = detail !== 'high' && isCrafted(root) && !hasTerrain && !ground
+  let simplify = detail !== 'high' && (isCrafted(root) || detail === 'repeated') && !hasTerrain && !ground
   let trs = true
   root.traverse((node) => {
     if (!node.matrixAutoUpdate) trs = false
@@ -292,7 +292,7 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   let glb = source
   if (simplify && !surrounds && source.byteLength <= modelByteLimit()) {
     try {
-      const { bytes } = await simplifyGeneratedGlb(new Uint8Array(source), 'craft')
+      const { bytes } = await simplifyGeneratedGlb(new Uint8Array(source), detail === 'repeated' ? 'repeated' : 'craft')
       if (bytes.buffer instanceof ArrayBuffer && bytes.byteLength < source.byteLength) glb = bytes.buffer
     } catch (error) {
       log.warn('Kept the original model geometry', error)

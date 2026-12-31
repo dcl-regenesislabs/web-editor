@@ -1,4 +1,5 @@
 import { isReservedEntity, object, SCENE_DESIGN_PATH } from '@dcl-editor/contract'
+import { repeatedModelBudget } from '../../../contract/src/model-budget'
 import { isRuntimeEntity, isUiEntity, provenanceBaseline, state } from '@scene/state'
 import { asAssistant } from '../core/autosave'
 import { inspectModel } from '../model-info'
@@ -15,7 +16,7 @@ function* placedModels() {
   }
 }
 
-export function earlierCopies(into: string | undefined, slug: string, rel: string, collisions: unknown) {
+export function earlierCopies(into: string | undefined, slug: string, rel?: string, collisions?: unknown) {
   const previous = into === undefined ? undefined : state.snapshot[into]?.GltfContainer
   if (!object(previous) || typeof previous.src !== 'string' || generatedModelPath(previous.src)?.slug !== slug) return []
   const masks = (gltf: Record<string, unknown>) => `${gltf.visibleMeshesCollisionMask}/${gltf.invisibleMeshesCollisionMask}`
@@ -26,6 +27,13 @@ export function earlierCopies(into: string | undefined, slug: string, rel: strin
     if (src !== rel || (sameCollisions && collisions !== undefined)) copies.push({ id, sameCollisions })
   }
   return copies
+}
+
+export function placementBudget(request: Record<string, unknown>, held: ReadonlySet<string>, target: string | undefined, slug: string) {
+  if (request.detail === 'high' || (typeof request.triangles === 'number' && Number.isSafeInteger(request.triangles) && request.triangles >= 50)) return
+  const placements = new Set(held)
+  for (const copy of earlierCopies(target, slug)) placements.add(copy.id)
+  return repeatedModelBudget(placements.size + (target === undefined ? 1 : 0))
 }
 
 export async function refreshDesignModels(files: ReadonlyMap<string, Uint8Array>, signal: AbortSignal, designEdited: boolean,

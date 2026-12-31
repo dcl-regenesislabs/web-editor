@@ -873,6 +873,18 @@ describe('assistant scene requests', () => {
     expect(result).not.toHaveProperty('replacedPrimitive')
   })
 
+  it('counts earlier placements on a rebuild and leaves them intact if the group is too dense', async () => {
+    const src = 'models/box-0badc0de.glb'
+    const existing = { Transform: {}, GltfContainer: { src } }
+    editing({ '600': existing, '601': existing, '602': existing })
+    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
+    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 25_000, materials: [], textures: 0, largestImage: 0,
+      sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
+    await expect(browserSceneRequest({ type: 'buildModel', into: '600', name: 'Box', code: 'root' },
+      new AbortController().signal)).rejects.toThrow('triangles 25000 > 24000 per copy across 3 placements')
+    for (const id of ['600', '601', '602']) expect(state.snapshot[id].GltfContainer).toEqual({ src })
+  })
+
   it.each(['', '-optimized-' + 'a'.repeat(64)])('updates copies of a rebuilt model and preserves separate collision choices (%s)', async suffix => {
     const earlier = { src: 'models/box-0badc0de' + suffix + '.glb', visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 }
     const pine = { src: 'models/catalog/pine.glb', visibleMeshesCollisionMask: 3 }

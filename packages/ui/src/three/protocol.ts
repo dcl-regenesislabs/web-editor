@@ -3,7 +3,7 @@ import { HIGH_DETAIL_GLB_BYTES, HIGH_DETAIL_LIMITS, MODEL_GLB_BYTES, MODEL_LIMIT
 
 export { MODEL_BUDGET, MODEL_LIMITS, HIGH_DETAIL_GLB_BYTES } from '../../../contract/src/model-budget'
 
-export type ModelDetail = 'high'
+export type ModelDetail = 'high' | 'repeated'
 export const modelLimits = (detail?: ModelDetail) => detail === 'high' ? HIGH_DETAIL_LIMITS : MODEL_LIMITS
 export const modelVertexLimit = (detail?: ModelDetail) => detail === 'high' ? 4_000_000 : 1_000_000
 export const modelByteLimit = (detail?: ModelDetail) => detail === 'high' ? HIGH_DETAIL_GLB_BYTES : MODEL_GLB_BYTES

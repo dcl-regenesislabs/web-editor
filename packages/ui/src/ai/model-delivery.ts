@@ -1,3 +1,4 @@
+import { MODEL_LIMIT_ERROR, type repeatedModelBudget } from '../../../contract/src/model-budget'
 import { ensureContentMapped } from '../assets'
 import { dataLayerReadFileBytes, dataLayerSaveFileBytes } from '../engine/datalayer'
 import { checkReviewedClips } from '../clip-motion'
@@ -7,9 +8,19 @@ import { unpack } from '../three/glb-parts'
 import { modelByteLimit, modelLimits, type ModelDetail } from '../three/protocol'
 import { texturePlan } from '../three/texture-delivery'
 import type { LibraryName, MaterialMap } from '../three/materials'
-import { optimizeCodeModel } from './code-model'
+import { optimizeCodeModel, overBudget } from './code-model'
 import { modelStats } from './optimize-model'
 import { materialBytes } from './library-bytes'
+
+export function checkedModelStats(info: ReturnType<typeof inspectModel>, detail: ModelDetail | undefined, budget: ReturnType<typeof repeatedModelBudget>) {
+  const stats = modelStats(info)
+  const over = overBudget(stats, info.textureProblems, detail)
+  if (budget && stats.triangles > budget.limit) {
+    over.push(`triangles ${stats.triangles} > ${budget.limit} per copy across ${budget.instances} placements. Use fewer parts and paint fine detail on shared surfaces`)
+  }
+  if (over.length) throw Error(`${MODEL_LIMIT_ERROR} (${over.join(', ')}); simplify it and build again.`)
+  return stats
+}
 
 export async function prepareModelExport(bytes: Uint8Array<ArrayBuffer>, detail: ModelDetail | undefined, signal: AbortSignal) {
   const info = inspectModel(bytes, 'generated')

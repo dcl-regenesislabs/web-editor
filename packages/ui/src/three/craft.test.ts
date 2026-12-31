@@ -19,6 +19,27 @@ it('spends wire segments on bends and changes of thickness, keeping the length o
   expect(bent.boundingBox!.max.x).toBeCloseTo(1.04)
 })
 
+it('reduces small matte curves while preserving their size and glossy highlights', () => {
+  const root = new T.Group()
+  const kit = craft(root, [])
+  const trim = (tools: typeof kit, paint: T.Material) => [
+    tools.oval(root, paint, [0, 0, 0], [0.05, 0.08, 0.02]),
+    tools.ring(root, paint, [0, 0, 0], 0.12, 0.025)
+  ]
+  const matte = kit.mat('#cccccc', 'matte')
+  const standard = trim(kit, matte)
+  const glossy = trim(kit, kit.mat('#cccccc', 'enamel'))
+  const detailed = trim(craft(root, [], 'high'), matte)
+  for (const [i, part] of standard.entries()) {
+    const original = detailed[i].geometry.index!.count
+    expect(glossy[i].geometry.index!.count).toBe(original)
+    expect(part.geometry.index!.count).toBeLessThanOrEqual(original / 2)
+    const bounds = new T.Box3().setFromObject(part)
+    const expected = new T.Box3().setFromObject(detailed[i])
+    expect(bounds.min.distanceTo(expected.min) + bounds.max.distanceTo(expected.max)).toBeLessThan(1e-5)
+  }
+})
+
 it('keeps the hero smooth while fitting a dense trail of small fittings in one model', () => {
   const root = new T.Group()
   const kit = craft(root, [])

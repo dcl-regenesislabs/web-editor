@@ -186,12 +186,17 @@ things go:
 | `lamps` | alternating sides of the path | copy count |
 | `cover` | all open ground, as one merged model through `addons.strew` | clump size and variety |
 
-Pieces that share a site split its spots. Placement preserves the authored geometry.
+Pieces that share a site split its spots. The editor divides a 24,000-triangle target
+across placements of each repeated model, up to 8,000 per copy. It uses simpler
+curve defaults and trims rigid geometry in the export worker. Above 72,000
+triangles across the copies, the writer gets a correction request before placement.
+Single models, high detail and explicit targets keep their usual export settings.
 Specify `triangles` only for a creator-requested delivery target. Each site takes one
 set of pieces. Refine them through their saved scripts or place more with `at`.
 
 For cover, the writer defines a top-level `variants` array of small groups.
-The editor appends the scatter call with the saved map, seed and any requested triangle target.
+The editor appends the scatter call with the saved map and seed. Standard automatic
+scatter fits up to 600 clumps within 24,000 triangles unless given an explicit target.
 Reuse materials between variants so compatible pieces can share one mesh.
 Each copy counts its actual triangles, including back faces on double-sided materials.
 

@@ -6,7 +6,6 @@ import { parcelRects } from '../features/editor/scene-check-space'
 import { WEATHER_NAME, WEATHER_SCRIPT } from './district-weather'
 import { attachScript } from '../script/attach'
 import { isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
-import { MODEL_LIMIT_ERROR } from '../../../contract/src/model-budget'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
@@ -35,10 +34,10 @@ import { dataLayerListFiles, dataLayerReadFile, dataLayerReadFileBytes, dataLaye
 import { checkExport, checkReviewedClips } from '../clip-motion'
 import { inspectModel } from '../model-info'
 import { announceBuiltModel } from '../features/ai/built-models'
-import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET } from './code-model'
+import { buildCodeModel, modelBudgetWarnings, MODEL_BUDGET } from './code-model'
 import { modelLimits } from '../three/protocol'
-import { modelStats, optimizePlacedModel } from './optimize-model'
-import { earlierCopies, refreshDesignModels } from './model-targets'
+import { optimizePlacedModel } from './optimize-model'
+import { earlierCopies, placementBudget, refreshDesignModels } from './model-targets'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
 import { checkStrokeGrips, fitModelHeight, fitNewDisplay, hasPlacementScale, modelCollisions, replacementPose, staleAnimator, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
@@ -47,7 +46,7 @@ import { clearModelBinding, modelBinding } from './model-design'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
-import { prepareModelExport, saveModelFiles } from './model-delivery'
+import { checkedModelStats, prepareModelExport, saveModelFiles } from './model-delivery'
 import { SOUND_KINDS, findSounds, isSoundKind } from '../sounds'
 import { sceneBudget, sceneTextures, storedModelHeight } from '../scene-budget'
 import { isFlatModel, searchModels } from './model-search'
@@ -648,7 +647,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const detail = request.detail
   if (detail !== undefined && detail !== 'high') throw new Error('buildModel detail must be "high" or omitted.')
   const buildStarted = performance.now()
-  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces, designInputs } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail, sceneDesign)
+  const budget = placementBudget(request, held, target, slug)
+  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces, designInputs } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), budget ? 'repeated' : detail, sceneDesign)
   const { bytes, info, sourceTextures } = await prepareModelExport(raw, detail, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
   if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')
@@ -658,9 +658,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const allowed = new Map(library.flatMap((name) => MATERIAL_MAPS.map((map) => [materialFile(name, map), { name, map }] as const)))
   const outside = info.sharedImages.filter((uri) => !allowed.has(uri))
   if (info.externalResources.some((uri) => !info.sharedImages.includes(uri)) || outside.length > 0) throw new Error('The model refers to files outside the shared materials.')
-  const stats = modelStats(info)
-  const over = overBudget(stats, info.textureProblems, detail)
-  if (over.length > 0) throw new Error(`${MODEL_LIMIT_ERROR} (${over.join(', ')}); simplify it and build again.`)
+  const stats = checkedModelStats(info, detail, budget)
   const advice = modelBudgetWarnings(stats)
   // a rebuild gets a new path, so the engine loads it instead of a cached copy
   const rel = `models/${slug}-${(await sha256Hex(bytes)).slice(0, 8)}.glb`

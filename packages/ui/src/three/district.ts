@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { districtLamps, districtSample, laneDistance, planDistrict, type DistrictPlan, type DistrictLayer, type DistrictSpec } from '@dcl-editor/contract'
 import { HIGH_DETAIL_GLB_BYTES, modelByteLimit, type ModelDetail } from './protocol'
+import { REPEATED_TRIANGLES } from '../../../contract/src/model-budget'
 import { craft } from './craft'
 import { architecture, type Surface } from './district-architecture'
 import { bounded, count, seededRandom, type Point3 } from './model-geometry'
@@ -270,7 +271,9 @@ export function strew(root: T.Group, variants: T.Object3D[], input: unknown, opt
   const plan = planDistrict(input)
   count(variants.length, 'strewn variants', 1, 8)
   const wanted = count(options.count ?? 400, 'strewn copies', 1, 3000)
-  const limit = options.triangles === undefined ? Infinity : count(options.triangles, 'strewn triangles', 50, Number.MAX_SAFE_INTEGER)
+  const limit = options.triangles === undefined
+    ? options.fit && detail !== 'high' ? REPEATED_TRIANGLES : Infinity
+    : count(options.triangles, 'strewn triangles', 50, Number.MAX_SAFE_INTEGER)
   const seed = count(options.seed ?? 0, 'strewn seed', 0, 2147483647)
   const parts = variants.map((variant) => {
     variant.removeFromParent()
