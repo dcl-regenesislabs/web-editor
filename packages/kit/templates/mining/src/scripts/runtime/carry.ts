@@ -52,6 +52,7 @@
 // Every round start (game.onRoundStart) empties all hands and stations and sends placed items home.
 // Wire names: game.state.carry, the game request 'carry.act' and the broadcast 'carry.event'.
 import {
+  AvatarMask,
   Billboard,
   BillboardMode,
   GltfContainer,
@@ -77,6 +78,7 @@ import { addInteractions, sayNotice, type PromptAction, type PromptCandidate } f
 import { localPlayerPosition } from './playerPositions'
 import { lockTravel } from './playerControls'
 import { handAnchor } from './hand'
+import { gripPose, palmPose } from './pure/handGrip'
 import { entityWorld } from './sceneNames'
 import { CarryPrediction } from './pure/carryPrediction'
 import {
@@ -136,6 +138,9 @@ export interface PickupSpec {
   pickEmote?: string
   /** Seconds the picker can't walk or jump while that emote plays; 0 leaves them free. */
   pickHoldSeconds?: number
+  /** How the arms carry it, with the looping clip that poses them. */
+  holdPose?: 'one hand' | 'both hands'
+  holdEmote?: string
 }
 
 export interface StationSpec {
@@ -185,6 +190,8 @@ interface CarryHub {
   workRevision?: number
   motionQueue?: Promise<void>
   playingWork?: boolean
+  playingUpper?: boolean
+  poseFrom?: number
   holdUntil: number
   releaseTravel?: () => void
   words?: (text: string) => string
@@ -204,6 +211,10 @@ const HAND_OFFSET = { x: 0, y: 0, z: 0.1 }
 // with the arm hanging: +y pointed down, +x into the thigh). A model set with setKindLook, centred on its origin,
 // sits in the curled fingers here.
 const PALM_OFFSET = { x: 0.03, y: 0.07, z: 0 }
+// What the shipped carry clips are posed for, in metres.
+const CARRY_WIDTH = 0.4
+const CARRY_RADIUS = 0.035
+const PICK_SECONDS = 1.2
 const FLOOR_LIFT = 0.15
 const DROP_AHEAD_M = 0.6
 const THROW_M = 6
@@ -637,6 +648,7 @@ function playPickEmote(h: CarryHub, pickup: Pickup | null): void {
   if (src === '') return
   triggerSceneEmote({ src, loop: false }).catch((error: unknown) => console.log(`[carry] the pick emote did not play: ${String(error)}`))
   const hold = pickup?.pickHoldSeconds ?? 0
+  h.poseFrom = game.now() + (hold || PICK_SECONDS) * 1000
   if (hold <= 0) return
   h.releaseTravel ??= lockTravel({ disableJump: true })
   h.holdUntil = game.now() + hold * 1000
@@ -658,6 +670,10 @@ function kindSpec(h: CarryHub, kind: string): Pickup | null {
     look ??= pickup
   }
   return look
+}
+
+function posedSpec(h: CarryHub, kind: string): Pickup | null {
+  return [template(h, kind), kindSpec(h, kind)].find((spec) => spec?.holdEmote) ?? null
 }
 
 function facing() {
@@ -876,6 +892,13 @@ function createVisual(h: CarryHub, row: ItemRow, now: number): Visual | null {
   if (row.at === 'hand' && row.who !== undefined) {
     const anchor = handAnchor({ avatarId: row.who === myAddress() ? undefined : row.who })
     const spec = template(h, row.kind)
+    const pose = posedSpec(h, row.kind)?.holdPose
+    if (pose !== undefined) {
+      const held = engine.addEntity()
+      Transform.create(held, { parent: anchor, ...(pose === 'both hands' ? palmPose(CARRY_WIDTH) : gripPose('right', { radius: CARRY_RADIUS })) })
+      const look = copyLook(h, row.kind, held, Vector3.Zero(), spec?.heldScale ?? 1, spec)
+      return { ...look, root: anchor, entities: [anchor, held, ...look.entities] }
+    }
     const grip = spec === null && h.looks?.has(key(row.kind)) === true ? PALM_OFFSET : HAND_OFFSET
     const look = copyLook(h, row.kind, anchor, grip, spec?.heldScale ?? 1, spec)
     return { ...look, root: anchor, entities: [anchor, ...look.entities] }
@@ -993,6 +1016,12 @@ function updateWorkMotion(h: CarryHub, view: CarryState, now: number): void {
       if (station.faceWork) target = station.entity
     }
   }
+  let upper = false
+  if (src === '' && local && now >= (h.poseFrom ?? 0)) {
+    const held = Object.values(view.items).find((row) => row.at === 'hand' && row.who === local)
+    src = (held && posedSpec(h, held.kind)?.holdEmote) ?? ''
+    upper = src !== ''
+  }
   if (src === (h.workMotion ?? '') && target === h.workTarget) return
   h.workMotion = src
   h.workTarget = target
@@ -1013,8 +1042,13 @@ function updateWorkMotion(h: CarryHub, view: CarryState, now: number): void {
         if (h.workRevision !== revision) return
       }
     }
-    const result = src ? await triggerSceneEmote({ src, loop: true }) : await stopEmote({})
-    if (emoteAccepted(result)) h.playingWork = !!src
+    // Work moves the whole body and carrying only the arms, so neither replaces the other by itself.
+    if (src && h.playingWork && h.playingUpper !== upper) await stopEmote({})
+    const result = src ? await triggerSceneEmote({ src, loop: true, ...(upper ? { mask: AvatarMask.AM_UPPER_BODY } : {}) }) : await stopEmote({})
+    if (emoteAccepted(result)) {
+      h.playingWork = !!src
+      h.playingUpper = upper
+    }
     else console.log('[carry] work animation unavailable')
   }).catch((error: unknown) => console.log(`[carry] work animation failed: ${String(error)}`))
 }

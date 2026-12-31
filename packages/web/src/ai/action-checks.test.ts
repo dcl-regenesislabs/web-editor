@@ -445,3 +445,18 @@ it('reports a planned clip as pending while its model, or the model on its child
     expect(check(building)).toMatchObject({ issues: [expect.stringContaining('needs the moving clip Turn')], planned: [{ animated: false }] })
   }
 })
+
+it('accepts a planned swing driven by the held tool runtime instead of its own emote calls', () => {
+  const path = 'animations/Chop_emote.glb'
+  const files = scene()
+  const encoder = new TextEncoder()
+  files.set('scene.json', encoder.encode('{"requiredPermissions":["ALLOW_TO_TRIGGER_AVATAR_EMOTE"]}'))
+  files.set(path, readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
+  const review = (source: string) => {
+    files.set('src/scripts/Work.ts', encoder.encode(source))
+    return motionEvidence(files, [{ id: 'cut', avatar: 'clip' }], [{ action: 'cut', path, playback: 'emote', loop: false, upperBody: true, move: 'slash' }])
+  }
+  expect(review("import { gripTool } from './runtime/hand'").blockers).toEqual([expect.stringContaining('createHeldTool')])
+  expect(review("import { createHeldTool } from './runtime/heldTool'\nconst sword = createHeldTool(visual, sceneDesign.heldTools.Sword, .9)"))
+    .toMatchObject({ blockers: [], issues: [], stop: true, directPlayback: true })
+})

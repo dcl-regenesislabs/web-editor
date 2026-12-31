@@ -6,11 +6,22 @@ function actionPaths(key: 'stroke' | 'control', plan?: Record<string, unknown>) 
   for (const rows of [plan?.avatarClips, plan?.avatarMotions]) {
     if (!Array.isArray(rows)) continue
     for (const row of rows) {
-      if (key === 'stroke' && row?.loop) continue
+      if (row?.move || (key === 'stroke' && row?.loop)) continue
       if (typeof row?.action === 'string' && row[key]) entries.push([row.action, row[key]])
     }
   }
   return entries.length ? Object.fromEntries(entries) : undefined
+}
+
+// Everything createHeldTool needs, so scripts never supply a grip, a pose or a clip path.
+function heldTools(plan: Record<string, unknown>) {
+  const clips = Array.isArray(plan.avatarClips) ? plan.avatarClips.filter(c => c?.move && c.guard && c.tool) : []
+  if (!clips.length) return
+  return Object.fromEntries([...new Set(clips.map(c => c.tool as string))].map(tool => {
+    const own = clips.filter(c => c.tool === tool)
+    return [tool, { ...own[0].held, guard: own[0].guard, swings: own.filter(c => c.stroke)
+      .map(c => ({ name: c.move, src: c.path, stroke: c.stroke, ...c.handle })) }]
+  }))
 }
 
 export function sharedDesign(plan?: Record<string, unknown>) {
@@ -25,8 +36,9 @@ export function sharedDesign(plan?: Record<string, unknown>) {
   const reaches = byClip('reach')
   const fixedHands = byClip('fixedHands')
   const cycles = byClip('cycle')
-  if (course || settings || strokes || controls || reaches || fixedHands || cycles)
-    return { course, settings, strokes, controls, reaches, fixedHands, cycles }
+  const tools = heldTools(plan)
+  if (course || settings || strokes || controls || reaches || fixedHands || cycles || tools)
+    return { course, settings, strokes, controls, reaches, fixedHands, cycles, heldTools: tools }
 }
 
 export function encodeSceneDesign(plan: Record<string, unknown>) {

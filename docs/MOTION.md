@@ -295,8 +295,30 @@ successive presses.
 
 ## Holding a tool
 
-For a held visual, use `mountHand` from `./runtime/hand` on the client. Put the
-model origin at the grip and disable its colliders. Attach once at pickup.
+For anything held, aimed, thrown, carried or steered, plan a `move` in `avatarMotions`.
+The poses live in `packages/contract/src/held-moves.ts` and `held-moves.test.ts` bakes each one and
+measures the wrists and the object's path. The editor writes their data to `sceneDesign.heldTools`.
+`createHeldTool` from `./runtime/heldTool` holds the object, plays its moves and reports contacts.
+
+```ts
+const sword = createHeldTool(visual, sceneDesign.heldTools.Sword, 0.9)
+// on press: sword.swing()   each frame: sword.update(dt); sword.hit(id, last, now, radius)
+```
+
+`update` returns the release point once when a thrown object leaves the hand. `wheel`, `handlebar`,
+`lever` and `pedal` become ordinary `control` and `cycle` jobs.
+
+For any other tool with a handle, use `gripTool` from `./runtime/hand` on the client. Put the
+model origin at the grip with the shaft along +Y and the edge toward +Z, and disable
+its colliders. Attach once at pickup. The clip carries the tool, so scripts never move it.
+
+```ts
+const release = gripTool(sword, { hand: 'right', radius: .02 })
+```
+
+`at`, `axis` and `back` describe the handle of a model laid out another way.
+`pure/handGrip.ts` holds the palm offset. The pose baker reads the same numbers.
+For anything without a handle, use `mountHand`.
 
 ```ts
 const release = mountHand(visual, {

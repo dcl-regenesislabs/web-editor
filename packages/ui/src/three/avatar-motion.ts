@@ -1,6 +1,7 @@
 import { Euler, Matrix4, Object3D, Quaternion, Vector3 } from 'three'
 import { AVATAR_FPS, MAX_AVATAR_FRAMES, type FixedHands, type RigNode } from './protocol'
 import { makeControl, makeStroke, type Control, type Stroke } from '../../../kit/runtime-modules/pure/stroke'
+import { handleOffset } from '../../../kit/runtime-modules/pure/handGrip'
 
 const degrees = Math.PI / 180
 const rotation = (x: number, y: number, z: number) =>
@@ -40,8 +41,8 @@ function grip(side: string, value: object, origin: Vector3[], index: (name: stri
   across.normalize()
   const turn = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(across, axis.clone().cross(across), axis))
   const fingerClearance = radius + .01
-  const palmDepth = Math.max(.064, radius + .041)
-  const wrist = new Vector3(-sign * palmDepth, radius + .016, 0)
+  const { reach, drop } = handleOffset(radius)
+  const wrist = new Vector3(-sign * reach, drop, 0)
   const hand = side + 'Hand'
   const base = origin[index(hand)]
   // Wrap each phalanx tangent to the handle in the palm plane, with the thumb opposing the fingers.

@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs'
-import { AnimationMixer, Line3, LoopOnce, Quaternion, Vector3 } from 'three'
+import { AnimationMixer, Line3, LoopOnce, type Object3D, Quaternion, Vector3 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { describe, expect, it } from 'vitest'
 import { inspectModel } from '../model-info'
 import { sampleAvatar } from '../three/avatar-motion'
 import { avatarTemplate } from './bake'
+import { gripPose } from '../../../kit/runtime-modules/pure/handGrip'
 import { makeControl, makeStroke } from '../../../kit/runtime-modules/pure/stroke'
 
 const template = readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url))
@@ -49,6 +50,39 @@ describe('avatar motion', () => {
     }
     expect(() => bake(code(2.4))).toThrow('Left wrist out of reach')
     expect(() => bake(code(1.98).replace('LeftGrip:', 'LeftShoulder:[0,0,0],LeftGrip:'))).toThrow('Left wrist out of reach')
+  })
+
+  it.each([
+    ['right', -1, .02, undefined],
+    ['left', 1, .035, { at: [.26, 1.22, .48], axis: [0, .985, .174], back: [-1, 0, 0] }]
+  ] as const)('keeps a tool on the %s hand along the handle the pose grips', async (hand, side, radius, layout) => {
+    const Side = hand === 'right' ? 'Right' : 'Left'
+    // Rig coordinates: +X is the avatar's left. Two unrelated hand orientations.
+    const grips = [
+      { at: [side * .26, 1.22, .42], axis: [0, .985, .174], back: [side, 0, 0] },
+      { at: [side * .1, 1.3, .45], axis: [side * -.6, 0, .8], back: [0, 1, 0] }
+    ]
+    // Playback resets after the last frame, so hold the second grip past its key.
+    const clip = bake([...grips, grips[1]].map((g, t) => `pose(${t},${JSON.stringify({ [Side + 'Grip']: { ...g, radius } })})`).join('\n'))
+    const { scene, mixer } = await playClip(clip)
+    const held = gripPose(hand, { ...layout, radius })
+    // The engine turns bone anchors half way round Y, and SDK space mirrors Z.
+    const toWorld = (p: Vector3, bone: Object3D) => new Vector3(-p.x, p.y, p.z)
+      .applyQuaternion(bone.getWorldQuaternion(new Quaternion())).add(bone.getWorldPosition(new Vector3()))
+    const inModel = (p: Vector3) => p.applyQuaternion(new Quaternion().copy(held.rotation as Quaternion)).add(held.position as Vector3)
+    const at = new Vector3(...(layout?.at ?? [0, 0, 0])), axis = new Vector3(...(layout?.axis ?? [0, 1, 0]))
+    const back = new Vector3(...(layout?.back ?? [-side, 0, 0]))
+    grips.forEach((g, t) => {
+      mixer.setTime(t)
+      scene.updateMatrixWorld(true)
+      const bone = scene.getObjectByName('Avatar_' + Side + 'Hand')!
+      const center = toWorld(inModel(at.clone()), bone)
+      expect(center.distanceTo(new Vector3(...g.at))).toBeLessThan(.002)
+      for (const [local, posed] of [[axis, g.axis], [back, g.back]] as const) {
+        const end = toWorld(inModel(at.clone().add(local)), bone)
+        expect(end.sub(center).angleTo(new Vector3(...posed))).toBeLessThan(.01)
+      }
+    })
   })
 
   it('drops a handle when the hand opens even if the wrist aims at the same point', () => {

@@ -70,7 +70,7 @@ function runtimeJobs(design: RecordedDesign, files: Part[]) {
   const clips = design.source?.avatarClips
   if (Array.isArray(clips)) for (const clip of clips.filter(object)) {
     if (clip.playback === 'movement') assign(clip.action, clip.control ? 'control.ts' : 'motion.ts')
-    if (clip.playback === 'emote') assign(clip.action, 'avatarAction.ts')
+    if (clip.playback === 'emote') assign(clip.action, clip.move ? 'heldTool.ts' : 'avatarAction.ts')
     if (clip.reach) assign(clip.action, 'pure/strike.ts')
     if (clip.cycle) assign(clip.action, 'pure/cycle.ts')
   }
@@ -81,7 +81,7 @@ function runtimeJobs(design: RecordedDesign, files: Part[]) {
     if (typeof via !== 'string' || !via.startsWith('runtime:')) continue
     const name = via.slice('runtime:'.length) + '.ts'
     if (!runtimeFile.test(name)) continue
-    if (['control.ts', 'motion.ts', 'avatarAction.ts', 'avatarGravity.ts'].includes(name)) controllers.add(name)
+    if (['control.ts', 'motion.ts', 'avatarAction.ts', 'heldTool.ts', 'avatarGravity.ts'].includes(name)) controllers.add(name)
     else shared.add(name)
   }
   const fallback = jobs.find(job => job.file.path.endsWith('.ts')) ?? jobs[0]

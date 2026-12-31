@@ -50,7 +50,10 @@ Rules for modules in this folder:
 | Module | What it owns |
 |---|---|
 | `avatarAction` | Start, resume and stop the local player’s action emotes in order |
-| `hand` | Mount a visual on either animated hand and restore its placement on release |
+| `hand` | Hold a tool by its handle (`gripTool`), carry a box between the palms (`carryTool`) or mount any visual on an animated hand (`mountHand`), and restore its placement on release |
+| `heldTool` | Whatever the player holds (`createHeldTool`): grip, ready pose, moves, contacts and throws from `sceneDesign.heldTools`; `showHeldTool` for other players |
+| `pure/bladeSwing` | the contact sweep of a held tool, from the hand to its tip |
+| `pure/handGrip` | where a handle sits in the closed hand, shared with the pose baker |
 | `playerControls` | Read each button press once per controller. Hold the local avatar in place and release overlapping holds independently. |
 | `avatarGravity` | Keep native walking and use the motion controller for jumps and falls under the world's gravity |
 | `motion` | Drive the avatar, camera and loose objects on a shared physics clock. The rider option supports fixed mounts, worn gear and release on hard impacts. |

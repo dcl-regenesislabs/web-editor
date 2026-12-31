@@ -53,6 +53,7 @@ const host = vi.hoisted(() => {
 })
 
 vi.mock('@dcl/sdk/ecs', () => ({
+  AvatarMask: { AM_UPPER_BODY: 0 },
   engine: {
     PlayerEntity: 1,
     CameraEntity: 2,
@@ -377,6 +378,30 @@ it.each([true, false])('keeps the supply fixture in place and copies the item to
   tick()
   expect(copies().map(([, model]) => model.src)).toEqual(['fruit.glb', 'fruit.glb'])
   expect(host.models.get(CRATE)?.src).toBe('fixture.glb')
+})
+
+describe('carry pose', () => {
+  async function hold(who?: string) {
+    host.state.carry = { items: who ? { crate: { kind: 'Crate', at: 'hand', who } } : {}, stations: {}, n: who ? 1 : 2 }
+    tick()
+    await new Promise(resolve => setTimeout(resolve, 0))
+  }
+
+  it('poses the arms of the local holder only, until the item leaves the hands', async () => {
+    place(CRATE, 5, 0, 'Crate')
+    const item = new PickupItem('custom/pickup_item/scripts', CRATE, 'Crate')
+    item.holdPose = 'both hands'
+    item.start()
+    standAt(0, 0)
+    await hold('someone')
+    expect(host.startMotion).not.toHaveBeenCalled()
+    await hold('0xada')
+    await hold('0xada')
+    expect(host.startMotion).toHaveBeenCalledOnce()
+    expect(host.startMotion).toHaveBeenCalledWith({ src: 'custom/pickup_item/emotes/Carry_Both_Hands_emote.glb', loop: true, mask: 0 })
+    await hold()
+    expect(host.stopMotion).toHaveBeenCalledOnce()
+  })
 })
 
 describe('work station avatar motion', () => {

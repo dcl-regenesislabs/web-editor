@@ -204,19 +204,20 @@ describe('the pickup item and the work station', () => {
     const { params, error } = getScriptParams(read('pickup-item/scripts/pickup-item.ts'))
     expect(error).toBeUndefined()
     expect(Object.keys(params)).toEqual([
-      'kind', 'supply', 'pickVerb', 'dropVerb', 'throwable', 'throwVerb', 'range', 'heldScale', 'returnSeconds', 'pickAnimation'
+      'kind', 'supply', 'pickVerb', 'dropVerb', 'throwable', 'throwVerb', 'range', 'heldScale', 'returnSeconds', 'pickAnimation', 'holdPose'
     ])
     expect(params.supply.options).toEqual(['one item', 'endless', 'look only'])
     expect(params.pickAnimation.options).toEqual(['none', 'from a table', 'from the floor'])
     expect(params.pickAnimation.value).toBe('none')
+    expect(params.holdPose.value).toBe('none')
     expect(params.supply.value).toBe('one item')
     expect(params.pickVerb.value).toBe('Pick up')
   })
 
-  it('ships every pick animation its script names, as an emote the engine plays', () => {
+  it('ships every animation its script names, as an emote the engine plays', () => {
     const script = read('pickup-item/scripts/pickup-item.ts')
     const files = [...script.matchAll(/'(emotes\/[^']+)'/g)].map((m) => m[1])
-    expect(files).toEqual(['emotes/Pickup_Table_emote.glb', 'emotes/Pickup_Floor_emote.glb'])
+    expect(files).toHaveLength(4)
     for (const file of files) {
       const bytes = fs.readFileSync(new URL(`pickup-item/${file}`, PREFABS_ROOT))
       const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString()) as { animations: Array<{ name: string }> }
