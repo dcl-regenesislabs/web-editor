@@ -181,7 +181,7 @@ export function reviewScripts(files: ReadonlyMap<string, Uint8Array>, args: Reco
           blockers.push(action.id + ' needs animation.playbackTime from cycle.advance(frame.elapsed, turnsPerSecond). Use speed:0 and the same sample for moving parts.')
         continue
       }
-      if (clip.swing) {
+      if (clip.move) {
         if (!identifiers.has('createHeldTool')) blockers.push(action.id + ' needs createHeldTool from ./runtime/heldTool with sceneDesign.heldTools.')
         if (!permission) blockers.push(action.id + ' needs ALLOW_TO_TRIGGER_AVATAR_EMOTE.')
         continue
@@ -197,12 +197,12 @@ export function reviewScripts(files: ReadonlyMap<string, Uint8Array>, args: Reco
     for (const clip of plannedClips) {
       if (!object(clip) || typeof clip.path !== 'string') continue
       if (!files.has(clip.path)) issues.push('Missing avatar file ' + clip.path)
-      else if (!clip.swing && !paths.has(clip.path)) issues.push('No script reference found for ' + clip.path + '. Check the action controller.')
+      else if (!clip.move && !paths.has(clip.path)) issues.push('No script reference found for ' + clip.path + '. Check the action controller.')
     }
     if (plannedClips.some(c => object(c) && c.playback === 'movement') && !movement) {
       issues.push('No player movement animation found. Bind the moving clips on engine.PlayerEntity via AvatarMovement.')
     }
-    if (plannedClips.some(c => object(c) && c.playback === 'emote' && !c.swing) && ((!identifiers.has('triggerSceneEmote') && !starts.size) || !permission)) {
+    if (plannedClips.some(c => object(c) && c.playback === 'emote' && !c.move) && ((!identifiers.has('triggerSceneEmote') && !starts.size) || !permission)) {
       issues.push('Check triggerSceneEmote and ALLOW_TO_TRIGGER_AVATAR_EMOTE for the planned scene emote.')
     }
   }

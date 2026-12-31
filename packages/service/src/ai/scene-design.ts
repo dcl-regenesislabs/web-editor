@@ -16,7 +16,7 @@ export function checkSettingNames(value: unknown): void {
 
 export async function prepareSceneDesign(plan: Record<string, unknown>, previous: Record<string, unknown> | undefined, call: BrowserCall, signal?: AbortSignal) {
   const last = sharedDesign(previous)
-  const baking = Array.isArray(plan.avatarMotions) && plan.avatarMotions.some(c => c.code || c.swing)
+  const baking = Array.isArray(plan.avatarMotions) && plan.avatarMotions.some(c => c.code || c.move)
   const planned = sharedDesign(plan)
   const hadMotion = last?.strokes || last?.controls || last?.reaches || last?.fixedHands || last?.cycles || last?.heldTools
   if (!baking && !planned && !(plan.revise && last) && !hadMotion) return
@@ -50,7 +50,7 @@ function reachSummary(reach: unknown) {
 
 export function clipSummary(plan?: Record<string, unknown>): Record<string, unknown>[] | undefined {
   if (!Array.isArray(plan?.avatarClips)) return
-  return plan.avatarClips.filter(object).map(({ control, stroke, reach, cycle, guard: _guard, handle: _handle, ...clip }) => ({
+  return plan.avatarClips.filter(object).map(({ control, stroke, reach, cycle, guard: _guard, handle: _handle, held: _held, ...clip }) => ({
     cycle: object(cycle) && object(cycle.paths) ? Object.keys(cycle.paths) : undefined,
     ...clip, control: control ? true : undefined, stroke: stroke ? true : undefined, reach: reachSummary(reach)
   }))
@@ -163,7 +163,9 @@ export function runtimeBrief(name: string, plan?: Record<string, unknown>): stri
     return 'Create station=createControl(sceneDesign.controls[actionId]) once. Frame with camera.set(station.view(neutralFeet,headingDegrees,field,{insets,obstacles})) on entry and resize. Supply world field points, fractional HUD insets and blocking spheres. Keep the path clear.' + ' ' +
       'After physics use f=station.sample(value,neutralFeet,headingDegrees). Call f.applyTo(movingEntity) even at rest on a scene-root prop in its neutral pose. When f.movement exists write AvatarMovement.createOrReplace(engine.PlayerEntity,{...f.movement,animation:{src,playbackTime:f.playbackTime,speed:0,loop:false,idle:false,transitionSeconds:.06,sounds:[]}}). Delete AvatarMovement on lost movement, release, reset or exit.'
   if (name === 'heldTool.ts')
-    return 'On the client spawn the tool and create sword=createHeldTool(visual,sceneDesign.heldTools[toolName],bladeLengthMetres) once. It owns the grip, guard pose, swing clips and their timing. Never attach, move or animate the tool yourself, and do not call playAction or stopAction for its swings. On press call sword.swing() for the next cut of the combo or sword.swing("chop"). It returns false while busy. Every frame call sword.update(dt), then sword.hit(targetId,previousCenter,currentCenter,radius) per target in scene metres. It returns {point} once per target and swing. Call sword.stop() on exit. For every other player call release=showHeldTool(visual,sceneDesign.heldTools[toolName],address) once and release() when they leave.'
+    return 'On the client spawn the object without colliders and create tool=createHeldTool(visual,sceneDesign.heldTools[toolName],metresFromGripToTip) once when the player takes it. It owns the grip, ready pose, moves and their timing. Never attach, move or animate the object yourself, and do not call playAction or stopAction for it. On press call tool.swing() for the next move of the combo or tool.swing("chop"). It returns false while busy. ' +
+      'Every frame call const from=tool.update(dt), then for melee tool.hit(targetId,previousCenter,currentCenter,radius) per target in scene metres. It returns {point} once per target and move. For throw, update returns the point once as the object leaves the hand. Place the visual there with no parent, launch it along the player’s aim at your own speed, and create a new tool for the next one. For shoot, cast the ray from the view when swing() returns true. ' +
+      'For hold, aim or carry only create it and call tool.stop() to put it down, then place the visual. Call tool.stop() on exit. For every other player call release=showHeldTool(visual,sceneDesign.heldTools[toolName],address) once and release() when they throw, drop or leave.'
   if (name === 'hand.ts')
     return 'Spawn a collider-free visual. For a sword, bat or other tool with a handle call const release = gripTool(visual,{hand:"right",avatarId}) once on the client. It expects the origin at the grip, the shaft along +Y and the edge toward +Z. For another layout pass {at,axis,back,radius} of the handle in model metres. Never guess palm offsets or measure the anchor at runtime. Use mountHand with a hand-local position for things without a handle. Omit avatarId for the local holder. Call release() on drop, cancellation, departure or reset.'
   if (name === 'avatarAction.ts')

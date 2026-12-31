@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { checkMotions, bakeMotions } from './plan-motion.ts'
 import { designOf, gamePlanReceipt, modelAssignment } from './game-plan.ts'
 import { prepareSceneDesign, revisionReceipt } from './scene-design.ts'
@@ -262,20 +262,57 @@ it('imports an exact catalog match before writing the controller and rejects unt
   await expect(bakeMotions(plan, call)).rejects.toThrow('Missing avatar clip')
 })
 
-it('writes the grip, guard and combo of a swung tool without any pose from the plan', async () => {
+describe('held moves', () => {
   const bindings = { actions: [{ ...script.bindings.actions[0], tool: 'Knife' }] }
-  const swings = ['slash', 'chop'].map(swing => ({ action: 'slice', name: swing, playback: 'emote', loop: false, swing }))
-  const plan = checkMotions({ ...script, bindings, avatarMotions: swings })
-  const call = vi.fn(async (_tool: string, args: Record<string, unknown>) => {
-    const { name } = args.request as { name: string }
-    return JSON.stringify({ path: 'animations/' + name.replace(' ', '-') + '_emote.glb', seconds: name === 'chop' ? 20 / 30 : 19 / 30 })
+  const job = (move: string, extra = {}) => ({ action: 'slice', name: move, playback: 'emote', loop: false, move, ...extra })
+  const plan = (...avatarMotions: object[]) => checkMotions({ ...script, bindings, avatarMotions })
+  const bake = async (checked: Record<string, unknown>) => {
+    const call = vi.fn(async (_tool: string, args: Record<string, unknown>) => {
+      const { name, code, loop } = args.request as { name: string; code: string; loop: boolean }
+      const keys = /"keys":(\[\[.*?\]\])/.exec(code)
+      const seconds = keys ? (JSON.parse(keys[1]) as number[][]).at(-1)![0] : 2
+      return JSON.stringify({ path: 'animations/' + name.replace(' ', '-') + '_emote.glb', seconds, loop })
+    })
+    return { baked: await bakeMotions(checked, call), call }
+  }
+  const tools = (baked: Record<string, unknown>) => readSceneDesign(encodeSceneDesign(baked)).heldTools
+
+  it('writes the grip, ready pose and combo of a tool without any pose from the plan', async () => {
+    const { baked } = await bake(plan(job('slash'), job('chop')))
+    expect(readSceneDesign(encodeSceneDesign(baked))).toEqual({ heldTools: { Knife: {
+      radius: .02, guard: 'animations/Knife-guard_emote.glb',
+      swings: [expect.objectContaining({ name: 'slash', src: 'animations/slash_emote.glb' }), expect.objectContaining({ name: 'chop' })]
+    } } })
+    expect(modelAssignment({ into: 'Knife', brief: '' }, designOf(baked)).brief).toContain('cutting edge toward +Z')
   })
-  const baked = await bakeMotions(plan, call)
-  expect(readSceneDesign(encodeSceneDesign(baked))).toEqual({ heldTools: { Knife: expect.objectContaining({
-    guard: 'animations/Tool-guard_emote.glb',
-    swings: [expect.objectContaining({ name: 'slash', src: 'animations/slash_emote.glb' }), expect.objectContaining({ name: 'chop' })]
-  }) } })
-  expect(modelAssignment({ into: 'Knife', brief: '' }, designOf(baked)).brief).toContain('origin at the middle of the grip')
-  expect(() => checkMotions({ ...script, avatarMotions: swings })).toThrow(/needs its tool/)
-  expect(() => checkMotions({ ...script, bindings, avatarMotions: [{ ...swings[0], code: 'pose(0,{})' }] })).toThrow(/without code/)
+
+  it('uses a planned hold as the ready pose instead of baking another', async () => {
+    const { baked, call } = await bake(plan(job('shoot'), job('aim')))
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(tools(baked)).toEqual({ Knife: { radius: .02, guard: 'animations/aim_emote.glb', swings: [expect.objectContaining({ name: 'shoot' })] } })
+  })
+
+  it('shares the width of a carried object with its model and its pose', async () => {
+    const { baked, call } = await bake(plan(job('carry', { width: .3 })))
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(tools(baked)).toEqual({ Knife: { radius: .02, width: .3, guard: 'animations/carry_emote.glb', swings: [] } })
+    expect(modelAssignment({ into: 'Knife', brief: '' }, designOf(baked)).brief).toContain('exactly 0.3 m wide')
+  })
+
+  it('tells the model writer where the left hand closes', async () => {
+    const { baked } = await bake(plan(job('shootRifle')))
+    expect(modelAssignment({ into: 'Knife', brief: '' }, designOf(baked)).brief).toMatch(/left hand closes around the point \[/)
+  })
+
+  it('turns fixed gear and pedals into the existing control and cycle jobs', () => {
+    expect(plan(job('handlebar'))).toMatchObject({ avatarMotions: [{ playback: 'movement', loop: false, control: { range: [-30, 30] } }] })
+    expect(plan(job('pedal'))).toMatchObject({ avatarMotions: [{ playback: 'movement', loop: true, cycle: ['LeftFoot', 'RightFoot'] }] })
+  })
+
+  it('refuses a pose of its own, a missing tool, mixed grips and clips that cannot hold the tool', () => {
+    expect(() => plan(job('slash', { code: 'pose(0,{})' }))).toThrow(/Omit code/)
+    expect(() => checkMotions({ ...script, avatarMotions: [job('slash')] })).toThrow(/needs its tool/)
+    expect(() => plan(job('slash'), job('heavyChop'))).toThrow(/one way/)
+    expect(() => plan({ ...clip, ref: 'editor:sword_slash_1' })).toThrow(/Use move/)
+  })
 })

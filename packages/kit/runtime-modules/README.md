@@ -50,8 +50,8 @@ Rules for modules in this folder:
 | Module | What it owns |
 |---|---|
 | `avatarAction` | Start, resume and stop the local player’s action emotes in order |
-| `hand` | Hold a tool by its handle (`gripTool`) or mount any visual on an animated hand (`mountHand`), and restore its placement on release |
-| `heldTool` | A sword, bat or axe in the hand (`createHeldTool`): grip, guard pose, combo and contacts from `sceneDesign.heldTools`; `showHeldTool` for other players |
+| `hand` | Hold a tool by its handle (`gripTool`), carry a box between the palms (`carryTool`) or mount any visual on an animated hand (`mountHand`), and restore its placement on release |
+| `heldTool` | Whatever the player holds (`createHeldTool`): grip, ready pose, moves, contacts and throws from `sceneDesign.heldTools`; `showHeldTool` for other players |
 | `pure/bladeSwing` | the contact sweep of a held tool, from the hand to its tip |
 | `pure/handGrip` | where a handle sits in the closed hand, shared with the pose baker |
 | `playerControls` | Read each button press once per controller. Hold the local avatar in place and release overlapping holds independently. |

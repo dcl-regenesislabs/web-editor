@@ -6,7 +6,7 @@ function actionPaths(key: 'stroke' | 'control', plan?: Record<string, unknown>) 
   for (const rows of [plan?.avatarClips, plan?.avatarMotions]) {
     if (!Array.isArray(rows)) continue
     for (const row of rows) {
-      if (row?.swing || (key === 'stroke' && row?.loop)) continue
+      if (row?.move || (key === 'stroke' && row?.loop)) continue
       if (typeof row?.action === 'string' && row[key]) entries.push([row.action, row[key]])
     }
   }
@@ -15,11 +15,12 @@ function actionPaths(key: 'stroke' | 'control', plan?: Record<string, unknown>) 
 
 // Everything createHeldTool needs, so scripts never supply a grip, a pose or a clip path.
 function heldTools(plan: Record<string, unknown>) {
-  const clips = Array.isArray(plan.avatarClips) ? plan.avatarClips.filter(c => c?.swing && c.guard && c.tool) : []
+  const clips = Array.isArray(plan.avatarClips) ? plan.avatarClips.filter(c => c?.move && c.guard && c.tool) : []
   if (!clips.length) return
   return Object.fromEntries([...new Set(clips.map(c => c.tool as string))].map(tool => {
     const own = clips.filter(c => c.tool === tool)
-    return [tool, { ...own[0].handle, guard: own[0].guard, swings: own.map(c => ({ name: c.swing, src: c.path, stroke: c.stroke })) }]
+    return [tool, { ...own[0].held, guard: own[0].guard, swings: own.filter(c => c.stroke)
+      .map(c => ({ name: c.move, src: c.path, stroke: c.stroke, ...c.handle })) }]
   }))
 }
 

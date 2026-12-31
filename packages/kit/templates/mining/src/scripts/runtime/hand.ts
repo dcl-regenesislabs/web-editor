@@ -2,7 +2,7 @@
 import { AvatarAnchorPointType, Transform, type Entity } from '@dcl/sdk/ecs'
 import { isServer } from '@dcl/sdk/network'
 import { avatarAnchor, mountAvatar, type Attachment } from './avatarMount'
-import { gripPose, type HandleSpec } from './pure/handGrip'
+import { gripPose, palmPose, type HandleSpec } from './pure/handGrip'
 
 type Grip = Pick<Attachment, 'avatarId' | 'position' | 'rotation'> & { hand?: 'left' | 'right' }
 
@@ -25,4 +25,9 @@ export function mountHand(visual: Entity, grip: Grip = {}) {
  */
 export function gripTool(visual: Entity, { hand = 'right', avatarId, ...handle }: Pick<Grip, 'hand' | 'avatarId'> & HandleSpec = {}) {
   return mountHand(visual, { hand, avatarId, ...gripPose(hand, handle, Transform.get(visual).scale) })
+}
+
+/** Holds a box or big ball between both palms. The carrying clip keeps the left hand on its other side. */
+export function carryTool(visual: Entity, width: number, avatarId?: string) {
+  return mountHand(visual, { avatarId, ...palmPose(width, Transform.get(visual).scale) })
 }

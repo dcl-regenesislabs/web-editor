@@ -1,10 +1,11 @@
 import { Type, type Static } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { physicalActionHint, type Bindings } from './design-bindings.ts'
-import { GUARD_POSES, HELD_SWINGS, SWING_HANDLE, swingPoses } from '../../../contract/src/held-swings.ts'
+import { CARRY, CONTROL_MOVES, HANDLE_RADIUS, PEDAL, TOOL_MOVES, carryPoses, guardPoses, isControlMove, isToolMove, movePoses, supportPoint, toolMove } from '../../../contract/src/held-moves.ts'
 import type { BrowserCall } from './types.ts'
 import { makeControl, makeStroke } from '../../../kit/runtime-modules/pure/stroke.ts'
 
+const MOVES = [...Object.keys(TOOL_MOVES), 'carry', ...Object.keys(CONTROL_MOVES), 'pedal']
 const xyz = Type.Array(Type.Number(), { minItems: 3, maxItems: 3 })
 
 export const avatarMotions = Type.Optional(Type.Array(Type.Object({
@@ -34,9 +35,14 @@ export const avatarMotions = Type.Optional(Type.Array(Type.Object({
     keys: Type.Array(Type.Array(Type.Number(), { minItems: 2, maxItems: 2 }), { minItems: 2, maxItems: 300 }),
     contact: Type.Number({ exclusiveMinimum: 0 })
   }, { description: 'For a timed action or release, one non-looping emote. SDK space (+X right). [seconds,value] keys, degrees about pivot or metres without it. Contact in seconds. Use stroke.poses((t,f)=>pose(t,{...f.grip({at,axis,back,radius})})).' })),
-  swing: Type.Optional(Type.Union([Type.Literal('slash'), Type.Literal('backhand'), Type.Literal('chop')], {
-    description: 'Tested one-handed swing for a sword, bat, axe or hammer. Use emote, loop:false. Omit code, ref and stroke. The editor supplies the grip, guard pose and contact. Give one action several jobs for a combo. Name the tool in its binding.'
+  move: Type.Optional(Type.Union(MOVES.map(name => Type.Literal(name)), {
+    description: 'Tested motion with the grip, pose and contact supplied. Prefer it over code. Omit code, ref, stroke, control, reach and cycle. ' +
+      'One hand: slash, backhand, chop, stab, cut (knife on a board), throw, hold (torch, cup, wand), aim and shoot (pistol). ' +
+      'Two hands: heavySlash, heavyChop, aimRifle, shootRifle. carry holds a box or big ball between both palms. ' +
+      'Fixed gear: wheel, handlebar, lever. pedal cycles a bike. Name the held object as tool in its binding. Give one action several jobs for a combo.'
   })),
+  radius: Type.Optional(Type.Number({ minimum: .012, maximum: .045, description: 'Handle radius in metres for a held move. Defaults to .02. A cup or small ball is about .035.' })),
+  width: Type.Optional(Type.Number({ minimum: CARRY.min, maximum: CARRY.max, description: 'Metres between the palms for carry. Defaults to .4.' })),
   upperBody: Type.Optional(Type.Boolean({ description: 'Overlay an emote while walking.' })),
   ref: Type.Optional(Type.String({ pattern: '\\S', description: 'Copy a matching search_animations ref only when importable:true. Otherwise write code.' })),
   code: Type.Optional(Type.String({ pattern: '\\S', maxLength: 60_000, description: 'Pose script from game-feel/avatar-motion.md. Hold a support with LeftGrip/RightGrip and at. Use Reach with toward only for a free hand.' }))
@@ -48,9 +54,44 @@ export const avatarMotions = Type.Optional(Type.Array(Type.Object({
 type Motion = Static<typeof avatarMotions>[number]
 type Action = Bindings['actions'][number]
 
+// Clips that bring their own prop or a hand pose the editor cannot place an object in.
+const HAND_CLIP = /^editor:(sword_slash|hammer_idle|hold|carry_basket|rifle_idle)/
+
+function holding({ move, radius = HANDLE_RADIUS, width = CARRY.width }: Motion) {
+  if (move === 'carry') return { hands: 'palms', held: { width, radius } }
+  if (!isToolMove(move)) return
+  const support = supportPoint(toolMove(move))
+  return { hands: support ?? 'one', held: { radius } }
+}
+
+function expandMove(motion: Motion): Motion {
+  const { move, ...job } = motion
+  if (!move) return motion
+  if (job.code || job.ref || job.stroke || job.control || job.reach || job.cycle)
+    throw Error(job.name + ' uses move. Omit code, ref, stroke, control, reach and cycle.')
+  if (isControlMove(move)) return { ...job, playback: 'movement', loop: false, upperBody: undefined, control: CONTROL_MOVES[move] }
+  if (move === 'pedal') return { ...job, playback: 'movement', loop: true, upperBody: undefined, cycle: PEDAL.cycle, code: PEDAL.code }
+  return { ...motion, playback: 'emote', loop: !isToolMove(move) || !toolMove(move).stroke, upperBody: true }
+}
+
+function checkHeld(jobs: Motion[], actions: Action[]) {
+  const tools = new Map<string, string>()
+  for (const motion of jobs) {
+    const tool = actions.find(a => a.id === motion.action)?.tool
+    if (tool && motion.ref && HAND_CLIP.test(motion.ref)) throw Error(motion.name + ' cannot place ' + tool + ' in the hand. Use move instead of ' + motion.ref + '.')
+    const grip = holding(motion)
+    if (!grip) continue
+    if (!tool) throw Error(motion.action + ' needs its tool in bindings.actions for ' + motion.move + '.')
+    const key = JSON.stringify(grip)
+    if ((tools.get(tool) ?? key) !== key) throw Error('Hold ' + tool + ' one way. Use moves for the same hands with the same radius or width.')
+    tools.set(tool, key)
+  }
+}
+
 export function checkMotions(plan: Record<string, unknown>, newGame = false, previous?: unknown,
   { prior, planningOnly }: { prior?: unknown; planningOnly?: boolean } = {}): Record<string, unknown> {
-  const jobs = plan.avatarMotions as Motion[] | undefined
+  const jobs = (plan.avatarMotions as Motion[] | undefined)?.map(expandMove)
+  if (jobs) plan = { ...plan, avatarMotions: jobs }
   const bindings = plan.bindings as Bindings
   let { actions } = bindings
   const before = new Map(object(prior) && Array.isArray(prior.actions)
@@ -70,12 +111,7 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
     actions.some(a => a.avatar === 'clip' && a.id === c.action && (!before.size || samePose(a))) &&
     !jobs?.some(job => job.action === c.action)) : []
   const names = new Set<string>()
-  for (const motion of jobs ?? []) {
-    if (!motion.swing) continue
-    if (motion.code || motion.ref || motion.stroke || motion.control || motion.reach || motion.cycle || motion.loop || motion.playback !== 'emote')
-      throw Error('A swing needs a non-looping emote without code, ref, stroke, control, reach or cycle.')
-    if (!actions.find(a => a.id === motion.action)?.tool) throw Error(motion.action + ' needs its tool in bindings.actions for a swing.')
-  }
+  checkHeld(jobs ?? [], actions)
   for (const motion of jobs ?? []) {
     const slug = modelSlug(motion.name)
     if (!slug || names.has(slug)) throw Error('Give each avatar motion a distinct name with letters or numbers.')
@@ -98,7 +134,7 @@ export function checkMotions(plan: Record<string, unknown>, newGame = false, pre
       if (motion.action === '__proto__' || jobs?.some(m => m !== motion && m.action === motion.action))
         throw Error('Use one unique action ID per control.')
       makeControl(motion.control)
-    } else if (!motion.swing && !!motion.code === !!motion.ref) throw Error(motion.name + ' needs exactly one catalog ref or custom pose code.')
+    } else if (!motion.move && !!motion.code === !!motion.ref) throw Error(motion.name + ' needs exactly one catalog ref or custom pose code.')
     if (motion.stroke) {
       if (!motion.code || motion.playback !== 'emote' || (motion.loop && motion.stroke.keys.some(([, value]) => value !== 0)))
         throw Error('A moving stroke needs a custom, non-looping emote. Use a fixed grip for a looping stance.')
@@ -166,8 +202,9 @@ function cyclePaths(joints: string[], traces: unknown, seconds: number) {
   return { seconds, paths }
 }
 
-function poseScript({ code, control, stroke, swing }: Motion) {
-  if (swing) return 'const stroke = makeStroke(' + JSON.stringify(HELD_SWINGS[swing]) + ');\n' + swingPoses(swing)
+function poseScript({ code, control, stroke, move, radius, width }: Motion) {
+  if (move === 'carry') return carryPoses(width ?? CARRY.width)
+  if (isToolMove(move)) return movePoses(move, radius)
   if (control) return 'const control = makeControl(' + JSON.stringify(control) + ');\n' + (code ?? 'control.poses()')
   if (stroke) return 'const stroke = makeStroke(' + JSON.stringify(stroke) + ');\n' + code
   return code
@@ -178,21 +215,25 @@ export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCa
   const avatarClips = Array.isArray(plan.avatarClips) ? [...plan.avatarClips] : []
   const jobs = plan.avatarMotions as Motion[]
   const bindings = plan.bindings as Bindings | undefined
-  const { at, axis, radius } = SWING_HANDLE
-  let guard: string | undefined
-  if (jobs.some(m => m.swing)) {
+  const toolOf = (motion: Motion) => holding(motion) && bindings?.actions.find(a => a.id === motion.action)?.tool
+  const guards = new Map<string, string>()
+  for (const motion of jobs) {
+    const tool = toolOf(motion)
+    // A planned hold, aim or carry is already the pose between moves.
+    if (!tool || !isToolMove(motion.move) || guards.has(tool) || jobs.some(m => m.loop && toolOf(m) === tool)) continue
     const result: unknown = JSON.parse(await call('scene_request', {
-      request: { type: 'buildModel', avatar: true, name: 'Tool guard', loop: true, code: GUARD_POSES }, label: 'Animating the guard'
+      request: { type: 'buildModel', avatar: true, name: tool.slice(0, 38) + ' guard', loop: true, code: guardPoses(motion.move, motion.radius) },
+      label: 'Animating the ready pose'
     }, signal))
-    if (!object(result) || typeof result.path !== 'string') throw Error('Missing guard pose.')
-    guard = result.path
+    if (!object(result) || typeof result.path !== 'string') throw Error('Missing ready pose for ' + tool)
+    guards.set(tool, result.path)
   }
   for (const motion of jobs) {
     signal?.throwIfAborted()
-    const { action, playback, name, loop, ref, control, reach, cycle, swing } = motion
-    const stroke = swing ? HELD_SWINGS[swing] : motion.stroke
-    const upperBody = !!swing || motion.upperBody
-    const tool = swing && bindings?.actions.find(a => a.id === action)?.tool
+    const { action, playback, name, loop, ref, control, reach, cycle, move, upperBody } = motion
+    const held = isToolMove(move) ? toolMove(move) : undefined
+    const stroke = held ? held.stroke : motion.stroke
+    const tool = toolOf(motion)
     const result: unknown = JSON.parse(ref
       ? await call('asset_request', { action: 'import_animation', ref, label: 'Importing ' + name }, signal)
       : await call('scene_request', {
@@ -207,15 +248,17 @@ export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCa
     if (stroke && Math.abs(result.seconds - makeStroke(stroke).seconds) > 1/60 + 1e-6)
       throw Error(name + ' must cover the whole stroke. Use stroke.poses((t,f)=>pose(t,{...})).')
     const timed = stroke && !loop
-    const strokeGrips = timed && !swing && object(result.fixedHands) ? Object.values(result.fixedHands).filter(object)
+    const strokeGrips = timed && !move && object(result.fixedHands) ? Object.values(result.fixedHands).filter(object)
       .filter(hand => hand.kind === 'grip' && Array.isArray(hand.at)).map(hand => hand.at) : []
-    const fixedHands = !control && !timed && object(result.fixedHands) ? result.fixedHands : undefined
+    const fixedHands = !move && !control && !timed && object(result.fixedHands) ? result.fixedHands : undefined
     if (fixedHands && (name === '__proto__' || avatarClips.some(c => c.name === name)))
       throw Error('Give each clip with fixed contacts a unique name.')
+    if (tool && loop) guards.set(tool, result.path)
     const clip = {
       action, playback, name, loop, path: result.path, seconds: result.seconds,
       ...(cycle ? { cycle: cyclePaths(cycle, result.traces, result.seconds) } : {}),
-      ...(swing ? { swing, tool, guard, handle: { at, axis, radius } } : {}),
+      ...(tool ? { move, tool, held: holding(motion)?.held } : {}),
+      ...(held ? { handle: { at: held.right.at, axis: held.right.axis, ...(held.release ? { release: true } : {}) } } : {}),
       ...(upperBody ? { upperBody } : {}), ...(timed ? { stroke } : {}),
       ...(strokeGrips.length ? { strokeGrips } : {}),
       ...(control ? { control } : {}), ...(fixedHands ? { fixedHands } : {})
@@ -230,6 +273,7 @@ export async function bakeMotions(plan: Record<string, unknown>, call: BrowserCa
     avatarClips.push({ ...clip, reach: { joint: reach.joint, start: first / 30, seconds: result.seconds,
       radius: reach.radius, points: trace.slice(first, last + 1) } })
   }
+  for (const clip of avatarClips) if (guards.has(clip.tool)) clip.guard = guards.get(clip.tool)
   const { avatarMotions: _jobs, ...rest } = plan
   return { ...rest, avatarClips }
 }

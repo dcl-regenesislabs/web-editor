@@ -9,6 +9,11 @@ const PICK_EMOTES = {
   'from the floor': { file: 'emotes/Pickup_Floor_emote.glb', holdSeconds: 1.9 }
 }
 
+const HOLD_EMOTES = {
+  'one hand': 'emotes/Carry_One_Hand_emote.glb',
+  'both hands': 'emotes/Carry_Both_Hands_emote.glb'
+}
+
 export class PickupItem {
   constructor(
     public src: string,
@@ -29,7 +34,9 @@ export class PickupItem {
     /** After a script uses it up, it comes back home after this many seconds; 0 waits for the next round. */
     public returnSeconds: number = 0,
     /** The picker reaches for it: "from the floor" squats and holds them still for 2 s. Off keeps a fast game fast. */
-    public pickAnimation: 'none' | 'from a table' | 'from the floor' = 'none'
+    public pickAnimation: 'none' | 'from a table' | 'from the floor' = 'none',
+    /** Arms while carrying. "both hands" fits an item 0.4 m wide in the hand, "one hand" a handle or cup about 7 cm thick. Enable ALLOW_TO_TRIGGER_AVATAR_EMOTE in the scene. */
+    public holdPose: 'none' | 'one hand' | 'both hands' = 'none'
   ) {}
 
   start(): void {
@@ -48,7 +55,8 @@ export class PickupItem {
       heldScale: this.heldScale,
       returnSeconds: this.returnSeconds,
       pickEmote: emote === null ? '' : `${root}/${emote.file}`,
-      pickHoldSeconds: emote?.holdSeconds ?? 0
+      pickHoldSeconds: emote?.holdSeconds ?? 0,
+      ...(this.holdPose === 'none' ? {} : { holdPose: this.holdPose, holdEmote: `${root}/${HOLD_EMOTES[this.holdPose]}` })
     })
     if (isServer() || this.supply === 'look only') return
     declareInteractButtons(this.throwable ? 'throw' : undefined)

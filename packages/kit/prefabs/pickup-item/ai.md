@@ -57,6 +57,11 @@ so build its model centred on its origin (not standing on it), about
   "from the floor" (a squat; the player can't walk or jump for ~2 s while it
   plays). Set it when the item sits on a counter or lies on the ground and the
   game is not about speed; leave "none" for anything picked up often or in a race.
+- `holdPose`: "none" (default) lets the item ride on the swinging hand. "both hands" holds a box or big
+  ball in front between the palms: set `heldScale` so it is 0.4 m wide along X in the hand. "one hand"
+  closes the fist around a cup, bottle or torch: a handle about 7 cm thick along Y in the hand. Both hold
+  the model by its origin, so center it there or place a "look only" item with a centered model.
+  The player can walk while carrying. Declare ALLOW_TO_TRIGGER_AVATAR_EMOTE in scene.json.
 
 A game that switches language while it runs keeps these params in its first
 language and calls `setWords` from `./runtime/carry` once, with a lookup of the
@@ -79,9 +84,8 @@ declared: declare each other button your scripts read with declareTouchButtons
 your own scripts; `touch.visible` is what the phone shows, and an open modal
 hides every button.
 
-No carry pose: the item rides in the right hand, and no looping carry emote
-ships with the editor. The pick animation plays once on the picker's avatar;
-never add your own emote on pick.
+Without a `holdPose` the item rides in the right hand. The pick animation plays once on the
+picker's avatar and the carry pose follows it. Never add your own emote on pick or while carrying.
 
 Script API: `src/scripts/runtime/carry.ts`, imported as `./runtime/carry` —
 read the module header in that file (heldBy, holderOf, onCarry, giveItem,

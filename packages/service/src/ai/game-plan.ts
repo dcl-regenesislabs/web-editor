@@ -1,3 +1,4 @@
+import { isToolMove, supportPoint, toolMove } from '../../../contract/src/held-moves.ts'
 import { avatarMotions, withWorkMotion } from './plan-motion.ts'
 import { GAME_WORLD } from './game-world.ts'
 import { SOUND_CUES, plannedSounds, retainedAudio, type PlannedSound } from './sound-plan.ts'
@@ -38,7 +39,18 @@ export function boundModelMotion(source: Record<string, unknown> | undefined, in
   const cycles = driven.filter(c => c.cycle).map(c => c.name)
   const equipment = driven.filter(c => drivers.get(c.action) === 'tool')
   const strokeGrips = equipment.flatMap(c => Array.isArray(c.strokeGrips) ? c.strokeGrips : [])
-  return { use, clips, holds, cycles, equipped: equipment.length > 0, swung: equipment.some(c => c.swing), strokeGrips }
+  return { use, clips, holds, cycles, equipped: equipment.length > 0, held: equipment.find(c => c.move), strokeGrips }
+}
+
+function heldModelBrief({ move, held }: Record<string, unknown>) {
+  const { radius, width } = held as { radius: number; width?: number }
+  if (width) return `\nModel the carried object alone, centered on its origin and exactly ${width} m wide along X, with flat or rounded sides at mid height for the palms. Keep it under 0.4 m deep.`
+  const tool = isToolMove(move) ? toolMove(move) : undefined
+  const shape = String(move).startsWith('aim') || String(move).startsWith('shoot')
+    ? 'the grip along +Y and the barrel above it toward +Z' : 'the shaft along +Y with the head or blade up and the cutting edge toward +Z'
+  const support = tool && supportPoint(tool)
+  return `\nModel the held object alone. Put the origin at the middle of the right hand's grip, ${shape}. The grip is ${radius} m in radius and spans at least 0.12 m.` +
+    (support ? ` The left hand closes around the point ${JSON.stringify(support)} ([right,up,forward] metres from the origin). Keep the same radius there for 0.12 m.` : '')
 }
 
 export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
@@ -58,7 +70,7 @@ export function modelAssignment<T extends { into: string; brief: string; placePr
   const cue = object(play) && use.some(a => a.id === play.action) ? '\nMake this decision readable: ' + String(play.change) : ''
   const anchors = holds.length ? '\nUse addons.sceneDesign.fixedHands[clipName] for ' + JSON.stringify(holds) +
     '. Each left/right at is in SDK metres from the feet. A grip marks the handle center, a wrist marks the joint.' : ''
-  const equipment = bound.swung ? '\nModel the tool alone for one hand. Put the origin at the middle of the grip, the shaft along +Y with the head or blade up and the cutting edge toward +Z. The handle radius is 0.02 m and the grip spans at least 0.12 m.' : bound.equipped ? '\nModel the equipment without a body. Match the exact grip and pivot in SDK metres (+X right). Keep the same origin and scale for spawned copies. A gesture’s toward point is only an aim.' : ''
+  const equipment = bound.held ? heldModelBrief(bound.held) : bound.equipped ? '\nModel the equipment without a body. Match the exact grip and pivot in SDK metres (+X right). Keep the same origin and scale for spawned copies. A gesture’s toward point is only an aim.' : ''
   const moving = use.some(a => a.control)
     ? '\nBuild the controlled part separately at its planned neutral placement. Read pivot and grip geometry from addons.sceneDesign.controls[actionId]. These coordinates are relative to the player’s feet (+X right, +Z forward). Subtract the model origin once. Leave the player path clear of colliders.'
     : use.some(a => a.stroke) ? '\nBuild the moving part separately at rest, origin at the feet. Use SDK coordinates directly in THREE.Vector3 (+X right, +Z forward). The exporter converts axes. Match the same contact points as the controller.' : ''
@@ -177,7 +189,7 @@ Share dimensions, pacing and targets via settings and routes with tapers or gaps
 For custom gravity set settings.worldGravity (downward m/s²). For travel on foot include settings.jumpSpeed (m/s) and one avatar:walk action naming its controller.
 ${PLAYER_RULE}
 For human-powered movement include a way to accelerate from rest and regain speed after braking, even downhill. Plan active propulsion alongside coasting unless the creator asks for passive travel. For repeated effort give avatarMotions.cycle the working joints and animate one full push and return. A balance pose alone is incomplete.
-Read game-feel/avatar-motion.md for physical actions. Include incoming hits, falls and crashes in bindings.actions where relevant. Give the player's reaction its own avatarMotions clip. For a sword, bat, axe or hammer use .swing. Use .control for continuous grips and .stroke for other timed contact. Share contact points, axes, radii and origins. Model moving parts separately.
+Read game-feel/avatar-motion.md for physical actions. Include incoming hits, falls and crashes in bindings.actions where relevant. Give the player's reaction its own avatarMotions clip. For anything held, aimed, swung, thrown, carried or steered by hand use .move. Use .control for continuous grips and .stroke for other timed contact. Share contact points, axes, radii and origins. Model moving parts separately.
 Read the relevant ./runtime API. Use playerControls for input, gameCamera for aim, motion for travel, pure/arena for contacts, pure/groupCamera for groups and pure/travel for timed paths. Extend these where needed.
 Use "scene" for standalone scenery without gameplay. Design the setting as a district.
 Use "asset" for a standalone item.
@@ -215,11 +227,11 @@ export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = fal
   const prefab = object(bindings) && Array.isArray(bindings.actions) && bindings.actions.some(a =>
     object(a) && ['chop', 'stir', 'mine'].includes(String(a.avatar)))
   const emote = clips?.some(c => c.playback === 'emote')
-  const custom = clips?.some(c => c.playback === 'emote' && !c.swing)
+  const custom = clips?.some(c => c.playback === 'emote' && !c.move)
   const permission = prefab || emote
     ? '\nDeclare ALLOW_TO_TRIGGER_AVATAR_EMOTE for scene emotes.' : ''
   return (design?.revision ? 'Design revision ' + design.revision + '. ' : '') + receipt(design, fitted) + areas + motion + permission +
-    (clips?.some(c => c.swing) ? '\nUse createHeldTool from ./runtime/heldTool with sceneDesign.heldTools for the swings.' : '') +
+    (clips?.some(c => c.move) ? '\nUse createHeldTool from ./runtime/heldTool with sceneDesign.heldTools for held objects.' : '') +
     (custom ? '\nUse playAction and stopAction from ./runtime/avatarAction for the local player.' : '')
 }
 

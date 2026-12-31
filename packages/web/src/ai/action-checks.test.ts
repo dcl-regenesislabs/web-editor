@@ -454,7 +454,7 @@ it('accepts a planned swing driven by the held tool runtime instead of its own e
   files.set(path, readFileSync(new URL('../../../kit/animations/Chop_emote.glb', import.meta.url)))
   const review = (source: string) => {
     files.set('src/scripts/Work.ts', encoder.encode(source))
-    return motionEvidence(files, [{ id: 'cut', avatar: 'clip' }], [{ action: 'cut', path, playback: 'emote', loop: false, upperBody: true, swing: 'slash' }])
+    return motionEvidence(files, [{ id: 'cut', avatar: 'clip' }], [{ action: 'cut', path, playback: 'emote', loop: false, upperBody: true, move: 'slash' }])
   }
   expect(review("import { gripTool } from './runtime/hand'").blockers).toEqual([expect.stringContaining('createHeldTool')])
   expect(review("import { createHeldTool } from './runtime/heldTool'\nconst sword = createHeldTool(visual, sceneDesign.heldTools.Sword, .9)"))

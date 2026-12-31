@@ -70,7 +70,7 @@ function runtimeJobs(design: RecordedDesign, files: Part[]) {
   const clips = design.source?.avatarClips
   if (Array.isArray(clips)) for (const clip of clips.filter(object)) {
     if (clip.playback === 'movement') assign(clip.action, clip.control ? 'control.ts' : 'motion.ts')
-    if (clip.playback === 'emote') assign(clip.action, clip.swing ? 'heldTool.ts' : 'avatarAction.ts')
+    if (clip.playback === 'emote') assign(clip.action, clip.move ? 'heldTool.ts' : 'avatarAction.ts')
     if (clip.reach) assign(clip.action, 'pure/strike.ts')
     if (clip.cycle) assign(clip.action, 'pure/cycle.ts')
   }

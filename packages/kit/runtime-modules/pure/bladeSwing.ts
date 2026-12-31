@@ -3,12 +3,20 @@ import { makeStroke, type Stroke } from './stroke'
 import { rotateVec, type Quat, type Vec3 } from './worldTransform'
 
 export interface Feet { position: Vec3; rotation: Quat }
-export interface HeldSwingClip { name: string; src: string; stroke: Stroke }
-export interface HeldToolDesign {
-  /** Handle center and shaft direction in the guard pose, SDK metres from the feet. */
+export interface HeldSwingClip {
+  name: string
+  src: string
+  stroke: Stroke
+  /** Handle center and shaft direction as the move starts, SDK metres from the feet. */
   at: readonly number[]
   axis: readonly number[]
+  /** The object leaves the hand at contact. */
+  release?: boolean
+}
+export interface HeldToolDesign {
   radius: number
+  /** Carried between both palms instead of held by a handle. */
+  width?: number
   guard: string
   swings: readonly HeldSwingClip[]
 }
@@ -17,14 +25,13 @@ const STEP = 1 / 240
 const mix = (a: Vec3, b: Vec3, t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t })
 
 /** The striking part of a tool from the hand to its tip, swept through the forward half of each swing. */
-export function createBladeSwing({ at, axis, swings }: HeldToolDesign, length: number) {
-  if (!swings.length) throw Error('Expected at least one swing.')
+export function createBladeSwing({ swings }: Pick<HeldToolDesign, 'swings'>, length: number) {
   if (!(length > 0) || !Number.isFinite(length)) throw Error('Tool length must be positive in metres.')
-  const tip = at.map((n, i) => n + axis[i] * length / Math.hypot(...axis))
-  const strokes = swings.map(({ stroke }) => {
+  const strokes = swings.map(({ stroke, at, axis }) => {
+    const tip = at.map((n, i) => n + axis[i] * length / Math.hypot(...axis))
     const peak = stroke.keys.reduce((a, b) => b[1] > a[1] ? b : a)
     const windup = stroke.keys.reduce((a, b) => b[1] < a[1] && b[0] < peak[0] ? b : a)
-    return { stroke: makeStroke(stroke), start: windup[0], end: peak[0] }
+    return { at, tip, stroke: makeStroke(stroke), start: windup[0], end: peak[0] }
   })
   const struck = new Set<string | number>()
   let current: (typeof strokes)[number] | undefined
@@ -64,7 +71,7 @@ export function createBladeSwing({ at, axis, swings }: HeldToolDesign, length: n
         const turned = mix(a, b, t), feet = mix(from!.position, to!.position, t)
         return { x: turned.x + feet.x, y: turned.y + feet.y, z: turned.z + feet.z }
       }
-      const a = place(at), b = place(tip), target = mix(last, now, t)
+      const a = place(current.at), b = place(current.tip), target = mix(last, now, t)
       const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }
       const along = ((target.x - a.x) * d.x + (target.y - a.y) * d.y + (target.z - a.z) * d.z) / (d.x * d.x + d.y * d.y + d.z * d.z)
       const point = mix(a, b, Math.max(0, Math.min(1, along)))
@@ -74,9 +81,17 @@ export function createBladeSwing({ at, axis, swings }: HeldToolDesign, length: n
     }
   }
 
+  /** Where the handle is on the tick that passes contact. */
+  function atContact(feet: Feet) {
+    if (!current || elapsed < current.stroke.contact || before >= current.stroke.contact) return
+    const [x, y, z] = current.stroke.at(current.stroke.contact).point(current.at)
+    const local = rotateVec(feet.rotation, { x, y, z })
+    return { x: feet.position.x + local.x, y: feet.position.y + local.y, z: feet.position.z + local.z }
+  }
+
   function stop() {
     current = undefined
   }
 
-  return { begin, advance, hit, stop, get elapsed() { return elapsed } }
+  return { begin, advance, hit, atContact, stop, get elapsed() { return elapsed } }
 }

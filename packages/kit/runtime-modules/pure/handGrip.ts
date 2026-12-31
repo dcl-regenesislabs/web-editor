@@ -48,7 +48,7 @@ function quaternion([x, y, z]: Triple[]) {
 }
 
 /** Places a model on the hand anchor so its handle runs through the closed fingers. */
-export function gripPose(hand: 'left' | 'right', { at = [0, 0, 0], axis = [0, 1, 0], back, radius = .025 }: HandleSpec, scale: Vec3 = { x: 1, y: 1, z: 1 }) {
+export function gripPose(hand: 'left' | 'right', { at = [0, 0, 0], axis = [0, 1, 0], back, radius = .025 }: HandleSpec, scale: Vec3 = { x: 1, y: 1, z: 1 }, { reach, drop } = handleOffset(radius)) {
   if (!(radius > 0) || !Number.isFinite(radius)) throw Error('Tool radius must be positive in metres.')
   if (at.length !== 3 || !at.every(Number.isFinite)) throw Error('Tool at needs three finite numbers.')
   const side = hand === 'right' ? 1 : -1
@@ -59,8 +59,13 @@ export function gripPose(hand: 'left' | 'right', { at = [0, 0, 0], axis = [0, 1,
   const held = frame(thumb, palm.map(n => -n))
   // Columns of held · modelᵀ, the rotation that carries the model's handle onto the hand's.
   const turn = [0, 1, 2].map(column => [0, 1, 2].map(row => held.reduce((sum, h, i) => sum + h[row] * model[i][column], 0)))
-  const { reach, drop } = handleOffset(radius)
   const local = [at[0] * scale.x, at[1] * scale.y, at[2] * scale.z]
   const [x, y, z] = [0, 1, 2].map(row => fingers[row] * reach + palm[row] * drop - turn.reduce((sum, c, i) => sum + c[row] * local[i], 0))
   return { position: { x, y, z }, rotation: quaternion(turn) }
+}
+
+/** Places a model centered on its origin between two flat palms, width metres apart on its X axis. */
+export function palmPose(width: number, scale: Vec3 = { x: 1, y: 1, z: 1 }) {
+  if (!(width > 0) || !Number.isFinite(width)) throw Error('Carried width must be positive in metres.')
+  return gripPose('right', { at: [width / 2 / scale.x, 0, 0] }, scale, { reach: .07, drop: .016 })
 }

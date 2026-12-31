@@ -9,11 +9,26 @@ Choose playback by what the body does, independent of theme or input.
 - For a body strike add `reach:{joint:"RightHand",start:.14,end:.27,radius:.10}` to the custom non-looping movement clip. Pick the contacting joint, seconds and radius in metres. Animate with joint angles and step or lean for range. The baked joint path determines contact. Use `createStrike(sceneDesign.reaches[clipName])` from `./runtime/pure/strike` for hit testing and playback.
 - On impact blend into a non-looping reaction. Preserve velocity and frame loose gear with `camera.focus`. Resume from the actual landing or checkpoint.
 
-For a sword, bat, axe or hammer swung with one hand, plan `swing: "slash"`, `"backhand"` or `"chop"` with
-`playback:"emote", loop:false` and no code. Several jobs on one action make a combo. In the script call
-`createHeldTool(visual, sceneDesign.heldTools[toolName], bladeLength)` from `./runtime/heldTool`. It owns the grip,
-guard, clips and contact. Write your own stroke only for a move these cannot cover. Put its pivot near the
-shoulder (X .17, Y 1.4, Z 0). A pivot near the hand folds the wrist.
+For anything the player holds or steers, plan `move` and no code. The editor supplies the grip, ready pose, clip and contact.
+
+| The player | `move` |
+|---|---|
+| Swings with one hand | `slash`, `backhand`, `chop`, `stab` |
+| Swings a big weapon or tool with both hands | `heavySlash`, `heavyChop` |
+| Cuts on a board | `cut` |
+| Throws a ball, bottle or knife | `throw` |
+| Holds a torch, cup or wand | `hold`, with `radius` |
+| Aims and fires | `aim` and `shoot`, `aimRifle` and `shootRifle` |
+| Carries a box or big ball | `carry`, with `width` |
+| Turns a wheel, bars or a lever | `wheel`, `handlebar`, `lever` |
+| Pedals | `pedal` |
+
+Several jobs on one action make a combo. Name the held object as `tool` in the binding. In the script call
+`createHeldTool(visual, sceneDesign.heldTools[toolName], metresFromGripToTip)` from `./runtime/heldTool`.
+Fixed gear arrives in `sceneDesign.controls[actionId]` and `pedal` in `sceneDesign.cycles[clipName]`.
+Items players pick up, hand over and drop belong to the pickup-item prefab. Set its `holdPose`.
+Write your own pose only for a motion this table lacks. Put a stroke's pivot near the shoulder
+(X .17, Y 1.4, Z 0). A pivot near the hand folds the wrist.
 
 For any other tool with a handle, call `const release = gripTool(visual, { hand: 'right' })` from `./runtime/hand` once.
 Use a collider-free visual with its origin at the grip, the shaft along +Y and the edge toward +Z.

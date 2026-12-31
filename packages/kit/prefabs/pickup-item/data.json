@@ -13,8 +13,12 @@
     "multiplayer"
   ],
   "requiresSdk": "auth-server",
-  "version": "1.1.6",
+  "version": "1.2.0",
   "changelog": [
+    {
+      "version": "1.2.0",
+      "notes": "An optional carry pose: \"one hand\" closes the fist around a cup or handle, \"both hands\" holds a box between the palms. Off by default."
+    },
     {
       "version": "1.1.6",
       "notes": "Items from an endless crate no longer pile up: past 24 loose ones on the floor, the oldest disappear."
