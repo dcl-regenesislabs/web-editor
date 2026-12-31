@@ -11,10 +11,10 @@ const software = /software|swiftshader|llvmpipe|lavapipe|warp/i
 
 function verifyGpu(report) {
   const { hardware, vendor, architecture, mode, pixel, isFallbackAdapter } = report
-  if (hardware !== true || mode !== 'headless' || !/^nvidia$/i.test(vendor) || isFallbackAdapter
+  if (hardware !== true || mode !== 'xvfb' || !/^nvidia$/i.test(vendor) || isFallbackAdapter
     || software.test(architecture) || !Array.isArray(pixel) || pixel.length !== 4
     || !pixel.every((v, i) => Number.isFinite(v) && Math.abs(v - [51, 153, 255, 255][i]) <= 2)) {
-    throw new Error('No verified headless NVIDIA render')
+    throw new Error('No verified NVIDIA render')
   }
 }
 
@@ -80,16 +80,16 @@ export function runWorker(args, { tmp = '/tmp', warm = '/warm/dcl-one', spawn = 
     throw new Error('Missing benchmark settings')
   }
   const profile = createHash('sha256').update(JSON.stringify({
-    methodology: 4, provider: 'openai-codex', prompt, model, effort, timeoutMs, runtime, gpu
+    methodology: 5, provider: 'openai-codex', prompt, model, effort, timeoutMs, runtime, gpu
   })).digest('hex')
   if (role === 'profile') return profile
 
-  verifyGpu(JSON.parse(run(process.execPath, ['/usr/local/share/fleet/gpu-probe.mjs'], 125_000).stdout))
+  verifyGpu(JSON.parse(run(process.execPath, ['/usr/local/share/fleet/gpu-probe.mjs', '--display', ':99'], 125_000).stdout))
   const engine = join(tmp, 'ext', 'dcl-one')
   mkdirSync(join(tmp, 'ext'), { recursive: true })
   mkdirSync(engine)
   run('cp', ['-a', warm + '/.', engine], 180_000)
-  run('fleet-chrome', ['start-headless'], 70_000, { ...process.env, FLEET_CHROME_PORT: port })
+  run('fleet-chrome', ['start-muted'], 70_000, { ...process.env, FLEET_CHROME_PORT: port })
   const dir = mkdtempSync(join(tmp, 'benchmark-'))
   const scenario = join(dir, 'blank.json')
   writeFileSync(scenario, JSON.stringify({ steps: [{ shot: 'ready' }] }))
