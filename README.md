@@ -332,7 +332,10 @@ For example, “Make a high-detail offshore pilot boat for inspection from one m
 The assistant can set `detail: "high"` per model, including revisions. This enables 32 materials, 24 custom textures and 50,000,000 bytes per GLB.
 
 In both modes the assistant targets [Decentraland’s texture limit](https://docs.decentraland.org/creator/scenes-sdk7/optimizing/scene-limitations)
-of **1024 px per side** or smaller. For deliberate downsampling, high-detail scripts can draw
+of **1024 px per side** or smaller. Scripts can draw at exact pixel dimensions with
+`addons.canvas`. After drawing, the editor resamples each non-power-of-two side
+up to the next power of two, keeping the full image on the same UVs. The canvas
+budget is 32 megapixels per model at these sizes. For deliberate downsampling, high-detail scripts can draw
 on canvases up to 4096 px per side. The editor saves the original images it resizes alongside
 the script in `models/src/`. The assistant reviews the exported GLB with the same downscaled
 textures that appear in the scene.
@@ -485,11 +488,16 @@ lighting, weather and spawn on untouched starter land. It uses the game's footpr
 area heights and routes, including forks and loops. Painted paths blend into the
 ground. To change the mood along the route, use `areas[].atmosphere` to override
 `ground`, `path`, `ambient`, `brightness`, `mistColor` or `mist` from the world.
-The editor blends ground colors into the terrain. During play each client blends
+Painted and plain surfaces blend area colors, including with `wear: 0`. Explicit
+scanned textures retain their world finish. During play each client blends
 ambient light and fog at its avatar’s position under one sky.
 Slopes pick up the chosen rock color, and the ground darkens in hollows
-and around planned tree sites. Small props cluster along routes and under taller
-scenery. Low, wide pieces follow the slope where there’s room. Set `world.wear` to 0
+and around planned tree sites. Tall scenery groups along trails and frames
+the opening where space allows. Near water, trunks need dry ground while
+crowns can overhang the shore. Small props cluster along routes and under taller
+scenery. Automatic ground cover uses up to 600 clumps per model, reducing
+copies to fit the estimated geometry size. Low, wide pieces follow the slope
+where there’s room. Set `world.wear` to 0
 for crisp edges and use `world.weatherColor` to tint particles. Set `world.weatherIntensity`
 from 0.05 to 1 for sparse drift through storms (default 0.5). Use `clear` for still air.
 Bevy renders fog by distance when the player has fog enabled. A separate perimeter keeps the player on the terrain.

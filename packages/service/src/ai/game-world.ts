@@ -21,7 +21,7 @@ export const GAME_WORLD = Type.Union([
     ground: shade, path: shade, rock: Type.Optional(shade), water: Type.Optional(shade),
     textures: Type.Optional(Type.Object({
       ground: Type.Optional(Type.String()), path: Type.Optional(Type.String()), rock: Type.Optional(Type.String())
-    }, { ...options, description: 'Only for realistic scanned finishes. Omit for painted, soft or bright worlds.' })),
+    }, { ...options, description: 'Only for realistic scanned finishes. Omit for painted surfaces and those changing color between areas.' })),
     sky: Type.Object({
       zenith: shade, horizon: shade, mist: unit, mistColor: Type.Optional(shade), stars: Type.Optional(unit),
       rim: Type.Optional(Type.String({ pattern, description: 'Thin band of color on the horizon.' })),

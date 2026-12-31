@@ -189,7 +189,7 @@ Share one palette and direction across model jobs. Use direction.reference for a
 Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}, even for one area. Choose the light, weather and terrain for the requested mood. Use #rrggbb. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Tune mistColor, clouds, rim, stars and sun for the atmosphere. Use wear:0 for clean graphics.
 When the mood changes along an outdoor route, express each change in areas[].atmosphere. Match the local ground, mist and ambient light to the materials of its landmark. Keep one sky. The editor handles transitions.
 If the camera can see the map edge, choose world.skyline for the setting. Use coast for headlands even on flat water, ridges for hills or city for rooftops.
-Put spawn:[x,z] inside the first area. Aim face:[x,z] for the opening view. Use winding:true for curves. The editor builds the world and places site models automatically. Never order another ground, sky, district or sceneLight for it. The blank card meadow is fresh land.
+Put spawn:[x,z] inside the first area. Aim face:[x,z] for the opening view. Compose near framing, activity and distant silhouettes from that camera before ordering models. Use winding:true for curves. The editor builds the world and places site models automatically. Never order another ground, sky, district or sceneLight for it. The blank card meadow is fresh land.
 Omit jobs for planning requests.`
 
 interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }

@@ -25,7 +25,7 @@ and the silhouette where forms join. Carry grain, patterns and seams along the c
 Anchor scale with a familiar feature. Vary the profile and spacing of repeats before adding fine decoration.
 For an organic actor, shape the rib cage, pelvis and limb profiles around its stance. Let the stride shift weight across
 the planted foot and carry through the hips, shoulders and arms. Overlap rigid joint meshes or clothing through the bend.
-Size curves and bevels for the highlights and outlines visible in play. Author the full silhouette, working parts and finishes for that view. Preserve the shared palette
+Size curves and bevels for the highlights and outlines visible in play. For dense repeats, use smallParts() for the silhouettes and paint the interior detail on a shared tile. Preserve the shared palette
 and any exact material values the brief specifies. When the brief names a surface rather than an exact recipe,
 choose its finish from how the object is made: paint, bare metal, rubber and ceramic are different surfaces.
 Use a small number of construction-driven finish variants when needed; do not invent unrelated dominant colors.

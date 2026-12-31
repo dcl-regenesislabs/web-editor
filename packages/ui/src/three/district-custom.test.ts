@@ -5,7 +5,7 @@ import { districtOptions, generateDistrict, strew } from './district'
 import { groundCover } from './district-cover'
 import { surface } from './materials'
 import { terrain, terrainField } from './model-terrain'
-import { toSceneAxes } from './build-passes'
+import { stripVertexColors, toSceneAxes } from './build-passes'
 
 beforeEach(() => {
   vi.stubGlobal('OffscreenCanvas', class {
@@ -209,12 +209,28 @@ it('blends planned colors across the painted ground and the plain trail', () => 
   expect(pixels[pixel(7)]).toBeGreaterThan(150)
   expect(pixels[pixel(57) + 2]).toBeGreaterThan(150)
   expect(Math.abs(pixels[pixel(32)] - pixels[pixel(32) + 2])).toBeLessThan(5)
-  const colors = plain.geometry.getAttribute('color')
-  const z = plain.geometry.getAttribute('position')
-  for (let i = 0; i < colors.count; i++) {
-    if (z.getZ(i) < 20) expect(colors.getX(i)).toBeGreaterThan(colors.getZ(i))
-    if (z.getZ(i) > 44) expect(colors.getZ(i)).toBeGreaterThan(colors.getX(i))
-  }
+  toSceneAxes(plain, [])
+  expect(stripVertexColors(plain)).toEqual([])
+  const map = plain.material.map.image
+  const color = (z: number) => (Math.floor(z * map.height / 64) * map.width + Math.floor(20 * map.width / 64)) * 4
+  expect(map.data[color(7)]).toBeGreaterThan(220)
+  expect(map.data[color(57) + 2]).toBeGreaterThan(220)
+  const stone = ground({ ...input, custom }).root.getObjectByName('Terrain path')
+  if (!(stone instanceof T.Mesh)) throw Error('Missing scanned path')
+  expect(stripVertexColors(stone)).toEqual([])
+  expect(stone.material.name).toBe('metal-plate')
+})
+
+it('frames the first approach and clusters tall props along the walk without more copies', () => {
+  const input = { ...trail, canopy: 24, map: { ...trail.map, face: [20, 15] } }
+  const { trees } = ground(input)
+  const field = terrainField(districtOptions(planDistrict(input)))
+  const verge = trees.map(([x, , z]) => field.along(x, z, field.segments[0]).d)
+  expect(trees).toHaveLength(24)
+  expect(verge.filter(d => d < 8).length).toBeGreaterThanOrEqual(8)
+  expect(trees.some(([x, , z]) => x < 17 && z < 16)).toBe(true)
+  expect(trees.some(([x, , z]) => x > 23 && z < 16)).toBe(true)
+  expect(trees.some(([x, , z]) => Math.abs(x - 20) < 2 && z > 7 && z < 15)).toBe(false)
 })
 
 it('paints a winding trail on the exported ground without changing its shape or mirroring its bends', () => {
@@ -344,6 +360,19 @@ it('favors a different motif near each end of a route and preserves the per-vari
   }
 })
 
+it('places wide crowns on low islands while keeping their trunks above water', () => {
+  const areas = [{ name: 'Beach', x: 32, z: 18, height: 3.6, radius: 7 }, { name: 'Cove', x: 31, z: 45, height: 3.8, radius: 6 }]
+  const input = { ...trail, custom: { ...trail.custom, land: 'flat' }, canopy: 22, map: { edge: 'sea', areas } }
+  const { trees } = ground(input)
+  const field = terrainField(districtOptions(planDistrict(input)))
+  expect(trees).toHaveLength(22)
+  for (const [x, , z] of trees) {
+    for (const [dx, dz] of [[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]]) {
+      expect(field.heightAt(x + dx, z + dz)).toBeGreaterThan(field.seaLevel)
+    }
+  }
+})
+
 it('rejects an underwater game plan before changing the scene', () => {
   const isle = { name: 'Isle', x: 8, z: 8, radius: 4, height: 1 }
   const map = { edge: 'sea', areas: [isle] }
@@ -369,6 +398,17 @@ it.each([
   const target = new T.Color(seen)
   for (const c of ['r', 'g', 'b'] as const) expect(Math.abs(result[c] - target[c])).toBeLessThan(0.06)
   expect(sand.metalness).toBe(0)
+})
+
+it('keeps automatic ground cover within the exported mesh budget, including back faces', () => {
+  const leaf = new T.Mesh(new T.PlaneGeometry(0.3, 0.4, 24, 24), new T.MeshStandardMaterial({ side: T.DoubleSide }))
+  const root = new T.Group()
+  const placed = strew(root, [leaf], trail, { count: 600, fit: true })
+  expect(placed).toBeGreaterThan(0)
+  const mesh = root.children[0]
+  if (!(mesh instanceof T.Mesh)) throw Error('Missing cover')
+  const bytes = mesh.geometry.getAttribute('position').count * 32 + mesh.geometry.index.array.byteLength
+  expect(bytes * 2).toBeLessThan(20 * 1024 * 1024)
 })
 
 it('scatters dense variants without an implicit triangle cutoff and honors a supplied target', () => {

@@ -93,6 +93,27 @@ export function paintGround(field: Field, seed: number, colors: { ground: string
   const map = new T.CanvasTexture(canvas)
   map.flipY = false
   map.userData.mimeType = 'image/jpeg'
+  return worldPaint(map, W, D)
+}
+
+// DCL drops vertex colors. A small color map keeps area changes on crisp, unweathered surfaces.
+export function paintAreas({ W, D, areas }: Field, kind: 'ground' | 'path', base: string) {
+  const colors = areas.map(a => ({ ...a, values: rgb(a.atmosphere?.[kind] ?? base) }))
+  const w = Math.min(256, T.MathUtils.ceilPowerOfTwo(W * 2))
+  const h = Math.min(256, T.MathUtils.ceilPowerOfTwo(D * 2))
+  const pixels = new Uint8Array(w * h * 4)
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const offset = (j * w + i) * 4
+    pixels.set(blendAreas(colors, (i + 0.5) * W / w, (j + 0.5) * D / h), offset)
+    pixels[offset + 3] = 255
+  }
+  const map = new T.DataTexture(pixels, w, h)
+  map.magFilter = map.minFilter = T.LinearFilter
+  map.needsUpdate = true
+  return worldPaint(map, W, D)
+}
+
+function worldPaint(map: T.Texture, W: number, D: number) {
   map.colorSpace = T.SRGBColorSpace
   const material = new T.MeshStandardMaterial({ map, roughness: 0.92 })
   return (mesh: T.Mesh) => {

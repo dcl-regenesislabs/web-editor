@@ -161,6 +161,22 @@ describe('a model build', () => {
     expect(root.children).toHaveLength(4)
   })
 
+  it('keeps the dimensions used to draw a sign and resamples its entire face for delivery', () => {
+    const drawImage = vi.fn()
+    vi.stubGlobal('OffscreenCanvas', class {
+      constructor(public width: number, public height: number) {}
+      getContext() { return { drawImage } }
+      transferToImageBitmap() { return { width: this.width, height: this.height, close: vi.fn() } }
+    })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const canvas = modelCanvas()
+    const sign = canvas.create(1024, 192)
+    expect(sign.height).toBe(192)
+    canvas.finish()
+    expect(sign.height).toBe(256)
+    expect(drawImage).toHaveBeenCalledWith(expect.objectContaining({ width: 1024, height: 192 }), 0, 0, 1024, 256)
+  })
+
   it('takes only power-of-two canvas sides up to 1024', () => {
     expect(() => checkCanvasSize(1024, 512)).not.toThrow()
     for (const [w, h] of [[300, 128], [2048, 512], [256, 0], [128.5, 128]]) expect(() => checkCanvasSize(w, h)).toThrow(/power of two up to 1024/)
@@ -169,14 +185,14 @@ describe('a model build', () => {
   it('caps both dimensions and the combined pixels of each high-detail build', () => {
     vi.stubGlobal('OffscreenCanvas', class {})
     onTestFinished(() => { vi.unstubAllGlobals() })
-    const canvas = modelCanvas('high')
+    const canvas = modelCanvas('high').create
     expect(() => canvas(8192, 128)).toThrow('power of two up to 4096')
-    expect(() => canvas(2048, 300)).toThrow('power of two')
+    expect(() => canvas(2048, 300.5)).toThrow()
     canvas(4096, 4096)
     canvas(4096, 4096)
     expect(() => canvas(1, 1)).toThrow('32 megapixels')
-    expect(() => modelCanvas('high')(4096, 2048)).not.toThrow()
-    expect(() => modelCanvas()(4096, 2048)).toThrow('1024')
+    expect(() => modelCanvas('high').create(4096, 2048)).not.toThrow()
+    expect(() => modelCanvas().create(4096, 2048)).toThrow('1024')
   })
 
   it('merges indexed and non-indexed parts, and names the attributes when parts cannot merge', () => {

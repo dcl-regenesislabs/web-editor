@@ -7,7 +7,6 @@ import { HIGH_DETAIL_PIXELS, modelLimits, modelVertexLimit, type ModelDetail } f
 
 const powerOfTwo = (n: number): boolean => Number.isInteger(n) && n >= 1 && (n & (n - 1)) === 0
 
-// Never round up: the drawing would fill one corner and stop matching the UVs.
 export function checkCanvasSize(width: number, height: number, detail?: ModelDetail): void {
   const max = detail === 'high' ? HIGH_DETAIL_CANVAS_SIZE : MODEL_LIMITS.largestTexture
   if (width <= max && height <= max && powerOfTwo(width) && powerOfTwo(height)) return
@@ -16,12 +15,33 @@ export function checkCanvasSize(width: number, height: number, detail?: ModelDet
 
 export function modelCanvas(detail?: ModelDetail) {
   let pixels = 0
-  return (width: number, height: number) => {
-    checkCanvasSize(width, height, detail)
-    if (detail === 'high' && pixels + width * height > HIGH_DETAIL_PIXELS) throw Error('Custom canvases exceed 32 megapixels in total.')
-    pixels += width * height
-    return new OffscreenCanvas(width, height)
+  const pending: OffscreenCanvas[] = []
+  function create(width: number, height: number) {
+    if (![width, height].every(n => Number.isInteger(n) && n > 0)) throw Error('Use positive whole pixel dimensions for addons.canvas.')
+    const w = THREE.MathUtils.ceilPowerOfTwo(width), h = THREE.MathUtils.ceilPowerOfTwo(height)
+    checkCanvasSize(w, h, detail)
+    pixels += w * h
+    if (pixels > HIGH_DETAIL_PIXELS) throw Error('Custom canvases exceed 32 megapixels in total.')
+    const canvas = new OffscreenCanvas(width, height)
+    if (width !== w || height !== h) pending.push(canvas)
+    return canvas
   }
+  function finish() {
+    // Resize only after drawing so normalized UVs still cover the whole illustration.
+    for (const canvas of pending) {
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw Error('Expected a 2D model canvas.')
+      const bitmap = canvas.transferToImageBitmap()
+      try {
+        canvas.width = THREE.MathUtils.ceilPowerOfTwo(bitmap.width)
+        canvas.height = THREE.MathUtils.ceilPowerOfTwo(bitmap.height)
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      } finally {
+        bitmap.close()
+      }
+    }
+  }
+  return { create, finish }
 }
 
 const attributeList = (geometry: THREE.BufferGeometry): string => Object.keys(geometry.attributes).sort().join(', ')

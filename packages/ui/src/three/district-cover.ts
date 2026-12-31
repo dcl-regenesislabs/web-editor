@@ -1,4 +1,4 @@
-import type { DistrictPlan } from '@dcl-editor/contract'
+import { SEA_CLEARANCE, type DistrictPlan } from '../../../contract/src/district'
 import { seededRandom, type Point3 } from './model-geometry'
 import type { terrainField } from './model-terrain'
 
@@ -16,13 +16,51 @@ export function gameClearance({ arrival, cameraTarget }: DistrictPlan, field: Fi
     if (field.areas.some(a => field.distance(a, x, z) <= room) ||
         field.segments.some(s => field.along(x, z, s).d <= s.w / 2 + 0.75 + room)) return false
     const y = field.heightAt(x, z)
-    if (field.edgeKind === 'sea' && y <= field.seaLevel + room) return false
+    if (field.edgeKind === 'sea' && y < field.seaLevel + Math.min(SEA_CLEARANCE, room)) return false
     // A crown can overhang a slope. The base needs solid ground beneath it.
     const r = Math.min(room, 0.6)
     const rise = r * 0.4
     return Math.abs(field.heightAt(x - r, z) - y) <= rise && Math.abs(field.heightAt(x + r, z) - y) <= rise &&
       Math.abs(field.heightAt(x, z - r) - y) <= rise && Math.abs(field.heightAt(x, z + r) - y) <= rise
   }
+}
+
+export function gameCanopy(plan: DistrictPlan, field: Field, count: number): Point3[] {
+  const free = gameClearance(plan, field)
+  const random = seededRandom(plan.spec.seed ^ 2203)
+  const { arrival: start, cameraTarget: aim } = plan
+  const yaw = Math.atan2(aim.x - start.x, aim.z - start.z)
+  const dx = Math.sin(yaw), dz = Math.cos(yaw)
+  const trees: Point3[] = []
+  const plant = (x: number, z: number) => {
+    const ahead = (x - start.x) * dx + (z - start.z) * dz
+    if (ahead > 0 && ahead < 9 && Math.abs((x - start.x) * dz - (z - start.z) * dx) < 2.5) return false
+    if (!free(x, z, 1.8) || trees.some(([tx, , tz]) => Math.hypot(x - tx, z - tz) < 3.6)) return false
+    trees.push([x, field.heightAt(x, z), z])
+    return true
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 12 && trees.length < count; i++) {
+      const ahead = 3 + random() * 5, across = side * (4 + random() * 4)
+      if (plant(start.x + dx * ahead + dz * across, start.z + dz * ahead - dx * across)) break
+    }
+  }
+  for (let i = 0; i < count * 16 && trees.length < count; i++) {
+    const choice = i < count * 12 ? random() : 1
+    if (field.segments.length && choice < 0.45) {
+      const s = field.segments[Math.floor(random() * field.segments.length)]
+      const side = random() < 0.5 ? -1 : 1
+      const p = field.verge(s, random(), side * (s.w / 2 + 2.6 + random() * 3))
+      plant(p.x, p.z)
+    } else if (trees.length && choice < 0.75) {
+      const [x, , z] = trees[Math.floor(random() * trees.length)]
+      const angle = random() * Math.PI * 2, distance = 3.7 + random() * 2.5
+      plant(x + Math.cos(angle) * distance, z + Math.sin(angle) * distance)
+    } else {
+      plant(random() * field.W, random() * field.D)
+    }
+  }
+  return trees
 }
 
 export function groundCover(plan: DistrictPlan, field: Field, order: number[], radii: number[], near: number, seed: number, trees: Point3[] = []) {

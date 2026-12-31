@@ -1,6 +1,6 @@
 import { sampleAvatar } from './avatar-motion'
 import { atmosphere, isAtmosphereLayer } from './atmosphere'
-import { generateDistrict, strew, type Looks } from './district'
+import { generateDistrict, strew, type Looks, type ScatterOptions } from './district'
 import { architecture } from './district-architecture'
 import { districtSurfaces, type DistrictLayer, type DistrictSurfaces } from '@dcl-editor/contract'
 import { surfaceTime } from './surface-time'
@@ -165,7 +165,7 @@ const addons = {
   architecture: (input: unknown) => architecture(input, libraryMaterial),
   district: (root: THREE.Group, clips: unknown[], input: unknown, layer: DistrictLayer, looks?: Looks): ReturnType<typeof generateDistrict> =>
     generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial, looks, custom => { ground = districtSurfaces(custom) }),
-  strew, atmosphere,
+  atmosphere,
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
   material: libraryMaterial, palette,
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
@@ -253,7 +253,11 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   const root = new THREE.Group()
   const clips: unknown[] = []
   const inputs = observeDesign(sceneDesign)
-  runScript(code, { ...addons, sceneDesign: inputs.design, canvas: modelCanvas(detail) }, root, clips, detail)
+  const canvas = modelCanvas(detail)
+  const scatter = (parent: THREE.Group, variants: THREE.Object3D[], input: unknown, options?: ScatterOptions) =>
+    strew(parent, variants, input, options, detail)
+  runScript(code, { ...addons, strew: scatter, sceneDesign: inputs.design, canvas: canvas.create }, root, clips, detail)
+  canvas.finish()
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
   expandVectorTracks(root, animations)
