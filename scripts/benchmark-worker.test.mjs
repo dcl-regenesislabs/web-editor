@@ -23,7 +23,7 @@ function fixture() {
       calls: 3, unreportedCalls: 0, inputTokens: 175, outputTokens: 40, cacheReadTokens: 80, cacheWriteTokens: 5,
       catalogPlacements: 2, passedStateAssertions: 1, estimatedUsd: 0.25, out: 'private' },
     gpu: 'NVIDIA A10, 570.1', adapter: 'nvidia ampere',
-    probe: { mode: 'headless', hardware: true, vendor: 'nvidia', pixel: [51, 153, 255, 255] }
+    probe: { mode: 'xvfb', hardware: true, vendor: 'nvidia', pixel: [51, 153, 255, 255] }
   }
   writeFileSync(state.version, runtime + '\n')
   function spawn(command, args, { env, input }) {
@@ -39,9 +39,11 @@ function fixture() {
       status = live && state.result.failed ? 1 : 0
       stdout = JSON.stringify({ model: args[args.indexOf('--model') + 1], variant: state.head.slice(0, 12), runtime: args[args.indexOf('--runtime') + 1], ...state.plan,
         ...(live ? state.result : { dryRun: true, modelCalls: 0 }) })
-    } else if (args[0].endsWith('/gpu-probe.mjs')) stdout = JSON.stringify(state.probe)
-    else if (command === 'fleet-chrome') {
-      expect(args).toEqual(['start-headless'])
+    } else if (args[0].endsWith('/gpu-probe.mjs')) {
+      expect(args.slice(1)).toEqual(['--display', ':99'])
+      stdout = JSON.stringify(state.probe)
+    } else if (command === 'fleet-chrome') {
+      expect(args).toEqual(['start-muted'])
       expect(env.FLEET_CHROME_PORT).toBe('9322')
     } else if (args[0] === 'scripts/capture/capture.mjs') {
       expect(args.slice(4)).toEqual(['--keep', '--local-realm', '--cdp', '9322', '--chrome', '/bin/false', '--bevy', join(tmp, 'ext', 'dcl-one')])
@@ -102,7 +104,7 @@ it('boots a throwaway guest on a playable local parcel without contacting the ma
   expect(() => localRealm('https://example.org/?editor')).toThrow(/loopback/)
 })
 
-it('replaces stale readiness only after a verified headless render and a blank editor capture', () => {
+it('replaces stale readiness only after a verified render on the display and a blank editor capture', () => {
   const f = fixture()
   const profile = f.run('profile', revision, selected)
   writeFileSync(f.ready, 'stale')
