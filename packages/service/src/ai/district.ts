@@ -26,8 +26,11 @@ export function modelDesign(design: RecordedDesign | undefined, district: Distri
 }
 
 export function moduleDesign(design: RecordedDesign | undefined, district: District, colors: SceneStyle) {
-  if (!design || (colors.light === district?.light && colors.surfaces === district?.surfaces)) return design
-  return { ...design, text: design.text + '\n' + environmentBrief(colors) }
+  if (!design) return
+  let text = design.text
+  if (district?.opening) text += '\nFor resets to the start use the applied position and cameraTarget together. world.face is the subject. ' + JSON.stringify(district.opening)
+  if (colors.light !== district?.light || colors.surfaces !== district?.surfaces) text += '\n' + environmentBrief(colors)
+  return text === design.text ? design : { ...design, text }
 }
 
 export function districtDirection(text: string, logger?: { info(message: string): void }) {
@@ -44,10 +47,14 @@ export function districtDirection(text: string, logger?: { info(message: string)
     logger?.info('assistant district art unreadable: ' + (error instanceof Error ? error.message : String(error)))
     return
   }
-  const { spec, route, arrival, entry } = plan
+  const { spec, route, arrival, entry, cameraTarget } = plan
   const sites = districtSites(plan, result)
+  const opening = result.spawnApplied && spec.map?.subjectSide
+    ? { position: { x: arrival.x, y: arrival.height, z: arrival.z }, cameraTarget }
+    : undefined
   return {
     sites,
+    opening,
     surfaces: spec.custom && districtSurfaces(spec.custom),
     light: spec.custom && districtLight(spec.custom.sky),
     palette: spec.custom ? undefined : { base: spec.wall, trim: spec.trim, accent: spec.tile, metal: spec.metal, light: spec.light },
@@ -58,7 +65,7 @@ export function districtDirection(text: string, logger?: { info(message: string)
         '. Match these choices while making this piece distinctive.',
     place: spec.map
       ? 'Keep the game areas and their connecting paths free. Use the planned approach and camera. ' +
-        JSON.stringify({ paths: spec.map.paths, spawn: spec.map.spawn, face: spec.map.face })
+        JSON.stringify({ paths: spec.map.paths, spawn: spec.map.spawn, face: spec.map.face, cameraTarget: opening?.cameraTarget })
       : 'The default approach to the district landmark is from -Z. Ground and route in world metres: ' +
       JSON.stringify({ route, arrival, entry }) +
       (entry ? `. At landmark center, the level path enters at LOCAL [0,0,-${spec.radius}] and continues along +Z. Connect the entrance or ramp foot directly to that line. Keep the approach clear.` : '') +

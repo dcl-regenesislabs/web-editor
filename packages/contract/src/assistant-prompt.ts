@@ -56,10 +56,9 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   White tint preserves the scan; dark tint multiplies it. Use white-oak for pale furniture wood and grainUVs
   to follow each member. Prefer a suitable scan over painting substitute grain. If the library lacks the finish,
   author aligned PBR maps; tint cannot lighten a dark scan. Explicit cartoons can use flat colours.
-  Shared surfaces preserve scanned roughness and metalness in one packed map. With finish:true (default),
-  roughness/metalness are multipliers, both default 1; omit them to preserve the scan. finish:false uses scalar
-  averages instead. Each surface uses three scene textures once, two with finish:false, one with both
-  finish:false and relief:false. Share finishes across parts made of the same material.
+  Scans share color, relief and packed roughness/metalness across models. With finish:true, roughness and
+  metalness multiply the scan (default 1). With finish:false they replace its averages. Compact builds
+  use color and scalar averages by default. Request relief:true or finish:true to keep specific maps.
   For edits to existing ground scripts only, addons.terrain({size:[w,d],theme,areas:[{name,x,z,radius,height}],paths:[{from,to}],edge,style,features,trees,boulders})
   returns {group,heightAt(x,z),areas,sea:{level,depth}}; add group to root and place the model at the scene origin {x:0,y:0,z:0}.
   addons.note(...values) returns values in the build result's notes (heights to copy into game code); never throw to read them.
@@ -90,7 +89,7 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
 
 // The assistant's system prompt (pi, packages/service). Its rules on prefabs, multiplayer, trigger areas,
 // spawning and Game Config are pinned by packages/ui/src/prefabs/guides.test.ts.
-export const OBJECT_INTERACTION_RULE = 'For custom object interactions default to pointerEventsSystem.onPointerDown on the actual entity with a CL_POINTER collider. Set opts.button (IA_POINTER for click or tap), short hoverText, maxDistance, showFeedback:true and showHighlight:true. For thin or open frames add a fitted pointer-only box collider on the interactive entity so aiming through gaps works. Keep adjacent targets separate. Check a close third-person approach. Leave a side angle to tap small items clear of the avatar, and remove CL_POINTER from unrelated dressing in front. Let the client show the action and outline while pointing. Never draw action prompts with TextShape or a billboard. For a required interaction a nearby avatar could obscure (low crops, small keys, recessed levers), also offer the same validated action via addInteractions and declareInteractButtons from ./runtime/interactPrompt. Supply a unique key, world position, range and primary verb. Only offer reachable, discovered targets. Keep precision challenges aimed. Never duplicate prefab-owned input. Validate range on the server.'
+export const OBJECT_INTERACTION_RULE = 'For custom actions use pointerEventsSystem.onPointerDown on the entity with a CL_POINTER collider. Set opts.button (IA_POINTER for click/tap), short hoverText, maxDistance, showFeedback:true and showHighlight:true. Fit pointer-only boxes over gaps. Keep targets separate and remove blocking CL_POINTER dressing. Check the third-person approach. For required targets the avatar can hide, also offer the same validated action via addInteractions and declareInteractButtons from ./runtime/interactPrompt (unique key, world position, range, verb). Only offer reachable, discovered targets. Keep precision actions aimed. Never duplicate prefab input. Never draw action prompts with TextShape or billboards. For ordinary actions maxDistance or addInteractions owns reach on the client. Give immediate feedback and send one request. Assign the server target, phase, prerequisite and duplicate checks only. Never require game.positionOf for these actions, including in module jobs. Verify range server-side for rewards, access and competitive results.'
 
 export const CONTROL_HINT_RULE = 'Name the action on phones (isMobile()), keys on desktop (IA_PRIMARY=E, IA_SECONDARY=F, IA_ACTION_3–6=1–4), including retry and exit messages. Show the action cue only while the same timing check accepts input and scores it.'
 
@@ -338,9 +337,9 @@ scene_request accepts one request:
 - {type:"createPrefab",from:"Bot",name?} captures the subtree and returns its id. Only clones appear in play unless
   spawnedOnly:false. Finish independent layout first. Capture waits for queued models. Verify the visual child
   succeeded. After any source edits, pass refresh:true to update future clones.
-- {type:"sceneSettings",permissions:["ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"],spawnPoints:[{name:"Start",position:{x,y,z},
-  cameraTarget:{x,y,z}}]} adds scene.json permissions and
-  replaces its spawn points, in scene metres. parcels:["0,0","1,0"] (and optionally base, one of them) replaces
+- {type:"sceneSettings",permissions:["ALLOW_TO_MOVE_PLAYER_INSIDE_SCENE"]} adds permissions. Edit cameraTarget separately to change a framed view.
+  Only to replace arrivals use spawnPoints:[{name:"Start",position:{x,y,z},cameraTarget:{x,y,z}}] in scene metres.
+  parcels:["0,0","1,0"] (and optionally base, one of them) replaces
   the scene's parcels, all connected edge to edge. Or fitArea:{width:40,depth:24,x:0,z:0}
   expands a flexible layout to cover that rectangle in metres from the base (x and z default to 0), keeping its parcels and base. Positions are metres from the
   base parcel's south-west corner, so add parcels east/north of the base to keep existing positions inside. A spawn

@@ -52,6 +52,12 @@ export const GAME_WORLD = Type.Union([
     weatherIntensity: Type.Optional(Type.Number({ minimum: 0.05, maximum: 1, description: '0.1 for a trace, 0.5 normal, 1 for a wind-driven storm or dense stream.' })),
     canopy: Type.Optional(Type.Integer({ minimum: 0, maximum: 30, description: 'Number of tall pieces placed from models with site trees. Omit for automatic count.' })),
     spawn: Type.Optional(point), face: Type.Optional(point),
+    spawnLift: Type.Optional(Type.Number({ minimum: 0, maximum: 60,
+      description: 'For a raised floor, lift the spawn and aim together by this many metres above the first area. Keep the terrain below it.'
+    })),
+    subjectSide: Type.Optional(Type.Union([Type.Literal('left'), Type.Literal('right'), Type.Literal('center')], {
+      description: 'Frame the subject at face beside the avatar. Omit for automatic framing. For exact aim use center and describe the viewpoint in framing. Otherwise close action targets still clear the avatar.'
+    })),
     features: Type.Optional(Type.Array(Type.Object({
       kind: Type.Union(LANDMARK_SHAPES.map(v => Type.Literal(v))), x: Type.Number(), z: Type.Number(),
       radius: Type.Number(), height: Type.Number()
@@ -63,6 +69,34 @@ export const GAME_WORLD = Type.Union([
   }, options),
   Type.Literal('interior'), Type.Literal('existing')
 ], { description: 'Required to build. For fresh outdoor games design all surfaces and sky here, with spawn and face in world [x,z] in and toward the opening. Use interior only for enclosed play or existing to preserve authored surroundings.' })
+
+export function position(entry: Record<string, unknown>, design: Pick<RecordedDesign, 'origins'> | undefined) {
+  if (entry.at === undefined && entry.area === undefined) return undefined
+  const at = entry.at ?? [0, 0, 0]
+  if (!Array.isArray(at) || at.length !== 3 || !at.every(Number.isFinite)) throw Error('at needs three finite coordinates.')
+  if (entry.position !== undefined) throw Error('Choose either position or at.')
+  const [x, y, z] = at as number[]
+  if (entry.area === undefined) return { x, y, z }
+  if (entry.parent !== undefined && entry.parent !== '0') throw Error('A child uses local coordinates. Remove area.')
+  const matches = design?.origins?.filter(p => typeof entry.area === 'string' && p.name.trim().toLowerCase() === entry.area.trim().toLowerCase())
+  if (matches?.length !== 1) throw Error('Unknown or ambiguous planned area. Use a unique area name or world coordinates.')
+  const center = matches[0]
+  return { x: center.x + x, y: center.height + y, z: center.z + z }
+}
+
+function openingSubject(models: Record<string, unknown>[], design: RecordedDesign, [x, z]: number[], [fx, fz]: number[]) {
+  const range = Math.hypot(fx - x, fz - z)
+  const dx = (fx - x) / range, dz = (fz - z) / range
+  for (const model of models) {
+    if (model.role !== 'focal' || model.site || model.placePrefab || !model.at || (model.parent && model.parent !== '0')) continue
+    const at = position(model, design)
+    if (!at) continue
+    const forward = (at.x - x) * dx + (at.z - z) * dz
+    const across = (at.x - x) * dz - (at.z - z) * dx
+    if (forward > 0 && forward <= 3 && Math.abs(across) < 0.6)
+      return { face: [at.x, at.z], subjectSide: across < 0 ? 'left' : 'right' }
+  }
+}
 
 export function gameWorld(plan: Record<string, unknown>, design: RecordedDesign, building: boolean) {
   const { world } = plan
@@ -76,7 +110,7 @@ export function gameWorld(plan: Record<string, unknown>, design: RecordedDesign,
       throw Error('A site places its own copies. Omit at, area, face, also and placePrefab.')
   }
   if (!object(world)) return
-  const { seed, canopy, weather, weatherColor, weatherIntensity, spawn, face, paths, features, winding, edge, ...custom } = world
+  const { seed, canopy, weather, weatherColor, weatherIntensity, spawn, spawnLift, face, subjectSide, paths, features, winding, edge, ...custom } = world
   if (edge === 'sea' && custom.skyline === undefined) custom.skyline = 'coast'
   const trees = sites.filter(m => m.site === 'trees').length
   const count = canopy ?? (trees ? 16 : 0)
@@ -84,9 +118,20 @@ export function gameWorld(plan: Record<string, unknown>, design: RecordedDesign,
     throw Error('Provide site:"trees" models for the canopy, at least one spot per model.')
   const district = {
     ...design.footprint, setting: 'landscape', seed, canopy: count, weather, weatherColor, weatherIntensity, custom,
-    map: { areas: design.origins, paths, winding, features, edge, spawn, face }
+    map: { areas: design.origins, paths, winding, features, edge, spawn, spawnLift, face, subjectSide: subjectSide === 'center' ? undefined : subjectSide }
   }
-  districtSpec(district)
+  const { map } = districtSpec(district)
+  if (map && face && !plan.singleView && !plan.framing && !district.map.subjectSide) {
+    let subjects = models
+    if (subjectSide === 'center') {
+      if (!object(plan.bindings) || !Array.isArray(plan.bindings.actions)) return district
+      const targets = new Set(plan.bindings.actions.filter(object)
+        .filter(a => a.avatar !== 'walk' && a.avatar !== 'world' && a.avatar !== 'ui').map(a => a.target))
+      subjects = models.filter(model => targets.has(model.into))
+    }
+    const focus = openingSubject(subjects, design, map.spawn, map.face)
+    if (focus) Object.assign(district.map, focus)
+  }
   return district
 }
 
@@ -100,6 +145,7 @@ export async function buildGameWorld(district: NonNullable<ReturnType<typeof gam
   const { art, sites, trees, layers, error, retry, pending, spawn, spawnApplied } = result
   const report = error || !spawnApplied
     ? 'Ground built. Repair only missing layers. ' + JSON.stringify({ error, pending, retry, spawn, spawnApplied })
-    : 'Terrain, atmosphere, light, weather and spawn applied from world. Keep them. ' + JSON.stringify({ spawn, sites })
-  return { report, data: JSON.stringify({ art, sites, trees, layers }) }
+    : 'Terrain, atmosphere, light, weather and spawn applied from world. Keep them. ' +
+      (district.map.subjectSide ? 'The view is intentionally off-axis to clear the avatar. Reuse position and cameraTarget together for resets. Omit spawnPoints in permission edits. ' : '') + JSON.stringify({ spawn, sites })
+  return { report, data: JSON.stringify({ art, sites, trees, layers, spawnApplied }) }
 }

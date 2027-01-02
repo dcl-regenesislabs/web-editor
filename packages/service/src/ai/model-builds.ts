@@ -650,7 +650,7 @@ export function createModelBuilds(options: {
       }
       placing--
       const { ids, failures } = placements
-      const layout = layoutNotes(targetsToPlace, ids, design)
+      const layout = layoutNotes(targetsToPlace, ids, design, shared.light)
       let count = 0
       for (const { spec, images } of orders) {
         const targets = targetsOf(spec)

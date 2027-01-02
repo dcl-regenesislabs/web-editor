@@ -1,11 +1,12 @@
 import { avatarMotions, withWorkMotion } from './plan-motion.ts'
 import { AREA_ATMOSPHERE, GAME_WORLD } from './game-world.ts'
 import { SOUND_CUES, plannedSounds, retainedAudio, type PlannedSound } from './sound-plan.ts'
-import { artBrief, directionSchema, modelViewFor, type ModelView, paletteSchema, readDirection, readPalette } from './scene-palette.ts'
+import { artBrief, directionSchema, finishesSchema, modelViewFor, type ModelView, paletteSchema, readDirection, readPalette } from './scene-palette.ts'
 import { Type } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
 import { sharedDesign } from '../../../contract/src/scene-design.ts'
+import type { SpawnPointSetting } from '../../../contract/src/shell.ts'
 import { createHash } from 'node:crypto'
 import { BINDINGS, bindingIssue, balanceNote, type Bindings } from './design-bindings.ts'
 import { checkSettingNames, clipSummary, designBrief } from './scene-design.ts'
@@ -59,8 +60,8 @@ export function modelAssignment<T extends Assignment>(
   const prefab = spec.placePrefab ?? planned?.placePrefab
   const bound = boundModelMotion(source, into, object(prefab) && typeof prefab.name === 'string' ? prefab.name : undefined)
   spec = { ...spec, ...modelViewFor(spec, planned, Boolean(bound || prefab)) }
-  if (planned?.surroundings === true || spec.role === 'background') {
-    spec = { ...spec, brief: spec.brief + '\nFrame the play space with overlapping silhouettes at different depths. Preserve negative space around the action. Use simple profiles and grouped variation for distant repeats.' }
+  if (planned?.surroundings === true && spec.role !== 'background') {
+    spec = { ...spec, brief: spec.brief + '\nFrame the play space with layers of silhouettes. Leave breathing room around the action.' }
   }
   if (!bound) return spec
   const { use, clips, holds, cycles, strokeGrips } = bound
@@ -127,6 +128,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   loop: section(SECTIONS.loop), content: section(SECTIONS.content), session: section(SECTIONS.session), feedback: section(SECTIONS.feedback),
   look: section('One visual language for the place, objects, characters and HUD. Describe what makes this particular world recognizable.'),
   palette: Type.Optional(paletteSchema),
+  finishes: Type.Optional(finishesSchema),
   direction: Type.Optional(directionSchema),
   world: Type.Optional(GAME_WORLD),
   place: section('How the setting affects the avatar, objects and atmosphere from arrival through recovery. Include scale.'),
@@ -196,16 +198,17 @@ Use "asset" for a standalone item.
 Use "plan" for advice or design only. Keep the project read-only.
 For every new game include soundCues. Default to effects, ambience and optional instrumental music. Keep countdowns, starts and wins nonverbal by default. Infer speech from the creator’s brief, such as overhearing suspects or following whispered clues. An NPC or timer alone does not call for a voice. For deliberate silence set soundCues to "silent" and omit all sound jobs.
 Start with what gives the setting its character and what changes as you approach a hazard or moving object. Then cover action and reset. Give each cue one client owner, emitter, trigger and exit or rearm rule. Find library names with findSounds. When implementing, copy each with addSound after planning and before build.
-Give each model a role and view, including deferred build_models jobs. Pick a focal subject for each encounter. Account for zooms and pickups. Share palette, finishes, proportions and a motif via direction. Ground direction.reference in life or a supplied image. Set referenceImage on relevant models.
-Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}, even for one area. Choose the light, weather and terrain for the requested mood. Use #rrggbb. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Tune mistColor, clouds, rim, stars and sun for the atmosphere. Use wear:0 for clean graphics.
+Give each model a role and closest view, accounting for zooms and pickups. Pick a focal subject per encounter. Put recurring materials in finishes and refer to them by key in model briefs. Share palette, proportions and motifs via direction. Ground direction.reference in life or a supplied image. Set referenceImage on relevant models.
+Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}. Use #rrggbb. Mist runs from 0 clear to .8 dense fog. Choose hour for shadow direction (sun from -X,-Z at dawn, overhead near noon, +X,+Z at dusk). Balance direct sun against ambient fill for the mood. For light spilling onto nearby surfaces use a local LightSource. Use wear:0 for clean graphics.
 When the mood changes along an outdoor route, express each change in areas[].atmosphere. Match the local ground, mist and ambient light to the materials of its landmark. Keep one sky. The editor handles transitions.
 If the camera can see the map edge, choose world.skyline for the setting. Use coast for headlands even on flat water, ridges for hills or city for rooftops.
-Put spawn:[x,z] inside the first area. Aim face:[x,z] for the opening view. Compose near framing, activity and distant silhouettes from that camera before ordering models. Use winding:true for curves. The editor builds the world and places site models automatically. Never order another ground, sky, district or sceneLight for it. The blank card meadow is fresh land.
+Set world.spawn:[x,z] in the first area and spawnLift for raised floors. For an immediate action, start within reach. Set face:[x,z] at the subject and subjectSide to clear the avatar and nameplate in third person. Leave space behind the camera. Group framing pieces to the sides at varied depths. Contrast the subject against a quieter backdrop. Respect hidden goals. Use winding:true for curves. The editor builds the world and places site models. Never duplicate ground, sky, district or sceneLight. The blank card meadow is fresh land.
 Omit jobs for planning requests.`
 
 interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
 
 export interface RecordedDesign {
+  opening?: Required<Pick<SpawnPointSetting, 'position' | 'cameraTarget'>>
   audio?: { clips: PlannedSound[] }
   source?: Record<string, unknown>
   revision?: string
@@ -368,6 +371,7 @@ const buildLimit = ({ width, depth }: { width: number; depth: number }): number 
 export function checkDesign(plan: Record<string, unknown>, design: RecordedDesign, newGame = false): string {
   const bindings = plan.bindings as Bindings
   checkSettingNames(plan.settings)
+  checkSettingNames(plan.finishes)
   const conflict = bindingIssue(bindings) ?? outOfReach(plan)
   if (conflict) throw Error(conflict)
   const play = plan.playthrough

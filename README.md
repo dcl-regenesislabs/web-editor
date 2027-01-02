@@ -230,6 +230,12 @@ Describe the mood, materials and silhouettes you want, or attach a reference ima
 The first models can share a palette and art direction that carry over to later edits.
 The design can include a physical reference, such as how ribs join the hull of a ship,
 and specify matching finishes and texture scale across the scene.
+For nearby actions the editor can frame the subject beside the avatar. It shares the
+applied starting view with gameplay writers so they can use the same angle on reset.
+During generation, adding permissions at that same starting position keeps the framed
+view. The assistant can change the camera separately or move the starting position.
+For an intentionally centered close interaction, the planner can specify the viewpoint
+in `framing`. Single-view games keep their authored aim.
 For physical actions the assistant animates your own Decentraland avatar and
 models equipment separately. The [gameplay runtime](docs/MOTION.md) coordinates
 movement, camera and contact effects. It supports custom physics, courses,
@@ -288,6 +294,9 @@ irregular rocks, curved parts and turned profiles with less modeling code. Tubes
 uniform pipe or one per path point for a taper. Curved parts keep their
 directional texture mapping, including when authored UVs are merged. Procedural wood on box
 parts follows the long edge. Separate boards can show different grain while sharing a material.
+Procedural patina uses the first color for exposed metal and the second for dull oxidation.
+The packed occlusion, roughness and metalness map follows the color pattern.
+Fabric alternates the yarns over and under each other. Compact versions of these finishes use color alone.
 Each build returns two opposing low
 views and a 55° elevated view of the exported model for the assistant
 to inspect, plus its build time and file size; it is instructed to check placement and lighting in the scene. If studio
@@ -334,6 +343,9 @@ The editor keeps the editable script. Before export it trims redundant triangles
 from rigid meshes, including rigid parts of animated models. It preserves isolated
 triangles and two-triangle strips such as wire or grass blades. It skips tagged
 colliders, terrain, atmosphere and geometry driven by skinning or morph targets.
+For background and distant pieces the exporter simplifies curves more aggressively
+and skips box bevels up to 2 cm. Focal, interactive and close-up pieces keep
+their finer geometry even when placed repeatedly.
 For repeated standard models, the writer aims for up to 8,000 triangles per copy
 within 24,000 for the group. The editor uses simpler curves and checks the actual
 cost across placements, including on rebuilds. If the group still exceeds 72,000
@@ -463,7 +475,8 @@ can enlarge the display instance. Reset its scale to 1 to restore the GLB's orig
 Use explicit coordinates for sloped terrain, existing objects and groups. Selected finishes include normal and packed
 occlusion, roughness and metalness maps. The preview includes a magnified front view and
 three samples per clip for up to two moving clips. Generated models default to looping the first clip
-when the entity has no Animator. Set `autoplay: false` for script-controlled actions.
+when the entity has no Animator. Set `autoplay: false` to initialize all clips
+stopped for script-controlled actions. Existing custom animation states are preserved.
 The assistant, its writers and its reviewers use medium reasoning effort. A correction first asks for up to
 three unique replacements on the saved script or rejected model draft. An explicit retry on the reported entity ID
 can still patch a failed draft during the same turn. When the requested change needs a full script or the patch is
@@ -505,7 +518,13 @@ source records the seed used for that layout.
 
 For new outdoor games, `plan_game.world` builds terrain, paths, a custom sky,
 lighting, weather and spawn on untouched starter land. It uses the game's footprint,
-area heights and routes, including forks and loops. Painted paths blend into the
+area heights and routes, including forks and loops. For third-person openings
+the planner angles the view around nearby focal models that line up with the
+avatar. Use `world.subjectSide` to show the point at `world.face` on the left
+or right, or `center` to keep the exact aim. For a raised floor,
+`world.spawnLift` raises the spawn and camera together above the terrain. Model writers get the
+player's starting position and daytime sun direction in local coordinates
+when available. Painted paths blend into the
 ground. To change the mood along the route, use `areas[].atmosphere` to override
 `ground`, `path`, `ambient`, `brightness`, `mistColor` or `mist` from the world.
 Painted and plain surfaces blend area colors, including with `wear: 0`. Explicit
@@ -702,6 +721,17 @@ The assistant's visual workflow is organized into a discoverable **art-direction
 game-feel and scene-UI guides. Materials remain reusable library assets rather than one
 skill per texture. [The source mapping and PR scope](docs/MODEL-SKILLS.md) explain how
 Meng To's 3D guides and Texel Atlas are adapted to the editor's actual capabilities.
+
+The game plan can name recurring surfaces in `finishes`, for example
+`{"rail":{"scan":"white-oak"},"sail":{"kind":"fabric","color":"#F3E6CB"}}`.
+Generated models use `mat(addons.sceneDesign.finishes.rail)` to share that choice.
+Editing a finish rebuilds the models that read it. Compact background models keep
+the color texture with scalar roughness and metalness. Procedural patterns use
+half the usual resolution. Custom maps keep their aspect ratio and are exported
+at up to 512 px per side on background props. Shared scans keep their source files.
+Repeated close-up props retain full-size maps. For smooth creatures, `plush` with
+`nap:0` blends volumes into a gradient skin. `onSkin(mesh, inside, direction)`
+anchors features to that surface in mesh-local coordinates.
 
 Parallel model builds return labelled studio images, source paths and exported clip names
 to the coordinator. Requested animation clips get a repair attempt when missing. Refining
