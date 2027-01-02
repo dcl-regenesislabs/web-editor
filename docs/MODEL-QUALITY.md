@@ -16,7 +16,7 @@ parallel model writers. Realistic and stylized games both need those improvement
 |---|---|---|
 | Model writers were told to omit anything smaller than a hand and budget furniture at 600–1,500 triangles | Small bevels, joints, rims and controls were discouraged even in close-ups | Allocate geometry from the closest camera and visible construction |
 | The main assistant could read model-building, but parallel writers had no skill tool | A skill could recommend helpers the worker had no instructions for | Put the geometry API in the shared writer context; keep art direction in briefs |
-| Every model was rejected above 8,000 triangles, six materials or four custom textures | A distant prop and a hero object had the same ceiling | Keep these as recommendations, with separate bounded authoring safeguards |
+| Every model was rejected above 8,000 triangles, six materials or four custom textures | A distant prop and a hero object had the same ceiling | Measure actual scene use and bound resource consumption during export |
 | Custom textures were capped at 512 px while library color maps could be 1024 | Custom finishes could lose detail sooner than catalog surfaces | Allow power-of-two custom maps through 1024 px |
 | The shared library averaged roughness and metalness | Surface finish lost its spatial variation | Retain a packed roughness/metalness map from each of the 21 existing scans |
 | A generated model could be refused by scene texture count, while catalog placement warned | The same scene cost had different behavior depending on its source | Generated assets warn as well; retain shared-map accounting |
@@ -39,11 +39,11 @@ before the assistant reviews the generated GLB, so the review can catch lost det
 
 | Boundary | Decision |
 |---|---|
-| 8,000 triangles / six materials / four custom maps per model | Warn; a close-up asset can justify more |
+| Model detail | Author for the closest view and report the actual cost after export. No automatic triangle target. |
 | Scene texture recommendation | Warn and measure the assembled scene |
 | Per-model delivery target | Optional when the creator requests one. The browser reduces a copy after export and reports the actual count |
 | Custom texture resolution | Deliver up to 1024 px per side in both modes. High detail accepts source canvases up to 4096 px per side. Keep originals of resized images in `models/src/`. |
-| Browser safeguards | Both modes preserve the authored mesh. Standard models allow 16 materials, 16 custom maps and 20 MiB per GLB. See the [high-detail option](WEB-ASSISTANT.md#tools-and-lifecycle) for close-up work. |
+| Browser safeguards | Both modes allow 32 megapixels across embedded images and 50,000,000 bytes per GLB. [High detail](WEB-ASSISTANT.md#tools-and-lifecycle) skips vertex packing. |
 | Runaway scripts and resource access | Keep the worker timeout, vertex guard, sandbox and checked external-resource list |
 | Deployment size, scene boundaries and client format support | Keep; handle publishing and runtime compatibility separately |
 

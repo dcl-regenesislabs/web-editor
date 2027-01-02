@@ -1,9 +1,9 @@
 import type { GLTF } from '@dcl/gltf-validator-ts'
 import { align4, encodeGlb } from './encode-glb'
-import { HIGH_DETAIL_GLB_BYTES } from './protocol'
+import { MODEL_GLB_BYTES } from './protocol'
 
 export function unpack(input: Uint8Array, operation: 'textures' | 'mesh' = 'textures') {
-  if (input.length < 28 || input.length > HIGH_DETAIL_GLB_BYTES) throw Error(`Expected a generated GLB of up to ${HIGH_DETAIL_GLB_BYTES / 1_000_000} MB.`)
+  if (input.length < 28 || input.length > MODEL_GLB_BYTES) throw Error(`Expected a generated GLB of up to ${MODEL_GLB_BYTES / 1_000_000} MB.`)
   const bytes = input.byteOffset % 4 === 0 && input.buffer instanceof ArrayBuffer
     ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : new Uint8Array(input)
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -34,7 +34,7 @@ export function unpack(input: Uint8Array, operation: 'textures' | 'mesh' = 'text
     const start = v.byteOffset ?? 0
     length += align4(v.byteLength)
     if (v.buffer !== 0 || !Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(v.byteLength) ||
-        v.byteLength <= 0 || start + v.byteLength > buffer.byteLength || length > HIGH_DETAIL_GLB_BYTES) throw Error('Invalid GLB buffer view.')
+        v.byteLength <= 0 || start + v.byteLength > buffer.byteLength || length > MODEL_GLB_BYTES) throw Error('Invalid GLB buffer view.')
     return bin.subarray(start, start + v.byteLength)
   })
   return { json, accessors: json.accessors, meshes: json.meshes, views: json.bufferViews, parts, buffer }

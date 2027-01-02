@@ -34,10 +34,10 @@ import { dataLayerListFiles, dataLayerReadFile, dataLayerReadFileBytes, dataLaye
 import { checkExport, checkReviewedClips } from '../clip-motion'
 import { inspectModel } from '../model-info'
 import { announceBuiltModel } from '../features/ai/built-models'
-import { buildCodeModel, modelBudgetWarnings, MODEL_BUDGET } from './code-model'
-import { modelLimits } from '../three/protocol'
+import { buildCodeModel } from './code-model'
+import { MODEL_LIMITS } from '../three/protocol'
 import { optimizePlacedModel } from './optimize-model'
-import { earlierCopies, placementBudget, refreshDesignModels } from './model-targets'
+import { earlierCopies, refreshDesignModels } from './model-targets'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
 import { checkStrokeGrips, fitModelHeight, fitNewDisplay, hasPlacementScale, modelCollisions, replacementPose, staleAnimator, stationSurface, workSurface, type Bounds as ModelBounds } from './model-placement'
@@ -645,11 +645,9 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const { code, script, sceneDesign } = await modelSource(request)
   const scriptPath = script ?? `models/src/${slug}.js`
   const detail = request.detail
-  if (detail !== undefined && detail !== 'high' && detail !== 'compact') throw new Error('buildModel detail must be "high", "compact" or omitted.')
+  if (detail !== undefined && detail !== 'high') throw new Error('buildModel detail must be "high" or omitted.')
   const buildStarted = performance.now()
-  const budget = placementBudget(request, held, target, slug)
-  const buildDetail = budget && detail !== 'compact' ? 'repeat' : detail
-  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces, designInputs } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), buildDetail, sceneDesign)
+  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces, designInputs } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), detail, sceneDesign)
   const { bytes, info, sourceTextures } = await prepareModelExport(raw, detail, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
   if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')
@@ -659,8 +657,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const allowed = new Map(library.flatMap((name) => MATERIAL_MAPS.map((map) => [materialFile(name, map), { name, map }] as const)))
   const outside = info.sharedImages.filter((uri) => !allowed.has(uri))
   if (info.externalResources.some((uri) => !info.sharedImages.includes(uri)) || outside.length > 0) throw new Error('The model refers to files outside the shared materials.')
-  const stats = checkedModelStats(info, detail, budget)
-  const advice = modelBudgetWarnings(stats)
+  const stats = checkedModelStats(info, detail)
   // a rebuild gets a new path, so the engine loads it instead of a cached copy
   const rel = `models/${slug}-${(await sha256Hex(bytes)).slice(0, 8)}.glb`
   await ignoreModelScripts()
@@ -752,14 +749,13 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const previewMs = Math.round(performance.now() - previewStarted)
   const scene = await sceneBudget()
   if (scene.used.textures > scene.limits.textures && scene.used.textures > before.used.textures) {
-    advice.push(`The scene now uses ${scene.used.textures} textures (recommended ${scene.limits.textures}). ` +
+    warnings.push(`The scene now uses ${scene.used.textures} textures (recommended ${scene.limits.textures}). ` +
       'Check desktop and mobile performance. Reuse shared materials or use relief:false and finish:false on distant surfaces if needed.')
   }
   const overMaterials = materialsGrowthWarning(before, scene)
-  if (overMaterials !== null) advice.push(overMaterials)
-  warnings.push(...advice)
+  if (overMaterials !== null) warnings.push(overMaterials)
   if (typeof placed.id === 'string' && atmosphere && request.script === undefined) await uiSetEntityFlag(placed.id, 'inspector::Lock', true)
-  return { ...placed, ...(name === TERRAIN_NAME && surfaces ? { surfaces } : {}), ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: modelLimits(detail), kb: Math.round(bytes.length / 1024), scene }
+  return { ...placed, ...(name === TERRAIN_NAME && surfaces ? { surfaces } : {}), ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
 }
 
 // Puts a model file on a new entity, or turns the `into` stand-in into it in place.

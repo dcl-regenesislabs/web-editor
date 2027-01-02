@@ -88,7 +88,7 @@ describe('a model build', () => {
     expect(root.children).toHaveLength(10)
   })
 
-  it('merges compatible static paints below the material limit without splitting shared geometry', () => {
+  it('merges compatible static paints without splitting shared geometry', () => {
     const root = new THREE.Group()
     const parts = Array.from({ length: 5 }, (_, i) =>
       new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ color: 0x113344 * (i + 1) })))
@@ -118,17 +118,6 @@ describe('a model build', () => {
     root.clear().add(...panels)
     packPaint(root, [])
     expect(panels.every(mesh => mesh.material.map === null)).toBe(true)
-  })
-
-  it('leaves the palette out when the model has no spare texture slot', () => {
-    const root = new THREE.Group()
-    const parts = Array.from({ length: 5 }, (_, color) =>
-      new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ color })))
-    root.add(...parts)
-    for (let i = 0; i < 8; i++) root.add(new THREE.Mesh(new THREE.BoxGeometry(),
-      new THREE.MeshStandardMaterial({ map: new THREE.Texture(), normalMap: new THREE.Texture() })))
-    packPaint(root, [])
-    expect(parts[0].material.map).toBeNull()
   })
 
   it('packs solid colors on static and moving parts without changing their pivots or shared geometry', () => {

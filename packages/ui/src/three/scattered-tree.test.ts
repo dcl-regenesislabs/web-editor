@@ -4,7 +4,7 @@ import { planDistrict } from '@dcl-editor/contract'
 import { tree, type TreeKind } from './model-nature'
 import { terrain, type TerrainMaterials } from './model-terrain'
 import { mergeStatic, singleSided, toSceneAxes } from './build-passes'
-import { modelVertexLimit } from './protocol'
+import { MODEL_VERTEX_LIMIT } from './protocol'
 import { districtOptions } from './district'
 
 function grove(kind: TreeKind) {
@@ -58,7 +58,7 @@ it.each(['broadleaf', 'conifer', 'bare', 'palm', 'cactus'] as const)(
       }
     })
     if (kind === 'palm') expect(triangles).toBeGreaterThan(96 * 1900)
-    expect(vertices).toBeLessThan(modelVertexLimit())
+    expect(vertices).toBeLessThan(MODEL_VERTEX_LIMIT)
   }
 )
 

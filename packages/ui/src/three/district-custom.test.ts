@@ -400,7 +400,7 @@ it.each([
   expect(sand.metalness).toBe(0)
 })
 
-it('keeps automatic ground cover within the exported mesh budget, including back faces', () => {
+it('keeps automatic cover dense up to the file safeguard, counting both sides', () => {
   const leaf = new T.Mesh(new T.PlaneGeometry(0.3, 0.4, 24, 24), new T.MeshStandardMaterial({ side: T.DoubleSide }))
   const root = new T.Group()
   const placed = strew(root, [leaf], trail, { count: 600, fit: true })
@@ -408,8 +408,8 @@ it('keeps automatic ground cover within the exported mesh budget, including back
   const mesh = root.children[0]
   if (!(mesh instanceof T.Mesh)) throw Error('Missing cover')
   const bytes = mesh.geometry.getAttribute('position').count * 32 + mesh.geometry.index.array.byteLength
-  expect(bytes * 2).toBeLessThan(20 * 1024 * 1024)
-  expect(mesh.geometry.index.count / 3 * 2).toBeLessThanOrEqual(24_000)
+  expect(bytes * 2).toBeLessThan(50_000_000)
+  expect(mesh.geometry.index.count / 3 * 2).toBeGreaterThan(24_000)
 })
 
 it('scatters dense variants without an implicit triangle cutoff and honors a supplied target', () => {

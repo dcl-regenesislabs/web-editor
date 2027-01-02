@@ -186,26 +186,21 @@ things go:
 | `lamps` | alternating sides of the path | copy count |
 | `cover` | all open ground, as one merged model through `addons.strew` | clump size and variety |
 
-Pieces that share a site split its spots. The editor divides a 24,000-triangle target
-across placements of each repeated model, up to 8,000 per copy. It uses simpler
-curve defaults and trims rigid geometry in the export worker. Above 72,000
-triangles across the copies, the writer gets a correction request before placement.
+Pieces that share a site split its spots. Each copy uses the same mesh and
+materials, including when the creator rebuilds the model.
 For individual models, plan a `role` (focal, interactive, support, background)
 and a `view` (close, play, distant) based on the closest view of any copy.
 The plan requests a view for each model. Later jobs inherit that choice unless
 they supply their own. Missing views resolve to `play` without a planning retry.
 Writers share the focal subjects, palette and art direction.
-For a new model, aim for 8,000 triangles across all parts and internal repeats.
-Close views, focal subjects, action targets and standalone pieces without a role
-get a 24,000-triangle aim. These are writing guidelines. Distant scenery and
-background models outside close view also use simpler curves unless focal or
-interactive. High detail and explicit targets override these defaults.
+The role guides composition. The exporter runs after construction and uses
+the same error tolerance for a building in the distance and a handheld prop.
 Specify `triangles` only for a creator-requested delivery target. Each site takes one
 set of pieces. Refine them through their saved scripts or place more with `at`.
 
 For cover, the writer defines a top-level `variants` array of small groups.
-The editor appends the scatter call with the saved map and seed. Standard automatic
-scatter fits up to 600 clumps within 24,000 triangles unless given an explicit target.
+The editor appends the scatter call with the saved map and seed. Automatic
+scatter places up to 600 clumps within the estimated file size allowance.
 Reuse materials between variants so compatible pieces can share one mesh.
 Each copy counts its actual triangles, including back faces on double-sided materials.
 

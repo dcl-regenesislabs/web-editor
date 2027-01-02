@@ -7,7 +7,7 @@ import { computeSurfaceTangents } from './surface-tangents'
 import { mergeStatic } from './build-passes'
 import { bladeRails, brushed, pile, type Pattern } from './craft-detail'
 import { sculptGeometry } from './craft-sculpt'
-import { fitFinishMaps, paint, venation, furRelief, relief, type ReliefCache } from './craft-paint'
+import { paint, venation, furRelief, relief, type ReliefCache } from './craft-paint'
 import { motion } from './craft-motion'
 import { packHides, registerHide } from './craft-atlas'
 import { ramps } from './craft-ramp'
@@ -18,19 +18,15 @@ import { figure } from './craft-figure'
 import { soft } from './craft-soft'
 import { anatomy } from './craft-anatomy'
 import { finishes, tiledFinish, tileSize, tileTube, wrapFinish, type Scan } from './craft-material'
-import { modelLimits, type ModelDetail } from './protocol'
+import type { ModelDetail } from './protocol'
 
 type Paint = T.Material | T.ColorRepresentation
 type Node = T.Object3D
 const zero: Point3 = [0, 0, 0]
 
 const crafted = new WeakSet<T.Group>()
-export function isCrafted(root: T.Group) {
-  return crafted.has(root)
-}
-
 export function craft(root: T.Group, clips: unknown[], detail?: ModelDetail, scan?: Scan) {
-  const tools = basics(root, clips, detail, false, finishes(detail === 'compact', scan))
+  const tools = basics(root, clips, detail, false, finishes(scan))
   function smallParts() {
     const { oval, rod, wire, ring, turn, loft } = basics(root, clips, detail, true, tools.mat)
     return { oval, rod, wire, ring, turn, loft }
@@ -38,14 +34,8 @@ export function craft(root: T.Group, clips: unknown[], detail?: ModelDetail, sca
   return { ...tools, smallParts, ...parts(tools), ...structure(tools), ...ramps(tools), ...growth(tools), ...anatomy(root, tools), ...figure(tools), ...soft(tools) }
 }
 
-export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, trimOnly = false, mat = finishes()) {
+export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, small = false, mat = finishes()) {
   crafted.add(root)
-  const small = trimOnly || detail === 'compact' || detail === 'repeat'
-  function roundSides(radius: number, full: number) {
-    if (trimOnly || detail === 'compact') return 8
-    if (detail === 'repeat') return radius >= 0.15 ? 16 : 8
-    return full
-  }
   function add<N extends Node>(p: Node, node: N, at: Point3, rot: Point3 = zero) {
     node.position.copy(point(at))
     node.rotation.set(...point(rot).toArray())
@@ -66,18 +56,13 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, tr
   function box(p: Node, m: Paint, at: Point3, size: Point3, bevel = 0.016, rot: Point3 = zero) {
     const [w, h, d] = size
     const finish = m instanceof T.Material ? tiledFinish(m) : undefined
-    const trim = detail === 'compact' && bevel > 0 && bevel <= 0.02
-    const geo = bevelBox(w, h, d, trim ? 0 : bevel, finish)
+    const geo = bevelBox(w, h, d, bevel, finish)
     if (finish === 'wood' || finish === 'stone') offsetTile(geo, at)
     return mesh(p, m, geo, at, rot)
   }
-  function matteTrim(m: Paint) {
-    return detail !== 'high' && m instanceof T.MeshStandardMaterial && m.roughness >= 0.4
-  }
   function oval(p: Node, m: Paint, at: Point3, radii: number | Point3, rot: Point3 = zero) {
     const r = typeof radii === 'number' ? new T.Vector3().setScalar(radii) : point(radii)
-    const radius = Math.max(r.x, r.y, r.z)
-    const n = roundSides(radius, radius < 0.07 ? 8 : radius < 0.15 && matteTrim(m) ? 12 : 20)
+    const n = small ? 8 : 20
     // Animation tracks replace node scale, so keep the authored radii in the mesh.
     return mesh(p, m, new T.SphereGeometry(1, n, n * 0.5).scale(r.x, r.y, r.z), at, rot)
   }
@@ -99,8 +84,7 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, tr
     return frame
   }
   function rod(p: Node, m: Paint, start: Point3, end: Point3, r: number, tip = r, sides?: number) {
-    const radius = Math.max(r, tip)
-    sides ??= roundSides(radius, radius < 0.07 && matteTrim(m) ? 8 : 20)
+    sides ??= small ? 8 : 20
     const a = point(start),
       b = point(end)
     if (a.distanceTo(b) < 1e-7) throw Error('A rod must have length')
@@ -130,7 +114,7 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, tr
     )
   }
   function ring(p: Node, m: Paint, at: Point3, r: number, thick: number, axis: 'x' | 'y' | 'z' = 'y') {
-    const segments = small || (r + thick < 0.2 && matteTrim(m)) ? 16 : 40
+    const segments = small ? 16 : 40
     const part = mesh(
       p,
       m,
@@ -319,8 +303,8 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, tr
   }
 }
 
-export function prepareCraft(root: T.Group, clips: T.AnimationClip[], detail?: ModelDetail): T.Object3D {
-  if (!isCrafted(root)) return root
+export function prepareCraft(root: T.Group, clips: T.AnimationClip[]): T.Object3D {
+  if (!crafted.has(root)) return root
   packHides(root)
   const pivots = new Set<T.Group>()
   for (const clip of clips)
@@ -344,20 +328,12 @@ export function prepareCraft(root: T.Group, clips: T.AnimationClip[], detail?: M
     )
     mergeStatic(pivot, nested, 3)
   }
-  const materials = new Set<T.Material>()
   root.traverse((node) => {
-    if (!(node instanceof T.Mesh)) return
-    if (Array.isArray(node.material)) {
-      for (const m of node.material) materials.add(m)
-      return
-    }
-    materials.add(node.material)
-    if (!node.material.normalMap) return
+    if (!(node instanceof T.Mesh) || Array.isArray(node.material) || !node.material.normalMap) return
     const geo: T.BufferGeometry = node.geometry
     if (geo.hasAttribute('tangent') || !geo.hasAttribute('uv') || !geo.hasAttribute('normal')) return
     computeSurfaceTangents(geo)
   })
-  if (detail !== 'high') fitFinishMaps(materials, modelLimits(detail).textures)
   const skins = root.children.filter((n) => n instanceof T.SkinnedMesh)
   if (
     !skins.length ||

@@ -132,7 +132,7 @@ try {
     const [standard, high] = result.panels
     assert.equal(high.triangles, 720 * 540 * 2)
     assert.ok(high.bytes > 20 * 1024 ** 2)
-    assert.ok(standard.triangles > 0 && standard.triangles <= 8000)
+    assert.equal(standard.triangles, high.triangles)
     assert.equal(result.source.triangles, 96 * 63 * 2)
     assert.ok(result.source.indexed && result.source.materials.length > 0)
     assert.ok(result.source.sharedImages.includes('materials/T_RustyMetal_RM.png'))

@@ -1,6 +1,5 @@
 import * as THREE from 'three'
 import { bounded, count, keepUVs, seededRandom, tube, type Point3 } from './model-geometry'
-import { MODEL_BUDGET } from './protocol'
 
 export interface FoliageOptions {
   size?: Point3
@@ -115,10 +114,8 @@ export function tree(options: TreeOptions): THREE.Group {
   return fitted(KINDS[kind].build(options), width, height)
 }
 
-function broadleaf({ height = 5, width = 3.4, branches = 9, leaves, seed = 1, trunkMaterial, leafMaterial }: TreeOptions, bare: boolean): THREE.Group {
+function broadleaf({ height = 5, width = 3.4, branches = 9, leaves = 1200, seed = 1, trunkMaterial, leafMaterial }: TreeOptions, bare: boolean): THREE.Group {
   count(branches, 'branches', 3, 16)
-  // Reserve the trunk, roots and branches when choosing a default leaf count.
-  leaves ??= Math.min(1200, Math.floor((MODEL_BUDGET.triangles - 608 - branches * 252) / 4))
   if (!bare) count(leaves, 'leaves', branches * 6, 1500)
   const random = seededRandom(seed)
   const root = new THREE.Group()

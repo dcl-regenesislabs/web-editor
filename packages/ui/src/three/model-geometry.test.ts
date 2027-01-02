@@ -4,7 +4,6 @@ import { keepUVs, lathe, rock, tube } from './model-geometry'
 import { foliage, tree } from './model-nature'
 import { grainUVs, libraryGeometry } from './library-glb'
 import { mergeStatic, singleSided, toSceneAxes } from './build-passes'
-import { MODEL_BUDGET } from '../ai/code-model'
 
 function valid(geometry: THREE.BufferGeometry): void {
   for (const attribute of Object.values(geometry.attributes)) expect([...attribute.array].every(Number.isFinite)).toBe(true)
@@ -154,25 +153,23 @@ describe('modeling geometry', () => {
 })
 
 describe('the default tree after the production geometry passes', () => {
-  it.each(['palm', 'conifer', 'bare', 'cactus'] as const)('builds a %s at its size, grounded and within budget', (kind) => {
+  it.each(['palm', 'conifer', 'bare', 'cactus'] as const)('builds a %s at its size, grounded with valid geometry', (kind) => {
     const root = tree({ kind, height: 6, width: 3, seed: 3, trunkMaterial: new THREE.MeshStandardMaterial(), leafMaterial: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }) })
     const box = new THREE.Box3().setFromObject(root)
     expect(box.min.y).toBeCloseTo(0)
     expect(box.getSize(new THREE.Vector3()).y).toBeCloseTo(6)
     expect(Math.max(box.max.x - box.min.x, box.max.z - box.min.z)).toBeCloseTo(3)
     singleSided(root)
-    let triangles = 0
-    root.traverse((node) => {
-      if (node instanceof THREE.Mesh) { valid(node.geometry); triangles += (node.geometry.index?.count ?? node.geometry.getAttribute('position').count) / 3 }
+    root.traverse(node => {
+      if (node instanceof THREE.Mesh) valid(node.geometry)
     })
-    expect(triangles).toBeLessThanOrEqual(MODEL_BUDGET.triangles)
   })
 
   it('names the kinds when given another', () => {
     expect(() => tree({ kind: 'willow' as never, trunkMaterial: new THREE.MeshStandardMaterial(), leafMaterial: new THREE.MeshStandardMaterial() })).toThrow('palm')
   })
 
-  it.each([1, 7, 42])('stays within budget with two merged materials, a grounded base and predictable size (seed %s)', (seed) => {
+  it.each([1, 7, 42])('exports two merged materials, a grounded base and predictable size (seed %s)', (seed) => {
     const trunkMaterial = new THREE.MeshStandardMaterial()
     const leafMaterial = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })
     const root = tree({ height: 5, width: 3.4, seed, trunkMaterial, leafMaterial })
@@ -183,29 +180,26 @@ describe('the default tree after the production geometry passes', () => {
     toSceneAxes(root, [])
     singleSided(root)
     mergeStatic(root, [])
-    let triangles = 0, meshes = 0
+    let meshes = 0
     root.traverse((node) => {
       if (!(node instanceof THREE.Mesh)) return
       meshes++
       valid(node.geometry)
-      triangles += (node.geometry.index?.count ?? node.geometry.getAttribute('position').count) / 3
     })
-    expect(triangles).toBeLessThanOrEqual(MODEL_BUDGET.triangles)
     expect(meshes).toBe(2)
   })
 
-  it('honors explicit foliage above the default triangle recommendation', () => {
-    const root = tree({ branches: 16, leaves: 1500, trunkMaterial: new THREE.MeshStandardMaterial(), leafMaterial: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }) })
-    expect(root.children.length).toBeGreaterThan(16)
-  })
-
-  it.each([3, 12, 16])('budgets default foliage when branch count changes to %s', (branches) => {
-    const root = tree({ branches, trunkMaterial: new THREE.MeshStandardMaterial(), leafMaterial: new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }) })
-    singleSided(root)
-    let triangles = 0
-    root.traverse((node) => {
-      if (node instanceof THREE.Mesh) triangles += (node.geometry.index?.count ?? node.geometry.getAttribute('position').count) / 3
-    })
-    expect(triangles).toBeLessThanOrEqual(MODEL_BUDGET.triangles)
+  it('keeps the canopy dense when the tree gains branches and honors explicit leaf counts', () => {
+    function crown(branches: number, leaves?: number) {
+      const leafMaterial = new THREE.MeshStandardMaterial()
+      const root = tree({ branches, leaves, trunkMaterial: new THREE.MeshStandardMaterial(), leafMaterial })
+      let vertices = 0
+      root.traverse(node => {
+        if (node instanceof THREE.Mesh && node.material === leafMaterial) vertices += node.geometry.getAttribute('position').count
+      })
+      return vertices
+    }
+    expect(crown(16)).toBe(crown(9))
+    expect(crown(16, 1500)).toBeGreaterThan(crown(16))
   })
 })

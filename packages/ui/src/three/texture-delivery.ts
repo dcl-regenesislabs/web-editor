@@ -1,7 +1,7 @@
 import { HIGH_DETAIL_CANVAS_SIZE, MODEL_LIMITS } from '../../../contract/src/model-budget'
 import { repack, unpack, type Model } from './glb-parts'
 import { imageSize } from './image-size'
-import { HIGH_DETAIL_GLB_BYTES, HIGH_DETAIL_PIXELS, type ModelDetail } from './protocol'
+import { HIGH_DETAIL_PIXELS } from './protocol'
 
 interface Texture {
   index: number
@@ -41,10 +41,9 @@ export function embeddedTextures(model: Model): Texture[] {
   return [...textures.values()]
 }
 
-export function texturePlan(model: Model, detail?: ModelDetail): Texture[] {
-  const maxSide = detail === 'compact' ? limit / 2 : limit
+export function texturePlan(model: Model): Texture[] {
   return embeddedTextures(model).flatMap(texture => {
-    const divisor = Math.max(texture.width, texture.height) / maxSide
+    const divisor = Math.max(texture.width, texture.height) / limit
     if (divisor <= 1) return []
     return [{ ...texture, width: Math.max(1, texture.width / divisor), height: Math.max(1, texture.height / divisor) }]
   })
@@ -67,28 +66,9 @@ async function resize({ bytes, type, width, height }: Texture) {
   return new Uint8Array(await blob.arrayBuffer())
 }
 
-export async function fitTextures<T extends ArrayBufferLike>(bytes: Uint8Array<T>, resample = resize, detail?: ModelDetail) {
+export async function fitTextures<T extends ArrayBufferLike>(bytes: Uint8Array<T>, resample = resize) {
   const model = unpack(bytes)
-  const textures = texturePlan(model, detail)
+  const textures = texturePlan(model)
   for (const texture of textures) model.parts[texture.index] = await resample(texture)
   return textures.length ? repack(model) : bytes
-}
-
-export async function fitTextureBytes(bytes: Uint8Array<ArrayBuffer>, maxBytes: number, resample = resize) {
-  if (bytes.length <= maxBytes || bytes.length > HIGH_DETAIL_GLB_BYTES) return bytes
-  const model = unpack(bytes)
-  const maps = embeddedTextures(model).filter(t => Math.max(t.width, t.height) === limit)
-  let excess = bytes.length - maxBytes
-  if (maps.reduce((sum, t) => sum + t.bytes.length, 0) <= excess) return bytes
-  for (const map of maps.sort((a, b) => b.bytes.length - a.bytes.length)) {
-    const smaller = await resample({ ...map, width: Math.max(1, map.width / 2), height: Math.max(1, map.height / 2) })
-    if (smaller.length >= map.bytes.length) continue
-    model.parts[map.index] = smaller
-    excess -= map.bytes.length - smaller.length
-    if (excess <= 0) {
-      const result = repack(model)
-      if (result.length <= maxBytes) return result
-    }
-  }
-  return bytes
 }

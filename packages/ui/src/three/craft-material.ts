@@ -1,6 +1,6 @@
 import { measureSurface } from './surface-time'
 import * as T from 'three'
-import { BASE_ROUGHNESS_BYTE, reliefMaps, type ReliefCache } from './craft-paint'
+import { reliefMaps, type ReliefCache } from './craft-paint'
 import { seededRandom } from './model-geometry'
 import { isLibraryName, metresPerTile } from './materials'
 import { FINISHES as presets, type Finish, type LibraryName, type SceneFinish } from '../../../contract/src/model-finishes'
@@ -30,8 +30,8 @@ function mineralField(size: number) {
   return field
 }
 
-const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accent: T.Color | undefined, cache: ReliefCache, compact: boolean) {
-  const size = (kind === 'steel' && !accent ? 128 : 256) / (compact ? 2 : 1),
+const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accent: T.Color | undefined, cache: ReliefCache) {
+  const size = kind === 'steel' && !accent ? 128 : 256,
     tau = 2 * Math.PI,
     rng = seededRandom(8161)
   function texture(draw: (bytes: Uint8ClampedArray) => void, color = false) {
@@ -47,7 +47,7 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
     return map
   }
   const mineral = kind === 'stone' ? mineralField(size) : undefined
-  const heights = compact ? undefined : new Float32Array(size * size)
+  const heights = new Float32Array(size * size)
   // Stone and patina share a mineral pattern. Stone's zero metalness ignores the blue channel.
   const oxide = mineral && heights ? new Uint8ClampedArray(size * size) : undefined
   const main = base.clone().convertLinearToSRGB(),
@@ -71,7 +71,7 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
           const cut = u + 0.012 * Math.sin(tau * (2 * u - v)) + 0.004 * Math.cos(tau * (5 * u + 2 * v))
           const ring = tau * 23 * cut + 2.6 * Math.sin(tau * 4 * cut) + 1.1 * Math.sin(tau * (7 * cut + v))
           const latewood = (0.5 + 0.5 * Math.cos(ring)) ** 5
-          const fibre = compact ? 0 : Math.sin(tau * 81 * cut + Math.cos(ring + 2 * tau * v))
+          const fibre = Math.sin(tau * 81 * cut + Math.cos(ring + 2 * tau * v))
           shade += 0.022 * fibre - 0.09 * latewood + 0.015 * Math.sin(ring)
           relief = 0.009 * fibre - 0.038 * latewood
           mix = 0.33 + 0.1 * Math.sin(tau * 3 * cut) - 0.11 * latewood + 0.045 * Math.sin(ring)
@@ -96,7 +96,7 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
           shade += 0.55 * relief + 0.02 * wave
           mix = 0.2 + 0.22 * over + 0.04 * wave
         } else if (kind === 'silk') {
-          shade += 0.065 * Math.cos(tau * 14 * u) + (compact ? 0 : 0.04 * Math.cos(tau * 103 * u))
+          shade += 0.065 * Math.cos(tau * 14 * u) + 0.04 * Math.cos(tau * 103 * u)
           relief = 0.2 * Math.sin(tau * 14 * u)
         } else if (kind === 'steel') {
           shade += grain + 0.016 * wave
@@ -105,7 +105,7 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
           relief = (rng() - 0.5) * 0.16
           shade += relief + 0.045 * wave
         } else shade += 0.018 * wave
-        if (heights) heights[i] = relief
+        heights[i] = relief
         bytes[4 * i] = (main.r + (alt.r - main.r) * mix) * 255 * shade
         bytes[4 * i + 1] = (main.g + (alt.g - main.g) * mix) * 255 * shade
         bytes[4 * i + 2] = (main.b + (alt.b - main.b) * mix) * 255 * shade
@@ -113,7 +113,7 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
       }
     }
   }, true)
-  if (!heights?.some(h => h !== 0)) return { map }
+  if (!heights.some(h => h !== 0)) return { map }
   // Pigment changes the albedo only. The height field has a fixed seed.
   const key = kind + size
   const maps = cache.get(key) ?? reliefMaps(heights, size, true, oxide)
@@ -184,7 +184,7 @@ function colorKey(value: T.ColorRepresentation | undefined) {
   return value instanceof T.Color ? value.toArray() : value
 }
 
-export function finishes(compact = false, scan?: Scan) {
+export function finishes(scan?: Scan) {
   const relief: ReliefCache = new Map()
   const textures = new Map<string, ReturnType<typeof bakedSurface>>()
   const cache = new Map<string, T.MeshStandardMaterial>()
@@ -214,15 +214,14 @@ export function finishes(compact = false, scan?: Scan) {
       material.opacity = 0.58
       material.depthWrite = false
     } else if (accent !== undefined || textured) {
-      if (compact && textured) material.roughness *= BASE_ROUGHNESS_BYTE / 255
       const pattern = kind === 'brass' ? 'steel' : kind === 'patina' ? 'stone' : kind
       const surfaceKey = accent === undefined ? pattern : JSON.stringify([colorKey(color), pattern, colorKey(accent)])
       let maps = textures.get(surfaceKey)
       if (!maps) {
         maps =
           accent === undefined
-            ? bakedSurface(pattern, new T.Color(0xffffff), undefined, relief, compact)
-            : bakedSurface(pattern, material.color, new T.Color(accent), relief, compact)
+            ? bakedSurface(pattern, new T.Color(0xffffff), undefined, relief)
+            : bakedSurface(pattern, material.color, new T.Color(accent), relief)
         textures.set(surfaceKey, maps)
       }
       Object.assign(material, maps)

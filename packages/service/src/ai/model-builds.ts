@@ -10,7 +10,7 @@ import type { AgentSession, ModelRuntime, ToolDefinition } from '@earendil-works
 import { ASSISTANT_EFFORT, isModelScriptPath, object } from '../../../contract/src/assistant.ts'
 import { HIGH_DETAIL_PROMPT, MODEL_WRITER_PROMPT } from './model-writer-prompt.ts'
 import { MODEL_PREVIEW_OMITTED, modelPreviewLimit, type EditorToolContent, type ModelPreview } from '../../../contract/src/editor-tools.ts'
-import { MODEL_BUDGET, MODEL_LIMIT_ERROR, modelBuildTimeout, REPEATED_TRIANGLES, repeatedModelBudget } from '../../../contract/src/model-budget.ts'
+import { MODEL_LIMIT_ERROR, modelBuildTimeout } from '../../../contract/src/model-budget.ts'
 import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCollisionMode, type ModelCopy } from '../../../contract/src/model-placement.ts'
 import { deliverModel, missingRequiredClips, shortBuildDetail } from './model-delivery.ts'
 import { areaBrief, modelAssignment, type RecordedDesign } from './game-plan.ts'
@@ -289,27 +289,14 @@ export function createModelBuilds(options: {
     const high = (level ?? retry?.detail) === 'high'
     const role = spec.role ?? retry?.role
     const view = spec.view ?? retry?.view ?? (design ? 'play' : undefined)
-    const featured = role === 'focal' || role === 'interactive' || view === 'close'
-    const compact = !high && triangles === undefined && !featured && (view === 'distant' || role === 'background')
     const quality = {
-      ...(high ? { detail: 'high' as const } : compact ? { detail: 'compact' as const } : {}),
-      ...(strokeGrips ? { strokeGrips } : {}),
-      ...(triangles !== undefined && (also.length || script) ? { triangles } : {})
+      ...(high ? { detail: 'high' as const } : {}),
+      ...(strokeGrips ? { strokeGrips } : {})
     }
-    const copies = also.length + 1
-    const budget = repeatedModelBudget(copies)
     let instructions = high ? `\n\n${HIGH_DETAIL_PROMPT}` : ''
     if (role) instructions += `\nVisual role: ${role}. ${visualBrief[role]}`
     if (view) instructions += `\nClosest gameplay view: ${view}. Size the details for this view.`
-    if (!high && cover) {
-      instructions += `\nThe whole scatter shares ${triangles ?? REPEATED_TRIANGLES} triangles. Aim for a few dozen per clump, counting both sides.`
-    } else if (!high && budget) {
-      const limit = triangles === undefined ? ` (maximum ${budget.limit} per copy)` : ''
-      instructions += `\n${copies} instances. Aim for ${triangles ?? budget.target} triangles per copy${limit}. Preserve the silhouette and moving parts. Use broad faces for small shapes and paint fine detail on a shared tile.`
-    } else if (!high && !script && triangles === undefined) {
-      const target = featured || (!role && !view) ? 3 * MODEL_BUDGET.triangles : MODEL_BUDGET.triangles
-      instructions += `\nAim for ${target} triangles across the whole model, including loops and both sides. Spend them on the silhouette and moving parts. Paint fine repeats on shared surfaces.`
-    }
+    if (also.length) instructions += `\n${also.length + 1} instances share this model. Design for the closest view of any copy.`
     // a correction cannot name its site again: the spots are taken, so the footprint and triangles come from the first order
     const placedBrief = site ? brief : retry?.placedBrief
     if (retry?.placedBrief) brief += `\n\nKeep the original dimensions and any creator-requested triangle target from this order:\n${retry.placedBrief}`

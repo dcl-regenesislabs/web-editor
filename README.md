@@ -296,11 +296,9 @@ directional texture mapping, including when authored UVs are merged. Procedural 
 parts follows the long edge. Separate boards can show different grain while sharing a material.
 Procedural patina uses the first color for exposed metal and the second for dull oxidation.
 The packed occlusion, roughness and metalness map follows the color pattern.
-Fabric alternates the yarns over and under each other. Compact versions of these finishes use color alone.
-Leaves with matching vein patterns share their surface detail across colors. If a standard
-model exceeds 16 textures, the exporter can replace the least varied generated finish
-maps with average roughness. It keeps color, normal, custom and patina maps intact.
-High detail skips this adjustment.
+Fabric alternates the yarns over and under each other.
+Leaves with matching vein patterns share their surface detail across colors.
+The exporter preserves the packed finish maps even on multi-material models.
 Each build returns two opposing low
 views and a 55° elevated view of the exported model for the assistant
 to inspect, plus its build time and file size; it is instructed to check placement and lighting in the scene. If studio
@@ -310,16 +308,15 @@ so the assistant can inspect the exported assets before deciding what to revise.
 Each tool answer carries at most four model previews within a shared payload limit;
 other models remain listed and can be inspected with `view`. Script writes and edits
 protect `models/src/` in `.dclignore` even before the first model build.
-The assistant uses medium reasoning effort on web and desktop, with model budgets,
-preview images and visual-check instructions. Its modeling skill covers camera distance, construction,
-material scale and both realistic and stylized art. Usual model budgets (8,000 triangles, six materials,
-four custom textures) produce warnings. The default browser build accepts up to 16 materials, 16 custom textures, 1024 px per texture side and 20 MiB per GLB.
+The assistant uses medium reasoning effort. It plans custom models for the closest
+gameplay view, with a shared style and finishes. It reports actual costs after export.
+The browser checks the GLB size and total texture pixels. It reports material
+and texture counts without dropping maps or rejecting a detailed finish.
 
 The editor can combine compatible solid paints into one small palette texture
-to meet the material limit or merge static parts into fewer draw calls.
-When repeated parts have several solid paints, the editor can group their
-faces by paint while keeping shared vertices intact. If a model exceeds the
-material limit, unnamed parts under moving pivots can share a color texture
+and merge static parts into fewer draw calls. When repeated parts have several
+solid paints, the editor can group their faces by paint while keeping shared
+vertices intact. On large palettes, unnamed parts under moving pivots can share a color texture
 with matching finishes. The pivots and animation tracks stay independent.
 Different tints of the same textured finish share surface maps. Stone and wood
 boxes sample different patches at one tile per metre, even across different sizes.
@@ -331,43 +328,31 @@ ASCII while preserving text, names and existing script files.
 On rods, tubes, lathes and lofts, the editor fits positive integer side counts
 and tube segment counts to the supported range before building the mesh.
 It keeps the supplied path, profile and number of parts. Standard builds
-sample wires more densely at bends and changes of thickness. Small matte ovals,
-rods and rings use fewer segments than glossy parts of the same size. Narrow leaves
+sample wires more densely at bends and changes of thickness. Matte and glossy parts
+use the same curves. Narrow leaves
 use fewer strips across their width while keeping the centre fold and both edges.
 For small scattered stones, `addons.rock({detail: 0})` uses 20 triangles.
 On standard-material blades with branching veins, a vein color
 bakes the midrib into the same maps. Pass a vein material for a separate raised mesh.
 The game plan gives model writers a shared visual direction and asks for the
 closest intended view of each piece. Writers inherit that view across batches.
-Missing choices default to normal play. For a new standard
-model the writer aims for 8,000 triangles, or 24,000 for a focal, interactive,
-close-up or standalone piece. The aim includes details repeated inside the
-model. It does not reject an otherwise valid model or trigger an extra review.
-The editor keeps the editable script. Before applying the standard 20 MiB
-delivery limit it trims redundant triangles
-from rigid meshes, including rigid parts of animated models. It preserves isolated
-triangles and two-triangle strips such as wire or grass blades. It skips tagged
-colliders, terrain, atmosphere and geometry driven by skinning or morph targets.
-For background and distant pieces the exporter simplifies curves more aggressively
-and skips box bevels up to 2 cm. Focal, interactive and close-up pieces keep
-their finer geometry even when placed repeatedly.
-For repeated standard models, the writer aims for up to 8,000 triangles per copy
-within 24,000 for the group. Larger round bodies and posts keep a smoother
-outline than tiny trim. The editor checks the actual
-cost across placements, including on rebuilds. If the group still exceeds 72,000
-triangles, it asks for a lighter script before replacing any copies. An explicit
-triangle target or high detail overrides these defaults.
-Choose high detail to keep the authored mesh on a new build or rebuild.
-The editor keeps the original images when resizing oversized source textures.
-If a standard model exceeds 20 MiB, the exporter can halve the dimensions of
-its largest 1024 px maps until the file fits. The editable script stays intact.
-Worker memory, build time, texture and file size safeguards still apply.
-Rebuilding a generated model updates copies that use the same file, including
-an optimized version. Copies with their own collision settings keep them.
+Missing choices default to normal play. The writer gets no automatic triangle
+target. Repeated props keep the same bevels, curves and surface maps as single
+placements. Adding branches to a broadleaf tree keeps the default canopy density.
 
-Ask for an **AAA** or **high-detail** model to opt a focal piece into a larger browser build.
-For example, “Make a high-detail offshore pilot boat for inspection from one metre away, with a rotating radar.”
-The assistant can set `detail: "high"` per model, including revisions. This enables 32 materials, 24 custom textures and 50,000,000 bytes per GLB.
+The editor keeps the editable script. After export, the browser packs standard
+models by sharing vertices only when all their attributes match exactly. It
+keeps the triangles in order and skips tagged colliders, atmosphere, skinned
+meshes and morph targets. If packing fails or saves no bytes, the original
+GLB stays in place. For a specific triangle target, ask the assistant to
+optimize a copy of that file.
+Rebuilding a model updates copies that share its file and preserves their
+individual collision settings.
+
+Ask for an **AAA** or **high-detail** model to skip vertex packing
+and allow more time for the build. For example, “Make a high-detail offshore
+pilot boat for inspection from one metre away, with a rotating radar.”
+Use `detail: "high"` on that model and its revisions.
 
 In both modes the assistant targets [Decentraland’s texture limit](https://docs.decentraland.org/creator/scenes-sdk7/optimizing/scene-limitations)
 of **1024 px per side** or smaller. Scripts can draw at exact pixel dimensions with
@@ -543,7 +528,7 @@ and around planned tree sites. Tall scenery groups along trails and frames
 the opening where space allows. Near water, trunks need dry ground while
 crowns can overhang the shore. Small props cluster along routes and under taller
 scenery. Automatic ground cover uses up to 600 clumps per model, reducing
-copies to fit the estimated file size and a default 24,000 triangles. Low, wide pieces follow the slope
+copies to fit the estimated file size or an explicit triangle target. Low, wide pieces follow the slope
 where there’s room. Set `world.wear` to 0
 for crisp edges and use `world.weatherColor` to tint particles. Set `world.weatherIntensity`
 from 0.05 to 1 for sparse drift through storms (default 0.5). Use `clear` for still air.
@@ -733,11 +718,9 @@ Meng To's 3D guides and Texel Atlas are adapted to the editor's actual capabilit
 The game plan can name recurring surfaces in `finishes`, for example
 `{"rail":{"scan":"white-oak"},"sail":{"kind":"fabric","color":"#F3E6CB"}}`.
 Generated models use `mat(addons.sceneDesign.finishes.rail)` to share that choice.
-Editing a finish rebuilds the models that read it. Compact background models keep
-the color texture with scalar roughness and metalness. Procedural patterns use
-half the usual resolution. Custom maps keep their aspect ratio and are exported
-at up to 512 px per side on background props. Shared scans keep their source files.
-Repeated close-up props retain full-size maps. For smooth creatures, `plush` with
+Editing a finish rebuilds the models that read it. Background and repeated
+models use the same surface maps as foreground pieces. Shared scans keep
+their source files. For smooth creatures, `plush` with
 `nap:0` blends volumes into a gradient skin. `onSkin(mesh, inside, direction)`
 anchors features to that surface in mesh-local coordinates.
 

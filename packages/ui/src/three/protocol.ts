@@ -1,12 +1,8 @@
 import type { ModelPreview, DistrictSurfaces } from '@dcl-editor/contract'
-import { HIGH_DETAIL_GLB_BYTES, HIGH_DETAIL_LIMITS, MODEL_GLB_BYTES, MODEL_LIMITS } from '../../../contract/src/model-budget'
+export { MODEL_LIMITS, MODEL_GLB_BYTES } from '../../../contract/src/model-budget'
 
-export { MODEL_BUDGET, MODEL_LIMITS, HIGH_DETAIL_GLB_BYTES } from '../../../contract/src/model-budget'
-
-export type ModelDetail = 'high' | 'compact' | 'repeat'
-export const modelLimits = (detail?: ModelDetail) => detail === 'high' ? HIGH_DETAIL_LIMITS : MODEL_LIMITS
-export const modelVertexLimit = (detail?: ModelDetail) => detail === 'high' ? 4_000_000 : 1_000_000
-export const modelByteLimit = (detail?: ModelDetail) => detail === 'high' ? HIGH_DETAIL_GLB_BYTES : MODEL_GLB_BYTES
+export type ModelDetail = 'high'
+export const MODEL_VERTEX_LIMIT = 4_000_000
 export const HIGH_DETAIL_PIXELS = 32 * 1024 * 1024
 
 export interface WorkSurface {

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { pascal } from './materials'
 import { HIGH_DETAIL_CANVAS_SIZE, MODEL_LIMITS } from '../../../contract/src/model-budget'
-import { HIGH_DETAIL_PIXELS, modelLimits, modelVertexLimit, type ModelDetail } from './protocol'
+import { HIGH_DETAIL_PIXELS, MODEL_VERTEX_LIMIT, type ModelDetail } from './protocol'
 
 const powerOfTwo = (n: number): boolean => Number.isInteger(n) && n >= 1 && (n & (n - 1)) === 0
 
@@ -318,7 +318,7 @@ function mergeLayout(geometry: THREE.BufferGeometry) {
 }
 
 // A constant UV samples one swatch on every face.
-export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationClip[], detail?: ModelDetail): void {
+export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationClip[]): void {
   const materials = new Map<THREE.Material, number>()
   const uses = new Map<THREE.BufferGeometry, number>()
   root.traverse(node => {
@@ -328,15 +328,9 @@ export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationC
     for (const m of paints) materials.set(m, (materials.get(m) ?? 0) + 1)
   })
   if (materials.size < 2) return
-  const limits = modelLimits(detail)
-  const rescue = materials.size > limits.materials
-  if (!rescue) {
-    const textures = new Set<THREE.Texture>()
-    for (const m of materials.keys()) for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v)
-    if (textures.size >= limits.textures) return
-  }
+  const largePalette = materials.size > 32
   // Swatches can follow a moving parent because they never reparent the mesh.
-  const held = animatedNodes(root, clips, rescue ? 'target' : 'tree')
+  const held = animatedNodes(root, clips, largePalette ? 'target' : 'tree')
   const groups = new Map<string, Map<THREE.MeshStandardMaterial, THREE.Mesh[]>>()
   root.traverse(node => {
     if (!(node instanceof THREE.Mesh) || node instanceof THREE.InstancedMesh || node instanceof THREE.SkinnedMesh ||
@@ -346,8 +340,8 @@ export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationC
         m.transparent || m.opacity !== 1 || m.emissive.getHex() || m.vertexColors || m.wireframe ||
         m.color.toArray().some(c => c < 0 || c > 1) || !node.geometry.hasAttribute('position') ||
         !m.visible || Object.values(m).some(v => v instanceof THREE.Texture)) return
-    if (!rescue && (uses.get(node.geometry) !== 1 || !node.geometry.hasAttribute('uv'))) return
-    const layout = rescue ? '' : mergeLayout(node.geometry)
+    if (!largePalette && (uses.get(node.geometry) !== 1 || !node.geometry.hasAttribute('uv'))) return
+    const layout = largePalette ? '' : mergeLayout(node.geometry)
     const key = [layout, m.metalness, m.roughness, m.side, m.flatShading, m.alphaTest].join(':')
     const group = groups.get(key) ?? new Map<THREE.MeshStandardMaterial, THREE.Mesh[]>()
     const meshes = group.get(m) ?? []
@@ -356,7 +350,7 @@ export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationC
     groups.set(key, group)
   })
   const batches = [...groups.values()].filter(group => {
-    if (rescue) return group.size > 1
+    if (largePalette) return group.size > 1
     // Keep a material intact if another layout, named part or animation also uses it.
     let parts = 0, draws = 0, indexedVertices = 0
     for (const [paint, meshes] of group) {
@@ -471,7 +465,7 @@ export function mergeStatic(root: THREE.Object3D, clips: readonly THREE.Animatio
     const vertices = parts.reduce((n, part) => n + part.getAttribute('position').count, 0)
     const grouped = Array.isArray(meshes[0].material)
     if (grouped && (vertices > maxUint16Vertices || new Set(parts).size !== parts.length)) continue
-    if (vertices > modelVertexLimit('high')) throw Error('Too many vertices to merge. Reduce the detail of repeated pieces.')
+    if (vertices > MODEL_VERTEX_LIMIT) throw Error('Too many vertices to merge. Reduce the detail of repeated pieces.')
     const merged = mergeGeometries(parts)
     if (merged === null) continue
     if (parts.every(part => part.userData.keepUVs === true)) merged.userData.keepUVs = true

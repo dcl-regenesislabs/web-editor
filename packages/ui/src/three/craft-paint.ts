@@ -1,7 +1,6 @@
 import { measureSurface } from './surface-time'
 import * as T from 'three'
 import { count, seededRandom, bounded } from './model-geometry'
-import { isLibraryName } from './materials'
 
 function canvas(w: number, h = w) {
   const ctx = new OffscreenCanvas(w, h).getContext('2d')
@@ -51,46 +50,14 @@ export const relief = measureSurface(function (sample: Height, size: number = 25
   return normalTexture(wrapped(height, size), size, false)
 })
 
-export const BASE_ROUGHNESS_BYTE = 218
-type FinishStats = { roughness: number; variation: number; oxide: boolean }
-const baked = new WeakMap<T.Texture, FinishStats>()
+const BASE_ROUGHNESS_BYTE = 218
 export type ReliefCache = Map<string, ReturnType<typeof reliefMaps>>
-
-export function fitFinishMaps(materials: Set<T.Material>, limit: number) {
-  const textures = new Set<T.Texture>()
-  const optional = new Map<T.Texture, FinishStats & { uses: T.MeshStandardMaterial[] }>()
-  for (const m of materials) {
-    if (isLibraryName(m.userData.library)) continue
-    for (const v of Object.values(m)) if (v instanceof T.Texture) textures.add(v)
-    if (!(m instanceof T.MeshStandardMaterial)) continue
-    const map = m.roughnessMap
-    if (!map || map !== m.aoMap || map !== m.metalnessMap) continue
-    const stats = baked.get(map)
-    if (!stats) continue
-    const entry = optional.get(map) ?? { ...stats, uses: [] }
-    entry.uses.push(m)
-    optional.set(map, entry)
-  }
-  const excess = textures.size - limit
-  if (excess <= 0) return
-  // Oxide changes metalness on patina, even when stone shares the same texture.
-  const choices = [...optional.values()].filter(({ oxide, uses }) => !oxide || uses.every(m => m.metalness === 0))
-  if (choices.length < excess) return
-  choices.sort((a, b) => a.variation - b.variation)
-  for (const { roughness, uses } of choices.slice(0, excess)) {
-    for (const material of uses) {
-      material.roughness *= roughness
-      material.aoMap = material.roughnessMap = material.metalnessMap = null
-    }
-  }
-}
 
 export function reliefMaps(height: Float32Array, size: number, flipY = true, oxide?: Uint8ClampedArray) {
   const at = wrapped(height, size)
   const normalMap = normalTexture(at, size, flipY)
   const orm = canvas(size)
   const o = orm.createImageData(size, size)
-  let roughness = 0, variation = 0
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
       const i = x + y * size, k = i * 4
@@ -105,11 +72,8 @@ export function reliefMaps(height: Float32Array, size: number, flipY = true, oxi
       o.data[k + 1] = BASE_ROUGHNESS_BYTE + wear + (255 - BASE_ROUGHNESS_BYTE) * Math.min(1, shadow * 1.7 - height[i] * 0.95)
       o.data[k + 2] = 255 - (oxide?.[i] ?? 0)
       o.data[k + 3] = 255
-      roughness += o.data[k + 1]
-      variation += 255 - o.data[k] + Math.abs(BASE_ROUGHNESS_BYTE - o.data[k + 1])
     }
   const packed = tile(orm, o, flipY)
-  baked.set(packed, { roughness: roughness / (255 * size * size), variation: variation / (size * size), oxide: !!oxide })
   return { normalMap, roughnessMap: packed, metalnessMap: packed, aoMap: packed }
 }
 

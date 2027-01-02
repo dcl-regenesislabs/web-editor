@@ -1,7 +1,6 @@
 import * as T from 'three'
 import { districtLamps, districtSample, laneDistance, planDistrict, type DistrictPlan, type DistrictLayer, type DistrictSpec } from '@dcl-editor/contract'
-import { HIGH_DETAIL_GLB_BYTES, modelByteLimit, type ModelDetail } from './protocol'
-import { REPEATED_TRIANGLES } from '../../../contract/src/model-budget'
+import { MODEL_GLB_BYTES } from './protocol'
 import { craft } from './craft'
 import { architecture, type Surface } from './district-architecture'
 import { bounded, count, seededRandom, type Point3 } from './model-geometry'
@@ -267,12 +266,12 @@ function canopySites(plan: DistrictPlan, height: Terrain['heightAt'], field?: Re
 export interface ScatterOptions { count?: number; near?: number; triangles?: number; seed?: number; fit?: boolean }
 
 /** Repeats small authored pieces over a district's open ground, merged by material and UV layout. */
-export function strew(root: T.Group, variants: T.Object3D[], input: unknown, options: ScatterOptions = {}, detail?: ModelDetail) {
+export function strew(root: T.Group, variants: T.Object3D[], input: unknown, options: ScatterOptions = {}) {
   const plan = planDistrict(input)
   count(variants.length, 'strewn variants', 1, 8)
   const wanted = count(options.count ?? 400, 'strewn copies', 1, 3000)
   const limit = options.triangles === undefined
-    ? options.fit && detail !== 'high' ? REPEATED_TRIANGLES : Infinity
+    ? Infinity
     : count(options.triangles, 'strewn triangles', 50, Number.MAX_SAFE_INTEGER)
   const seed = count(options.seed ?? 0, 'strewn seed', 0, 2147483647)
   const parts = variants.map((variant) => {
@@ -303,7 +302,7 @@ export function strew(root: T.Group, variants: T.Object3D[], input: unknown, opt
   const eligible = cost.flatMap(({ triangles }, i) => triangles > 0 ? [i] : [])
   let remaining = limit
   // Automatic scatter can use fewer copies. Leave room for the atlas and GLB metadata.
-  let space = options.fit ? modelByteLimit(detail) * 0.9 : Infinity
+  let space = options.fit ? MODEL_GLB_BYTES * 0.9 : Infinity
   const order: number[] = []
   while (order.length < wanted && eligible.length) {
     const i = eligible.shift()!
@@ -374,7 +373,7 @@ export function strew(root: T.Group, variants: T.Object3D[], input: unknown, opt
     const vertices = pieces.reduce((sum, p) => sum + p.geometry.getAttribute('position').count * p.copies.length, 0)
     const indices = pieces.reduce((sum, p) => sum + (p.geometry.index?.count ?? p.geometry.getAttribute('position').count) * p.copies.length, 0)
     totalBytes += vertices * (pieces[0].geometry.hasAttribute('uv') ? 32 : 24) + indices * (vertices < 65536 ? 2 : 4)
-    if (totalBytes > HIGH_DETAIL_GLB_BYTES) throw Error('The strewn geometry exceeds the browser build size. Use fewer copies or simpler variants.')
+    if (totalBytes > MODEL_GLB_BYTES) throw Error('The strewn geometry exceeds the browser build size. Use fewer copies or simpler variants.')
     const position = new Float32Array(vertices * 3)
     const normal = new Float32Array(position.length)
     const uv = pieces[0].geometry.hasAttribute('uv') ? new Float32Array(vertices * 2) : undefined

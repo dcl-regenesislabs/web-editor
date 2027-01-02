@@ -125,13 +125,17 @@ export function soft(tools: Tools) {
     areas.reverse()
     const base = u(shade)
     const small = Math.min(...volumes.map(([, , , w, h, d]) => Math.min(w, h, d)))
-    const allowed = T.MathUtils.clamp(Number(options.triangles) || 16_000, 500, 60_000)
-    // a third of the triangles shape the body and the rest cover it; a finer body costs with the square of its detail
-    const skinned = (detail: number) => sculptGeometry(volumes, options.blend ?? small * 0.5, detail)
-    const rough = skinned(16)
-    const detail = Math.sqrt((allowed * 0.32) / (rough.index ? rough.index.count / 3 : rough.getAttribute('position').count / 3)) * 16
-    const shape = skinned(options.detail ?? Math.round(T.MathUtils.clamp(detail, 12, 48)))
-    const fine = allowed < 3_000 ? 0.4 : allowed < 10_000 ? 0.6 : 1
+    const allowed = Number(options.triangles) > 0 ? Math.max(500, Number(options.triangles)) : undefined
+    const skinned = (detail?: number) => sculptGeometry(volumes, options.blend ?? small * 0.5, detail)
+    let detail = options.detail
+    if (allowed !== undefined && detail === undefined) {
+      const rough = skinned(16)
+      const faces = (rough.index ?? rough.getAttribute('position')).count / 3
+      const share = options.nap === 0 ? 1 : 0.32
+      detail = Math.round(T.MathUtils.clamp(16 * Math.sqrt(allowed * share / faces), 12, 72))
+    }
+    const shape = skinned(detail)
+    const fine = allowed === undefined ? 1 : allowed < 3_000 ? 0.4 : allowed < 10_000 ? 0.6 : 1
     if (options.nap === 0 && !areas.length) {
       const skin = smooth(p, shade, shape)
       const eyes = options.face ? visage(skin, volumes[0], options.face, [], fine) : []
@@ -179,7 +183,7 @@ export function soft(tools: Tools) {
     const front = (q: T.Vector3) => options.face && q.z < hz - hd * 0.35 && Math.abs(q.x - hx) < hw && Math.abs(q.y - hy) < hh * 0.7
     const random = seededRandom(options.seed ?? 1)
     const wanted = Math.ceil((total * 20) / (nap * nap))
-    const left = Math.max(80, Math.floor((allowed - faces - (options.face ? 2400 * fine * fine : 0)) / 3))
+    const left = allowed === undefined ? MAX_TUFTS : Math.max(80, Math.floor((allowed - faces - (options.face ? 2400 * fine * fine : 0)) / 3))
     const tufts = Math.min(count(options.tufts ?? Math.min(MAX_TUFTS, left), 'tufts', 0, MAX_TUFTS), wanted)
     // Fewer tufts than the coat needs grow wider, so a light model still looks covered.
     const spread = Math.min(2.4, Math.sqrt(wanted / Math.max(1, tufts)))

@@ -1,10 +1,7 @@
 import { MODEL_SCRIPT_RULES } from '../../../contract/src/assistant-prompt.ts'
-import { HIGH_DETAIL_CANVAS_SIZE, HIGH_DETAIL_GLB_BYTES, HIGH_DETAIL_LIMITS } from '../../../contract/src/model-budget.ts'
 
 export const HIGH_DETAIL_PROMPT = `This model has detail:"high" (AAA hero asset). Build for close inspection from every side in the requested style. Write a compact procedural script. Define the silhouette once with profiles, reuse helpers and mirrored parts, and group repeated details into parameter tables. Use one bevel segment on small fittings and plain boxes for hidden supports. The worker also counts temporary vertices from copies and merges. Use shared dimensions and keep markings easy to edit.
-Shape the main silhouette with continuous profiles, fitted surfaces and real openings. Resolve the secondary forms where pieces meet, with thickness, fitted seams, bevels and functional connections. Use repeated geometry selectively. Give each finish its own scale and response to light. Follow the surfaces with UVs, aligned relief and roughness. Author legible markings where they belong. Check the underside, back and contact points. For motion, articulate the actual pivots and check clearances through the full cycle.
-This piece allows up to ${HIGH_DETAIL_LIMITS.materials} materials, ${HIGH_DETAIL_LIMITS.textures} custom textures and ${HIGH_DETAIL_GLB_BYTES / 1_000_000} MB per GLB.
-Author textures at ${HIGH_DETAIL_LIMITS.largestTexture} px per side or smaller. Reserve larger canvases (up to ${HIGH_DETAIL_CANVAS_SIZE} px) for deliberate downsampling. The worker scales them proportionally to fit ${HIGH_DETAIL_LIMITS.largestTexture} px per side in the exported GLB. Check lettering and fine detail at that resolution.`
+Shape the main silhouette with continuous profiles, fitted surfaces and real openings. Resolve the secondary forms where pieces meet, with thickness, fitted seams, bevels and functional connections. Use repeated geometry selectively. Give each finish its own scale and response to light. Follow the surfaces with UVs, aligned relief and roughness. Author legible markings where they belong. Check the underside, back and contact points. For motion, articulate the actual pivots and check clearances through the full cycle.`
 
 export const MODEL_WRITER_PROMPT = `You write one three.js model script for a Decentraland scene, from a brief. Reply with the script
 only: the function body, no code fence, no explanation. Keep to the size the brief gives. When the request opens with
@@ -26,7 +23,8 @@ Anchor scale with a familiar feature. Vary the profile and spacing of repeats be
 On soft creatures blend cheeks, muzzle and skull into one skin. Use plush with nap:0 for smooth gradients,
 onSkin to seat features and gloss for wet eyes. Separate moving parts at natural folds. Shape the rib cage,
 pelvis and limbs around the stance. Carry weight through the planted foot, hips, shoulders and arms.
-Size curves and bevels for the highlights and outlines visible in play. For dense repeats, use smallParts() for the silhouettes and paint the interior detail on a shared tile. Preserve the shared palette
+Resolve curves, bevels and layered details at the closest camera. The exporter optimizes the finished mesh.
+Preserve the shared palette
 and named finishes. Choose other finishes from how the object is made. Match repeated surfaces across models
 by reusing the same scan or mat recipe and scale.
 For a functional prop, preserve the requested moving parts, named pivots, resting pose and animation clips.

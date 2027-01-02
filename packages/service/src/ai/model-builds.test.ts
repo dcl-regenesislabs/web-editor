@@ -158,7 +158,7 @@ it('passes the same physical reference and finish on to later batches', async ()
   }
 })
 
-it('shares the focal subject across batches and spends less detail away from the action', async () => {
+it('shares the focal subject and view without imposing triangle targets or overriding finishes', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'build()', usage }))
   const call = vi.fn().mockResolvedValue(built)
   const models = [
@@ -176,12 +176,11 @@ it('shares the focal subject across batches and spends less detail away from the
   }
   const prompts = write.mock.calls.map(([turns]) => turns[0].text)
   for (const prompt of prompts.slice(1)) expect(prompt).toContain('Rotor')
-  expect(prompts[0]).toContain('24000 triangles')
+  expect(prompts[0]).toContain('Closest gameplay view: close')
+  expect(prompts[1]).toContain('Closest gameplay view: distant')
   expect(prompts[4]).toContain('Closest gameplay view: play')
-  expect(prompts[4]).toContain('8000 triangles')
-  expect(call.mock.calls.map(([, args]) => [args.request.into, args.request.detail])).toEqual([
-    ['Rotor', undefined], ['Hills', 'compact'], ['Balcony', undefined], ['Signal', undefined], ['Balustrade', undefined]
-  ])
+  for (const prompt of prompts) expect(prompt).not.toMatch(/[\d,]+ triangles/)
+  expect(call.mock.calls.every(([, args]) => args.request.detail === undefined)).toBe(true)
   expect(call.mock.calls.every(([, args]) => args.request.triangles === undefined)).toBe(true)
 })
 
@@ -230,7 +229,9 @@ it('tells the writer how many instances share the design without adding another 
   ] }, undefined, undefined, {} as never)
   await builds.settled()
   expect(write).toHaveBeenCalledTimes(1)
-  expect(write.mock.calls[0][0][0].text).toContain('3 instances')
+  const prompt = write.mock.calls[0][0][0].text
+  expect(prompt).toContain('3 instances')
+  expect(prompt).not.toMatch(/[\d,]+ triangles/)
   expect(call).toHaveBeenCalledTimes(1)
 })
 
@@ -270,8 +271,8 @@ it('scopes high detail to the requested model and still delivers an explicit tri
   const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'order', name: 'build_models', arguments: order })
   await builds.tool.execute('order', args, undefined, undefined, {} as never)
   await builds.settled()
-  expect(write.mock.calls[0][0][0].text).toContain('32 materials, 24 custom textures')
-  expect(write.mock.calls[1][0][0].text).not.toContain('32 materials, 24 custom textures')
+  expect(write.mock.calls[0][0][0].text).toContain('Build for close inspection')
+  expect(write.mock.calls[1][0][0].text).not.toContain('Build for close inspection')
   expect(call.mock.calls.map(([, args]) => args.request)).toEqual([
     { type: 'buildModel', into: 'Range', code: 'root.add(mesh)', detail: 'high' },
     { type: 'optimizeModel', into: master.id, source: master.model, triangles: 120000 },
@@ -567,7 +568,7 @@ it('has the editor place a model on its other targets too, and reports how many 
     undefined, undefined, {} as never)
   await builds.settled()
   expect(call).toHaveBeenCalledTimes(1)
-  expect(call.mock.calls[0][1]).toEqual({ request: { type: 'buildModel', into: 'Counter 1', code: 'root.add(mesh)', collisions: 'model', triangles: 900, also }, label: 'Building Counter 1' })
+  expect(call.mock.calls[0][1]).toEqual({ request: { type: 'buildModel', into: 'Counter 1', code: 'root.add(mesh)', collisions: 'model', also }, label: 'Building Counter 1' })
   expect(builds.takeReport()?.text).toContain(`- "Counter 1": built (900 triangles, 2 materials, 20 kb); clips: none; The scene now has 31 of its 30 materials.; ` +
     `also on 2 targets; not on "Crate", "Crate 2": ${attached}; not on "Ghost": ${unknown}\n`)
 })

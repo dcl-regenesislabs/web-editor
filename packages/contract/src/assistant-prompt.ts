@@ -21,12 +21,10 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   build turns into two faces (twice its triangles). Cut-outs (leaves, fences, grates, decals) use alphaTest:0.5 with transparent left
   off; transparent:true only for glass or water, on its own mesh. Vertex colours are removed.
   Name only animated or referenced parts; others become <Model>_Part01… . Static parts sharing a material merge.
-  Choose detail for the intended view. Triangle counts are advisory. The default build allows 16 materials,
-  16 custom textures, 20 MiB GLB. Shared textures still cost the scene.
-  For an explicit AAA or high-detail request, set detail:"high" on the focal build_models item or directly on
-  buildModel, including rebuilds. High detail allows 32 materials, 24 custom textures,
-  32 megapixels total for custom canvases and a 50,000,000-byte GLB.
-  Spend detail where it affects the close view. Stay under 60,000 script characters in either mode.
+  Shape the complete model first. The exporter packs identical vertices. Keep the requested
+  level of detail across copies. Use shared materials and reuse compatible surface maps.
+  For an explicit AAA or high-detail request, set detail:"high" per focal piece including rebuilds.
+  Stay under 60,000 script characters in either mode.
   Match detail to the closest intended view, including handheld and first-person props. Use geometry for
   silhouette, joints and bevels; use aligned colour, normal and roughness maps for surface detail. To change a built model, read_file/edit_file its saved script, then buildModel with
   script:"models/src/<name>.js" instead of code, into the same entity. The old
@@ -57,8 +55,7 @@ export const MODEL_SCRIPT_RULES = `code runs as (THREE, addons, root, clips); ad
   to follow each member. Prefer a suitable scan over painting substitute grain. If the library lacks the finish,
   author aligned PBR maps; tint cannot lighten a dark scan. Explicit cartoons can use flat colours.
   Scans share color, relief and packed roughness/metalness across models. With finish:true, roughness and
-  metalness multiply the scan (default 1). With finish:false they replace its averages. Compact builds
-  use color and scalar averages by default. Request relief:true or finish:true to keep specific maps.
+  metalness multiply the scan (default 1). With finish:false they replace its averages. Set relief:false only for an intentionally flat surface.
   For edits to existing ground scripts only, addons.terrain({size:[w,d],theme,areas:[{name,x,z,radius,height}],paths:[{from,to}],edge,style,features,trees,boulders})
   returns {group,heightAt(x,z),areas,sea:{level,depth}}; add group to root and place the model at the scene origin {x:0,y:0,z:0}.
   addons.note(...values) returns values in the build result's notes (heights to copy into game code); never throw to read them.

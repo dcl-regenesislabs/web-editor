@@ -61,7 +61,7 @@ vi.mock('../engine/bus', () => ({ sendToScene: vi.fn() }))
 vi.mock('../actions/playback', () => ({ playback: { by: null } }))
 vi.mock('../features/editor/entry-mode', () => ({ entryMode: () => true }))
 vi.mock('./playtest', () => ({ stopPlay: vi.fn() }))
-vi.mock('./code-model', () => ({ runModelWorker: vi.fn(), buildCodeModel: vi.fn(async () => { throw new Error('built') }), optimizeCodeModel: vi.fn(), overBudget: vi.fn(() => []), modelBudgetWarnings: () => [], MODEL_BUDGET: {} }))
+vi.mock('./code-model', () => ({ runModelWorker: vi.fn(), buildCodeModel: vi.fn(async () => { throw new Error('built') }), optimizeCodeModel: vi.fn(), overBudget: vi.fn(() => []) }))
 vi.mock('./requests', () => ({ runRequestText: vi.fn() }))
 vi.mock('../prefabs/generate', () => ({ regenerateSpawnables: vi.fn() }))
 vi.mock('../actions/prefabs', () => ({ createPrefabFrom: vi.fn(async (_: string[], name: string) => ({ id: 'p-bot', folder: 'custom/bot', name, warnings: [], notes: [] })) }))
@@ -134,10 +134,10 @@ function editing(snapshot: typeof state.snapshot): void {
 }
 
 // one build's reads: an 8-byte model with no shared materials, and the scene's budget before and after
-function buildOnce(budget: Awaited<ReturnType<typeof sceneBudget>>, minY?: number, height = 1): void {
+function buildOnce(budget: Awaited<ReturnType<typeof sceneBudget>>, minY?: number, height = 1, triangles = 100): void {
   vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
   vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
-  vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0,
+  vi.mocked(inspectModel).mockReturnValueOnce({ triangles, materials: [], textures: 0, largestImage: 0,
     bounds: minY === undefined ? null : { min: { y: minY }, size: { y: height } }, sharedImages: [], externalResources: [], textureProblems: [], animations: [], clipDetails: [] } as unknown as ReturnType<typeof inspectModel>)
 }
 
@@ -873,19 +873,7 @@ describe('assistant scene requests', () => {
     expect(result).not.toHaveProperty('replacedPrimitive')
   })
 
-  it('counts earlier placements on a rebuild and leaves them intact if the group is too dense', async () => {
-    const src = 'models/box-0badc0de.glb'
-    const existing = { Transform: {}, GltfContainer: { src } }
-    editing({ '600': existing, '601': existing, '602': existing })
-    vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: [], library: [], warnings: [], notes: [] })
-    vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 25_000, materials: [], textures: 0, largestImage: 0,
-      sharedImages: [], externalResources: [], textureProblems: [], animations: [] } as unknown as ReturnType<typeof inspectModel>)
-    await expect(browserSceneRequest({ type: 'buildModel', into: '600', name: 'Box', code: 'root' },
-      new AbortController().signal)).rejects.toThrow('triangles 25000 > 24000 per copy across 3 placements')
-    for (const id of ['600', '601', '602']) expect(state.snapshot[id].GltfContainer).toEqual({ src })
-  })
-
-  it.each(['', '-optimized-' + 'a'.repeat(64)])('updates copies of a rebuilt model and preserves separate collision choices (%s)', async suffix => {
+  it.each(['', '-optimized-' + 'a'.repeat(64)])('updates dense copies of a rebuilt model and preserves separate collision choices (%s)', async suffix => {
     const earlier = { src: 'models/box-0badc0de' + suffix + '.glb', visibleMeshesCollisionMask: 3, invisibleMeshesCollisionMask: 3 }
     const pine = { src: 'models/catalog/pine.glb', visibleMeshesCollisionMask: 3 }
     const budget = await sceneBudget()
@@ -897,7 +885,7 @@ describe('assistant scene requests', () => {
       '604': { Transform: {}, GltfContainer: earlier },
       '605': { Transform: {}, GltfContainer: { src: 'models/box-0badc0de-optimized-' + 'b'.repeat(64) + '.glb' } }
     })
-    buildOnce(budget)
+    buildOnce(budget, 0, 1, 25_000)
     vi.mocked(dataLayerReadFileBytes).mockResolvedValueOnce(new TextEncoder().encode('root'))
     const refined = await browserSceneRequest({ type: 'buildModel', into: '600', script: 'models/src/box.js', collisions: 'none' },
       new AbortController().signal) as { also: unknown }
@@ -982,15 +970,13 @@ describe('assistant scene requests', () => {
     editing({ '512': { Transform: {} } })
     await expect(build(true)).rejects.toThrow('detail')
     const budget = await sceneBudget()
-    buildOnce(budget)
-    await expect(build('high')).resolves.toMatchObject({ limits: { materials: 32, largestTexture: 1024 } })
-    expect(buildCodeModel).toHaveBeenLastCalledWith('root', 'Boat', signal, undefined, 'high', undefined)
-    expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
-    expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], 'high')
-    buildOnce(budget)
-    await expect(build(undefined)).resolves.toMatchObject({ limits: { materials: 16, largestTexture: 1024 } })
-    expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
-    expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], undefined)
+    for (const detail of ['high', undefined]) {
+      buildOnce(budget)
+      await expect(build(detail)).resolves.toEqual(expect.objectContaining({ limits: { largestTexture: 1024 } }))
+      expect(buildCodeModel).toHaveBeenLastCalledWith('root', 'Boat', signal, undefined, detail, undefined)
+      expect(inspectModel).toHaveBeenLastCalledWith(expect.any(Uint8Array), 'generated')
+      expect(overBudget).toHaveBeenLastCalledWith(expect.objectContaining({ triangles: 100 }), [], detail)
+    }
   })
 
   it('refreshes a linked model once for all its instances and keeps distinct collision masks', async () => {

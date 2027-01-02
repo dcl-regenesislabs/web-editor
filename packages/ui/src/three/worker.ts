@@ -1,12 +1,12 @@
 import { sampleAvatar } from './avatar-motion'
 import { atmosphere, isAtmosphereLayer } from './atmosphere'
-import { generateDistrict, strew, type Looks, type ScatterOptions } from './district'
+import { generateDistrict, strew, type Looks } from './district'
 import { architecture } from './district-architecture'
 import { districtSurfaces, type DistrictLayer, type DistrictSurfaces } from '@dcl-editor/contract'
 import { surfaceTime } from './surface-time'
 import { supplySurfaceTangents } from './surface-tangents'
-import { isCrafted, prepareCraft } from './craft'
-import { simplifyGeneratedGlb } from './simplify-glb'
+import { prepareCraft } from './craft'
+import { packGeneratedVertices } from './glb-vertices'
 import { log } from '../log'
 // The editor's only copy of three.js: builds the assistant's models and draws the catalog preview.
 import * as THREE from 'three'
@@ -15,8 +15,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
-import { HIGH_DETAIL_GLB_BYTES, modelByteLimit, modelVertexLimit, type ModelDetail, type ThreeReply, type ThreeRequest } from './protocol'
-import { fitTextureBytes, fitTextures } from './texture-delivery'
+import { MODEL_GLB_BYTES, MODEL_VERTEX_LIMIT, type ThreeReply, type ThreeRequest } from './protocol'
 import { scriptError } from './script-error'
 import { runScript } from './run-script'
 import { observeDesign } from './design-inputs'
@@ -159,7 +158,6 @@ function note(...values: unknown[]): void {
 }
 
 let ground: DistrictSurfaces | undefined
-let hasTerrain = false
 
 const addons = {
   note, makeCourse,
@@ -175,7 +173,6 @@ const addons = {
     leafMaterial: options.leafMaterial ?? leavesFor(treeKind(options.kind))
   }),
   terrain: (options: TerrainOptions & { theme?: string; ground?: string; rock?: string; path?: string; shore?: string; colors?: Partial<Record<TerrainColor, string>>; materials?: Looks }) => {
-    hasTerrain = true
     const theme = terrainTheme(options.theme)
     const colors = { ...theme?.colors, ...options.colors }
     const edge = options.edge ?? theme?.edge
@@ -221,16 +218,14 @@ const addons = {
 let port: MessagePort | null = null
 const reply = (message: ThreeReply, transfer: Transferable[] = []): void => port?.postMessage(message, transfer)
 
-// every geometry three makes, cut shapes included, goes through setAttribute: stopping there ends a
-// runaway script long before it can exhaust memory, well above anything the model budget allows
-function capGeometry(detail?: ModelDetail): void {
-  const maxVertices = modelVertexLimit(detail)
+// Count intermediate geometry as well as anything left in the scene.
+function capGeometry(): void {
   let vertices = 0
   const setAttribute = THREE.BufferGeometry.prototype.setAttribute
   THREE.BufferGeometry.prototype.setAttribute = function (this: THREE.BufferGeometry, name, attribute) {
     if (name === 'position') {
       vertices += attribute.count
-      if (vertices > maxVertices) throw new Error(`the script made over ${maxVertices.toLocaleString('en')} vertices; build less detail`)
+      if (vertices > MODEL_VERTEX_LIMIT) throw new Error(`the script made over ${MODEL_VERTEX_LIMIT.toLocaleString('en')} vertices; build less detail`)
     }
     return setAttribute.call(this, name, attribute)
   }
@@ -249,20 +244,13 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
     reply({ kind: 'posed', ...pose }, [pose.samples.buffer])
     return
   }
-  capGeometry(detail)
+  capGeometry()
   namer = partNamer(model)
   const root = new THREE.Group()
   const clips: unknown[] = []
   const inputs = observeDesign(sceneDesign)
   const canvas = modelCanvas(detail)
-  const scatter = (parent: THREE.Group, variants: THREE.Object3D[], input: unknown, options?: ScatterOptions) =>
-    strew(parent, variants, input, options, detail)
-  const material = detail === 'compact'
-    ? (name: unknown, options: Parameters<typeof libraryMaterial>[1] = {}) => libraryMaterial(name, {
-        relief: false, finish: options.metalness !== undefined || options.roughness !== undefined, ...options
-      })
-    : libraryMaterial
-  runScript(code, { ...addons, material, strew: scatter, sceneDesign: inputs.design, canvas: canvas.create }, root, clips, detail)
+  runScript(code, { ...addons, material: libraryMaterial, strew, sceneDesign: inputs.design, canvas: canvas.create }, root, clips, detail)
   canvas.finish()
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
@@ -272,8 +260,6 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   singleSided(root)
   const project = libraryProjection()
   let surrounds = false
-  const compact = detail === 'compact' || detail === 'repeat'
-  const simplify = detail !== 'high' && (isCrafted(root) || compact) && !hasTerrain && !ground
   let trs = true
   root.traverse((node) => {
     if (!node.matrixAutoUpdate) trs = false
@@ -284,8 +270,8 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   })
   warnings.push(...supplyMissingUVs(root))
   warnings.push(...geometryAudit(root, animations, surface))
-  packPaint(root, animations, detail)
-  const output = prepareCraft(root, animations, detail)
+  packPaint(root, animations)
+  const output = prepareCraft(root, animations)
   mergeStatic(root, animations)
   supplySurfaceTangents(output, detail)
   namer.nameAll(output)
@@ -296,26 +282,12 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
   const { glb: source, used } = externalizeLibraryImages(exported)
   let glb = source
-  if (simplify && !surrounds && source.byteLength <= HIGH_DETAIL_GLB_BYTES) {
+  if (detail !== 'high' && !surrounds && source.byteLength <= MODEL_GLB_BYTES) {
     try {
-      const { bytes } = await simplifyGeneratedGlb(new Uint8Array(source), compact ? detail : 'craft')
+      const bytes = packGeneratedVertices(new Uint8Array(source))
       if (bytes.buffer instanceof ArrayBuffer && bytes.byteLength < source.byteLength) glb = bytes.buffer
     } catch (error) {
       log.warn('Kept the original model geometry', error)
-    }
-  }
-  if (detail === 'compact' && !ground && !hasTerrain && !surrounds) {
-    try {
-      glb = (await fitTextures(new Uint8Array(glb), undefined, detail)).buffer
-    } catch (error) {
-      log.warn('Kept the original background textures', error)
-    }
-  }
-  if (detail !== 'high' && glb.byteLength > modelByteLimit()) {
-    const fitted = await fitTextureBytes(new Uint8Array(glb), modelByteLimit())
-    if (fitted.byteLength < glb.byteLength) {
-      notes.push('Reduced embedded texture resolution to fit the model file size limit.')
-      glb = fitted.buffer
     }
   }
   const times = { geometry: Math.max(0, Math.round(ready - started - surfaces)), surfaces: Math.round(surfaces), glb: Math.round(now() - ready) }

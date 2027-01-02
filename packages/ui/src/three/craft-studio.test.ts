@@ -201,29 +201,6 @@ function stubCanvas() {
   vi.stubGlobal('OffscreenCanvas', Canvas)
 }
 
-it('keeps packed surface detail for close repeats and only the patterned color for distant finishes', () => {
-  stubCanvas()
-  try {
-    const oak = { kind: 'wood', color: '#996644', accent: '#884422' } as const
-    const close = craft(new T.Group(), [], 'repeat').mat(oak)
-    const far = craft(new T.Group(), [], 'compact').mat(oak)
-    expect(close.map!.image.width).toBe(256)
-    expect(far.map!.image.width).toBe(128)
-    expect(close.normalMap!.image.width).toBe(256)
-    expect(close.roughnessMap!.image.width).toBe(256)
-    expect(close.roughnessMap).toBe(close.metalnessMap)
-    expect(close.roughnessMap).toBe(close.aoMap)
-    expect([far.normalMap, far.roughnessMap, far.metalnessMap, far.aoMap]).toEqual([null, null, null, null])
-    expect(far.metalness).toBe(close.metalness)
-    const pixels: Uint8ClampedArray = close.roughnessMap!.image.pixels
-    const green = pixels.filter((_, i) => i % 4 === 1)
-    const mean = green.reduce((sum, value) => sum + value, 0) / green.length
-    expect(far.roughness).toBeCloseTo(close.roughness * mean / 255, 2)
-  } finally {
-    vi.unstubAllGlobals()
-  }
-})
-
 it('wraps relief at the UV seam and slopes normals away from raised texels', () => {
   stubCanvas()
   try {
@@ -261,7 +238,7 @@ it('makes the oxide pigment rougher and less metallic than exposed metal in the 
   }
 })
 
-it('fits a seventeenth texture without losing custom maps, normals or patina', () => {
+it('keeps packed finishes intact alongside many different surface maps', () => {
   stubCanvas()
   try {
     const root = new T.Group(), kit = craft(root, [])
@@ -269,17 +246,16 @@ it('fits a seventeenth texture without losing custom maps, normals or patina', (
     const patina = kit.mat('#772200', 'patina'), stone = kit.mat('#999999', 'stone')
     const orm = new T.Texture()
     const manual = new T.MeshStandardMaterial({ aoMap: orm, metalnessMap: orm, roughnessMap: orm })
-    const panels = Array.from({ length: 9 }, () => new T.MeshStandardMaterial({ map: new T.Texture() }))
+    const panels = Array.from({ length: 17 }, () => new T.MeshStandardMaterial({ map: new T.Texture() }))
     for (const mat of [stone, patina, manual, oak, cedar, ...panels]) kit.mesh(root, mat, new T.BoxGeometry())
-    const normal = oak.normalMap, roughness = oak.roughness
-    prepareCraft(root, [])
-    expect(oak.roughnessMap).toBeInstanceOf(T.Texture)
+    const normal = oak.normalMap, roughness = oak.roughness, packed = oak.roughnessMap
     manual.map = new T.Texture()
-    prepareCraft(root, [], 'high')
-    expect(oak.roughnessMap).toBeInstanceOf(T.Texture)
     prepareCraft(root, [])
-    expect([oak.roughnessMap, cedar.aoMap, cedar.metalnessMap]).toEqual([null, null, null])
-    expect(cedar.roughness).toBeCloseTo(roughness * 218 / 255, 2)
+    expect(packed).toBeInstanceOf(T.Texture)
+    expect(oak.roughnessMap).toBe(packed)
+    expect(cedar.aoMap).toBe(packed)
+    expect(cedar.metalnessMap).toBe(packed)
+    expect(cedar.roughness).toBe(roughness)
     expect(oak.normalMap).toBe(normal)
     expect(manual.roughnessMap).toBe(orm)
     expect(patina.metalnessMap).toBeInstanceOf(T.Texture)

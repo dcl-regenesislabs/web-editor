@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { encodeGlb } from './encode-glb'
 import { repack, unpack } from './glb-parts'
 import { simplifyGeneratedGlb } from './simplify-glb'
-import { fitTextureBytes, fitTextures, texturePlan } from './texture-delivery'
+import { fitTextures, texturePlan } from './texture-delivery'
 
 function png(width: number, height: number) {
   const header = new DataView(new ArrayBuffer(24))
@@ -29,20 +29,6 @@ function fixture(...textures: Uint8Array[]) {
 }
 
 describe('generated texture delivery', () => {
-  it('fits an oversized export by resizing the largest map and retaining the other maps and geometry', async () => {
-    const large = new Uint8Array(1024)
-    large.set(png(1024, 512))
-    const first = png(1024, 1024)
-    const master = fixture(first, large)
-    const resize = vi.fn(async ({ width, height }) => png(width, height))
-    const packed = await fitTextureBytes(master, master.length - 500, resize)
-    expect(resize).toHaveBeenCalledTimes(1)
-    expect(unpack(packed).parts).toEqual([first, png(512, 256), new Uint8Array([10, 20, 30, 40])])
-    expect(await fitTextureBytes(master, master.length, resize)).toBe(master)
-    expect(await fitTextureBytes(master, 10, resize)).toBe(master)
-    expect(resize).toHaveBeenCalledTimes(1)
-  })
-
   it('keeps the aspect ratio of portrait and landscape images without disturbing the source or other views', async () => {
     const master = fixture(png(512, 2048), png(4096, 1024), png(1024, 128))
     const resized = await fitTextures(master, async ({ width, height }) => png(width, height))
@@ -51,13 +37,6 @@ describe('generated texture delivery', () => {
     expect(result.json.images).toEqual(unpack(master).json.images)
     expect(result.json.skins).toEqual(unpack(master).json.skins)
     expect(texturePlan(unpack(master)).map(t => t.bytes)).toEqual([png(512, 2048), png(4096, 1024)])
-  })
-
-  it('scales large background art proportionally and keeps smaller maps intact', async () => {
-    const master = fixture(png(1024, 512), png(256, 512))
-    const compact = await fitTextures(master, async ({ width, height }) => png(width, height), 'compact')
-    expect(unpack(compact).parts.slice(0, 2)).toEqual([png(512, 256), png(256, 512)])
-    expect(await fitTextures(master, vi.fn(), 'repeat')).toBe(master)
   })
 
   it('keeps instance transforms when resizing without mesh reduction', async () => {

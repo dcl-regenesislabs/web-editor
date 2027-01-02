@@ -20,7 +20,7 @@ construction and finish on custom and catalog assets. Honor explicit style reque
 
 Shape the outline first. In `loft(parent, material, sections, sides, profile)`,
 use profile 2 for oval or 3–5 for broad faces with rolled edges. Vary the centerline,
-width and thickness together. For repeats, `smallParts().loft` halves the default
+width and thickness together. For intentionally faceted trim, `smallParts().loft` halves the default
 sides and steps. For freeform skins use `patch(parent, material, (u,v) => [x,y,z], columns, rows)`.
 The default 32 by 16 grid shows both faces. Pass `'front'` last for one face.
 Both meshes provide `body.surface(u,v,offset)` on the rendered triangles.
@@ -138,7 +138,7 @@ closest view. The export reports the combined cost of the geometry.
 
 | Helper | Returns | Use |
 |---|---|---|
-| `addons.tree({height:5,width:3.4,seed:1,kind})` | Group | `kind`: `broadleaf` (default), `palm`, `conifer`, `bare` or `cactus`. The broadleaf has roots, tapered curved branches and leaves attached along twigs. Defaults to 9 branches and 1,200 leaves. Height and maximum crown width are fitted to the requested dimensions; base is y=0. Optional `branches` (3–16), `leaves`, `trunkMaterial` and `leafMaterial`. The default leaf count adapts to the branch count. Specify up to 1,500 leaves for denser foliage. |
+| `addons.tree({height:5,width:3.4,seed:1,kind})` | Group | `kind`: `broadleaf` (default), `palm`, `conifer`, `bare` or `cactus`. The broadleaf has roots, tapered curved branches and leaves attached along twigs. Defaults to 9 branches and 1,200 leaves. Height and maximum crown width are fitted to the requested dimensions; base is y=0. Optional `branches` (3–16), `leaves`, `trunkMaterial` and `leafMaterial`. Specify up to 1,500 leaves for denser foliage. |
 | `addons.rock({size:[1.4,0.9,1.1],seed:1,detail:3,roughness:0.18})` | BufferGeometry | Irregular rock grounded at y=0, with exact bounding `size`. Roughness 0–0.45. Detail 0–5, starting at 20 triangles for small scatter. |
 | `addons.tube({points:[[0,0,0],[0.1,1,0],[0.4,2,0]],radii:[0.15,0.1,0.02],segments:16,sides:10,capped:true,metresPerTile:1})` | BufferGeometry | Curved branch, handle or pipe. Give one positive radius for a uniform cross-section or one per point for a taper. Use 2–128 points with distinct neighbors. Positive integer requests are clamped to 2–128 segments and 3–32 sides. Grain follows the length. |
 | `addons.lathe([[0,0],[0.3,0],[0.34,0.04],[0.28,0.1],[0.2,0.5],[0.18,0.55]],32)` | BufferGeometry | Revolve a radius/height profile with 6–96 sides for pottery, lamps and turned furniture. Include interior profile points for an open vessel. |
@@ -148,8 +148,7 @@ closest view. The export reports the combined cost of the geometry.
 | `addons.grainUVs(geometry,'y',1)` | BufferGeometry | Returns a NEW geometry; assign the result. Box-project a straight member with grain along local x/y/z and a tile size in metres. V follows the member; preserve this mapping through export. Apply before mesh rotation. Custom textures need RepeatWrapping. |
 
 For a tree or rock, start with its defaults and change only size and seed unless the
-request needs a different shape. Explicit leaf counts must be at least 6 × branches;
-the maximum depends on branch count (1,281 at 9 branches, 840 at 16).
+request needs a different shape. Explicit leaf counts range from 6 × branches to 1,500.
 For a species the kinds do not cover, assemble tubes and foliage with its characteristic branching pattern. For props, use lathed profiles,
 curved supports, RoundedBoxGeometry and boolean openings instead of inventing those
 algorithms. Name only animated or externally referenced parts so static parts merge.
