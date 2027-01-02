@@ -348,7 +348,8 @@ For background and distant pieces the exporter simplifies curves more aggressive
 and skips box bevels up to 2 cm. Focal, interactive and close-up pieces keep
 their finer geometry even when placed repeatedly.
 For repeated standard models, the writer aims for up to 8,000 triangles per copy
-within 24,000 for the group. The editor uses simpler curves and checks the actual
+within 24,000 for the group. Larger round bodies and posts keep a smoother
+outline than tiny trim. The editor checks the actual
 cost across placements, including on rebuilds. If the group still exceeds 72,000
 triangles, it asks for a lighter script before replacing any copies. An explicit
 triangle target or high detail overrides these defaults.

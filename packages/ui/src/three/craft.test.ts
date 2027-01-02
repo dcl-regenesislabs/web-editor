@@ -30,6 +30,17 @@ it('saves triangles on distant trim without flattening rounded silhouettes or ne
   expect(trim('compact', 0.04).geometry.getAttribute('position').count).toBeGreaterThan(far.geometry.getAttribute('position').count)
 })
 
+it('preserves the silhouette of a repeated round body without adding detail to beads', () => {
+  const root = new T.Group()
+  const kit = craft(root, [], 'repeat')
+  const body = kit.oval(root, '#cc8844', [0, 0, 0], 0.4)
+  const dir = new T.Vector3(Math.sin(Math.PI / 16), 0, Math.cos(Math.PI / 16))
+  const ray = new T.Raycaster(dir.clone(), dir.negate())
+  expect(ray.intersectObject(body)[0].point.length()).toBeGreaterThan(0.4 * 0.98)
+  const bead = kit.oval(root, '#cc8844', [0, 0, 0], 0.02)
+  expect(bead.geometry.index!.count).toBeLessThan(body.geometry.index!.count)
+})
+
 it('reduces small matte curves while preserving their size and glossy highlights', () => {
   const root = new T.Group()
   const kit = craft(root, [])

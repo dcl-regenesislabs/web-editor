@@ -30,7 +30,7 @@ export function isCrafted(root: T.Group) {
 }
 
 export function craft(root: T.Group, clips: unknown[], detail?: ModelDetail, scan?: Scan) {
-  const tools = basics(root, clips, detail, detail === 'compact' || detail === 'repeat', finishes(detail === 'compact', scan))
+  const tools = basics(root, clips, detail, false, finishes(detail === 'compact', scan))
   function smallParts() {
     const { oval, rod, wire, ring, turn, loft } = basics(root, clips, detail, true, tools.mat)
     return { oval, rod, wire, ring, turn, loft }
@@ -38,8 +38,14 @@ export function craft(root: T.Group, clips: unknown[], detail?: ModelDetail, sca
   return { ...tools, smallParts, ...parts(tools), ...structure(tools), ...ramps(tools), ...growth(tools), ...anatomy(root, tools), ...figure(tools), ...soft(tools) }
 }
 
-export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, small = false, mat = finishes()) {
+export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, trimOnly = false, mat = finishes()) {
   crafted.add(root)
+  const small = trimOnly || detail === 'compact' || detail === 'repeat'
+  function roundSides(radius: number, full: number) {
+    if (trimOnly || detail === 'compact') return 8
+    if (detail === 'repeat') return radius >= 0.15 ? 16 : 8
+    return full
+  }
   function add<N extends Node>(p: Node, node: N, at: Point3, rot: Point3 = zero) {
     node.position.copy(point(at))
     node.rotation.set(...point(rot).toArray())
@@ -71,7 +77,7 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, sm
   function oval(p: Node, m: Paint, at: Point3, radii: number | Point3, rot: Point3 = zero) {
     const r = typeof radii === 'number' ? new T.Vector3().setScalar(radii) : point(radii)
     const radius = Math.max(r.x, r.y, r.z)
-    const n = small || radius < 0.07 ? 8 : radius < 0.15 && matteTrim(m) ? 12 : 20
+    const n = roundSides(radius, radius < 0.07 ? 8 : radius < 0.15 && matteTrim(m) ? 12 : 20)
     // Animation tracks replace node scale, so keep the authored radii in the mesh.
     return mesh(p, m, new T.SphereGeometry(1, n, n * 0.5).scale(r.x, r.y, r.z), at, rot)
   }
@@ -92,8 +98,9 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, sm
       rod(frame, m, curve.getPointAt(i / n).toArray(), curve.getPointAt((i + 0.7) / n).toArray(), radius, radius, 5)
     return frame
   }
-  function rod(p: Node, m: Paint, start: Point3, end: Point3, r: number, tip = r,
-    sides = small || (Math.max(r, tip) < 0.07 && matteTrim(m)) ? 8 : 20) {
+  function rod(p: Node, m: Paint, start: Point3, end: Point3, r: number, tip = r, sides?: number) {
+    const radius = Math.max(r, tip)
+    sides ??= roundSides(radius, radius < 0.07 && matteTrim(m) ? 8 : 20)
     const a = point(start),
       b = point(end)
     if (a.distanceTo(b) < 1e-7) throw Error('A rod must have length')
