@@ -43,6 +43,18 @@ triangles from 19,802 to 2,194. The mean share of textured area stretched more t
 came from the two backpacks. An area-weighted comparison across all models gives
 more weight to the large gate and boat and shows a smaller change (0.33% to 0.27%).
 
+## Opening camera
+
+These Play captures use the same rainy workshop, models, scripts and player
+position. The original heading puts the bell behind the avatar. The second
+aims at the bell with `subjectSide: 'right'`. Three presses of E polished the
+lip, waist and crown. This replay isolates framing. It
+doesn't measure how often the assistant chooses that angle.
+
+| Centered | Framed beside the player |
+| --- | --- |
+| ![Avatar hiding the bell on the bench](bell-centered.jpg) | ![The same bell visible beside the avatar](bell-offset.jpg) |
+
 ## Reproduce the geometry checks
 
 Run `npx vitest run packages/ui/src/three/{craft,craft-studio,model-geometry}.test.ts`
