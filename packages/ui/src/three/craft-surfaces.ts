@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { bounded, count, keepUVs, type Point3 } from './model-geometry'
+import { bounded, checkVertices, count, keepUVs, type Point3 } from './model-geometry'
+import { MODEL_VERTEX_LIMIT } from './protocol'
 import { flipped, mergeParts } from './build-passes'
 
 export type Section = readonly [number, number, number, number, number?]
@@ -34,10 +35,12 @@ function grid(rows: number, cols: number, sample: (u: number, v: number) => T.Ve
 }
 
 export function shell(sections: Section[], sides = 24, steps = 4, profile = 2): T.BufferGeometry {
-  bounded(profile, 'loft profile', 2, 6)
-  count(sections.length, 'sections', 2, 96)
-  count(sides, 'sides', 4, 80)
+  if (!Number.isFinite(profile) || profile < 2) throw Error('Loft profile must be a finite number of at least 2.')
+  count(sections.length, 'sections', 2, MODEL_VERTEX_LIMIT)
+  count(sides, 'sides', 4, MODEL_VERTEX_LIMIT)
   count(steps, 'steps', 1, 12)
+  const rows = (sections.length - 1) * steps
+  checkVertices((rows + 1) * (sides + 1) + 2 * sides)
   const centers = sections.map(([x, y, z]) => point([x, y, z]))
   const widths = sections.map(([, , , a, b = a]) => point([a, b, 0]))
   if (widths.some((v) => v.x < 0 || v.y < 0)) throw Error('Section radii must be positive or zero at a tip')
@@ -45,7 +48,6 @@ export function shell(sections: Section[], sides = 24, steps = 4, profile = 2): 
     throw Error('Separate adjacent sections')
   const curve = new T.CatmullRomCurve3(centers)
   const spans = new T.CatmullRomCurve3(widths, false, 'catmullrom', 0.35)
-  const rows = (sections.length - 1) * steps
   const tangent = curve.getTangent(0)
   const up = Math.abs(tangent.y) > 0.94 ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0)
   up.addScaledVector(tangent, -tangent.dot(up)).normalize()
@@ -64,9 +66,12 @@ export function shell(sections: Section[], sides = 24, steps = 4, profile = 2): 
   const rim = Array.from({ length: sides }, (_, i) => {
     const angle = (i / sides) * 2 * Math.PI
     const x = Math.cos(angle), y = Math.sin(angle)
-    // Radial superellipse sampling keeps the cardinal radii and rounds the shoulders.
-    const scale = profile === 2 ? 1 : (Math.abs(x) ** profile + Math.abs(y) ** profile) ** (-1 / profile)
-    return [x * scale, y * scale]
+    if (profile === 2) return [x, y]
+    // Normalize first so both powers cannot underflow near a square corner.
+    const max = Math.max(Math.abs(x), Math.abs(y))
+    const a = x / max, b = y / max
+    const scale = (Math.abs(a) ** profile + Math.abs(b) ** profile) ** (-1 / profile)
+    return [a * scale, b * scale]
   })
   const g = grid(rows, sides, (u, v) => {
     const f = frames[Math.round(v * rows)]
@@ -115,7 +120,7 @@ export function shell(sections: Section[], sides = 24, steps = 4, profile = 2): 
   return g.setIndex(faces)
 }
 
-export function loftSurface(geometry: T.BufferGeometry, rows: number, sides: number) {
+export function gridSurface(geometry: T.BufferGeometry, rows: number, sides: number) {
   const positions = geometry.getAttribute('position')
   const normals = geometry.getAttribute('normal')
   return (around: number, along: number, offset = 0): Point3 => {
@@ -136,9 +141,33 @@ export function loftSurface(geometry: T.BufferGeometry, rows: number, sides: num
   }
 }
 
-export function canopy(left: Point3[], ridge: Point3[], right: Point3[]) {
+export function sheet(rows: number, cols: number, sample: (u: number, v: number) => T.Vector3, tileSize?: number, both = true) {
+  count(rows, 'rows', 1, MODEL_VERTEX_LIMIT)
+  count(cols, 'columns', 1, MODEL_VERTEX_LIMIT)
+  checkVertices((rows + 1) * (cols + 1) * (both ? 2 : 1))
+  const side = grid(rows, cols, sample)
+  if (tileSize) {
+    // Use the average length of each strip to keep grain continuous across curved rows.
+    const uv = side.getAttribute('uv'), pos = side.getAttribute('position')
+    const widths = new Float64Array(cols + 1), heights = new Float64Array(rows + 1)
+    const p = new T.Vector3(), q = new T.Vector3()
+    for (let i = 0; i < pos.count; i++) {
+      const x = i % (cols + 1), y = Math.floor(i / (cols + 1))
+      p.fromBufferAttribute(pos, i)
+      if (x) widths[x] += p.distanceTo(q.fromBufferAttribute(pos, i - 1)) / (rows + 1)
+      if (y) heights[y] += p.distanceTo(q.fromBufferAttribute(pos, i - cols - 1)) / (cols + 1)
+    }
+    for (const lengths of [widths, heights]) {
+      for (let i = 1; i < lengths.length; i++) lengths[i] += lengths[i - 1]
+    }
+    for (let i = 0; i < pos.count; i++) uv.setXY(i, widths[i % (cols + 1)] / tileSize, heights[Math.floor(i / (cols + 1))] / tileSize)
+  }
+  return both ? keepUVs(mergeParts([side, flipped(side)])) : side
+}
+
+export function canopy(left: Point3[], ridge: Point3[], right: Point3[], tileSize?: number, [rows, cols]: [number, number] = [16, 8]) {
   const rails = [left, ridge, right].map((points) => {
-    count(points.length, 'rail points', 2, 64)
+    count(points.length, 'rail points', 2, MODEL_VERTEX_LIMIT)
     return new T.CatmullRomCurve3(points.map(point))
   })
   const sample = (u: number, v: number) => {
@@ -149,6 +178,5 @@ export function canopy(left: Point3[], ridge: Point3[], right: Point3[]) {
       .addScaledVector(a, (1 - u) * (1 - 2 * u))
       .addScaledVector(c, u * (2 * u - 1))
   }
-  const side = grid(16, 8, sample)
-  return { geometry: keepUVs(mergeParts([side, flipped(side)])), sample }
+  return { geometry: sheet(rows, cols, sample, tileSize), sample }
 }

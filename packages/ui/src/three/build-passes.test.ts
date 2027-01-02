@@ -10,6 +10,20 @@ import { metresPerTile } from './materials'
 import { keepUVs } from './model-geometry'
 
 describe('a model build', () => {
+  it('reuses private vertex buffers during axis conversion and mirrors shared data only once', () => {
+    const part = new THREE.Mesh(new RoundedBoxGeometry(1, 1, 1, 1, 0.1))
+    const positions = part.geometry.getAttribute('position').array
+    const panel = new THREE.PlaneGeometry(2, 2)
+    const face = new THREE.Mesh(panel)
+    const line = new THREE.Line(panel)
+    const other = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', panel.getAttribute('position')))
+    toSceneAxes(new THREE.Group().add(part, face, line, other), [])
+    expect(part.geometry.getAttribute('position').array).toBe(positions)
+    for (const node of [face, line, other]) expect(node.geometry.getAttribute('position').getX(0)).toBe(1)
+    expect(Array.from(face.geometry.index!.array)).toEqual([0, 1, 2, 2, 1, 3])
+    expect(Array.from(line.geometry.index!.array)).toEqual([0, 2, 1, 2, 3, 1])
+  })
+
   it('bakes shared mirrored geometry once without exhausting the script vertex budget', () => {
     const root = new THREE.Group()
     const tile = new THREE.PlaneGeometry(1, 1)
@@ -74,7 +88,7 @@ describe('a model build', () => {
     expect(root.children).toHaveLength(10)
   })
 
-  it('merges compatible static paints below the material limit without splitting shared geometry', () => {
+  it('merges compatible static paints without splitting shared geometry', () => {
     const root = new THREE.Group()
     const parts = Array.from({ length: 5 }, (_, i) =>
       new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ color: 0x113344 * (i + 1) })))
@@ -106,24 +120,15 @@ describe('a model build', () => {
     expect(panels.every(mesh => mesh.material.map === null)).toBe(true)
   })
 
-  it('leaves the palette out when the model has no spare texture slot', () => {
-    const root = new THREE.Group()
-    const parts = Array.from({ length: 5 }, (_, color) =>
-      new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ color })))
-    root.add(...parts)
-    for (let i = 0; i < 8; i++) root.add(new THREE.Mesh(new THREE.BoxGeometry(),
-      new THREE.MeshStandardMaterial({ map: new THREE.Texture(), normalMap: new THREE.Texture() })))
-    packPaint(root, [])
-    expect(parts[0].material.map).toBeNull()
-  })
-
-  it('keeps 42 paint colors without 42 materials or modifying reused or moving parts', () => {
+  it('packs solid colors on static and moving parts without changing their pivots or shared geometry', () => {
     const root = new THREE.Group()
     const shape = new THREE.BoxGeometry()
     const paints = Array.from({ length: 42 }, (_, i) => 0x956134 + 163 * i)
     const parts = paints.map(color => new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color })))
     const moving = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: '#550033' }))
     moving.name = 'Wheel'
+    const stripe = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: '#ff6622' }))
+    moving.add(stripe)
     const pane = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ transparent: true }))
     const tile = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ map: new THREE.Texture() }))
     const clips = [new THREE.AnimationClip('Roll', 1, [new THREE.NumberKeyframeTrack('Wheel.rotation[x]', [0, 1], [0, 1])])]
@@ -143,8 +148,26 @@ describe('a model build', () => {
     expect(tile.geometry).toBe(shape)
     expect(moving.geometry).toBe(shape)
     expect(moving.material.color.getHex()).toBe(0x550033)
+    expect(stripe.material).toBe(parts[0].material)
     mergeStatic(root, clips)
+    expect(stripe.parent).toBe(moving)
     expect(root.children).toHaveLength(4)
+  })
+
+  it('keeps the dimensions used to draw a sign and resamples its entire face for delivery', () => {
+    const drawImage = vi.fn()
+    vi.stubGlobal('OffscreenCanvas', class {
+      constructor(public width: number, public height: number) {}
+      getContext() { return { drawImage } }
+      transferToImageBitmap() { return { width: this.width, height: this.height, close: vi.fn() } }
+    })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const canvas = modelCanvas()
+    const sign = canvas.create(1024, 192)
+    expect(sign.height).toBe(192)
+    canvas.finish()
+    expect(sign.height).toBe(256)
+    expect(drawImage).toHaveBeenCalledWith(expect.objectContaining({ width: 1024, height: 192 }), 0, 0, 1024, 256)
   })
 
   it('takes only power-of-two canvas sides up to 1024', () => {
@@ -155,14 +178,14 @@ describe('a model build', () => {
   it('caps both dimensions and the combined pixels of each high-detail build', () => {
     vi.stubGlobal('OffscreenCanvas', class {})
     onTestFinished(() => { vi.unstubAllGlobals() })
-    const canvas = modelCanvas('high')
+    const canvas = modelCanvas('high').create
     expect(() => canvas(8192, 128)).toThrow('power of two up to 4096')
-    expect(() => canvas(2048, 300)).toThrow('power of two')
+    expect(() => canvas(2048, 300.5)).toThrow()
     canvas(4096, 4096)
     canvas(4096, 4096)
     expect(() => canvas(1, 1)).toThrow('32 megapixels')
-    expect(() => modelCanvas('high')(4096, 2048)).not.toThrow()
-    expect(() => modelCanvas()(4096, 2048)).toThrow('1024')
+    expect(() => modelCanvas('high').create(4096, 2048)).not.toThrow()
+    expect(() => modelCanvas().create(4096, 2048)).toThrow('1024')
   })
 
   it('merges indexed and non-indexed parts, and names the attributes when parts cannot merge', () => {

@@ -2,6 +2,7 @@ import { validateToolArguments, type JsonValue } from '@earendil-works/pi-ai'
 import { expect, it, vi } from 'vitest'
 import { createModelBuilds, MAX_MODEL_BUILDS, MODEL_WRITER_PROMPT } from './model-builds.ts'
 import type { ModelWriter } from './model-builds.ts'
+import { designOf } from './game-plan.ts'
 import { MODEL_TARGET_HAS_ATTACHMENTS } from '../../../contract/src/model-placement.ts'
 
 const usage = { cost: 0.05, input: 10, output: 900, cacheRead: 0, cacheWrite: 0 }
@@ -157,6 +158,68 @@ it('passes the same physical reference and finish on to later batches', async ()
   }
 })
 
+it('shares the focal subject and view without imposing triangle targets or overriding finishes', async () => {
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'build()', usage }))
+  const call = vi.fn().mockResolvedValue(built)
+  const models = [
+    { into: 'Rotor', role: 'focal', view: 'close' },
+    { into: 'Hills', role: 'background', view: 'distant' },
+    { into: 'Balcony', role: 'background', view: 'close' },
+    { into: 'Signal', role: 'background', view: 'distant' },
+    { into: 'Balustrade', role: 'support' }
+  ]
+  const source = { models, bindings: { actions: [{ id: 'light', target: 'Signal' }] } }
+  const builds = createModelBuilds({ write, call, design: () => ({ look: 'Copper', place: 'Tower', source }) })
+  for (const { into } of models) {
+    await builds.tool.execute(into, { style: '', models: [{ into, brief: into }] }, undefined, undefined, {} as never)
+    await builds.settled()
+  }
+  const prompts = write.mock.calls.map(([turns]) => turns[0].text)
+  for (const prompt of prompts.slice(1)) expect(prompt).toContain('Rotor')
+  expect(prompts[0]).toContain('Closest gameplay view: close')
+  expect(prompts[1]).toContain('Closest gameplay view: distant')
+  expect(prompts[4]).toContain('Closest gameplay view: play')
+  for (const prompt of prompts) expect(prompt).not.toMatch(/[\d,]+ triangles/)
+  expect(call.mock.calls.every(([, args]) => args.request.detail === undefined)).toBe(true)
+  expect(call.mock.calls.every(([, args]) => args.request.triangles === undefined)).toBe(true)
+})
+
+it('uses local mood for named and world placements, keeping the whole route for copies and child offsets', async () => {
+  const area = { x: 10, z: 10, height: 0, radius: 5, introduces: 'Explore' }
+  const design = designOf({
+    game: 'Explore', look: 'Painted wood', place: 'Harbour', framing: 'Shoulder camera', firstTenSeconds: 'Arrive',
+    loop: 'Trade', content: 'Boats', session: 'Day', feedback: 'Coins', screen: 'Purse',
+    areas: [
+      { ...area, name: 'Pier', landmark: 'Lighthouse', mood: 'Sea spray' },
+      { ...area, name: 'Market', x: 30, landmark: 'Clocktower', mood: 'Amber lanterns', atmosphere: { ground: '#db9545', mist: 0.2 } }
+    ]
+  })
+  const write = vi.fn<ModelWriter>(async () => ({ text: 'build()', usage }))
+  const builds = createModelBuilds({ write, design: () => design, call: async (_, args) =>
+    args.label === 'Placing model targets'
+      ? JSON.stringify({ results: ['512', '513', '514', '515'].map(id => ({ ok: true, result: { id } })) })
+      : built })
+  await builds.tool.execute('call', { style: '', models: [
+    { into: 'Stall', brief: 'Fruit', at: [0, 0, 0], area: 'market' },
+    { into: 'Lantern', brief: 'Brass', at: [36, 1, 10] },
+    { into: 'Sign', brief: 'Painted', at: [27, 1, 12], parent: 'Wall' },
+    { into: 'Barrel', brief: 'Oak', at: [2, 0, 0], area: 'Market', also: ['Spare'] }
+  ] }, undefined, undefined, {} as never)
+  await builds.settled()
+  const messages = write.mock.calls.map(([turns]) => turns[0].text)
+  expect(messages).toHaveLength(4)
+  for (const message of messages) {
+    expect(message).toContain('Amber lanterns')
+    expect(message).toContain('Clocktower')
+    expect(message).toContain('Shoulder camera')
+  }
+  expect(messages.find(m => m.includes('Fruit'))).not.toContain('Sea spray')
+  expect(messages.find(m => m.includes('Brass'))).not.toContain('Sea spray')
+  expect(messages.find(m => m.includes('Brass'))).toContain('#db9545')
+  expect(messages.find(m => m.includes('Build: Sign'))).toContain('Sea spray')
+  expect(messages.find(m => m.includes('Oak'))).toContain('Sea spray')
+})
+
 it('tells the writer how many instances share the design without adding another pass', async () => {
   const write = vi.fn<ModelWriter>(async () => ({ text: 'root.add(mesh)', usage }))
   const call = vi.fn(async () => built)
@@ -166,7 +229,9 @@ it('tells the writer how many instances share the design without adding another 
   ] }, undefined, undefined, {} as never)
   await builds.settled()
   expect(write).toHaveBeenCalledTimes(1)
-  expect(write.mock.calls[0][0][0].text).toContain('3 instances')
+  const prompt = write.mock.calls[0][0][0].text
+  expect(prompt).toContain('3 instances')
+  expect(prompt).not.toMatch(/[\d,]+ triangles/)
   expect(call).toHaveBeenCalledTimes(1)
 })
 
@@ -200,14 +265,14 @@ it('scopes high detail to the requested model and still delivers an explicit tri
     .mockResolvedValueOnce(built)
   const builds = createModelBuilds({ write, call, atOnce: 1 })
   const order: Record<string, JsonValue> = { style: 'Enamel', models: [
-    { into: 'Range', brief: 'Working stove', detail: 'high', triangles: 120000 },
+    { into: 'Range', brief: 'Working stove', role: 'background', view: 'distant', detail: 'high', triangles: 120000 },
     { into: 'Tray', brief: 'Spare tray' }
   ] }
   const args = validateToolArguments(builds.tool, { type: 'toolCall', id: 'order', name: 'build_models', arguments: order })
   await builds.tool.execute('order', args, undefined, undefined, {} as never)
   await builds.settled()
-  expect(write.mock.calls[0][0][0].text).toContain('32 materials, 24 custom textures')
-  expect(write.mock.calls[1][0][0].text).not.toContain('32 materials, 24 custom textures')
+  expect(write.mock.calls[0][0][0].text).toContain('Build for close inspection')
+  expect(write.mock.calls[1][0][0].text).not.toContain('Build for close inspection')
   expect(call.mock.calls.map(([, args]) => args.request)).toEqual([
     { type: 'buildModel', into: 'Range', code: 'root.add(mesh)', detail: 'high' },
     { type: 'optimizeModel', into: master.id, source: master.model, triangles: 120000 },

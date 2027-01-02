@@ -1,7 +1,51 @@
 import { it, expect } from 'vitest'
-import { districtDirection } from './district.ts'
+import { planDistrict } from '../../../contract/src/district.ts'
+import { districtDirection, moduleDesign } from './district.ts'
 import { updateEnvironment, type SceneStyle } from './scene-palette.ts'
 import { GAME_WORLD, gameWorld } from './game-world.ts'
+
+it('frames a nearby subject on either side without moving the player or the action', () => {
+  const design = { text: '', place: '', look: '', origins: [{ name: 'Dock', x: 14, z: 15, radius: 5, height: 2 }] }
+  const world = { ground: '#dabd70', path: '#f3e2ab', spawn: [15, 15], face: [17, 15],
+    sky: { zenith: '#2f4e74', horizon: '#ffbbac', mist: 0.2, hour: 17, ambient: '#ffeecc', brightness: 1 } }
+  const open = (subjectSide?: string, spawnLift?: number) => planDistrict(gameWorld({ world: { ...world, subjectSide, spawnLift } }, design, true))
+  const center = open()
+  expect(center.cameraTarget).toEqual({ x: 17, y: 3.25, z: 15 })
+  const models = [{ into: 'Dial', role: 'focal', area: 'Dock', at: [2, 1, 0.2] }]
+  const auto = (options = {}) => gameWorld({ world: { ...world, ...options }, models }, design, true)
+  const close = planDistrict(auto())
+  expect(close.spec.map).toMatchObject({ face: [16, 15.2], subjectSide: 'left' })
+  expect(close.cameraTarget.y - close.arrival.height).toBeLessThan(0.6)
+  const writer = (spawnApplied: boolean) => {
+    const district = districtDirection(JSON.stringify({ art: close.spec, sites: {}, spawnApplied }))
+    return moduleDesign(design, district, {})?.text
+  }
+  expect(writer(true)).toContain(JSON.stringify(close.cameraTarget))
+  expect(writer(false)).not.toContain(JSON.stringify(close.cameraTarget))
+  expect(auto({ subjectSide: 'center' })?.map.face).toEqual(world.face)
+  const action = { world: { ...world, subjectSide: 'center' }, models, bindings: { actions: [{ target: 'Dial', avatar: 'clip' }] } }
+  expect(gameWorld(action, design, true)?.map.subjectSide).toBe('left')
+  expect(gameWorld({ ...action, bindings: { actions: [{ target: 'Dial', avatar: 'world' }] } }, design, true)?.map.face).toEqual(world.face)
+  expect(gameWorld({ ...action, framing: 'First-person view down the dial' }, design, true)?.map.face).toEqual(world.face)
+  expect(gameWorld({ world, models, framing: 'Aim down the sight at the dial' }, design, true)?.map.face).toEqual(world.face)
+  expect(gameWorld({ world, models: [{ ...models[0], area: undefined, parent: 'Wheel', at: [16, 0, 15] }] }, design, true)?.map.face).toEqual(world.face)
+  expect(gameWorld({ ...action, singleView: true }, design, true)?.map.face).toEqual(world.face)
+  expect(auto({ face: [15, 14] })?.map.subjectSide).toBeUndefined()
+  expect(gameWorld({ world, models, singleView: true }, design, true)?.map.subjectSide).toBeUndefined()
+  for (const side of ['left', 'right']) {
+    const { cameraTarget, arrival, spec } = open(side)
+    expect(arrival).toEqual(center.arrival)
+    expect(spec.map?.face).toEqual(world.face)
+    const { x, z } = cameraTarget
+    expect(Math.hypot(x - arrival.x, z - arrival.z)).toBeCloseTo(2)
+    expect(x).toBeGreaterThan(arrival.x)
+    expect((z - arrival.z) * (side === 'right' ? 1 : -1)).toBeGreaterThan(0.6)
+    const raised = open(side, 0.6)
+    expect(raised.route).toEqual(center.route)
+    expect(raised.arrival.height).toBeCloseTo(2.6)
+    expect(raised.cameraTarget).toEqual({ ...cameraTarget, y: expect.closeTo(cameraTarget.y + 0.6) })
+  }
+})
 
 it('states the island waterline up front and identifies every submerged area in a single retry', () => {
   const area = (name: string, x: number, height: number) => ({ name, x, z: 15, radius: 4, height })

@@ -15,19 +15,18 @@ on direct rebuilds of high-detail assets. The code receives `THREE`, `addons`,
 `root` and `clips`; it runs in the browser without imports, network or Blender.
 Create meshes and add them to `root`. A returned geometry is not a visible mesh.
 
-Choose the finish from the brief and gameplay camera. Aim for polished game art: human-scale proportions, shaped silhouettes,
-construction details and restrained surface variation. Match an attached reference
-and the scene's style; an explicit cartoon or low-poly request takes precedence.
-Catalog assets are also judged on silhouette and style, not just their triangle count.
-For a curved body shape the full outline first. The fifth argument to
-`loft(parent, material, sections, sides, profile)` controls the cross-section.
-Use 2 for oval and 3–5 for broad surfaces with rolled edges. Vary the centerline,
-width and thickness together. On the returned mesh, `body.surface(u,v,offset)`
-samples a local point on the actual triangles. Use 0–1 around the ring and
-0–1 along the sections, with an optional outward offset in metres. Parent
-the seam or trim to the body. For small repeats, `smallParts().loft` halves
-the default sides and steps between sections. Match height, color and edge detail where
-separate surfaces meet. Check the closest gameplay view in motion.
+Match the brief, reference and gameplay camera. Check proportions, silhouette,
+construction and finish on custom and catalog assets. Honor explicit style requests.
+
+Shape the outline first. In `loft(parent, material, sections, sides, profile)`,
+use profile 2 for oval or 3–5 for broad faces with rolled edges. Vary the centerline,
+width and thickness together. For intentionally faceted trim, `smallParts().loft` halves the default
+sides and steps. For freeform skins use `patch(parent, material, (u,v) => [x,y,z], columns, rows)`.
+The default 32 by 16 grid shows both faces. Pass `'front'` last for one face.
+Both meshes provide `body.surface(u,v,offset)` on the rendered triangles.
+Use 0–1 on each axis (around and along a loft). Offset in metres. Parent trim to
+the body. Match height, color and edge detail at joins. Allow for backing bevels
+under labels. Check head-on and in motion at the closest gameplay distance.
 
 ## Set the art direction
 
@@ -79,8 +78,9 @@ state. A successful GLB export does not complete that wiring.
 
 Use named pivot groups and `THREE.AnimationClip` entries in `clips` for baked prop
 motion; `addons.swing`, `addons.bob` and `addons.spin` provide looping tracks. The
-first clip autoplays without an Animator override, so explicitly establish the
-resting state for action-driven props. Start, interrupt and stop work from the
+first clip autoplays without an Animator override. Set `autoplay: false` for
+actions. New models start with stopped Animator states. Update the matching
+clip or use `Animator.createOrReplace`. Start, interrupt and stop work from the
 station state, including reset and loss of the worker. Wire the clip names the build
 returned, not the ones the brief asked for. Read animations-tweens for scene-side control;
 for player poses use [avatar motion](../game-feel/avatar-motion.md) with avatar:true.
@@ -138,18 +138,17 @@ closest view. The export reports the combined cost of the geometry.
 
 | Helper | Returns | Use |
 |---|---|---|
-| `addons.tree({height:5,width:3.4,seed:1,kind})` | Group | `kind`: `broadleaf` (default), `palm`, `conifer`, `bare` or `cactus`. The broadleaf has roots, tapered curved branches and leaves attached along twigs. Defaults to 9 branches and 1,200 leaves. Height and maximum crown width are fitted to the requested dimensions; base is y=0. Optional `branches` (3–16), `leaves`, `trunkMaterial` and `leafMaterial`. The default leaf count adapts to the branch count. Specify up to 1,500 leaves for denser foliage. |
-| `addons.rock({size:[1.4,0.9,1.1],seed:1,detail:3,roughness:0.18})` | BufferGeometry | Irregular coherent rock, grounded at y=0. `size` is its exact bounding size. Geometry roughness 0–0.45; detail 1–5. |
-| `addons.tube({points:[[0,0,0],[0.1,1,0],[0.4,2,0]],radii:[0.15,0.1,0.02],segments:16,sides:10,capped:true,metresPerTile:1})` | BufferGeometry | Curved branch, handle or pipe. Give one positive radius for a uniform cross-section or one per point for a taper. Use 2–128 points with distinct neighbors, 2–128 segments and 3–32 sides. Grain follows the length. |
-| `addons.lathe([[0,0],[0.3,0],[0.34,0.04],[0.28,0.1],[0.2,0.5],[0.18,0.55]],32)` | BufferGeometry | Revolve a radius/height profile: pottery, lamps, pedestals, bottles and turned furniture. Include interior profile points for an open vessel. |
+| `addons.tree({height:5,width:3.4,seed:1,kind})` | Group | `kind`: `broadleaf` (default), `palm`, `conifer`, `bare` or `cactus`. The broadleaf has roots, tapered curved branches and leaves attached along twigs. Defaults to 9 branches and 1,200 leaves. Height and maximum crown width are fitted to the requested dimensions; base is y=0. Optional `branches` (3–16), `leaves`, `trunkMaterial` and `leafMaterial`. Specify up to 1,500 leaves for denser foliage. |
+| `addons.rock({size:[1.4,0.9,1.1],seed:1,detail:3,roughness:0.18})` | BufferGeometry | Irregular rock grounded at y=0, with exact bounding `size`. Roughness 0–0.45. Detail 0–5, starting at 20 triangles for small scatter. |
+| `addons.tube({points:[[0,0,0],[0.1,1,0],[0.4,2,0]],radii:[0.15,0.1,0.02],segments:16,sides:10,capped:true,metresPerTile:1})` | BufferGeometry | Curved branch, handle or pipe. Give one positive radius for a uniform cross-section or one per point for a taper. Use at least two points with distinct neighbors and enough segments to follow the tightest bend. Grain follows the length. |
+| `addons.lathe([[0,0],[0.3,0],[0.34,0.04],[0.28,0.1],[0.2,0.5],[0.18,0.55]],32)` | BufferGeometry | Revolve a radius/height profile with at least 6 sides for pottery, lamps and turned furniture. Include interior profile points for an open vessel. |
 | `addons.foliage({size:[1.2,0.8,1.2],leaves:90,leafLength:0.22,seed:1})` | BufferGeometry | Curved leaf cluster centered on its origin. Use with `addons.leafMaterial()`. Size describes the distribution; leaf tips extend beyond it. Optional `path:[[x,y,z],...]` attaches leaves along a twig; use the same points for a tube. |
 | `addons.leafMaterial('#607b38')` | MeshStandardMaterial | Leaf color gradient and veins, roughness, two-sided leaves; one cached texture per color and pattern. Pass `'sprig'` as the second argument with `addons.foliage` for small leaf clusters. Scattered broadleaf trees use sprigs by default. |
 | `addons.random(7)` | Function | Seeded random values in [0,1). Use a fixed seed so an edit changes only what you intended. |
 | `addons.grainUVs(geometry,'y',1)` | BufferGeometry | Returns a NEW geometry; assign the result. Box-project a straight member with grain along local x/y/z and a tile size in metres. V follows the member; preserve this mapping through export. Apply before mesh rotation. Custom textures need RepeatWrapping. |
 
 For a tree or rock, start with its defaults and change only size and seed unless the
-request needs a different shape. Explicit leaf counts must be at least 6 × branches;
-the maximum depends on branch count (1,281 at 9 branches, 840 at 16).
+request needs a different shape. Explicit leaf counts range from 6 × branches to 1,500.
 For a species the kinds do not cover, assemble tubes and foliage with its characteristic branching pattern. For props, use lathed profiles,
 curved supports, RoundedBoxGeometry and boolean openings instead of inventing those
 algorithms. Name only animated or externally referenced parts so static parts merge.
@@ -186,6 +185,10 @@ root.add(new THREE.Mesh(addons.lathe(profile), clay));
 ```
 
 ## Materials and detail
+
+Keep the outline in geometry. For shallow patterns, clone a material once and share it.
+Call craft helpers directly. For example, set
+`finish.normalMap = relief((u, v) => 0.6 * Math.cos(48 * Math.PI * v))` for 24 ribs.
 
 Use `addons.material(name)` for the shared scanned surfaces. Read [materials.md](materials.md)
 when choosing or changing a finish: it lists the surfaces, map channels, color spaces,

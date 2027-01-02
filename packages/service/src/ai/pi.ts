@@ -443,7 +443,7 @@ export async function createPiFactory(login: string | ModelRuntime, preferredMod
           const resolved = resolvedPlan === args ? planned : designOf(resolvedPlan)!
           review.plan()
           intent.accept()
-          design = { ...resolved, audio: retainedAudio(args.soundCues, previous), text: resolved.text + matches }
+          design = { ...resolved, opening: environment && district?.opening, audio: retainedAudio(args.soundCues, previous), text: resolved.text + matches }
           const palette = readPalette(args.palette)
           const direction = readDirection(args.direction)
           if (palette) colors.palette = palette
@@ -652,6 +652,7 @@ export async function createPiFactory(login: string | ModelRuntime, preferredMod
           turn = close
           request = next.text
           intent = turnIntent()
+          if (design?.opening) delete design.opening
           emittedText = false
           separator = false
           draft.reset()

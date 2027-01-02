@@ -1,5 +1,5 @@
 import { COLLISIONS, createTargets, layoutNotes, MAX_MODEL_BUILDS, modelArea, modelBehavior, modelDetail, modelFace, modelMotion, modelPosition, modelReference, newModelCopy, type TargetSpec } from './prefab-plan.ts'
-import { artBrief, directionSchema, paletteSchema, readDirection, readPalette, updateEnvironment, type SceneStyle } from './scene-palette.ts'
+import { artBrief, directionSchema, modelView, type ModelView, visualBrief, paletteSchema, readDirection, readPalette, updateEnvironment, type SceneStyle } from './scene-palette.ts'
 import { bindActionClip, stationArt } from './station-art.ts'
 import { placementTargets, resolvedCopies, type CopyTarget } from './model-copies.ts'
 import { placedSource, siteModels, SITES, type Cover, type DistrictSites, type Site } from './district-sites.ts'
@@ -13,8 +13,9 @@ import { MODEL_PREVIEW_OMITTED, modelPreviewLimit, type EditorToolContent, type 
 import { MODEL_LIMIT_ERROR, modelBuildTimeout } from '../../../contract/src/model-budget.ts'
 import { MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, type ModelCollisionMode, type ModelCopy } from '../../../contract/src/model-placement.ts'
 import { deliverModel, missingRequiredClips, shortBuildDetail } from './model-delivery.ts'
-import { modelAssignment, type RecordedDesign } from './game-plan.ts'
+import { areaBrief, modelAssignment, type RecordedDesign } from './game-plan.ts'
 import type { BrowserCall } from './types.ts'
+import { areaWeight } from '../../../kit/runtime-modules/pure/areaBlend.ts'
 
 export { MAX_MODEL_BUILDS }
 const DEFAULT_AT_ONCE = 8
@@ -69,10 +70,24 @@ export function sessionWriter(runtime: ModelRuntime, model: Model<Api>, session:
 
 export interface BuildResult { into: string; ok: boolean; placed?: boolean; retryTarget?: string; copies?: string[]; detail: string; ms: number; attempts: number; preview?: ModelPreview; masterPreview?: ModelPreview }
 export interface ModelBuildReport { text: string; content: EditorToolContent[] }
-export type ModelSpec = TargetSpec & { brief: string; site?: Site; detail?: 'high'; actionClip?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | CopyTarget> }
+export type ModelSpec = TargetSpec & ModelView & { brief: string; site?: Site; detail?: 'high'; actionClip?: string; showcase?: boolean; autoplay?: boolean; triangles?: number; referenceImage?: number; usePreview?: boolean; requiredClips?: string[]; collisions?: ModelCollisionMode; also?: Array<string | CopyTarget> }
 
 type FocalExport = { into: string; preview: ModelPreview }
 type WriterImages = { reference?: ImageContent; preview?: ModelPreview; focal?: FocalExport }
+
+function writerArea({ area, at, parent, also, site }: ModelSpec, origins: RecordedDesign['origins']) {
+  if (also?.length || site) return undefined
+  if (area || !at || (parent && parent !== '0')) return area
+  let best = 0, name: string | undefined
+  for (const origin of origins ?? []) {
+    if (origin.radius === undefined) continue
+    const weight = areaWeight({ x: origin.x, z: origin.z, radius: origin.radius }, at[0], at[2])
+    if (weight < best) continue
+    name = weight === best ? undefined : origin.name
+    best = weight
+  }
+  return name
+}
 
 export interface ModelBuilds {
   tool: ToolDefinition
@@ -166,7 +181,7 @@ export function createModelBuilds(options: {
   const building = new Set<string>()
   let creatorImages: ImageContent[] = []
   const stations = stationArt()
-  const rejectedSources = new Map<string, Pick<ModelSpec, 'detail' | 'triangles' | 'collisions'> & {
+  const rejectedSources = new Map<string, ModelView & Pick<ModelSpec, 'detail' | 'triangles' | 'collisions'> & {
     code: string; reason: string; placedBrief?: string; cover?: Cover
   }>()
   const previews = new Map<string, FocalExport & { id: string; script: string; ready: boolean }>()
@@ -256,12 +271,15 @@ export function createModelBuilds(options: {
     }
   }
 
-  async function build({ into, brief, detail: level, placePrefab, actionClip, nearSpawn, showcase, autoplay, triangles, script, requiredClips = [], collisions, also = [], site, cover, strokeGrips }: ModelSpec & { cover?: Cover; strokeGrips?: number[][] }, style: string,
-    design: Pick<RecordedDesign, 'look' | 'place' | 'source'> | undefined,
-    signal: AbortSignal, images: WriterImages, target = into): Promise<BuildResult> {
+  async function build(spec: ModelSpec & { cover?: Cover; strokeGrips?: number[][] }, style: string,
+    design: Pick<RecordedDesign, 'look' | 'place' | 'source' | 'origins'> | undefined,
+    signal: AbortSignal, images: WriterImages, target = spec.into): Promise<BuildResult> {
     const started = Date.now()
+    const { into, detail: level, placePrefab, actionClip, nearSpawn, showcase, autoplay, script, requiredClips = [], also = [], site, strokeGrips } = spec
+    let { brief, triangles, collisions, cover } = spec
+    const areas = areaBrief(design?.source?.areas, writerArea(spec, design?.origins))
     const opening = design?.source?.firstTenSeconds
-    const art = design === undefined ? '' : `The game's look, word for word from its design:\n${design.look}\n\nSetting and gameplay camera:\n${design.place}\n\n` +
+    const art = design === undefined ? '' : `The game's look, word for word from its design:\n${design.look}\n\nSetting and gameplay camera:\n${design.place}\n${areas}\n` +
       (typeof opening === 'string' ? `Opening view for context only:\n${opening}\n\n` : '')
     const motion = requiredClips.length === 0 ? '' : `\nRequired animation clips (exact names): ${requiredClips.join(', ')}. Include a resting pose as specified in the brief.`
     const retry = !script && into === target ? rejectedSources.get(target) : undefined
@@ -269,9 +287,16 @@ export function createModelBuilds(options: {
     collisions ??= retry?.collisions
     triangles ??= retry?.triangles
     const high = (level ?? retry?.detail) === 'high'
-    const quality = { ...(high ? { detail: 'high' as const } : {}), ...(strokeGrips ? { strokeGrips } : {}) }
-    const instructions = high ? `\n\n${HIGH_DETAIL_PROMPT}`
-      : !site && also.length ? `\nThis design appears in ${also.length + 1} instances. Preserve the silhouette, moving parts and close details. Paint small repeated trim, seams and rivets into the material. Avoid tessellating every small fitting or hidden face. Reuse geometry inside loops.` : ''
+    const role = spec.role ?? retry?.role
+    const view = spec.view ?? retry?.view ?? (design ? 'play' : undefined)
+    const quality = {
+      ...(high ? { detail: 'high' as const } : {}),
+      ...(strokeGrips ? { strokeGrips } : {})
+    }
+    let instructions = high ? `\n\n${HIGH_DETAIL_PROMPT}` : ''
+    if (role) instructions += `\nVisual role: ${role}. ${visualBrief[role]}`
+    if (view) instructions += `\nClosest gameplay view: ${view}. Size the details for this view.`
+    if (also.length) instructions += `\n${also.length + 1} instances share this model. Design for the closest view of any copy.`
     // a correction cannot name its site again: the spots are taken, so the footprint and triangles come from the first order
     const placedBrief = site ? brief : retry?.placedBrief
     if (retry?.placedBrief) brief += `\n\nKeep the original dimensions and any creator-requested triangle target from this order:\n${retry.placedBrief}`
@@ -447,7 +472,7 @@ export function createModelBuilds(options: {
       /^[1-9]\d*$/.test(target) && (detail.includes('The model script failed:') || detail.startsWith(MODEL_LIMIT_ERROR))) {
       const oldest = rejectedSources.keys().next()
       if (rejectedSources.size >= MAX_MODEL_BUILDS && !oldest.done) rejectedSources.delete(oldest.value)
-      rejectedSources.set(target, { code: rejectedDraft, reason: detail, ...quality, triangles, collisions, placedBrief, cover })
+      rejectedSources.set(target, { code: rejectedDraft, reason: detail, role, view, detail: high ? 'high' : undefined, triangles, collisions, placedBrief, cover })
       return finish({ into, ok: false, detail: 'the editor refused its script: ' + detail, retryTarget: target,
         ms: Date.now() - started, attempts })
     }
@@ -479,7 +504,7 @@ export function createModelBuilds(options: {
     description: 'Have several models built in code at once, each by its own writer, while you go on working. ' +
       'For a NEW target use nearSpawn:true for a single standalone display piece on level ground or include at:[x,y,z] and optional area or parent. The editor creates it. For existing targets omit placement. ' +
       'For explicit AAA, high detail or hero assets set detail:"high" per requested piece. ' +
-      'Gameplay visuals use an empty child of the stable gameplay root; keep collision on a separate entity. models: one {into, brief, detail?, triangles?, script?, referenceImage?, usePreview?, requiredClips?, collisions?, also?} per distinct model; ' +
+      'Gameplay visuals use an empty child of the stable gameplay root; keep collision on a separate entity. models: one {into, brief, role?, view?, detail?, triangles?, script?, referenceImage?, usePreview?, requiredClips?, collisions?, also?} per distinct model; ' +
       'brief says what it is, size in metres, distinctive silhouette and working surfaces from the gameplay camera, viewing angle, distance and facing (-z is front), in two ' +
       'or three sentences: the writer sees the brief, style, recorded look and camera, and only the images selected for this piece. For functional props include moving parts, ' +
       'pivots and rest pose in the brief, and requiredClips with exact animation names. Missing clips trigger a repair; returned clips ' +
@@ -506,7 +531,7 @@ export function createModelBuilds(options: {
         parent: Type.Optional(Type.String({ minLength: 1, description: 'Use at relative to this existing entity.' })),
         site: Type.Optional(Type.Union(SITES.map(site => Type.Literal(site)), { description: 'For a custom district. Stands copies of this new piece on every free spot of that kind, shared evenly with other pieces of the same site in this call. Sets positions, facing and footprint. cover spreads small dressing over the open ground.' })),
         placePrefab: modelBehavior,
-        detail: modelDetail,
+        detail: modelDetail, ...Type.Partial(modelView).properties,
         triangles: Type.Optional(Type.Integer({ minimum: 50,
           description: 'Optional triangle target set by the creator.' })),
         ...modelMotion,
@@ -529,6 +554,8 @@ export function createModelBuilds(options: {
         (item.placePrefab === undefined || object(item.placePrefab)) &&
         (item.nearSpawn === undefined || typeof item.nearSpawn === 'boolean') &&
         (item.detail === undefined || item.detail === 'high') &&
+        (item.role === undefined || typeof item.role === 'string' && Object.hasOwn(visualBrief, item.role)) &&
+        (item.view === undefined || item.view === 'close' || item.view === 'play' || item.view === 'distant') &&
         (item.triangles === undefined || typeof item.triangles === 'number' && Number.isSafeInteger(item.triangles) && item.triangles >= 50) &&
         (item.autoplay === undefined || typeof item.autoplay === 'boolean') &&
         (item.script === undefined || isModelScriptPath(item.script)) &&
@@ -567,7 +594,10 @@ export function createModelBuilds(options: {
       const direction = explicit ?? shared.direction
       if (args.direction !== undefined && !explicit) throw Error('Use short descriptions for direction.')
       const inherited = direction ?? (args.style.trim() ? { materials: args.style.trim().slice(0, 180) } : undefined)
-      const style = artBrief(args.style, { ...shared, palette, direction })
+      const planned = Array.isArray(design?.source?.models) ? design.source.models.filter(object) : []
+      const subjects = new Set([...planned, ...models].filter(m => m.role === 'focal').map(m => m.into))
+      const style = artBrief(args.style, { ...shared, palette, direction }) +
+        (subjects.size ? '\nFocal subjects: ' + JSON.stringify([...subjects]) : '')
       const focal = args.styleFrom === undefined ? undefined : focalExport(args.styleFrom)
       const signal = controller.signal
       const orders = models.map(spec => {
@@ -607,7 +637,7 @@ export function createModelBuilds(options: {
       }
       placing--
       const { ids, failures } = placements
-      const layout = layoutNotes(targetsToPlace, ids, design)
+      const layout = layoutNotes(targetsToPlace, ids, design, shared.light)
       let count = 0
       for (const { spec, images } of orders) {
         const targets = targetsOf(spec)

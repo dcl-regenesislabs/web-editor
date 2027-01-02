@@ -14,7 +14,7 @@ vi.mock('../three/client', () => ({
     return worker
   }
 }))
-import { buildCodeModel, modelBudgetWarnings, optimizeCodeModel, overBudget } from './code-model'
+import { buildCodeModel, optimizeCodeModel, overBudget } from './code-model'
 
 const built = (extra: Record<string, unknown>) => ({ kind: 'built', glb: new ArrayBuffer(8), clips: [], library: [], ...extra })
 
@@ -30,22 +30,23 @@ it('requires optimizer replies and leaves the master available after a refusal',
 
 describe('a build reply the model script may have forged', () => {
   it('is refused when it names a shared material that is not in the library, or carries an oversized model', async () => {
-    replies.push(built({ library: ['x/0'] }), built({ glb: new ArrayBuffer(21 * 1024 * 1024) }))
+    replies.push(built({ library: ['x/0'] }), built({ glb: new ArrayBuffer(50_000_001) }))
     await expect(buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)).rejects.toThrow(/unknown shared material/)
-    await expect(buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)).rejects.toThrow(/over 20 MB/)
+    await expect(buildCodeModel('root.add(x)', 'Tower', new AbortController().signal)).rejects.toThrow(/over 50 MB/)
   })
 
-  it('only permits larger buffers and longer build measurements on explicit high-detail requests', async () => {
+  it('accepts large models at either level but checks timing against the worker deadline', async () => {
     const glb = new ArrayBuffer(24 * 1024 * 1024)
     const times = { geometry: 22_000, glb: 150, surfaces: 240 }
     const signal = new AbortController().signal
-    replies.push(built({ glb, times }), built({ times }), built({ glb: new ArrayBuffer(50_000_001) }))
+    replies.push(built({ glb, times }), built({ glb, times }))
     const high = await buildCodeModel('root', 'Ocean', signal, undefined, 'high')
     expect(sent).toHaveBeenLastCalledWith(expect.objectContaining({ detail: 'high' }))
     expect(high.bytes.buffer).toBe(glb)
     expect(high.times).toEqual(times)
-    expect((await buildCodeModel('root', 'Ocean', signal)).times).toBeUndefined()
-    await expect(buildCodeModel('root', 'Ocean', signal, undefined, 'high')).rejects.toThrow('50 MB')
+    const standard = await buildCodeModel('root', 'Ocean', signal)
+    expect(standard.bytes.buffer).toBe(glb)
+    expect(standard.times).toBeUndefined()
   })
 
   it('drops implausible or malformed worker times and strips unknown fields', async () => {
@@ -83,24 +84,13 @@ describe('a build reply the model script may have forged', () => {
   })
 })
 
-describe('a built model against its budget', () => {
-  it('allows close-up detail above the guideline while retaining authoring safeguards', () => {
-    const hero = { triangles: 12000, materials: 8, textures: 5, largestTexture: 1024 }
-    expect(overBudget(hero)).toEqual([])
-    expect(modelBudgetWarnings(hero).join(' ')).toContain('12000 triangles')
-    expect(overBudget({ ...hero, triangles: 100001, largestTexture: 2048 })).toEqual(['largestTexture 2048 > 1024'])
-    expect(overBudget({ ...hero, triangles: 500000 })).toEqual([])
-  })
-
-  it('keeps performance guidance and enforces high-detail ceilings', () => {
-    const hero = { triangles: 131980, materials: 16, textures: 5, largestTexture: 1024 }
-    expect(overBudget(hero, [], 'high')).toEqual([])
-    expect(overBudget({ ...hero, largestTexture: 2048 }, [], 'high')).toEqual(['largestTexture 2048 > 1024'])
-    expect(modelBudgetWarnings(hero)[0]).toContain('131980 triangles')
-    expect(overBudget({ ...hero, triangles: 322960 }, [], 'high')).toEqual([])
-    expect(overBudget({ triangles: 400001, materials: 33, textures: 25, largestTexture: 8192 }, [], 'high')).toEqual([
-      'materials 33 > 32', 'textures 25 > 24', 'largestTexture 8192 > 1024'
-    ])
+describe('model export checks', () => {
+  it('retains complex surfaces and enforces the export resolution in both modes', () => {
+    const hero = { triangles: 500000, materials: 40, textures: 34, largestTexture: 1024 }
+    for (const detail of [undefined, 'high'] as const) {
+      expect(overBudget(hero, [], detail)).toEqual([])
+      expect(overBudget({ ...hero, largestTexture: 2048 }, [], detail)).toEqual(['largestTexture 2048 > 1024'])
+    }
   })
 
   it('lists a texture that is not a power of two with the sizes to use', () => {

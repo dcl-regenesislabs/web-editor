@@ -6,6 +6,23 @@ const ridge = { name: 'Ridge', x: 30, height: 6, z: 8 }
 const design = { text: '', look: '', place: '', origins: [ridge] }
 
 describe('planned placements', () => {
+  it('keeps the planned camera when adding permissions at the same arrival', () => {
+    const position = { x: 31.8, y: 0.65, z: 17.24 }
+    const cameraTarget = { x: 31.2, y: 1.04, z: 17.75 }
+    const plan = { ...design, opening: { position, cameraTarget } }
+    const point = { name: 'Bench', position: { ...position }, cameraTarget: { x: 31.8, y: 2.04, z: 18 } }
+    const edit = { type: 'sceneSettings', spawnPoints: [point] }
+    const permissions = { ...edit, permissions: ['ALLOW_TO_TRIGGER_AVATAR_EMOTE'] }
+    const moved = { ...permissions, spawnPoints: [{ ...point, position: { ...position, x: 32 } }] }
+    expect(expandLayout({ type: 'batch', requests: [permissions, place] }, plan)).toEqual({
+      type: 'batch', requests: [{ ...permissions, spawnPoints: [{ ...point, cameraTarget }] }, place]
+    })
+    expect(expandLayout(edit, plan)).toBe(edit)
+    expect(expandLayout(moved, plan)).toBe(moved)
+    expect(expandLayout(permissions, { ...plan, source: { framing: 'Aim directly at the bench' } })).toBe(permissions)
+    expect(expandLayout(permissions, design)).toBe(permissions)
+  })
+
   it('uses area coordinates once, leaves child offsets local and applies instance overrides', () => {
     const result = expandLayout({
       ...place, area: 'ridge', params: { who: 'this player', exitDelay: 2 },
@@ -114,7 +131,7 @@ it('corrects individual model rows without dropping their siblings or dispatchin
   const fields = ['game', 'look', 'place', 'screen', 'loop', 'content', 'session', 'feedback', 'firstTenSeconds']
   const bindings = { owner: 'local', targets: ['Stage'], actions: [{ id: 'light', input: 'tap', target: 'Stage', via: 'script', result: 'dawn' }] }
   const design = { bindings, ...Object.fromEntries(fields.map(field => [field, prose])), footprint: { width: 24, depth: 24 } }
-  const models = Array.from({ length: 12 }, (_, i) => ({ into: 'Panel ' + i, brief: prose, at: [i, 0, 8], ...(i === 2 ? { detail: 'high' } : {}) }))
+  const models = Array.from({ length: 12 }, (_, i) => ({ into: 'Panel ' + i, brief: prose, at: [i, 0, 8], ...(i === 2 ? { detail: 'high', view: 'close' } : {}) }))
   const broken = models.map((model, i) => i === 2 || i === 9 ? { ...model, at: [i] } : model)
   expect(() => draft.prepare({ ...design, models: broken })).toThrow('modelRows')
   const patch = (modelRows: number[]) => draft.prepare({ retry: true, modelRows, models: [models[2]] })
@@ -124,14 +141,14 @@ it('corrects individual model rows without dropping their siblings or dispatchin
   expect(() => draft.prepare({ retry: true, modelRows: [2, 2], models: models.slice(2, 4) })).toThrow('modelRows')
   expect(() => patch([2])).toThrow('models.9.at')
   const fixed = draft.prepare({ retry: true, modelRows: [9], models: [models[9]] })
-  expect(fixed).toEqual({ ...design, retry: true, models })
+  expect(fixed).toEqual({ ...design, retry: true, models: models.map(model => ({ view: 'play', ...model })) })
   expect(() => patch([9])).toThrow('No rejected plan')
 })
 
 it('turns model and prefab fronts toward an approach and leaves local artwork unturned', async () => {
   const models = [
-    { into: 'Market', area: 'Ridge', at: [4, 0, 0], face: [0, 0] },
-    { into: 'Banner', area: 'Ridge', at: [-4, 0, 0], face: [0, 0],
+    { into: 'Market', role: 'focal' as const, area: 'Ridge', at: [4, 0, 0], face: [0, 0] },
+    { into: 'Banner', role: 'support' as const, area: 'Ridge', at: [-4, 0, 0], face: [0, 0],
       placePrefab: { slug: 'builtin:task-point', name: 'Entry', offset: [0, 0, -1] } }
   ]
   const seen: unknown[] = []
@@ -147,9 +164,17 @@ it('turns model and prefab fronts toward an approach and leaves local artwork un
       { parent: '514', components: { Transform: { position: { x: 0, y: 0, z: -1 } } } }
     ] }
   ])
-  const notes = layoutNotes(models, result.ids, design)
+  const scene = { ...design, source: { world: { spawn: [30, 10] } } }
+  const light = { hour: 17, ambient: '#fff2da', brightness: 0.8 }
+  const notes = layoutNotes(models, result.ids, scene, light)
   expect(notes.get('Market')).toContain('[["Banner",0,0,-7]]')
   expect(notes.get('Banner')).toContain('local -Z')
+  expect(notes.get('Market')).toContain('[-2,-4]')
+  expect(notes.get('Banner')).toContain('[2,-3]')
+  expect(notes.get('Banner')).toContain('Frame "Market"')
+  expect(notes.get('Market')).not.toContain('Frame "Banner"')
+  expect(notes.get('Market')).toContain('[-0.707,0.707]')
+  expect(layoutNotes(models, result.ids, scene, { ...light, hour: 22 }).get('Market')).not.toContain('Sunlight')
 })
 
 it('turns each copy independently and rejects ambiguous facing', () => {

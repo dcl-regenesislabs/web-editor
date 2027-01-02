@@ -1,26 +1,11 @@
 import { measureSurface } from './surface-time'
 import * as T from 'three'
-import { reliefMaps } from './craft-paint'
+import { reliefMaps, type ReliefCache } from './craft-paint'
 import { seededRandom } from './model-geometry'
+import { isLibraryName, metresPerTile } from './materials'
+import { FINISHES as presets, type Finish, type LibraryName, type SceneFinish } from '../../../contract/src/model-finishes'
 
-const presets = {
-  enamel: [0.28, 0.04],
-  brass: [0.29, 0.74],
-  steel: [0.36, 0.78],
-  rubber: [0.78, 0.03],
-  pearl: [0.23, 0.17],
-  scales: [0.31, 0.22],
-  silk: [0.43, 0.12],
-  leather: [0.66, 0.02],
-  glow: [0.28, 0.04],
-  glass: [0.16, 0.12],
-  wood: [0.56, 0.01],
-  stone: [0.84, 0],
-  patina: [0.55, 0.57],
-  matte: [0.59, 0.02]
-} as const
-type Finish = keyof typeof presets
-type Relief = Map<string, ReturnType<typeof reliefMaps>>
+export type Scan = (name: LibraryName, options: { color?: T.ColorRepresentation }) => T.MeshStandardMaterial
 let minerals: Float32Array | undefined
 
 function mineralField(size: number) {
@@ -45,7 +30,7 @@ function mineralField(size: number) {
   return field
 }
 
-const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accent: T.Color | undefined, cache: Relief) {
+const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accent: T.Color | undefined, cache: ReliefCache) {
   const size = kind === 'steel' && !accent ? 128 : 256,
     tau = 2 * Math.PI,
     rng = seededRandom(8161)
@@ -63,6 +48,8 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
   }
   const mineral = kind === 'stone' ? mineralField(size) : undefined
   const heights = new Float32Array(size * size)
+  // Stone and patina share a mineral pattern. Stone's zero metalness ignores the blue channel.
+  const oxide = mineral && heights ? new Uint8ClampedArray(size * size) : undefined
   const main = base.clone().convertLinearToSRGB(),
     alt = (accent ?? base).clone().convertLinearToSRGB()
   const map = texture((bytes) => {
@@ -93,6 +80,7 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
           const vein = 1 - T.MathUtils.smoothstep(Math.abs(wave - 0.18), 0, 0.12)
           relief = 0.16 * wave - 0.24 * pore + 0.06 * vein
           mix = T.MathUtils.clamp(0.22 + 0.22 * wave + 0.42 * vein + 0.26 * pore, 0, 1)
+          if (oxide) oxide[i] = 17 * Math.round(15 * T.MathUtils.smoothstep(mix, 0.14, 0.59))
           shade += 0.09 * wave - 0.16 * pore + 0.045 * vein
         } else if (kind === 'scales') {
           const a = ((u * 22 + row * 0.5) % 1) - 0.5,
@@ -101,6 +89,12 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
           const edge = Math.exp(-95 * (h - 0.57) ** 2)
           shade += 0.08 * Math.cos(tau * a) - 0.16 * edge + 0.05 * Math.cos(tau * h)
           relief = 0.62 * Math.sin(tau * h) + 0.42 * edge
+        } else if (kind === 'fabric') {
+          const warp = Math.cos(tau * 16 * u), weft = Math.cos(tau * 16 * v)
+          const over = 0.5 + 0.5 * warp * weft
+          relief = 0.24 * (T.MathUtils.lerp(warp * warp, weft * weft, over) - 0.5)
+          shade += 0.55 * relief + 0.02 * wave
+          mix = 0.2 + 0.22 * over + 0.04 * wave
         } else if (kind === 'silk') {
           shade += 0.065 * Math.cos(tau * 14 * u) + 0.04 * Math.cos(tau * 103 * u)
           relief = 0.2 * Math.sin(tau * 14 * u)
@@ -122,7 +116,7 @@ const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accen
   if (!heights.some(h => h !== 0)) return { map }
   // Pigment changes the albedo only. The height field has a fixed seed.
   const key = kind + size
-  const maps = cache.get(key) ?? reliefMaps(heights, size)
+  const maps = cache.get(key) ?? reliefMaps(heights, size, true, oxide)
   cache.set(key, maps)
   return { map, ...maps }
 })
@@ -132,6 +126,35 @@ const tiled = new WeakMap<T.Material, { mapping: 'wood' | 'stone' | 'surface'; m
 export function tiledFinish(material: T.Material) {
   const entry = tiled.get(material)
   return entry && material instanceof T.MeshStandardMaterial && material.map === entry.map ? entry.mapping : undefined
+}
+
+export function tileSize(material: T.Material | T.ColorRepresentation) {
+  if (!(material instanceof T.Material)) return
+  const name = material.userData.library
+  if (isLibraryName(name)) return metresPerTile(name)
+  const kind = tiledFinish(material)
+  if (kind) return kind === 'surface' ? 0.5 : 1
+}
+
+export function tileTube(source: T.BufferGeometry, material: T.Material) {
+  if (!(source instanceof T.TubeGeometry) || source.userData.keepUVs || !(material instanceof T.MeshStandardMaterial)) return source
+  const map = material.map
+  if (!map || map.wrapS !== T.RepeatWrapping || map.wrapT !== T.RepeatWrapping || map.channel || !map.matrixAutoUpdate ||
+    map.repeat.x !== 1 || map.repeat.y !== 1 || map.rotation || map.image?.width !== map.image?.height) return source
+  // Only replace Three's default unit square. Preserve painted or hand-unwrapped tubes.
+  const uv = source.getAttribute('uv')
+  const { tubularSegments, radialSegments, path, radius } = source.parameters
+  if (!uv || uv.count !== (tubularSegments + 1) * (radialSegments + 1) || !(radius > 0)) return source
+  for (let i = 0; i < uv.count; i++) {
+    const row = Math.floor(i / (radialSegments + 1)), col = i % (radialSegments + 1)
+    if (uv.getX(i) !== Math.fround(row / tubularSegments) || uv.getY(i) !== Math.fround(col / radialSegments)) return source
+  }
+  const repeats = Math.round(path.getLength() / (2 * Math.PI * radius))
+  if (!Number.isFinite(repeats) || repeats <= 1) return source
+  const mapped = source.clone()
+  const tiled = mapped.getAttribute('uv')
+  for (let i = 0; i < tiled.count; i++) tiled.setX(i, uv.getX(i) * repeats)
+  return mapped
 }
 
 export function wrapFinish(geometry: T.BufferGeometry, material: T.Material, circumference: number) {
@@ -161,17 +184,28 @@ function colorKey(value: T.ColorRepresentation | undefined) {
   return value instanceof T.Color ? value.toArray() : value
 }
 
-export function finishes() {
-  const relief: Relief = new Map()
+export function finishes(scan?: Scan) {
+  const relief: ReliefCache = new Map()
   const textures = new Map<string, ReturnType<typeof bakedSurface>>()
   const cache = new Map<string, T.MeshStandardMaterial>()
-  return (color: T.ColorRepresentation, kind: Finish = 'enamel', accent?: T.ColorRepresentation) => {
+  return (color: T.ColorRepresentation | SceneFinish, kind: Finish = 'enamel', accent?: T.ColorRepresentation) => {
+    if (color == null) throw Error('Missing color or scene finish')
+    if (typeof color === 'object' && 'scan' in color) {
+      if (!scan) throw Error('Material library unavailable')
+      return scan(color.scan, { color: color.color })
+    }
+    if (typeof color === 'object' && 'kind' in color) {
+      kind = color.kind
+      accent = color.accent
+      color = color.color
+    }
     if (!Object.prototype.hasOwnProperty.call(presets, kind)) throw Error('Unknown finish ' + kind)
     const key = JSON.stringify([colorKey(color), kind, colorKey(accent)])
     const known = cache.get(key)
     if (known) return known
     const [roughness, metalness] = presets[kind]
     const material = new T.MeshStandardMaterial({ color, metalness, roughness })
+    const textured = ['brass', 'steel', 'fabric', 'silk', 'leather', 'scales', 'wood', 'stone', 'patina'].includes(kind)
     if (kind === 'glow') {
       material.emissive.copy(material.color)
       material.emissiveIntensity = 0.82
@@ -179,10 +213,7 @@ export function finishes() {
       material.transparent = true
       material.opacity = 0.58
       material.depthWrite = false
-    } else if (
-      accent !== undefined ||
-      ['brass', 'steel', 'silk', 'leather', 'scales', 'wood', 'stone', 'patina'].includes(kind)
-    ) {
+    } else if (accent !== undefined || textured) {
       const pattern = kind === 'brass' ? 'steel' : kind === 'patina' ? 'stone' : kind
       const surfaceKey = accent === undefined ? pattern : JSON.stringify([colorKey(color), pattern, colorKey(accent)])
       let maps = textures.get(surfaceKey)

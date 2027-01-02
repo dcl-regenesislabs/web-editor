@@ -1942,7 +1942,7 @@ it('starts planned visuals without waiting for the script to finish', async () =
   const events: string[] = []
   const modules = { contract: 'export go()', files: [{ path: 'src/scripts/Rules.ts', job: 'Rules' }] }
   const info = vi.fn<(line: string) => void>()
-  const models = [{ into: 'Market', at: [12, 0, 10], brief: 'A covered market around the stalls', surroundings: true }]
+  const models = [{ into: 'Market', at: [12, 0, 10], brief: 'A covered market around the stalls', surroundings: true, view: 'distant' }]
   const turn = await gameTurn([
     ...asks([['plan_game', { ...DESIGN, modules, models }], ...VALIDATED_GAME.slice(2)]), fauxAssistantMessage('Done.')
   ], async (tool, args) => {
@@ -2228,7 +2228,8 @@ it('repairs an action before dispatch, restores the accepted revision and change
 })
 
 it('builds the designed game world once before the first art order, including on a corrected plan', async () => {
-  const areas = [{ name: 'Picnic', x: 32, z: 14, height: 1, radius: 8, landmark: 'Tea cart', introduces: 'Feed your pet', mood: 'Honey sunlight' }]
+  const atmosphere = { ground: '#dada88', mist: 0.18 }
+  const areas = [{ name: 'Picnic', x: 32, z: 14, height: 1, radius: 8, landmark: 'Tea cart', introduces: 'Feed your pet', mood: 'Honey sunlight', atmosphere }]
   const world = {
     ground: '#91cf85', path: '#ffdda2', sky: { zenith: '#77bcdf', horizon: '#ffddb1', mist: 0.25, hour: 14, ambient: '#ffe9d1', brightness: 1 },
     spawn: [32, 10], face: [32, 14], weather: 'petals', weatherColor: '#ff9ac0', weatherIntensity: 0.25, wear: 0.65
@@ -2251,7 +2252,7 @@ it('builds the designed game world once before the first art order, including on
         events.push('world')
         expect(r).toMatchObject({ into: 'Terrain', district: {
           width: 128, depth: 128, weather: 'petals', weatherColor: '#ff9ac0', weatherIntensity: 0.25,
-          custom: { sky: world.sky, ground: world.ground, wear: 0.65 }, map: { areas: [{ name: 'Picnic', height: 1 }] }
+          custom: { sky: world.sky, ground: world.ground, wear: 0.65 }, map: { areas: [{ name: 'Picnic', height: 1, atmosphere }] }
         } })
         return JSON.stringify({ art: r.district, spawnApplied: true, sites: { trees: 1 }, trees: [[12, 1, 15]] })
       }
@@ -2269,6 +2270,7 @@ it('builds the designed game world once before the first art order, including on
   expect(turn.briefs).toHaveLength(2)
   for (const brief of turn.briefs) {
     expect(brief).toContain(world.ground)
+    expect(brief).toContain(atmosphere.ground)
     expect(brief).toContain(world.sky.horizon)
     expect(brief).toContain(palette.accent)
     expect(brief).toContain(direction.motifs)

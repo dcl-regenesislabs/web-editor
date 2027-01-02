@@ -9,7 +9,7 @@ export function checkSettingNames(value: unknown): void {
   if (!object(value)) return
   for (const [key, field] of Object.entries(value)) {
     if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key) || ['constructor', 'prototype'].includes(key))
-      throw Error('Use simple identifiers for settings.')
+      throw Error('Use simple identifiers for settings and finishes.')
     checkSettingNames(field)
   }
 }
@@ -109,6 +109,9 @@ export function designBrief(plan?: Record<string, unknown>, model = false) {
   const keys = Object.entries(shared).filter(([, value]) => value !== undefined).map(([key]) => key)
   let text = model ? '' : `\nImport { sceneDesign } from "./sceneDesign". Only these fields exist: ${keys.join(', ')}. Never copy constants.`
   if (plan.settings) text += '\nRead relevant ' + target + '.settings fields directly. Current values: ' + JSON.stringify(plan.settings)
+  const example = model && object(plan.finishes) && Object.keys(plan.finishes)[0]
+  if (example)
+    text += '\nReuse matching finishes by key, e.g. mat(addons.sceneDesign.finishes.' + example + '). Available: ' + JSON.stringify(plan.finishes)
   if (!model && shared.reaches) text += '\n' + strikeUsage
   if (!model && shared.cycles) text += '\nFor each cycle use createCycle(sceneDesign.cycles[clipName]) from "./runtime/pure/cycle" once per actor. After physics call c=cycle.advance(frame.elapsed,turnsPerSecond). Drive cadence from effort and motion. Zero holds the pose during rest or coasting. Use animation:{src,playbackTime:c.playbackTime,speed:0,loop:true,idle:false,sounds:[]}. Move the working parts with c.point(jointName) in SDK metres from the feet, subtracting gear offset. Reset on restart. For shared parts sample cycle.at(stampedPhase+rate*elapsedSeconds(startMs)).'
   if (!model && shared.strokes) text += '\nCreate swing=makeStroke(sceneDesign.strokes[actionId]) from "./runtime/pure/stroke" once per actor. Keys give travel in metres or rotation in degrees. Sweep swing.at(seconds).point(neutralTip) from the model’s resting geometry in avatar space. ' +

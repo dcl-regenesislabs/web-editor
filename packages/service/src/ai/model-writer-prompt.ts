@@ -1,10 +1,7 @@
 import { MODEL_SCRIPT_RULES } from '../../../contract/src/assistant-prompt.ts'
-import { HIGH_DETAIL_CANVAS_SIZE, HIGH_DETAIL_GLB_BYTES, HIGH_DETAIL_LIMITS } from '../../../contract/src/model-budget.ts'
 
 export const HIGH_DETAIL_PROMPT = `This model has detail:"high" (AAA hero asset). Build for close inspection from every side in the requested style. Write a compact procedural script. Define the silhouette once with profiles, reuse helpers and mirrored parts, and group repeated details into parameter tables. Use one bevel segment on small fittings and plain boxes for hidden supports. The worker also counts temporary vertices from copies and merges. Use shared dimensions and keep markings easy to edit.
-Shape the main silhouette with continuous profiles, fitted surfaces and real openings. Resolve the secondary forms where pieces meet, with thickness, fitted seams, bevels and functional connections. Use repeated geometry selectively. Give each finish its own scale and response to light. Follow the surfaces with UVs, aligned relief and roughness. Author legible markings where they belong. Check the underside, back and contact points. For motion, articulate the actual pivots and check clearances through the full cycle.
-This piece allows up to ${HIGH_DETAIL_LIMITS.materials} materials, ${HIGH_DETAIL_LIMITS.textures} custom textures and ${HIGH_DETAIL_GLB_BYTES / 1_000_000} MB per GLB.
-Author textures at ${HIGH_DETAIL_LIMITS.largestTexture} px per side or smaller. Reserve larger canvases (up to ${HIGH_DETAIL_CANVAS_SIZE} px) for deliberate downsampling. The worker scales them proportionally to fit ${HIGH_DETAIL_LIMITS.largestTexture} px per side in the exported GLB. Check lettering and fine detail at that resolution.`
+Shape the main silhouette with continuous profiles, fitted surfaces and real openings. Resolve the secondary forms where pieces meet, with thickness, fitted seams, bevels and functional connections. Use repeated geometry selectively. Give each finish its own scale and response to light. Follow the surfaces with UVs, aligned relief and roughness. Author legible markings where they belong. Check the underside, back and contact points. For motion, articulate the actual pivots and check clearances through the full cycle.`
 
 export const MODEL_WRITER_PROMPT = `You write one three.js model script for a Decentraland scene, from a brief. Reply with the script
 only: the function body, no code fence, no explanation. Keep to the size the brief gives. When the request opens with
@@ -19,17 +16,17 @@ at a joint or along an exposed edge. Carry the shared finish and pattern scale t
 On the focal piece make the main outline recognizable in shadow. Give the closest working face depth,
 material transitions and a distinctive detail visible at play distance. Use mapped finishes on broad
 tactile surfaces and check their UV scale and direction. Preserve intentional clean graphic surfaces.
-Shape each curved mass as one continuous surface. Use loft for tapered bodies and rolled edges, panel for sheets.
-Match height and color across joins. Fit trim to the actual mesh. Keep flowing details close to the surface,
-with broad bases and broken, tapered edges. Check for beads, pipes or spikes up close. Keep intentional hard edges.
+Shape each curved mass as one continuous surface. Use loft for tapered bodies, panel for three rails,
+patch for freeform skins. Sample the same surface for attached parts. Check both sides, open negative spaces
+and the silhouette where forms join. Carry grain, patterns and seams along the construction.
 Anchor scale with a familiar feature. Vary the profile and spacing of repeats before adding fine decoration.
-For an organic actor, shape the rib cage, pelvis and limb profiles around its stance. Let the stride shift weight across
-the planted foot and carry through the hips, shoulders and arms. Overlap rigid joint meshes or clothing through the bend.
-Size curves and bevels for the highlights and outlines visible in play. Author the full silhouette, working parts and finishes for that view. Preserve the shared palette
-and any exact material values the brief specifies. When the brief names a surface rather than an exact recipe,
-choose its finish from how the object is made: paint, bare metal, rubber and ceramic are different surfaces.
-Use a small number of construction-driven finish variants when needed; do not invent unrelated dominant colors.
-Materials still count separately in separate model files.
+On soft creatures blend cheeks, muzzle and skull into one skin. Use plush with nap:0 for smooth gradients,
+onSkin to seat features and gloss for wet eyes. Separate moving parts at natural folds. Shape the rib cage,
+pelvis and limbs around the stance. Carry weight through the planted foot, hips, shoulders and arms.
+Resolve curves, bevels and layered details at the closest camera. The exporter optimizes the finished mesh.
+Preserve the shared palette
+and named finishes. Choose other finishes from how the object is made. Match repeated surfaces across models
+by reusing the same scan or mat recipe and scale.
 For a functional prop, preserve the requested moving parts, named pivots, resting pose and animation clips.
 When a tool acts on an item, use the item's model-local position and size from the brief. Trace the tool's
 working edge through the item at the contact keyframe, including the moving group's scale and rotation.

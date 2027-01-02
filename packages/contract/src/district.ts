@@ -7,6 +7,15 @@ export interface DistrictPoint {
   height: number
   radius: number
   name: string
+  atmosphere?: AreaAtmosphere
+}
+export interface AreaAtmosphere {
+  ground?: string
+  path?: string
+  ambient?: string
+  brightness?: number
+  mistColor?: string
+  mist?: number
 }
 export interface Lot {
   x: number
@@ -38,6 +47,18 @@ function color(value: unknown, fallback: string) {
 }
 
 const LANDS = ['hills', 'flat', 'dunes', 'ridges', 'terraces'] as const
+
+function areaAtmosphere(value: unknown): AreaAtmosphere {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Use an object for area atmosphere.')
+  const input: Record<string, unknown> = { ...value }
+  const result: AreaAtmosphere = {}
+  for (const key of ['ground', 'path', 'ambient', 'mistColor'] as const) {
+    if (input[key] !== undefined) result[key] = color(input[key], '')
+  }
+  if (input.brightness !== undefined) result.brightness = field(input.brightness, 1, 0.2, 2, 'area brightness')
+  if (input.mist !== undefined) result.mist = field(input.mist, 0, 0, 1, 'area mist')
+  return result
+}
 
 function sunlight(value: unknown) {
   if (typeof value !== 'object' || !value || Array.isArray(value)) throw Error('sky.sun needs light settings')
@@ -153,7 +174,8 @@ function gameMap(input: unknown, width: number, depth: number) {
     if (!a || typeof a.name !== 'string' || !a.name.trim() || names.has(a.name) ||
       ![a.x, a.z, a.radius, a.height].every(Number.isFinite)) throw Error('Each area needs a unique name, x, z, height and radius.')
     const area = { name: a.name, x: field(a.x, 0, 0, width, 'x'), z: field(a.z, 0, 0, depth, 'z'),
-      height: field(a.height, 0, 0, 60, 'height'), radius: field(a.radius, 1, 1, 200, 'radius') }
+      height: field(a.height, 0, 0, 60, 'height'), radius: field(a.radius, 1, 1, 200, 'radius'),
+      ...(a.atmosphere === undefined ? {} : { atmosphere: areaAtmosphere(a.atmosphere) }) }
     names.set(area.name, area)
     return area
   })
@@ -192,6 +214,8 @@ function gameMap(input: unknown, width: number, depth: number) {
   const face = point(map.face, [spawn[0], spawn[1] + 3])
   if (spawn[0] === face[0] && spawn[1] === face[1]) throw Error('Face a point away from spawn.')
   return { areas, paths, features, winding: map.winding === undefined ? map.paths === undefined : map.winding === true,
+    ...(map.spawnLift === undefined ? {} : { spawnLift: field(map.spawnLift, 0, 0, 60, 'spawnLift') }),
+    ...(map.subjectSide === undefined ? {} : { subjectSide: choice(map.subjectSide, ['left', 'right'], 'subjectSide') }),
     spawn, face, ...(map.edge === undefined ? {} : { edge: choice(map.edge, LAND_EDGES, 'edge') }) }
 }
 
@@ -260,9 +284,20 @@ export type DistrictSpec = ReturnType<typeof districtSpec>
 export function planDistrict(input: unknown) {
   const spec = districtSpec(input)
   if (spec.map) {
-    const { areas, spawn, face } = spec.map
-    const arrival = { ...areas[0], x: spawn[0], z: spawn[1] }
-    return { spec, route: areas, arrival, cameraTarget: { x: face[0], y: arrival.height + 1.25, z: face[1] },
+    const { areas, spawn, spawnLift = 0, face, subjectSide } = spec.map
+    const arrival = { ...areas[0], x: spawn[0], z: spawn[1], height: areas[0].height + spawnLift }
+    const cameraTarget = { x: face[0], y: arrival.height + 1.25, z: face[1] }
+    if (subjectSide) {
+      const dx = face[0] - arrival.x, dz = face[1] - arrival.z
+      const distance = Math.hypot(dx, dz)
+      // Clear the avatar's shoulder and leave a small angular margin for more distant subjects.
+      const turn = Math.asin(Math.min(0.9, 0.9 / distance + 0.14))
+      const yaw = Math.atan2(dx, dz) + (subjectSide === 'right' ? -turn : turn)
+      cameraTarget.x = arrival.x + Math.sin(yaw) * distance
+      cameraTarget.y = arrival.height + Math.min(1.25, distance * 0.5)
+      cameraTarget.z = arrival.z + Math.cos(yaw) * distance
+    }
+    return { spec, route: areas, arrival, cameraTarget,
       pathWidth: 4, lots: [] as Lot[], pond: undefined, entry: undefined, score: 0 }
   }
   const { width: w, depth: d, layout, seed, radius, rise, density, setting } = spec

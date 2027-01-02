@@ -1,11 +1,36 @@
 import { expect, it } from 'vitest'
 import * as T from 'three'
-import { craft } from './craft'
 import { runScript } from './run-script'
+import { designKeys, designValues, observeDesign } from './design-inputs'
+
+it('tracks the shared finishes a model actually uses, including scans', () => {
+  const oak = { scan: 'white-oak', color: '#ffefdc' }
+  const finishes = { oak, trim: { kind: 'rubber', color: '#334455' }, unused: { scan: 'rock' } }
+  const { design, keys } = observeDesign({ finishes })
+  const root = new T.Group()
+  const wood = new T.MeshStandardMaterial()
+  runScript(`
+    const { oak, trim } = addons.sceneDesign.finishes
+    box(root, mat(oak), [0,0,0], [1,1,1])
+    box(root, mat(trim), [0,1,0], [1,1,1])
+    box(root, mat('#334455','rubber'), [0,2,0], [1,1,1])
+  `, { sceneDesign: design, material(name: string, options: { color?: T.ColorRepresentation }) {
+    expect(name).toBe(oak.scan)
+    expect(options.color).toBe(oak.color)
+    return wood
+  } }, root, [])
+  const [a, b, c] = root.children as T.Mesh[]
+  expect(a.material).toBe(wood)
+  expect(b.material).toBe(c.material)
+  const inputs = designKeys([...keys])
+  const current = designValues({ finishes }, inputs)
+  expect(designValues({ finishes: { ...finishes, unused: {} } }, inputs)).toBe(current)
+  expect(designValues({ finishes: { ...finishes, oak: { scan: 'planks' } } }, inputs)).not.toBe(current)
+})
 
 function run(code: string) {
   const root = new T.Group()
-  runScript(code, { craft }, root, [])
+  runScript(code, {}, root, [])
   return root.children.map((n) => n.position.y)
 }
 
@@ -23,4 +48,29 @@ it('executes model transforms and notes once when a script uses an implicit help
   runScript("root.position.y += 1; addons.note(); oval(root, '#ffffff', [0, 0, 0], 1)", { note: () => notes++ }, root, [])
   expect(root.position.y).toBe(1)
   expect(notes).toBe(1)
+})
+
+it('preserves a long braided path through both implicit and explicit helpers', () => {
+  const code = `
+    const path = Array.from({length:193}, (_,i) => [Math.cos(i*Math.PI/8), i/32, Math.sin(i*Math.PI/8)])
+    wire(root, '#fff', path, 0.01)
+    addons.craft(root, clips).wire(root, '#fff', path, 0.01)
+  `
+  const root = new T.Group()
+  runScript(code, {}, root, [])
+  runScript(code, {}, root, [], 'high')
+  expect(root.children).toHaveLength(4)
+  for (const mesh of root.children as T.Mesh[]) {
+    const p = mesh.geometry.getAttribute('position')
+    const index = mesh.geometry.index!
+    const face = new T.Triangle()
+    const center = new T.Vector3()
+    let radius = Infinity
+    for (let i = 0; i < index.count; i += 3) {
+      face.setFromAttributeAndIndices(p, index.getX(i), index.getX(i + 1), index.getX(i + 2))
+      face.getMidpoint(center)
+      radius = Math.min(radius, Math.hypot(center.x, center.z))
+    }
+    expect(radius).toBeGreaterThan(0.97)
+  }
 })

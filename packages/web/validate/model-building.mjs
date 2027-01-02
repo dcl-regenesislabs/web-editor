@@ -50,6 +50,14 @@ const bundled = await build({
         return {triangles, bytes:bytes.byteLength, materials, sharedImages, clipDetails, indexed};
       }
       const source = describe(bytes);
+      const panel = "let sheet = new THREE.PlaneGeometry(8,6,720,540);";
+      const place = "addons.craft(root,clips).mesh(root,'#344b6a',sheet)";
+      const high = await buildCodeModel(panel + place,'Panel',signal,undefined,'high');
+      // Separate vertices per corner exceed 50 MB until the exporter packs them.
+      const expand = "sheet=sheet.toNonIndexed();const ix=new Uint32Array(sheet.attributes.position.count);" +
+        "for(let i=0;i<ix.length;i++)ix[i]=i;sheet.setIndex(new THREE.BufferAttribute(ix,1));";
+      const standard = await buildCodeModel(panel + expand + place,'Panel',signal);
+      const panels = [standard, high].map(model => describe(model.bytes));
       const target = Math.ceil(source.triangles / 3);
       const runs = [];
       for (const cache of ['first', 'cached']) {
@@ -59,7 +67,7 @@ const bundled = await build({
         const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',reduced));
         runs.push({cache,optimizeMs,sha256:Array.from(hash,b=>b.toString(16).padStart(2,'0')).join(''),...describe(reduced)});
       }
-      return {source,buildMs,target,runs};
+      return {source,buildMs,target,runs,panels};
     };
     window.run = async (name, code) => {
       const start = performance.now();
@@ -109,7 +117,7 @@ const server = http.createServer(async (req, res) => {
   } catch (error) { res.writeHead(500).end(String(error)) }
 })
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
-const browser = values.cdp ? await chromium.connectOverCDP(values.cdp) : await chromium.launch({ executablePath: process.env.HARNESS_BROWSER })
+const browser = values.cdp ? await chromium.connectOverCDP(values.cdp) : await chromium.launch({ executablePath: process.env.HARNESS_BROWSER, headless: true, args: ['--mute-audio'] })
 const page = await browser.newPage({ viewport: { width: 1200, height: 900 } })
 page.on('pageerror', (error) => console.error(error.message))
 const results = []
@@ -125,6 +133,12 @@ try {
     `
     const result = await page.evaluate(code => window.checkOptimization(code), code)
     assert.equal(optimizerFetches, 1)
+    const [standard, high] = result.panels
+    assert.equal(high.triangles, 720 * 540 * 2)
+    assert.ok(high.bytes > 20 * 1024 ** 2)
+    assert.equal(standard.triangles, high.triangles)
+    assert.ok(standard.bytes < 50_000_000)
+    assert.equal(result.source.triangles, 96 * 63 * 2)
     assert.ok(result.source.indexed && result.source.materials.length > 0)
     assert.ok(result.source.sharedImages.includes('materials/T_RustyMetal_RM.png'))
     const [clip] = result.source.clipDetails
@@ -146,7 +160,7 @@ try {
     for (const [name, code] of Object.entries(scripts)) {
       const { glb, preview, ...result } = await page.evaluate(([name, code]) => window.run(name, code), [name, code])
       assert.equal(preview.mimeType, 'image/jpeg')
-      assert.equal(preview.width, 1152)
+      assert.equal(preview.width, 1536)
       if (result.clipDetails.some(clip => clip.durationSeconds > 0 && clip.tracks > 0)) assert.ok(preview.height > 384)
       else assert.equal(preview.height, 384)
       assert.ok(preview.image.length > 1000)

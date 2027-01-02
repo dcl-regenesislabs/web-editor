@@ -119,11 +119,12 @@ export function pile(sections: Section[], length: number) {
   return keepUVs(geo.setIndex(indices))
 }
 
-export function bladeRails(from: Point3, to: Point3, width: number, arch: number, roll: number) {
+export function bladeRails(from: Point3, to: Point3, width: number, arch: number, roll: number, fullDetail = false) {
   const start = point(from),
     end = point(to)
   const axis = end.clone().sub(start)
-  if (axis.lengthSq() < 1e-10) throw Error('A blade needs two distinct points')
+  const length = axis.length()
+  if (length < 1e-5) throw Error('A blade needs two distinct points')
   axis.normalize()
   const across = new T.Vector3(0, 1, 0)
   if (Math.abs(axis.y) > 0.97) across.set(0, 0, 1)
@@ -147,5 +148,8 @@ export function bladeRails(from: Point3, to: Point3, width: number, arch: number
         .toArray()
     })
   }
-  return canopy(rail(-1), rail(0), rail(1))
+  // The cross-section depends on width alone, even along a long curved blade.
+  const cols = fullDetail || width > 0.1 ? 8 : width <= 0.03 ? 2 : 4
+  const rows = cols < 8 && length <= 0.3 && Math.abs(arch) <= 0.06 ? 8 : 16
+  return canopy(rail(-1), rail(0), rail(1), undefined, [rows, cols])
 }

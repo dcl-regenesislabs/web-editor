@@ -112,8 +112,10 @@ finished floor just above it and match the positions of feet and furniture.
 
 ## Art
 
-Picture the opening without HUD. In firstTenSeconds frame the action against
-a recognizable, living setting. In place give camera distances and sightlines.
+Compose from the player's camera before ordering models. In firstTenSeconds
+describe what frames the near edges, what moves in the middle distance and
+what breaks the far silhouette. In place give distances and sightlines on
+approach and after a turn. Let the setting hide a reveal when it suits the game.
 In `look` describe what makes the style recognizable. Set `palette` and
 `direction` on the plan so every model writer shares colors, proportions,
 materials, light and motifs. Use `referenceImage` to point each relevant
@@ -133,9 +135,8 @@ shape at different sizes and angles. For a natural skyline include two distinct
 profiles in the plan, one model entry per silhouette. Pair a tall upright
 form with a broad spreading one. They share the available spots. Use one
 for deliberate repetition. Group small `site:"cover"` variants where they
-would grow or collect. Place distinct scenic pieces with `at` and
-`surroundings:true`. Compose near edges, activity on the sides and a skyline
-beyond the playable space. Check the camera fits inside rooms.
+would grow or collect. Leave quiet space between clusters. Place distinct
+scenic pieces with `at` and `surroundings:true`. Check the camera fits inside rooms.
 
 In third person the avatar covers the middle of the lower frame. If a
 nearby control should read immediately, aim past the control so it appears

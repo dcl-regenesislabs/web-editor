@@ -66,7 +66,7 @@ async function resize({ bytes, type, width, height }: Texture) {
   return new Uint8Array(await blob.arrayBuffer())
 }
 
-export async function fitTextures(bytes: Uint8Array, resample = resize) {
+export async function fitTextures<T extends ArrayBufferLike>(bytes: Uint8Array<T>, resample = resize) {
   const model = unpack(bytes)
   const textures = texturePlan(model)
   for (const texture of textures) model.parts[texture.index] = await resample(texture)

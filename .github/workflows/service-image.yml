@@ -5,6 +5,7 @@ on:
     paths:
       - 'packages/service/**'
       - 'packages/contract/**'
+      - 'packages/kit/runtime-modules/pure/areaBlend.ts'
       - 'packages/kit/runtime-modules/pure/course.ts'
       - 'packages/kit/runtime-modules/pure/courseSurface.ts'
       - 'packages/kit/runtime-modules/pure/stroke.ts'
@@ -19,6 +20,7 @@ on:
     paths:
       - 'packages/service/**'
       - 'packages/contract/**'
+      - 'packages/kit/runtime-modules/pure/areaBlend.ts'
       - 'packages/kit/runtime-modules/pure/course.ts'
       - 'packages/kit/runtime-modules/pure/courseSurface.ts'
       - 'packages/kit/runtime-modules/pure/stroke.ts'

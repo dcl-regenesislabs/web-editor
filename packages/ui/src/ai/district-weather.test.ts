@@ -10,12 +10,12 @@ it('starts the emitter inside a small map and rejects invalid tints', () => {
     custom: { ground: '#113344', path: '#aa8899', sky: { zenith: '#114455', horizon: '#ffaabb' } },
     map: { areas: [{ name: 'Camp', x: 4, z: 4, radius: 2, height: 0 }] }
   }
-  expect(weatherSource(districtSpec(input)).origin).toEqual({ x: 4, y: 0.75, z: 4 })
+  expect(weatherSource(districtSpec(input))?.origin).toEqual({ x: 4, y: 0.75, z: 4 })
   expect(() => districtSpec({ ...input, weatherColor: 'purple' })).toThrow(/#rrggbb/)
 })
 
 it('scales the wind and fall speed for a storm within a fixed particle pool', () => {
-  const weather = (weatherIntensity?: number) => weatherSource(districtSpec({ weather: 'snow', weatherIntensity })).source
+  const weather = (weatherIntensity?: number) => weatherSource(districtSpec({ weather: 'snow', weatherIntensity }))!.source
   const calm = weather(0.15)
   const normal = weather()
   const storm = weather(1)
@@ -29,7 +29,7 @@ it('scales the wind and fall speed for a storm within a fixed particle pool', ()
   expect(measure(storm, 'additionalForce: Vector3.create(')).toBeGreaterThan(1)
   expect(storm).toContain('faceTravelDirection: true')
   expect(normal).toContain('billboard: true')
-  const sprite = (weatherIntensity: number) => weatherSource(districtSpec({ weather: 'snow', weatherIntensity })).svg
+  const sprite = (weatherIntensity: number) => weatherSource(districtSpec({ weather: 'snow', weatherIntensity }))?.svg
   expect(sprite(1)).not.toBe(sprite(0.5))
   expect(sprite(1)).toContain('stop-opacity="0"')
   expect(() => weather(1.1)).toThrow(/weatherIntensity/)
@@ -38,7 +38,7 @@ it('scales the wind and fall speed for a storm within a fixed particle pool', ()
 it.each(['rain', 'snow', 'leaves', 'petals', 'motes', 'embers', 'dust', 'bubbles'])(
   'keeps %s client-side and follows the player without moving past drops',
   (weather) => {
-    const { source, texture } = weatherSource(districtSpec({ weather, width: 80, depth: 96, weatherColor: '#77ddff' }))
+    const { source, texture } = weatherSource(districtSpec({ weather, width: 80, depth: 96, weatherColor: '#77ddff' }))!
     const compiled = ts.transpileModule(source, {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
     })

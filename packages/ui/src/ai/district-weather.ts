@@ -1,4 +1,5 @@
 import type { DistrictSpec } from '@dcl-editor/contract'
+import { fogDensity, rgb } from './scene-colors'
 
 export const WEATHER_SCRIPT = 'src/scripts/DistrictWeather.ts'
 export const WEATHER_NAME = 'District weather'
@@ -26,9 +27,41 @@ const motion = {
   embers: { size: [0.025, 0.07], speed: [0.5, 1.3], lifetime: 4, rate: 36, height: 0.75, wind: 0.23, color: '#ff7733' }
 }
 
+function areaLights({ map, custom }: DistrictSpec) {
+  if (!map || !custom) return
+  const stops = map.areas.map(({ x, z, radius, atmosphere }) => {
+    const sky = { ...custom.sky, ...atmosphere }
+    const light = rgb(sky.ambient, 'linear')
+    const fog = rgb(sky.mistColor ?? sky.horizon, 'linear')
+    return { x, z, radius, values: [light.r, light.g, light.b, sky.brightness, fog.r, fog.g, fog.b, fogDensity(sky.mist)] }
+  })
+  return stops.some(s => s.values.some((v, i) => v !== stops[0].values[i])) ? stops : undefined
+}
+
 export function weatherSource(spec: DistrictSpec) {
   const { weather, width, depth } = spec
-  if (weather === 'clear') throw Error('Clear skies have no weather emitter.')
+  const lights = areaLights(spec)
+  const lighting = lights ? `import { areaLight } from './runtime/areaLight'
+
+const applyLight = areaLight(${JSON.stringify(lights)})
+` : ''
+  if (weather === 'clear') {
+    if (!lights) return
+    const source = `import { engine, Entity, Transform } from '@dcl/sdk/ecs'
+import { isServer } from '@dcl/sdk/network'
+${lighting}
+export class DistrictWeather {
+  constructor(public src: string, public entity: Entity) {}
+
+  update(): void {
+    if (isServer()) return
+    const at = Transform.getOrNull(engine.PlayerEntity)?.position
+    if (at) applyLight(at)
+  }
+}
+`
+    return { source, origin: { x: width / 2, y: 0, z: depth / 2 } }
+  }
   const rain = weather === 'rain'
   const rising = weather === 'motes' || weather === 'embers' || weather === 'bubbles'
   const base = motion[weather]
@@ -55,7 +88,7 @@ export function weatherSource(spec: DistrictSpec) {
   const source = `import { engine, Entity, ParticleSystem, PBParticleSystem_SimulationSpace, Transform } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { isServer } from '@dcl/sdk/network'
-
+${lighting}
 export class DistrictWeather {
   constructor(public src: string, public entity: Entity) {}
 
@@ -84,7 +117,7 @@ export class DistrictWeather {
   update(): void {
     if (isServer()) return
     const at = Transform.getOrNull(engine.PlayerEntity)?.position
-    if (!at) return
+    if (!at) return${lights ? '\n    applyLight(at)' : ''}
     const x = Math.max(${w / 2}, Math.min(${width - w / 2}, at.x${upwind ? ' - ' + upwind : ''}))
     const z = Math.max(${d / 2}, Math.min(${depth - d / 2}, at.z))
     const y = at.y + ${height}

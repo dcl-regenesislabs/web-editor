@@ -1,9 +1,11 @@
 import type { GLTF } from '@dcl/gltf-validator-ts'
 import { align4, encodeGlb } from './encode-glb'
-import { HIGH_DETAIL_GLB_BYTES } from './protocol'
+import { MODEL_GLB_BYTES } from './protocol'
 
-export function unpack(input: Uint8Array, operation: 'textures' | 'mesh' = 'textures') {
-  if (input.length < 28 || input.length > HIGH_DETAIL_GLB_BYTES) throw Error(`Expected a generated GLB of up to ${HIGH_DETAIL_GLB_BYTES / 1_000_000} MB.`)
+export function unpack(input: Uint8Array, operation: 'textures' | 'mesh' | 'pack' = 'textures') {
+  // Only the export worker can pack a draft before enforcing the delivery size.
+  const limit = operation === 'pack' ? input.byteLength : MODEL_GLB_BYTES
+  if (input.length < 28 || input.length > limit) throw Error(`Expected a generated GLB of up to ${MODEL_GLB_BYTES / 1_000_000} MB.`)
   const bytes = input.byteOffset % 4 === 0 && input.buffer instanceof ArrayBuffer
     ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : new Uint8Array(input)
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -20,7 +22,7 @@ export function unpack(input: Uint8Array, operation: 'textures' | 'mesh' = 'text
       !Number.isSafeInteger(buffer.byteLength) || buffer.byteLength <= 0 || align4(buffer.byteLength) !== bin.length ||
       !json.accessors || !json.meshes || !json.bufferViews) throw Error('Expected generated geometry in one embedded buffer.')
   const supported = (name: unknown) => typeof name === 'string' && (
-    /^(KHR_materials_\w+|KHR_texture_transform)$/.test(name) ||
+    /^(KHR_materials_\w+|KHR_texture_transform|EXT_materials_bump)$/.test(name) ||
     (operation === 'textures' && (name === 'EXT_mesh_gpu_instancing' || name === 'KHR_mesh_quantization'))
   )
   for (const extensions of [json.extensionsUsed, json.extensionsRequired]) {
@@ -34,7 +36,7 @@ export function unpack(input: Uint8Array, operation: 'textures' | 'mesh' = 'text
     const start = v.byteOffset ?? 0
     length += align4(v.byteLength)
     if (v.buffer !== 0 || !Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(v.byteLength) ||
-        v.byteLength <= 0 || start + v.byteLength > buffer.byteLength || length > HIGH_DETAIL_GLB_BYTES) throw Error('Invalid GLB buffer view.')
+        v.byteLength <= 0 || start + v.byteLength > buffer.byteLength || length > limit) throw Error('Invalid GLB buffer view.')
     return bin.subarray(start, start + v.byteLength)
   })
   return { json, accessors: json.accessors, meshes: json.meshes, views: json.bufferViews, parts, buffer }

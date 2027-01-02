@@ -171,8 +171,9 @@ it('keeps stone and timber at metre scale with different cuts on neighbouring pa
   }
 })
 
-it('packs local occlusion and roughness, and shares the painted veins across blades', () => {
+function stubCanvas() {
   class Canvas {
+    constructor(readonly width: number, readonly height: number) {}
     get canvas() {
       return this
     }
@@ -198,6 +199,74 @@ it('packs local occlusion and roughness, and shares the painted veins across bla
     stroke() {}
   }
   vi.stubGlobal('OffscreenCanvas', Canvas)
+}
+
+it('wraps relief at the UV seam and slopes normals away from raised texels', () => {
+  stubCanvas()
+  try {
+    const { relief } = craft(new T.Group(), [])
+    const map = relief((u, v) => Math.sin(2 * Math.PI * u) - Math.sin(2 * Math.PI * v), 32)
+    const normal: Uint8ClampedArray = map.image.pixels
+    expect(map.flipY).toBe(false)
+    expect(normal[0]).toBeLessThan(128)
+    expect(normal[1]).toBeGreaterThan(128)
+    expect(normal[0]).toBe(normal[31 * 4])
+    expect(() => relief(() => NaN)).toThrow(/height/)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('makes the oxide pigment rougher and less metallic than exposed metal in the same packed map', () => {
+  stubCanvas()
+  try {
+    const kit = craft(new T.Group(), [])
+    const aged = kit.mat('#ff0000', 'patina', '#00ff00')
+    const color: Uint8ClampedArray = aged.map!.image.pixels
+    const packed: Uint8ClampedArray = aged.roughnessMap!.image.pixels
+    const metal = color.findIndex((r, i) => i % 4 === 0 && r > 220 && color[i + 1] < 25)
+    const oxide = color.findIndex((g, i) => i % 4 === 1 && g > 165 && color[i - 1] < 90) - 1
+    expect(metal).toBeGreaterThanOrEqual(0)
+    expect(oxide).toBeGreaterThanOrEqual(0)
+    expect(packed[metal + 2]).toBeGreaterThan(230)
+    expect(packed[oxide + 2]).toBeLessThan(40)
+    expect(packed[oxide + 1]).toBeGreaterThan(packed[metal + 1])
+    expect(aged.metalnessMap).toBe(aged.roughnessMap)
+    expect(kit.mat('#d68425', 'patina', '#256941').metalnessMap).toBe(aged.metalnessMap)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('keeps packed finishes intact alongside many different surface maps', () => {
+  stubCanvas()
+  try {
+    const root = new T.Group(), kit = craft(root, [])
+    const oak = kit.mat('#a6714c', 'wood'), cedar = kit.mat('#cc9876', 'wood')
+    const patina = kit.mat('#772200', 'patina'), stone = kit.mat('#999999', 'stone')
+    const orm = new T.Texture()
+    const manual = new T.MeshStandardMaterial({ aoMap: orm, metalnessMap: orm, roughnessMap: orm })
+    const panels = Array.from({ length: 17 }, () => new T.MeshStandardMaterial({ map: new T.Texture() }))
+    for (const mat of [stone, patina, manual, oak, cedar, ...panels]) kit.mesh(root, mat, new T.BoxGeometry())
+    const normal = oak.normalMap, roughness = oak.roughness, packed = oak.roughnessMap
+    manual.map = new T.Texture()
+    prepareCraft(root, [])
+    expect(packed).toBeInstanceOf(T.Texture)
+    expect(oak.roughnessMap).toBe(packed)
+    expect(cedar.aoMap).toBe(packed)
+    expect(cedar.metalnessMap).toBe(packed)
+    expect(cedar.roughness).toBe(roughness)
+    expect(oak.normalMap).toBe(normal)
+    expect(manual.roughnessMap).toBe(orm)
+    expect(patina.metalnessMap).toBeInstanceOf(T.Texture)
+    expect(stone.roughnessMap).toBe(patina.metalnessMap)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('packs local occlusion and roughness, and shares the painted veins across blades', () => {
+  stubCanvas()
   try {
     const h = new Float32Array(32 * 32)
     h[0] = -0.8
@@ -231,6 +300,13 @@ it('packs local occlusion and roughness, and shares the painted veins across bla
     expect(cedar.roughnessMap).toBe(oak.roughnessMap)
     expect(cedar.normalMap).not.toBe(brass.normalMap)
     const hardware = new T.Group()
+    kit.box(hardware, steel, [0, 0, 0], [0.222, 0.0025, 0.003], 0.001)
+    kit.patch(hardware, brass, (u, v) => [u, 0.01 * v, 0.1 * u * u])
+    const scanned = new T.MeshStandardMaterial({ map: new T.Texture() })
+    scanned.userData.library = 'white-oak'
+    const rail = kit.patch(hardware, scanned, (u, v) => [u, 0.01 * v, 0])
+    const grain = rail.geometry.getAttribute('uv')
+    expect(Math.max(...Array.from({ length: grain.count }, (_, i) => grain.getX(i)))).toBeCloseTo(2)
     const hoop = kit.ring(hardware, brass, [0, 0, 0], 0.5, 0.01)
     const pole = kit.rod(hardware, brass, [0, 0, 0], [0, 3, 0], 0.01)
     const turned = kit.turn(hardware, brass, [0, 0, 0], [[0.05, 0], [0.05, 0.5]])
@@ -249,8 +325,40 @@ it('packs local occlusion and roughness, and shares the painted veins across bla
     const leaf = blade()
     expect(leaf.material).toBe(blade().material)
     expect(leaf.material).toMatchObject({ normalMap: expect.any(T.Texture), aoMap: expect.any(T.Texture) })
-    expect(leaf.children).toHaveLength(1)
+    const tinted = (ribs: number) => kit.blade(root, 0x336655, [0, 0, 0], [0, 0, 1], 0.35, 0.1, 0xaabbcc, ribs).material
+    const green = tinted(6), other = tinted(4)
+    if (!(green instanceof T.MeshStandardMaterial && other instanceof T.MeshStandardMaterial &&
+      leaf.material instanceof T.MeshStandardMaterial)) throw Error('Expected leaf materials')
+    expect(green.map).not.toBe(leaf.material.map)
+    expect(green.normalMap).toBe(leaf.material.normalMap)
+    expect(green.roughnessMap).toBe(leaf.material.roughnessMap)
+    expect(other.normalMap).not.toBe(green.normalMap)
+    expect(leaf.children).toHaveLength(0)
+    const narrow = kit.blade(root, 0x118844, [0, 0, 0], [0, 0, 1], 0.02, 0.1, 0xffff88, 6)
+    expect(narrow.geometry.index!.count).toBeLessThan(leaf.geometry.index!.count)
+    expect(narrow.material).toBe(leaf.material)
+    expect(craft(root, [], 'high').blade(root, 0x118844, [0, 0, 0], [0, 0, 1], 0.35, 0.1, 0xffff88, 6).children).toHaveLength(1)
+    expect(kit.blade(root, 0x118844, [0, 0, 0], [0, 0, 1], 0.35, 0.1, brass, 6).children).toHaveLength(1)
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it('tiles long pipe runs without changing the original geometry or custom artwork', () => {
+  const root = new T.Group()
+  const kit = craft(root, [])
+  const map = new T.Texture()
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  const pipe = new T.TubeGeometry(new T.LineCurve3(new T.Vector3(), new T.Vector3(2, 0, 0)), 12, 0.004)
+  kit.mesh(root, new T.MeshStandardMaterial({ map }), pipe)
+  expect(geometryAudit(root, [])).toEqual([])
+  const uv = pipe.getAttribute('uv')
+  expect(uv.getX(uv.count - 1)).toBe(1)
+  uv.setXY(0, 0.25, 0.5)
+  const painted = kit.mesh(root, new T.MeshStandardMaterial({ map }), pipe)
+  expect(painted.geometry.getAttribute('uv').getX(0)).toBe(0.25)
+  uv.setXY(0, 0, 0)
+  pipe.userData.keepUVs = true
+  const kept = kit.mesh(root, new T.MeshStandardMaterial({ map }), pipe)
+  expect(kept.geometry.getAttribute('uv').getX(uv.count - 1)).toBe(1)
 })

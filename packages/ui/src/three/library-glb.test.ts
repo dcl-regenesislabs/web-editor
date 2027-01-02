@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as T from 'three'
-import { libraryGeometry, externalizeLibraryImages } from './library-glb'
+import { grainUVs, libraryGeometry, externalizeLibraryImages } from './library-glb'
 
 // a GLB with geometry bytes, a library material's three maps and a model-own image, in that order in the BIN
 function glb(): ArrayBuffer {
@@ -59,6 +59,22 @@ describe('library images leaving a GLB', () => {
     expect(json.buffers[0].byteLength).toBe(12)
     expect(length).toBe(out.byteLength)
   })
+})
+
+it('projects a procedural part without running its constructor again', () => {
+  class Panel extends T.BufferGeometry {
+    constructor(width: number) {
+      super()
+      if (!width) throw Error('Missing panel dimensions')
+      this.copy(new T.PlaneGeometry(width, 1).toNonIndexed())
+    }
+  }
+  const original = new Panel(3)
+  const mapped = grainUVs(original, 'x')
+  const exported = libraryGeometry(mapped, new T.Matrix4(), 1)
+  expect(exported.getAttribute('position').count).toBe(4)
+  expect(Math.max(...exported.getAttribute('uv').array)).toBe(1.5)
+  expect(Math.max(...original.getAttribute('uv').array)).toBe(1)
 })
 
 it('exports a valid library tangent even at a collapsed UV face', () => {

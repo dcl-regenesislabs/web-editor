@@ -4,6 +4,32 @@ import { craft, prepareCraft } from './craft'
 import { canopy, shell } from './craft-surfaces'
 import { mergeStatic, toSceneAxes } from './build-passes'
 
+it('keeps bends, changes of thickness and the length of the wire texture', () => {
+  const root = new T.Group()
+  const kit = craft(root, [])
+  const path = [[0, 0, 0], [0, 1, 0], [0, 2, 0]] as const
+  const straight = kit.wire(root, '#ffffff', [...path], 0.04).geometry
+  const bulge = kit.wire(root, '#ffffff', [...path], [0.04, 0.09, 0.04]).geometry
+  const bent = kit.wire(root, '#ffffff', [path[0], [1, 1, 0], path[2]], 0.04).geometry
+  expect(Math.max(...straight.getAttribute('uv').array)).toBeCloseTo(2)
+  bulge.computeBoundingBox()
+  bent.computeBoundingBox()
+  expect(bulge.boundingBox!.max.x).toBeCloseTo(0.09)
+  expect(bent.boundingBox!.max.x).toBeCloseTo(1.04)
+})
+
+it('keeps small curved parts round even at the closest camera', () => {
+  const root = new T.Group()
+  const kit = craft(root, [])
+  const paint = kit.mat('#cccccc', 'matte')
+  const radius = 0.04
+  const dir = new T.Vector3(Math.sin(Math.PI / 8), 0, Math.cos(Math.PI / 8))
+  const ray = new T.Raycaster(dir.clone(), dir.negate())
+  const knob = kit.oval(root, paint, [0, 0, 0], radius)
+  const pin = kit.rod(root, paint, [0, -0.1, 0], [0, 0.1, 0], radius)
+  for (const part of [knob, pin]) expect(ray.intersectObject(part)[0].point.length()).toBeGreaterThan(radius * 0.98)
+})
+
 it('keeps the hero smooth while fitting a dense trail of small fittings in one model', () => {
   const root = new T.Group()
   const kit = craft(root, [])
@@ -78,6 +104,14 @@ it('forms a broad deck with rolled edges in one continuous tapered mesh', () => 
   expect(oval.getAttribute('position').getY(mid + 3)).toBeCloseTo(0.05 * Math.SQRT1_2)
   expect(new T.Vector3().fromBufferAttribute(n, mid).distanceTo(new T.Vector3().fromBufferAttribute(n, mid + 24))).toBeLessThan(1e-6)
   expect(deck.index?.count).toEqual(oval.index?.count)
+  for (const profile of [8, 4096]) {
+    const square = loft(root, '#116677', sections, 24, profile).geometry
+    const corner = square.getAttribute('position')
+    const extent = 2 ** (-1 / profile)
+    expect(corner.getY(mid + 3)).toBeCloseTo(0.05 * extent, 6)
+    expect(Math.abs(corner.getX(mid + 3))).toBeCloseTo(0.4 * extent, 6)
+    expect(square.index?.count).toEqual(oval.index?.count)
+  }
   expect(() => loft(root, '#116677', sections, 24, Infinity)).toThrow(/profile/)
 })
 
@@ -93,6 +127,13 @@ it('reduces both dimensions of repeated lofts and keeps attachment points on the
   for (const u of [0, 0.25, 0.5, 0.75]) {
     for (const v of [0, 0.5, 1]) expect(small.surface(u, v)).toEqual(full.surface(u, v))
   }
+})
+
+it('uses every requested side and keeps attachments on the last loft ring', () => {
+  const root = new T.Group()
+  const body = craft(root, []).loft(root, '#116677', [[0, 0, 0, 1], [0, 0, 2, 0.5]], 96)
+  expect(body.surface(1 / 96, 1)[1]).toBeCloseTo(0.5 * Math.cos(Math.PI / 48), 6)
+  expect(body.surface(1, 1)).toEqual([0, 0.5, 2])
 })
 
 it('fits trim to the rendered triangles across a curved loft, including its seam and end rings', () => {
@@ -113,6 +154,30 @@ it('fits trim to the rendered triangles across a curved loft, including its seam
   expect(body.surface(0, 0)).toEqual(at(0).toArray())
   expect(body.surface(1, 1)).toEqual(body.surface(0, 1))
   expect(() => body.surface(0, 2)).toThrow(/along/)
+})
+
+it('fits details to the two visible sides of a curved sheet without resampling its formula', () => {
+  const root = new T.Group()
+  const { patch } = craft(root, [])
+  const sheet = patch(root, '#ac673f', (u, v) => [u, v, u * u + v * v], 4, 4)
+  const point = new T.Vector3(...sheet.surface(0.4, 0.6))
+  for (const sign of [1, -1]) {
+    const direction = new T.Vector3(0, 0, sign)
+    const ray = new T.Raycaster(point.clone().sub(direction), direction)
+    expect(ray.intersectObject(sheet)[0]?.distance).toBeCloseTo(1, 5)
+  }
+  expect(new T.Vector3(...sheet.surface(0.4, 0.6, 0.01)).distanceTo(point)).toBeCloseTo(0.01)
+  const shared = new T.MeshStandardMaterial({ side: T.DoubleSide })
+  const front = patch(root, shared, (u, v) => [u, v, 0], 2, 2, 'front')
+  const behind = new T.Raycaster(new T.Vector3(0.5, 0.5, -1), new T.Vector3(0, 0, 1))
+  expect(behind.intersectObject(front)).toHaveLength(0)
+  expect(shared.side).toBe(T.DoubleSide)
+  expect(() => patch(root, '#fff', () => [0, 0, NaN])).toThrow(/finite/)
+  const strip = patch(root, '#fff', (u, v) => [u, v, 0], 288, 4, 'front')
+  expect(strip.surface(0.25, 0.75)).toEqual([0.25, 0.75, 0])
+  const cloth = patch(root, '#fff', (u, v) => [u, v, 0], 288, 128)
+  expect(cloth.surface(0.5, 0.75)).toEqual([0.5, 0.75, 0])
+  expect(() => patch(root, '#fff', () => [0, 0, 0], 2048, 2048)).toThrow('vertices')
 })
 
 it('interpolates three design rails and supplies both faces', () => {

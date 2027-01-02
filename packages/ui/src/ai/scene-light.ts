@@ -2,6 +2,7 @@ import { object, sceneLight, sceneSky, type SceneLight } from '@dcl-editor/contr
 import { SCRIPT_COMPONENT } from '@scene/allowed-components'
 import { componentKey, state } from '@scene/state'
 import { uiSetComponentValue } from '../actions/components'
+import { fogDensity, rgb } from './scene-colors'
 import { engineJson } from './batch-runs'
 
 /** What lights the scene now, so changing the hour alone keeps its mood. */
@@ -20,16 +21,6 @@ export function currentLight(): SceneLight {
     ambient: object(c) ? '#' + hex(c.r) + hex(c.g) + hex(c.b) : '#ffffff',
     brightness: typeof light.ambientBrightness === 'number' ? light.ambientBrightness : 1
   }
-}
-
-// Bevy's procedural sky decodes sRGB in its shader. Fog and lighting take linear RGB.
-function rgb(hex: string, space: 'srgb' | 'linear') {
-  const channel = (start: number) => {
-    const v = parseInt(hex.slice(start, start + 2), 16) / 255
-    if (space === 'srgb') return v
-    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
-  }
-  return { r: channel(1), g: channel(3), b: channel(5) }
 }
 
 function gradient(hex: string, space: 'srgb' | 'linear') {
@@ -67,7 +58,7 @@ export async function lightScene(input: Partial<Record<keyof SceneLight | 'sky',
   })
   await patch('EnvironmentFog', {
     color: gradient(sky.mistColor ?? sky.horizon, 'linear'),
-    density: sky.mist * (0.025 + 0.095 * sky.mist)
+    density: fogDensity(sky.mist)
   })
   if (sky.sun) {
     const { color, ...settings } = sky.sun

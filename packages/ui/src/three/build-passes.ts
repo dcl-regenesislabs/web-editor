@@ -3,11 +3,10 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { pascal } from './materials'
 import { HIGH_DETAIL_CANVAS_SIZE, MODEL_LIMITS } from '../../../contract/src/model-budget'
-import { HIGH_DETAIL_PIXELS, modelLimits, modelVertexLimit, type ModelDetail } from './protocol'
+import { HIGH_DETAIL_PIXELS, MODEL_VERTEX_LIMIT, type ModelDetail } from './protocol'
 
 const powerOfTwo = (n: number): boolean => Number.isInteger(n) && n >= 1 && (n & (n - 1)) === 0
 
-// Never round up: the drawing would fill one corner and stop matching the UVs.
 export function checkCanvasSize(width: number, height: number, detail?: ModelDetail): void {
   const max = detail === 'high' ? HIGH_DETAIL_CANVAS_SIZE : MODEL_LIMITS.largestTexture
   if (width <= max && height <= max && powerOfTwo(width) && powerOfTwo(height)) return
@@ -16,12 +15,33 @@ export function checkCanvasSize(width: number, height: number, detail?: ModelDet
 
 export function modelCanvas(detail?: ModelDetail) {
   let pixels = 0
-  return (width: number, height: number) => {
-    checkCanvasSize(width, height, detail)
-    if (detail === 'high' && pixels + width * height > HIGH_DETAIL_PIXELS) throw Error('Custom canvases exceed 32 megapixels in total.')
-    pixels += width * height
-    return new OffscreenCanvas(width, height)
+  const pending: OffscreenCanvas[] = []
+  function create(width: number, height: number) {
+    if (![width, height].every(n => Number.isInteger(n) && n > 0)) throw Error('Use positive whole pixel dimensions for addons.canvas.')
+    const w = THREE.MathUtils.ceilPowerOfTwo(width), h = THREE.MathUtils.ceilPowerOfTwo(height)
+    checkCanvasSize(w, h, detail)
+    pixels += w * h
+    if (pixels > HIGH_DETAIL_PIXELS) throw Error('Custom canvases exceed 32 megapixels in total.')
+    const canvas = new OffscreenCanvas(width, height)
+    if (width !== w || height !== h) pending.push(canvas)
+    return canvas
   }
+  function finish() {
+    // Resize only after drawing so normalized UVs still cover the whole illustration.
+    for (const canvas of pending) {
+      const ctx = canvas.getContext('2d')
+      if (!ctx) throw Error('Expected a 2D model canvas.')
+      const bitmap = canvas.transferToImageBitmap()
+      try {
+        canvas.width = THREE.MathUtils.ceilPowerOfTwo(bitmap.width)
+        canvas.height = THREE.MathUtils.ceilPowerOfTwo(bitmap.height)
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      } finally {
+        bitmap.close()
+      }
+    }
+  }
+  return { create, finish }
 }
 
 const attributeList = (geometry: THREE.BufferGeometry): string => Object.keys(geometry.attributes).sort().join(', ')
@@ -98,6 +118,23 @@ function samplesOneTexel(uv: THREE.BufferAttribute | THREE.InterleavedBufferAttr
   return true
 }
 
+function sharedGeometry(root: THREE.Object3D) {
+  const owners = new Map<ArrayBufferLike, THREE.BufferGeometry>()
+  const shared = new Set<THREE.BufferGeometry>()
+  root.traverse(node => {
+    if (!('geometry' in node) || !(node.geometry instanceof THREE.BufferGeometry)) return
+    const g: THREE.BufferGeometry = node.geometry
+    for (const attr of [g.index, ...Object.values(g.attributes), ...Object.values(g.morphAttributes).flat()]) {
+      if (!attr) continue
+      const buffer = attr.array.buffer
+      const owner = owners.get(buffer)
+      if (owner) shared.add(owner).add(g)
+      else owners.set(buffer, g)
+    }
+  })
+  return shared
+}
+
 // Decentraland reads glTF with x negated (left-handed), so x is mirrored here to make the script's +x the
 // scene's east; u turns too, so text and images still read forward from the front
 export function toSceneAxes(root: THREE.Object3D, clips: readonly THREE.AnimationClip[]): void {
@@ -107,12 +144,14 @@ export function toSceneAxes(root: THREE.Object3D, clips: readonly THREE.Animatio
     if (attribute === undefined) return
     for (let i = 0; i < attribute.count; i++) attribute[`set${component}`](i, -attribute[`get${component}`](i))
   }
+  const shared = sharedGeometry(root)
   const done = new Map<string, THREE.BufferGeometry>()
   const mirrored = (geometry: THREE.BufferGeometry, faces: boolean): THREE.BufferGeometry => {
     const key = `${geometry.uuid}:${faces}`
     let out = done.get(key)
     if (out !== undefined) return out
-    const copy = geometry.clone()
+    // Cloning a primitive constructs its default mesh before copying the actual vertices.
+    const copy = shared.has(geometry) ? geometry.clone() : geometry
     for (const name of ['position', 'normal'] as const) {
       negate(copy.getAttribute(name), 'X')
       for (const target of copy.morphAttributes[name] ?? []) negate(target, 'X')
@@ -255,14 +294,16 @@ const shown = (node: THREE.Object3D, root: THREE.Object3D): boolean => {
   return root.visible
 }
 
-// what a merge must leave alone: everything a clip moves, with whatever is above or below it
-function animatedNodes(root: THREE.Object3D, clips: readonly THREE.AnimationClip[]): Set<THREE.Object3D> {
+function animatedNodes(root: THREE.Object3D, clips: readonly THREE.AnimationClip[], scope: 'target' | 'tree' = 'tree') {
   const targets = new Set(clips.flatMap((clip) => clip.tracks.map((track) => THREE.PropertyBinding.parseTrackName(track.name).nodeName)))
   const held = new Set<THREE.Object3D>()
   root.traverse((node) => {
     if (!targets.has(node.name) && !targets.has(node.uuid)) return
-    node.traverse((below) => held.add(below))
-    node.traverseAncestors((above) => held.add(above))
+    if (scope === 'target') held.add(node)
+    else {
+      node.traverse((below) => held.add(below))
+      node.traverseAncestors((above) => held.add(above))
+    }
   })
   return held
 }
@@ -277,7 +318,7 @@ function mergeLayout(geometry: THREE.BufferGeometry) {
 }
 
 // A constant UV samples one swatch on every face.
-export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationClip[], detail?: ModelDetail): void {
+export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationClip[]): void {
   const materials = new Map<THREE.Material, number>()
   const uses = new Map<THREE.BufferGeometry, number>()
   root.traverse(node => {
@@ -287,14 +328,9 @@ export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationC
     for (const m of paints) materials.set(m, (materials.get(m) ?? 0) + 1)
   })
   if (materials.size < 2) return
-  const limits = modelLimits(detail)
-  const rescue = materials.size > limits.materials
-  if (!rescue) {
-    const textures = new Set<THREE.Texture>()
-    for (const m of materials.keys()) for (const v of Object.values(m)) if (v instanceof THREE.Texture) textures.add(v)
-    if (textures.size >= limits.textures) return
-  }
-  const held = animatedNodes(root, clips)
+  const largePalette = materials.size > 32
+  // Swatches can follow a moving parent because they never reparent the mesh.
+  const held = animatedNodes(root, clips, largePalette ? 'target' : 'tree')
   const groups = new Map<string, Map<THREE.MeshStandardMaterial, THREE.Mesh[]>>()
   root.traverse(node => {
     if (!(node instanceof THREE.Mesh) || node instanceof THREE.InstancedMesh || node instanceof THREE.SkinnedMesh ||
@@ -304,8 +340,8 @@ export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationC
         m.transparent || m.opacity !== 1 || m.emissive.getHex() || m.vertexColors || m.wireframe ||
         m.color.toArray().some(c => c < 0 || c > 1) || !node.geometry.hasAttribute('position') ||
         !m.visible || Object.values(m).some(v => v instanceof THREE.Texture)) return
-    if (!rescue && (uses.get(node.geometry) !== 1 || !node.geometry.hasAttribute('uv'))) return
-    const layout = rescue ? '' : mergeLayout(node.geometry)
+    if (!largePalette && (uses.get(node.geometry) !== 1 || !node.geometry.hasAttribute('uv'))) return
+    const layout = largePalette ? '' : mergeLayout(node.geometry)
     const key = [layout, m.metalness, m.roughness, m.side, m.flatShading, m.alphaTest].join(':')
     const group = groups.get(key) ?? new Map<THREE.MeshStandardMaterial, THREE.Mesh[]>()
     const meshes = group.get(m) ?? []
@@ -314,7 +350,7 @@ export function packPaint(root: THREE.Object3D, clips: readonly THREE.AnimationC
     groups.set(key, group)
   })
   const batches = [...groups.values()].filter(group => {
-    if (rescue) return group.size > 1
+    if (largePalette) return group.size > 1
     // Keep a material intact if another layout, named part or animation also uses it.
     let parts = 0, draws = 0, indexedVertices = 0
     for (const [paint, meshes] of group) {
@@ -429,7 +465,7 @@ export function mergeStatic(root: THREE.Object3D, clips: readonly THREE.Animatio
     const vertices = parts.reduce((n, part) => n + part.getAttribute('position').count, 0)
     const grouped = Array.isArray(meshes[0].material)
     if (grouped && (vertices > maxUint16Vertices || new Set(parts).size !== parts.length)) continue
-    if (vertices > modelVertexLimit('high')) throw Error('Too many vertices to merge. Reduce the detail of repeated pieces.')
+    if (vertices > MODEL_VERTEX_LIMIT) throw Error('Too many vertices to merge. Reduce the detail of repeated pieces.')
     const merged = mergeGeometries(parts)
     if (merged === null) continue
     if (parts.every(part => part.userData.keepUVs === true)) merged.userData.keepUVs = true

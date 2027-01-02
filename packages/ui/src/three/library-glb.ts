@@ -21,8 +21,7 @@ export function libraryProjection() {
 }
 
 export function libraryGeometry(geometry: THREE.BufferGeometry, world: THREE.Matrix4, metresPerTile: number): THREE.BufferGeometry {
-  const mapped = geometry.userData.keepUVs === true
-    ? geometry.clone() : boxProjectUVs(geometry, world, metresPerTile)
+  const mapped = geometry.userData.keepUVs === true ? geometry : boxProjectUVs(geometry, world, metresPerTile)
   if (mapped.getAttribute('uv') === undefined) throw new Error('Preserved texture mapping needs UV coordinates.')
   const result = mergeVertices(mapped)
   if (result.getAttribute('normal') !== undefined) computeSurfaceTangents(result)
@@ -32,7 +31,8 @@ export function libraryGeometry(geometry: THREE.BufferGeometry, world: THREE.Mat
 // UVs from world position, one tile per metre on whichever axis a face looks along: library
 // textures then line up on any shape the script made, with no UV work in the script.
 export function boxProjectUVs(geometry: THREE.BufferGeometry, world: THREE.Matrix4, metresPerTile = 1, grainAxis?: 'x' | 'y' | 'z'): THREE.BufferGeometry {
-  const flat = geometry.index === null ? geometry.clone() : geometry.toNonIndexed()
+  // Cloning a procedural subclass builds its default mesh against the script's vertex allowance.
+  const flat = geometry.index === null ? new THREE.BufferGeometry().copy(geometry) : geometry.toNonIndexed()
   const position = flat.getAttribute('position')
   const uv = new Float32Array(position.count * 2)
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), normal = new THREE.Vector3()

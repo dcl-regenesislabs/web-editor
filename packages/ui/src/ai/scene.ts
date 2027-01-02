@@ -3,10 +3,9 @@ import { rememberBounds } from './model-framing'
 import { buildDistrict } from './district'
 import { groundFor, interiorGround, terrainScript, TERRAIN_NAME, TERRAIN_SCRIPT } from '../actions/terrain-ground'
 import { parcelRects } from '../features/editor/scene-check-space'
-import { WEATHER_NAME, WEATHER_SCRIPT, weatherSource } from './district-weather'
+import { WEATHER_NAME, WEATHER_SCRIPT } from './district-weather'
 import { attachScript } from '../script/attach'
 import { isReservedEntity, MAX_MODEL_COPIES, MODEL_TARGET_HAS_ATTACHMENTS, modelCopies, modelSlug, object, type ModelCopy } from '@dcl-editor/contract'
-import { MODEL_LIMIT_ERROR } from '../../../contract/src/model-budget'
 import { state, componentKey, isUiEntity, isRuntimeEntity, provenanceBaseline } from '@scene/state'
 import { toEngineValue } from '@scene/schema'
 import { cmd } from '../engine/cmd'
@@ -35,9 +34,9 @@ import { dataLayerListFiles, dataLayerReadFile, dataLayerReadFileBytes, dataLaye
 import { checkExport, checkReviewedClips } from '../clip-motion'
 import { inspectModel } from '../model-info'
 import { announceBuiltModel } from '../features/ai/built-models'
-import { buildCodeModel, overBudget, modelBudgetWarnings, MODEL_BUDGET } from './code-model'
-import { modelLimits } from '../three/protocol'
-import { modelStats, optimizePlacedModel } from './optimize-model'
+import { buildCodeModel } from './code-model'
+import { MODEL_LIMITS } from '../three/protocol'
+import { optimizePlacedModel } from './optimize-model'
 import { earlierCopies, refreshDesignModels } from './model-targets'
 import { sha256Hex } from '../prefabs/hashes'
 import { previewCodeModel } from './model-preview'
@@ -47,7 +46,7 @@ import { clearModelBinding, modelBinding } from './model-design'
 import { previewCatalogModels } from './catalog-preview'
 import { log } from '../log'
 import { LIBRARY, MATERIAL_MAPS, materialFile } from '../three/materials'
-import { prepareModelExport, saveModelFiles } from './model-delivery'
+import { checkedModelStats, prepareModelExport, saveModelFiles } from './model-delivery'
 import { SOUND_KINDS, findSounds, isSoundKind } from '../sounds'
 import { sceneBudget, sceneTextures, storedModelHeight } from '../scene-budget'
 import { isFlatModel, searchModels } from './model-search'
@@ -392,14 +391,15 @@ async function editScene(request: Record<string, unknown>, signal: AbortSignal, 
       editing: () => takeScene(signal),
       build: part => buildModel(part, signal, settings, false),
       light: lightScene,
-      weather: async spec => {
-        const { texture, source, svg, origin } = weatherSource(spec)
-        const bytes = await iconPng(svg, 64)
+      weather: async ({ texture, source, svg, origin }) => {
+        const bytes = svg && await iconPng(svg, 64)
         const files = await dataLayerListFiles()
-        if (files.includes(WEATHER_SCRIPT) || files.includes(texture)) throw Error('Weather files changed. Inspect them first.')
+        if (files.includes(WEATHER_SCRIPT) || (texture && files.includes(texture))) throw Error('Weather files changed. Inspect them first.')
         signal.throwIfAborted()
-        await dataLayerSaveFileBytes(texture, bytes)
-        await ensureContentMapped(texture)
+        if (texture && bytes) {
+          await dataLayerSaveFileBytes(texture, bytes)
+          await ensureContentMapped(texture)
+        }
         await dataLayerSaveFile(WEATHER_SCRIPT, source)
         signal.throwIfAborted()
         const created = await browserSceneRequest({
@@ -657,10 +657,7 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const allowed = new Map(library.flatMap((name) => MATERIAL_MAPS.map((map) => [materialFile(name, map), { name, map }] as const)))
   const outside = info.sharedImages.filter((uri) => !allowed.has(uri))
   if (info.externalResources.some((uri) => !info.sharedImages.includes(uri)) || outside.length > 0) throw new Error('The model refers to files outside the shared materials.')
-  const stats = modelStats(info)
-  const over = overBudget(stats, info.textureProblems, detail)
-  if (over.length > 0) throw new Error(`${MODEL_LIMIT_ERROR} (${over.join(', ')}); simplify it and build again.`)
-  const advice = modelBudgetWarnings(stats)
+  const stats = checkedModelStats(info, detail)
   // a rebuild gets a new path, so the engine loads it instead of a cached copy
   const rel = `models/${slug}-${(await sha256Hex(bytes)).slice(0, 8)}.glb`
   await ignoreModelScripts()
@@ -717,8 +714,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   }
   const placed = await placeGltf({ ...request, collisions, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds)
   const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, collisions, held, info.bounds)
-  if (info.animations?.length && request.autoplay !== false) {
-    const states = info.animations.map((clip, i) => ({ clip, playing: i === 0, loop: true, speed: 1, weight: 1 }))
+  if (info.animations?.length) {
+    const states = info.animations.map((clip, i) => ({ clip, playing: i === 0 && request.autoplay !== false, loop: true, speed: 1, weight: 1 }))
     for (const { id } of [placed, ...also]) {
       if (typeof id !== 'string' || !state.snapshot[id] || !staleAnimator(state.snapshot[id].Animator, info.animations)) continue
       try {
@@ -727,8 +724,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
           if (!object(current) || current.src !== rel) throw Error('The model changed before playback.')
         })
       } catch (error) {
-        log.warn('autoplay Animator not written', id, error)
-        warnings.push('Could not start animation on #' + id + '. Check its Animator in Play.')
+        log.warn('Animator not written', id, error)
+        warnings.push('Could not set animation on #' + id + '. Check its Animator in Play.')
       }
     }
   }
@@ -752,14 +749,13 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   const previewMs = Math.round(performance.now() - previewStarted)
   const scene = await sceneBudget()
   if (scene.used.textures > scene.limits.textures && scene.used.textures > before.used.textures) {
-    advice.push(`The scene now uses ${scene.used.textures} textures (recommended ${scene.limits.textures}). ` +
+    warnings.push(`The scene now uses ${scene.used.textures} textures (recommended ${scene.limits.textures}). ` +
       'Check desktop and mobile performance. Reuse shared materials or use relief:false and finish:false on distant surfaces if needed.')
   }
   const overMaterials = materialsGrowthWarning(before, scene)
-  if (overMaterials !== null) advice.push(overMaterials)
-  warnings.push(...advice)
+  if (overMaterials !== null) warnings.push(overMaterials)
   if (typeof placed.id === 'string' && atmosphere && request.script === undefined) await uiSetEntityFlag(placed.id, 'inspector::Lock', true)
-  return { ...placed, ...(name === TERRAIN_NAME && surfaces ? { surfaces } : {}), ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), budget: MODEL_BUDGET, limits: modelLimits(detail), kb: Math.round(bytes.length / 1024), scene }
+  return { ...placed, ...(name === TERRAIN_NAME && surfaces ? { surfaces } : {}), ...(displayScale ? { displayScale } : {}), ...(also.length > 0 ? { also } : {}), script: scriptPath, sourceHash, stats, clips: info.animations, clipDetails: info.clipDetails, materials: library, modelBuildMs, times, delivery, previewMs, preview, ...(notes.length > 0 ? { notes } : {}), ...(warnings.length > 0 ? { warnings } : {}), limits: MODEL_LIMITS, kb: Math.round(bytes.length / 1024), scene }
 }
 
 // Puts a model file on a new entity, or turns the `into` stand-in into it in place.

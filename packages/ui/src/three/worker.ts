@@ -5,7 +5,9 @@ import { architecture } from './district-architecture'
 import { districtSurfaces, type DistrictLayer, type DistrictSurfaces } from '@dcl-editor/contract'
 import { surfaceTime } from './surface-time'
 import { supplySurfaceTangents } from './surface-tangents'
-import { craft, prepareCraft } from './craft'
+import { prepareCraft } from './craft'
+import { packGeneratedVertices } from './glb-vertices'
+import { log } from '../log'
 // The editor's only copy of three.js: builds the assistant's models and draws the catalog preview.
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
@@ -13,7 +15,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
-import { modelVertexLimit, type ModelDetail, type ThreeReply, type ThreeRequest } from './protocol'
+import { MODEL_GLB_BYTES, MODEL_VERTEX_LIMIT, type ThreeReply, type ThreeRequest } from './protocol'
 import { scriptError } from './script-error'
 import { runScript } from './run-script'
 import { observeDesign } from './design-inputs'
@@ -158,13 +160,13 @@ function note(...values: unknown[]): void {
 let ground: DistrictSurfaces | undefined
 
 const addons = {
-  note, craft, makeCourse,
+  note, makeCourse,
   architecture: (input: unknown) => architecture(input, libraryMaterial),
   district: (root: THREE.Group, clips: unknown[], input: unknown, layer: DistrictLayer, looks?: Looks): ReturnType<typeof generateDistrict> =>
     generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial, looks, custom => { ground = districtSurfaces(custom) }),
-  strew, atmosphere,
+  atmosphere,
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
-  material: libraryMaterial, palette,
+  palette,
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
   tree: (options: Partial<TreeOptions> = {}) => tree({
     ...options, trunkMaterial: options.trunkMaterial ?? libraryMaterial('bark'),
@@ -216,16 +218,14 @@ const addons = {
 let port: MessagePort | null = null
 const reply = (message: ThreeReply, transfer: Transferable[] = []): void => port?.postMessage(message, transfer)
 
-// every geometry three makes, cut shapes included, goes through setAttribute: stopping there ends a
-// runaway script long before it can exhaust memory, well above anything the model budget allows
-function capGeometry(detail?: ModelDetail): void {
-  const maxVertices = modelVertexLimit(detail)
+// Count intermediate geometry as well as anything left in the scene.
+function capGeometry(): void {
   let vertices = 0
   const setAttribute = THREE.BufferGeometry.prototype.setAttribute
   THREE.BufferGeometry.prototype.setAttribute = function (this: THREE.BufferGeometry, name, attribute) {
     if (name === 'position') {
       vertices += attribute.count
-      if (vertices > maxVertices) throw new Error(`the script made over ${maxVertices.toLocaleString('en')} vertices; build less detail`)
+      if (vertices > MODEL_VERTEX_LIMIT) throw new Error(`the script made over ${MODEL_VERTEX_LIMIT.toLocaleString('en')} vertices; build less detail`)
     }
     return setAttribute.call(this, name, attribute)
   }
@@ -244,12 +244,14 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
     reply({ kind: 'posed', ...pose }, [pose.samples.buffer])
     return
   }
-  capGeometry(detail)
+  capGeometry()
   namer = partNamer(model)
   const root = new THREE.Group()
   const clips: unknown[] = []
   const inputs = observeDesign(sceneDesign)
-  runScript(code, { ...addons, sceneDesign: inputs.design, canvas: modelCanvas(detail) }, root, clips)
+  const canvas = modelCanvas(detail)
+  runScript(code, { ...addons, material: libraryMaterial, strew, sceneDesign: inputs.design, canvas: canvas.create }, root, clips, detail)
+  canvas.finish()
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
   expandVectorTracks(root, animations)
@@ -258,7 +260,9 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   singleSided(root)
   const project = libraryProjection()
   let surrounds = false
+  let trs = true
   root.traverse((node) => {
+    if (!node.matrixAutoUpdate) trs = false
     if (!(node instanceof THREE.Mesh)) return
     if (isAtmosphereLayer(node)) surrounds = true
     const name = libraryOf(node)
@@ -266,16 +270,27 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   })
   warnings.push(...supplyMissingUVs(root))
   warnings.push(...geometryAudit(root, animations, surface))
-  packPaint(root, animations, detail)
+  packPaint(root, animations)
   const output = prepareCraft(root, animations)
   mergeStatic(root, animations)
   supplySurfaceTangents(output, detail)
   namer.nameAll(output)
   const surfaces = surfaceTime() - previous
   const ready = now()
-  const exported = await new GLTFExporter().parseAsync(output, { binary: true, animations })
+  // The DCL validator misreads translation in a glTF matrix. Keep matrices explicitly authored by the script.
+  const exported = await new GLTFExporter().parseAsync(output, { binary: true, animations, trs })
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
-  const { glb, used } = externalizeLibraryImages(exported)
+  const { glb: source, used } = externalizeLibraryImages(exported)
+  let glb = source
+  if (!surrounds && (detail !== 'high' || source.byteLength > MODEL_GLB_BYTES)) {
+    try {
+      const bytes = packGeneratedVertices(new Uint8Array(source))
+      if (bytes.buffer instanceof ArrayBuffer && bytes.byteLength < source.byteLength) glb = bytes.buffer
+    } catch (error) {
+      log.warn('Kept the original model geometry', error)
+    }
+  }
+  if (glb.byteLength > MODEL_GLB_BYTES) throw Error(`The exported GLB exceeds ${MODEL_GLB_BYTES / 1_000_000} MB. Reuse repeated parts or split the model into separate assets.`)
   const times = { geometry: Math.max(0, Math.round(ready - started - surfaces)), surfaces: Math.round(surfaces), glb: Math.round(now() - ready) }
   reply({ kind: 'built', glb, times, atmosphere: surrounds, surfaces: ground, clips: animations.map((clip) => clip.name), library: used, warnings, notes,
     designInputs: [...inputs.keys] }, [glb])

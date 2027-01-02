@@ -3,11 +3,12 @@ import { encodeSceneDesign, readSceneDesign, SCENE_DESIGN_PATH } from '../../../
 import { designBrief, prepareSceneDesign } from './scene-design.ts'
 
 const original = {
+  finishes: { hull: { kind: 'enamel', color: '#246788' }, rail: { scan: 'white-oak' } },
   settings: { gateRadius: 1.6, goal: 5, start: [1, 2, 3], tint: 'ink', timed: false, gates: [{ name: 'Arch', at: [8, 1, 3] }] },
   course: { width: 5, points: [[5, 5, 5], [12, 2, 18]], widths: [[2, 4]], gaps: [[7, 8]] }
 }
 
-it('round-trips only gameplay data from the script without executing project code', () => {
+it('round-trips only shared design data from the script without executing project code', () => {
   const content = encodeSceneDesign({ ...original, game: 'private', modules: { contract: 'task' } })
   expect(readSceneDesign(content)).toEqual(original)
   expect(() => readSceneDesign(content + 'throw 1')).toThrow()

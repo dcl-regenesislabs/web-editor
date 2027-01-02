@@ -230,6 +230,12 @@ Describe the mood, materials and silhouettes you want, or attach a reference ima
 The first models can share a palette and art direction that carry over to later edits.
 The design can include a physical reference, such as how ribs join the hull of a ship,
 and specify matching finishes and texture scale across the scene.
+For nearby actions the editor can frame the subject beside the avatar. It shares the
+applied starting view with gameplay writers so they can use the same angle on reset.
+During generation, adding permissions at that same starting position keeps the framed
+view. The assistant can change the camera separately or move the starting position.
+For an intentionally centered close interaction, the planner can specify the viewpoint
+in `framing`. Single-view games keep their authored aim.
 For physical actions the assistant animates your own Decentraland avatar and
 models equipment separately. The [gameplay runtime](docs/MOTION.md) coordinates
 movement, camera and contact effects. It supports custom physics, courses,
@@ -288,6 +294,11 @@ irregular rocks, curved parts and turned profiles with less modeling code. Tubes
 uniform pipe or one per path point for a taper. Curved parts keep their
 directional texture mapping, including when authored UVs are merged. Procedural wood on box
 parts follows the long edge. Separate boards can show different grain while sharing a material.
+Procedural patina uses the first color for exposed metal and the second for dull oxidation.
+The packed occlusion, roughness and metalness map follows the color pattern.
+Fabric alternates the yarns over and under each other.
+Leaves with matching vein patterns share their surface detail across colors.
+The exporter preserves the packed finish maps even on multi-material models.
 Each build returns two opposing low
 views and a 55° elevated view of the exported model for the assistant
 to inspect, plus its build time and file size; it is instructed to check placement and lighting in the scene. If studio
@@ -297,29 +308,56 @@ so the assistant can inspect the exported assets before deciding what to revise.
 Each tool answer carries at most four model previews within a shared payload limit;
 other models remain listed and can be inspected with `view`. Script writes and edits
 protect `models/src/` in `.dclignore` even before the first model build.
-The assistant uses medium reasoning effort on web and desktop, with model budgets,
-preview images and visual-check instructions. Its modeling skill covers camera distance, construction,
-material scale and both realistic and stylized art. Usual model budgets (8,000 triangles, six materials,
-four custom textures) produce warnings. The default browser build accepts up to 16 materials, 16 custom textures, 1024 px per texture side and 20 MiB per GLB.
+The assistant uses medium reasoning effort. It plans custom models for the closest
+gameplay view, with a shared style and finishes. It reports actual costs after export.
+The browser checks the GLB size and total texture pixels. It reports material
+and texture counts without dropping maps or rejecting a detailed finish.
 
 The editor can combine compatible solid paints into one small palette texture
-to meet the material limit or merge static parts into fewer draw calls.
-When repeated parts have several solid paints, the editor can group their
-faces by paint while keeping shared vertices intact.
+and merge static parts into fewer draw calls. When repeated parts have several
+solid paints, the editor can group their faces by paint while keeping shared
+vertices intact. On large palettes, unnamed parts under moving pivots can share a color texture
+with matching finishes. The pivots and animation tracks stay independent.
 Different tints of the same textured finish share surface maps. Stone and wood
 boxes sample different patches at one tile per metre, even across different sizes.
-Both detail levels preserve the authored triangle count on export.
-The editor can resize compatible embedded textures and keeps the original images.
-Worker memory, build time, texture and file size safeguards still apply.
-Rebuilding a generated model updates copies that use the same file, including
-an optimized version. Copies with their own collision settings keep them.
+Model scripts can call helpers like `rod`, `wire`, `turn` and `loft` directly.
+The `loft` profile starts at 2 for an oval. Larger values give squarer
+corners with the same number of triangles.
+For new drafts the editor converts full-width digits in numeric literals to
+ASCII while preserving text, names and existing script files.
+Rods, tubes, lathes and lofts keep the requested side counts above the minimum for a closed shape.
+Wires follow the full path, including long braids and fine changes in thickness. The editor
+checks how many vertices a surface would use before allocating its mesh. Matte and glossy parts
+use the same curves. Narrow leaves
+use fewer strips across their width while keeping the centre fold and both edges.
+For small scattered stones, `addons.rock({detail: 0})` uses 20 triangles.
+On standard-material blades with branching veins, a vein color
+bakes the midrib into the same maps. Pass a vein material for a separate raised mesh.
+The game plan gives model writers a shared visual direction and asks for the
+closest intended view of each piece. Writers inherit that view across batches.
+Missing choices default to normal play. The writer gets no automatic triangle
+target. Repeated props keep the same bevels, curves and surface maps as single
+placements. Adding branches to a broadleaf tree keeps the default canopy density.
 
-Ask for an **AAA** or **high-detail** model to opt a focal piece into a larger browser build.
+The editor keeps the editable script. After export, the browser packs standard
+models by sharing vertices only when all their attributes match exactly. It
+keeps the triangles in order and skips tagged colliders, atmosphere, skinned
+meshes and morph targets. If packing fails or saves no bytes, the original
+GLB stays in place. For a specific triangle target, ask the assistant to
+optimize a copy of that file.
+Rebuilding a model updates copies that share its file and preserves their
+individual collision settings.
+
+Ask for an **AAA** or **high-detail** model to allow more time for the build.
+High detail skips packing unless the draft exceeds the 50 MB delivery limit.
 For example, “Make a high-detail offshore pilot boat for inspection from one metre away, with a rotating radar.”
-The assistant can set `detail: "high"` per model, including revisions. This enables 32 materials, 24 custom textures and 50,000,000 bytes per GLB.
+Use `detail: "high"` on that model and its revisions.
 
 In both modes the assistant targets [Decentraland’s texture limit](https://docs.decentraland.org/creator/scenes-sdk7/optimizing/scene-limitations)
-of **1024 px per side** or smaller. For deliberate downsampling, high-detail scripts can draw
+of **1024 px per side** or smaller. Scripts can draw at exact pixel dimensions with
+`addons.canvas`. After drawing, the editor resamples each non-power-of-two side
+up to the next power of two, keeping the full image on the same UVs. The canvas
+budget is 32 megapixels per model at these sizes. For deliberate downsampling, high-detail scripts can draw
 on canvases up to 4096 px per side. The editor saves the original images it resizes alongside
 the script in `models/src/`. The assistant reviews the exported GLB with the same downscaled
 textures that appear in the scene.
@@ -331,6 +369,9 @@ The script still runs in a sandbox. A larger export can cost more to render or r
 See the [assistant guide](docs/WEB-ASSISTANT.md#tools-and-lifecycle) for worker limits.
 [Model quality analysis](docs/MODEL-QUALITY.md) distinguishes authoring choices from runtime constraints.
 
+The model writer uses the named area’s mood or the nearest area for a model
+placed in world coordinates, even beyond the playable radius. Other landmarks stay in view.
+Shared props and ambiguous placements keep the full route.
 Parallel model writers also receive construction and surface-finish guidance: shell
 thickness, openings, joined parts and material choices appropriate to paint, bare
 metal, ceramic or timber. Writers can use `smallParts()` for repeated fittings
@@ -402,6 +443,15 @@ The `loft` tool sweeps a smooth outline through a series of cross-sections. Its 
 argument sets the profile from oval (2) to a broad face with rounded edges (3–5).
 Use the returned mesh’s `surface(around, along, offset)` to attach trim to the rendered triangles.
 For small repeated details, `smallParts().loft` halves both the default sides and steps per section.
+For a freeform sheet such as a sail, `patch(parent, material, (u, v) => [x, y, z])` samples
+a two-sided surface. Both coordinates run from 0 to 1. Use `surface(u, v, offset)` on the returned
+mesh to fit a seam or trim. Scanned and built-in finishes follow the sheet's dimensions.
+Custom artwork keeps the full UV square. Patch resolution counts toward the model's
+vertex limit, including edge points and the back face of a two-sided sheet.
+For shallow repeating detail, `relief((u, v) => heightInTexels, size)` returns a
+tileable tangent-space normal map. Use a power of two from 16 to 1024 (default 256).
+For example, assign `ribbed.normalMap = relief((u, v) => 0.6 * Math.cos(48 * Math.PI * v))`
+to a cloned material for 24 ribs along a cylinder.
 The toolkit supports textured bands on curved surfaces, tapered fibers,
 veined blades, raised circular markings, blended and carved volumes, UV paint, stitched seams,
 curved skeletons and two-link inverse kinematics. For furred animals, combine a proportioned
@@ -415,7 +465,8 @@ can enlarge the display instance. Reset its scale to 1 to restore the GLB's orig
 Use explicit coordinates for sloped terrain, existing objects and groups. Selected finishes include normal and packed
 occlusion, roughness and metalness maps. The preview includes a magnified front view and
 three samples per clip for up to two moving clips. Generated models default to looping the first clip
-when the entity has no Animator. Set `autoplay: false` for script-controlled actions.
+when the entity has no Animator. Set `autoplay: false` to initialize all clips
+stopped for script-controlled actions. Existing custom animation states are preserved.
 The assistant, its writers and its reviewers use medium reasoning effort. A correction first asks for up to
 three unique replacements on the saved script or rejected model draft. An explicit retry on the reported entity ID
 can still patch a failed draft during the same turn. When the requested change needs a full script or the patch is
@@ -448,7 +499,7 @@ After the assistant changes the scene lighting or rebuilds custom terrain, later
 writers in that conversation use the updated lighting and surfaces, even after reopening it.
 Villages, cities and invented worlds are designed for each request: `custom` colors build the land, paths, sky,
 mist and weather, and the assistant then designs every building, tree, lamp and plant for that world and names a `site` for each in `build_models`. The editor
-places the copies without assigning triangle targets ([how it works](docs/SCENE-GENERATION.md#worlds-with-their-own-look)).
+shares the repeated model budget across the copies ([how it works](docs/SCENE-GENERATION.md#worlds-with-their-own-look)).
 For rain, snow, leaves, petals, motes, embers, dust or bubbles it attaches `src/scripts/DistrictWeather.ts` and a sprite under
 `assets/weather/`. The client runs a particle emitter near the player in Play. Existing projects
 keep their authored weather. Model writers receive the shared palette and route. Use explicit terrain
@@ -457,10 +508,27 @@ source records the seed used for that layout.
 
 For new outdoor games, `plan_game.world` builds terrain, paths, a custom sky,
 lighting, weather and spawn on untouched starter land. It uses the game's footprint,
-area heights and routes, including forks and loops. Painted paths blend into the
-ground. Slopes pick up the chosen rock color, and the ground darkens in hollows
-and around planned tree sites. Small props cluster along routes and under taller
-scenery. Low, wide pieces follow the slope where there’s room. Set `world.wear` to 0
+area heights and routes, including forks and loops. For third-person openings
+the planner angles the view around nearby focal models that line up with the
+avatar. Use `world.subjectSide` to show the point at `world.face` on the left
+or right. For an exact aim set `center` and specify the viewpoint in
+`framing`. Without a requested viewpoint, a close physical interaction
+can still move off center to clear the avatar. For a raised floor,
+`world.spawnLift` raises the spawn and camera together above the terrain. Model writers get the
+player's starting position and daytime sun direction in local coordinates
+when available. Painted paths blend into the
+ground. To change the mood along the route, use `areas[].atmosphere` to override
+`ground`, `path`, `ambient`, `brightness`, `mistColor` or `mist` from the world.
+Painted and plain surfaces blend area colors, including with `wear: 0`. Explicit
+scanned textures retain their world finish. During play each client blends
+ambient light and fog at its avatar’s position under one sky.
+Slopes pick up the chosen rock color, and the ground darkens in hollows
+and around planned tree sites. Tall scenery groups along trails and frames
+the opening where space allows. Near water, trunks need dry ground while
+crowns can overhang the shore. Small props cluster along routes and under taller
+scenery. Automatic ground cover uses up to 600 clumps per model, reducing
+copies to fit the estimated file size or an explicit triangle target. Low, wide pieces follow the slope
+where there’s room. Set `world.wear` to 0
 for crisp edges and use `world.weatherColor` to tint particles. Set `world.weatherIntensity`
 from 0.05 to 1 for sparse drift through storms (default 0.5). Use `clear` for still air.
 Bevy renders fog by distance when the player has fog enabled. A separate perimeter keeps the player on the terrain.
@@ -645,6 +713,15 @@ The assistant's visual workflow is organized into a discoverable **art-direction
 game-feel and scene-UI guides. Materials remain reusable library assets rather than one
 skill per texture. [The source mapping and PR scope](docs/MODEL-SKILLS.md) explain how
 Meng To's 3D guides and Texel Atlas are adapted to the editor's actual capabilities.
+
+The game plan can name recurring surfaces in `finishes`, for example
+`{"rail":{"scan":"white-oak"},"sail":{"kind":"fabric","color":"#F3E6CB"}}`.
+Generated models use `mat(addons.sceneDesign.finishes.rail)` to share that choice.
+Editing a finish rebuilds the models that read it. Background and repeated
+models use the same surface maps as foreground pieces. Shared scans keep
+their source files. For smooth creatures, `plush` with
+`nap:0` blends volumes into a gradient skin. `onSkin(mesh, inside, direction)`
+anchors features to that surface in mesh-local coordinates.
 
 Parallel model builds return labelled studio images, source paths and exported clip names
 to the coordinator. Requested animation clips get a repair attempt when missing. Refining

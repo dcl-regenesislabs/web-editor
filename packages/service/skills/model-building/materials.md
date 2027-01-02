@@ -87,9 +87,8 @@ start with hidden faces and subdivisions the gameplay camera cannot resolve. Che
 metric in the revised export and include repeated objects when estimating scene cost.
 
 Triangle counts are advisory. Keep the authored mesh unless the creator requests a reduction.
-The default browser build accepts 16 materials, 16 custom textures,
-1024 px per side and a 20 MiB GLB. Explicit high detail accepts
-32 materials, 24 custom textures and a 50,000,000-byte GLB.
+The browser checks the total size of the exported GLB and its embedded images.
+Share maps across matching finishes and keep the variation in each surface.
 
 Use power-of-two textures up to 1024 px per side in both modes. Reserve larger high-detail
 canvases (up to 4096 px per side and 32 megapixels in total) for deliberate downsampling.

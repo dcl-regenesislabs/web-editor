@@ -217,7 +217,7 @@ it.each(['retry', 'rewrite', 'new turn', 'delete', 'replace', 'another target'])
     expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { into: target, code: mode === 'retry' ? 'make(2)' : 'make(0)' } })
     if (mode === 'retry') {
       expect(refusal).toContain('detail:"high"')
-      expect(revise.mock.calls[1][0][0].text).toContain('32 materials, 24 custom textures')
+      expect(revise.mock.calls[1][0][0].text).toContain('detail:"high"')
       expect(call.mock.calls.at(-1)?.[1]).toMatchObject({ request: { detail: 'high' } })
       expect(revise.mock.calls[1][0].at(-1)?.text).toContain('still too small')
       expect(revise.mock.calls[1][0].at(-1)?.text).toContain('make(1)')
@@ -408,9 +408,7 @@ it('carries high detail through the repair and the visual edits of a model', asy
   expect(write).toHaveBeenCalledTimes(2)
   expect(review).toHaveBeenCalledOnce()
   for (const [turns] of [...write.mock.calls, ...review.mock.calls]) {
-    expect(turns[0].text).toContain('32 materials, 24 custom textures')
-    expect(turns[0].text).toContain('Author textures at 1024 px per side or smaller')
-    expect(turns[0].text).toContain('1024 px per side in the exported GLB')
+    expect(turns[0].text).toContain('detail:"high"')
     expect(turns[0].text).toContain('Enamel with a raised rim')
   }
   expect(call.mock.calls.map(([, args]) => args)).toMatchObject([

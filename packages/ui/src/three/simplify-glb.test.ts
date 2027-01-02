@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { encodeGlb } from './encode-glb'
+import { packGeneratedVertices } from './glb-vertices'
 import { simplifyGeneratedGlb } from './simplify-glb'
 
 async function model(configure?: (root: THREE.Group, surface: THREE.Mesh<THREE.PlaneGeometry>) => void) {
@@ -26,6 +27,29 @@ function chunks(bytes: Uint8Array) {
   const json: GLTF = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + length)))
   return { json, bin: bytes.subarray(28 + length) }
 }
+
+it('packs exact duplicates without moving a triangle corner, UV seam or relief', async () => {
+  const source = await model((_, { geometry }) => {
+    const plane = new THREE.PlaneGeometry(1, 1, 2, 1).toNonIndexed()
+    plane.attributes.position.setZ(5, 0.00001)
+    plane.attributes.uv.setX(3, 0.25)
+    for (const [name, attribute] of Object.entries(plane.attributes)) geometry.setAttribute(name, attribute)
+    geometry.setIndex(new THREE.Uint32BufferAttribute(Array.from({ length: 12 }, (_, i) => i), 1))
+  })
+  const packed = packGeneratedVertices(source)
+  const load = async (bytes: Uint8Array) => {
+    const { scene } = await new GLTFLoader().parseAsync(bytes.slice().buffer, '')
+    return (scene.getObjectByName('Dial') as THREE.Mesh).geometry
+  }
+  const before = await load(source), after = await load(packed)
+  expect(after.attributes.position.count).toBe(8)
+  expect(after.index?.array).toBeInstanceOf(Uint16Array)
+  const expanded = after.toNonIndexed()
+  for (const [name, attribute] of Object.entries(before.toNonIndexed().attributes)) {
+    expect(expanded.getAttribute(name).array).toEqual(attribute.array)
+  }
+  expect(packGeneratedVertices(packed)).toBe(packed)
+})
 
 describe('a derived game model', () => {
   it('fits the whole animated model when repeated colliders cannot give up their share', async () => {

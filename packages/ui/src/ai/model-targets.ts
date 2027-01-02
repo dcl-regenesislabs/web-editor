@@ -15,7 +15,7 @@ function* placedModels() {
   }
 }
 
-export function earlierCopies(into: string | undefined, slug: string, rel: string, collisions: unknown) {
+export function earlierCopies(into: string | undefined, slug: string, rel?: string, collisions?: unknown) {
   const previous = into === undefined ? undefined : state.snapshot[into]?.GltfContainer
   if (!object(previous) || typeof previous.src !== 'string' || generatedModelPath(previous.src)?.slug !== slug) return []
   const masks = (gltf: Record<string, unknown>) => `${gltf.visibleMeshesCollisionMask}/${gltf.invisibleMeshesCollisionMask}`

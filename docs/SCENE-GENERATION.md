@@ -186,12 +186,21 @@ things go:
 | `lamps` | alternating sides of the path | copy count |
 | `cover` | all open ground, as one merged model through `addons.strew` | clump size and variety |
 
-Pieces that share a site split its spots. Placement preserves the authored geometry.
+Pieces that share a site split its spots. Each copy uses the same mesh and
+materials, including when the creator rebuilds the model.
+For individual models, plan a `role` (focal, interactive, support, background)
+and a `view` (close, play, distant) based on the closest view of any copy.
+The plan requests a view for each model. Later jobs inherit that choice unless
+they supply their own. Missing views resolve to `play` without a planning retry.
+Writers share the focal subjects, palette and art direction.
+The role guides composition. The exporter runs after construction and uses
+the same error tolerance for a building in the distance and a handheld prop.
 Specify `triangles` only for a creator-requested delivery target. Each site takes one
 set of pieces. Refine them through their saved scripts or place more with `at`.
 
 For cover, the writer defines a top-level `variants` array of small groups.
-The editor appends the scatter call with the saved map, seed and any requested triangle target.
+The editor appends the scatter call with the saved map and seed. Automatic
+scatter places up to 600 clumps within the estimated file size allowance.
 Reuse materials between variants so compatible pieces can share one mesh.
 Each copy counts its actual triangles, including back faces on double-sided materials.
 

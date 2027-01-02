@@ -1,11 +1,12 @@
 import { avatarMotions, withWorkMotion } from './plan-motion.ts'
-import { GAME_WORLD } from './game-world.ts'
+import { AREA_ATMOSPHERE, GAME_WORLD } from './game-world.ts'
 import { SOUND_CUES, plannedSounds, retainedAudio, type PlannedSound } from './sound-plan.ts'
-import { artBrief, directionSchema, paletteSchema, readDirection, readPalette } from './scene-palette.ts'
+import { artBrief, directionSchema, finishesSchema, modelViewFor, type ModelView, paletteSchema, readDirection, readPalette } from './scene-palette.ts'
 import { Type } from 'typebox'
-import { object } from '../../../contract/src/assistant.ts'
+import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { MAX_FIT_PARCELS } from '../../../contract/src/scene-metadata.ts'
 import { sharedDesign } from '../../../contract/src/scene-design.ts'
+import type { SpawnPointSetting } from '../../../contract/src/shell.ts'
 import { createHash } from 'node:crypto'
 import { BINDINGS, bindingIssue, balanceNote, type Bindings } from './design-bindings.ts'
 import { checkSettingNames, clipSummary, designBrief } from './scene-design.ts'
@@ -41,16 +42,27 @@ export function boundModelMotion(source: Record<string, unknown> | undefined, in
   return { use, clips, holds, cycles, equipped: equipment.length > 0, strokeGrips }
 }
 
-export function modelAssignment<T extends { into: string; brief: string; placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean }>(
+type Assignment = ModelView & {
+  into: string; brief: string; script?: string; site?: string
+  placePrefab?: { name: string; slug: string }; requiredClips?: string[]; autoplay?: boolean
+}
+
+export function modelAssignment<T extends Assignment>(
   spec: T, design?: Pick<RecordedDesign, 'source' | 'revision'>
-): T & { strokeGrips?: number[][] } {
+): T & ModelView & { strokeGrips?: number[][] } {
   const source = design?.source
   const course = designBrief(source, true)
   if (course) spec = { ...spec, brief: spec.brief + course }
-  if (Array.isArray(source?.models) && source.models.some(m => object(m) && m.into === spec.into && m.surroundings === true)) {
-    spec = { ...spec, brief: spec.brief + '\nFrame the play space with overlapping silhouettes at different depths. Preserve negative space around the action. Use simple profiles and grouped variation for distant repeats.' }
+  const models = Array.isArray(source?.models) ? source.models.filter(object) : []
+  const planned = models.find(m => m.into === spec.into) ?? models.find(m =>
+    spec.script && typeof m.into === 'string' && spec.script === 'models/src/' + modelSlug(m.into) + '.js')
+  const into = typeof planned?.into === 'string' ? planned.into : spec.into
+  const prefab = spec.placePrefab ?? planned?.placePrefab
+  const bound = boundModelMotion(source, into, object(prefab) && typeof prefab.name === 'string' ? prefab.name : undefined)
+  spec = { ...spec, ...modelViewFor(spec, planned, Boolean(bound || prefab)) }
+  if (planned?.surroundings === true && spec.role !== 'background') {
+    spec = { ...spec, brief: spec.brief + '\nFrame the play space with layers of silhouettes. Leave breathing room around the action.' }
   }
-  const bound = boundModelMotion(source, spec.into, spec.placePrefab?.name)
   if (!bound) return spec
   const { use, clips, holds, cycles, strokeGrips } = bound
   const placement = spec.placePrefab && withWorkMotion(spec.placePrefab, source?.bindings)
@@ -95,7 +107,8 @@ export const GAME_PLAN_SCHEMA = Type.Object({
     height: Type.Number({ minimum: 0, description: 'Playable elevation in metres, under the build limit of 20 × log2(parcels + 1). For traversal design the vertical profile before placing art.' }),
     x: Type.Number(), z: Type.Number(), radius: positive,
     gate: Type.Optional(Type.String({ maxLength: 200, description: 'How access changes. Omit for open access.' })),
-    mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' })
+    mood: Type.String({ minLength: 3, maxLength: 200, description: 'Its light, sound and moving element.' }),
+    atmosphere: Type.Optional(AREA_ATMOSPHERE)
   }), {
     description: 'For games about travel, plan the entire journey here first. Map each encounter from the opening to the climax in its own playable area in route order, in metres. Use custom geometry for vertical spaces. Origin at the base parcel south-west corner. X east, Z north. For terrain paths allow at most 0.4 m climb per metre between edges.'
   })),
@@ -115,6 +128,7 @@ export const GAME_PLAN_SCHEMA = Type.Object({
   loop: section(SECTIONS.loop), content: section(SECTIONS.content), session: section(SECTIONS.session), feedback: section(SECTIONS.feedback),
   look: section('One visual language for the place, objects, characters and HUD. Describe what makes this particular world recognizable.'),
   palette: Type.Optional(paletteSchema),
+  finishes: Type.Optional(finishesSchema),
   direction: Type.Optional(directionSchema),
   world: Type.Optional(GAME_WORLD),
   place: section('How the setting affects the avatar, objects and atmosphere from arrival through recovery. Include scale.'),
@@ -184,15 +198,17 @@ Use "asset" for a standalone item.
 Use "plan" for advice or design only. Keep the project read-only.
 For every new game include soundCues. Default to effects, ambience and optional instrumental music. Keep countdowns, starts and wins nonverbal by default. Infer speech from the creator’s brief, such as overhearing suspects or following whispered clues. An NPC or timer alone does not call for a voice. For deliberate silence set soundCues to "silent" and omit all sound jobs.
 Start with what gives the setting its character and what changes as you approach a hazard or moving object. Then cover action and reset. Give each cue one client owner, emitter, trigger and exit or rearm rule. Find library names with findSounds. When implementing, copy each with addSound after planning and before build.
-Share one palette and direction across model jobs. Use direction.reference for a physical detail from life or a supplied image. Set referenceImage on relevant models.
-Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}, even for one area. Choose the light, weather and terrain for the requested mood. Use #rrggbb. Mist ranges from 0 clear through .2 light haze to .8 dense fog. Tune mistColor, clouds, rim, stars and sun for the atmosphere. Use wear:0 for clean graphics.
+Give each model a role and closest view, accounting for zooms and pickups. Pick a focal subject per encounter. Put recurring materials in finishes and refer to them by key in model briefs. Share palette, proportions and motifs via direction. Ground direction.reference in life or a supplied image. Set referenceImage on relevant models.
+Every fresh outdoor game needs areas and world:{ground,path,sky:{zenith,horizon,mist,hour,ambient,brightness}}. Use #rrggbb. Mist runs from 0 clear to .8 dense fog. Choose hour for shadow direction (sun from -X,-Z at dawn, overhead near noon, +X,+Z at dusk). Balance direct sun against ambient fill for the mood. For light spilling onto nearby surfaces use a local LightSource. Use wear:0 for clean graphics.
+When the mood changes along an outdoor route, express each change in areas[].atmosphere. Match the local ground, mist and ambient light to the materials of its landmark. Keep one sky. The editor handles transitions.
 If the camera can see the map edge, choose world.skyline for the setting. Use coast for headlands even on flat water, ridges for hills or city for rooftops.
-Put spawn:[x,z] inside the first area. Aim face:[x,z] for the opening view. Use winding:true for curves. The editor builds the world and places site models automatically. Never order another ground, sky, district or sceneLight for it. The blank card meadow is fresh land.
+Set world.spawn:[x,z] in the first area and spawnLift for raised floors. For an immediate action, start within reach. Set face:[x,z] at the subject and subjectSide to clear the avatar and nameplate in third person. Leave space behind the camera. Group framing pieces to the sides at varied depths. Contrast the subject against a quieter backdrop. Respect hidden goals. Use winding:true for curves. The editor builds the world and places site models. Never duplicate ground, sky, district or sceneLight. The blank card meadow is fresh land.
 Omit jobs for planning requests.`
 
 interface AreaOrigin { name: string; x: number; z: number; height: number; radius?: number }
 
 export interface RecordedDesign {
+  opening?: Required<Pick<SpawnPointSetting, 'position' | 'cameraTarget'>>
   audio?: { clips: PlannedSound[] }
   source?: Record<string, unknown>
   revision?: string
@@ -205,6 +221,21 @@ export interface RecordedDesign {
 
 const AREAS_HEADING = 'AREAS, in route order:'
 const AREAS_RECORDED = '\nUse the same area names, positions and heights for art and gameplay.'
+
+export function areaBrief(areas: unknown, name?: string): string {
+  if (!Array.isArray(areas) || !areas.length) return ''
+  const route = areas.filter(object)
+  const key = name?.trim().toLowerCase()
+  const local = key && route.find(a => typeof a.name === 'string' && a.name.trim().toLowerCase() === key)
+  const rows = route.map(a => {
+    const point = `${String(a.name)} at (${String(a.x)}, ${String(a.z)})`
+    if (local && local !== a) return `- ${point}. Landmark: ${String(a.landmark)}.`
+    return `- ${local ? 'This piece: ' : ''}${point}, radius ${String(a.radius)} m, height ${String(a.height)} m. ` +
+      `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.` +
+      (object(a.atmosphere) ? ' Local overrides to world: ' + JSON.stringify(a.atmosphere) : '')
+  })
+  return `${AREAS_HEADING}\n${rows.join('\n')}`
+}
 
 export function gamePlanReceipt(design: RecordedDesign | undefined, fitted = false): string {
   const course = designBrief(design?.source)
@@ -275,24 +306,20 @@ export function designOf(plan: unknown): RecordedDesign | undefined {
       const { name, x, z, height } = area
       if (typeof name === 'string' && typeof x === 'number' && typeof z === 'number' && typeof height === 'number' &&
         [x, z, height].every(Number.isFinite)) origins.push({
-          name, x, z, height, ...(typeof area.radius === 'number' ? { radius: area.radius } : {})
+          name, x, z, height, ...(typeof area.radius === 'number' ? { radius: area.radius } : {}),
+          ...(object(area.atmosphere) ? { atmosphere: area.atmosphere } : {})
         })
     }
-    const rows = plan.areas.filter(object).map((a) =>
-      `- ${String(a.name)} at (${String(a.x)}, ${String(a.z)}), radius ${String(a.radius)} m, height ${String(a.height)} m. ` +
-      `Landmark: ${String(a.landmark)}. Introduces: ${String(a.introduces)}. Gate: ${String(a.gate || 'none')}. Mood: ${String(a.mood)}.`)
-    const route = `${AREAS_HEADING}\n${rows.join('\n')}`
-    sections.push(route)
-    place += '\n' + route
+    sections.push(areaBrief(plan.areas))
   }
   if (Array.isArray(plan.models)) {
-    const targets = plan.models.filter(object).map(({ into, area, at, face, site, requiredClips, autoplay, placePrefab, also }) => {
+    const targets = plan.models.filter(object).map(({ into, role, view, area, at, face, site, requiredClips, autoplay, placePrefab, also }) => {
       const root = object(placePrefab) ? withWorkMotion({
         name: placePrefab.name, slug: placePrefab.slug, params: placePrefab.params
       }, plan.bindings) : undefined
       // the design goes to every writer: copies keep where they stand, the first 12 of a row, and how many there are
       const copies = Array.isArray(also) ? also.filter(object).map(({ into, area, at }) => ({ into, area, at })) : undefined
-      return { into, area, at, face, site, requiredClips, autoplay, root, also: copies?.slice(0, 12), copies: copies && copies.length > 12 ? copies.length : undefined }
+      return { into, role, view, area, at, face, site, requiredClips, autoplay, root, also: copies?.slice(0, 12), copies: copies && copies.length > 12 ? copies.length : undefined }
     })
     if (targets.length) sections.push('Planned targets. Use root.name for behavior, into for art. ' +
       'At is relative to area when named. Check placement before relying on a target. ' + JSON.stringify(targets))
@@ -344,6 +371,7 @@ const buildLimit = ({ width, depth }: { width: number; depth: number }): number 
 export function checkDesign(plan: Record<string, unknown>, design: RecordedDesign, newGame = false): string {
   const bindings = plan.bindings as Bindings
   checkSettingNames(plan.settings)
+  checkSettingNames(plan.finishes)
   const conflict = bindingIssue(bindings) ?? outOfReach(plan)
   if (conflict) throw Error(conflict)
   const play = plan.playthrough

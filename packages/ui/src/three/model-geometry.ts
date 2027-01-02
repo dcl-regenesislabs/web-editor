@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { MODEL_VERTEX_LIMIT } from './protocol'
 
 export type Point3 = readonly [number, number, number]
 
@@ -10,6 +11,14 @@ export function bounded(value: number, name: string, min: number, max: number): 
 export function count(value: number, name: string, min: number, max: number): number {
   if (!Number.isInteger(value)) throw new Error(`${name} must be an integer.`)
   return bounded(value, name, min, max)
+}
+
+export function resolution(value: number, name: string, min: number): number {
+  return Math.max(min, count(value, name, 1, MODEL_VERTEX_LIMIT))
+}
+
+export function checkVertices(vertices: number) {
+  count(vertices, 'geometry vertices', 1, MODEL_VERTEX_LIMIT)
 }
 
 export function seededRandom(seed = 1): () => number {
@@ -39,10 +48,11 @@ export interface TubeOptions {
 }
 
 // Texture distance follows the curve, so grain runs along a branch, handle or pipe.
-export function tube({ points, radii: suppliedRadii, segments = 16, sides = 10, capped = true, metresPerTile = 1 }: TubeOptions): THREE.BufferGeometry {
-  count(points.length, 'points.length', 2, 128)
-  count(segments, 'segments', 2, 128)
-  count(sides, 'sides', 3, 32)
+export function tube({ points, radii: suppliedRadii, segments = Math.max(16, points.length - 1), sides = 10, capped = true, metresPerTile = 1 }: TubeOptions): THREE.BufferGeometry {
+  count(points.length, 'points.length', 2, MODEL_VERTEX_LIMIT)
+  segments = resolution(segments, 'segments', 2)
+  sides = resolution(sides, 'sides', 3)
+  checkVertices((segments + 1) * (sides + 1) + (capped ? 2 * (sides + 2) : 0))
   bounded(metresPerTile, 'metresPerTile', 0.001, 1000)
   if (suppliedRadii.length !== 1 && suppliedRadii.length !== points.length) throw new Error('Give one radius for the whole tube or one radius per point.')
   suppliedRadii.forEach((radius) => bounded(radius, 'radius', 0.00001, 1000))
@@ -53,6 +63,7 @@ export function tube({ points, radii: suppliedRadii, segments = 16, sides = 10, 
   })
   if (controls.some((p, i) => i > 0 && p.distanceToSquared(controls[i - 1]) < 1e-12)) throw new Error('Consecutive tube points must be distinct.')
   const curve = new THREE.CatmullRomCurve3(controls)
+  curve.arcLengthDivisions = Math.max(curve.arcLengthDivisions, (points.length - 1) * 4)
   const frames = curve.computeFrenetFrames(segments, false)
   const positions: number[] = [], uvs: number[] = [], indices: number[] = []
   const length = curve.getLength()
@@ -77,7 +88,7 @@ export function tube({ points, radii: suppliedRadii, segments = 16, sides = 10, 
   if (capped) {
     for (const end of [0, segments]) {
       const centerIndex = positions.length / 3
-      const center = curve.getPointAt(end / segments)
+      const center = controls[end === 0 ? 0 : controls.length - 1]
       positions.push(...center.toArray())
       uvs.push(0.5, 0.5)
       for (let j = 0; j <= sides; j++) {
@@ -107,13 +118,34 @@ export function tube({ points, radii: suppliedRadii, segments = 16, sides = 10, 
 }
 
 export function lathe(profile: readonly (readonly [number, number])[], sides = 32): THREE.BufferGeometry {
-  count(profile.length, 'profile.length', 2, 128)
-  count(sides, 'sides', 6, 96)
-  const points = profile.map(([radius, height]) => new THREE.Vector2(bounded(radius, 'radius', 0, 1000), bounded(height, 'height', -1000, 1000)))
+  count(profile.length, 'profile.length', 2, MODEL_VERTEX_LIMIT)
+  sides = resolution(sides, 'sides', 6)
+  checkVertices(profile.length * (sides + 1))
+  const path = profile.map(([radius, height]) => new THREE.Vector2(bounded(radius, 'radius', 0, 1000), bounded(height, 'height', -1000, 1000)))
+  // Give sharp rims separate normals. Otherwise a long wall tilts the highlights across its flat end.
+  const points = path.flatMap((p, i) => {
+    if (!i || i === path.length - 1) return [p]
+    const incoming = p.clone().sub(path[i - 1]), outgoing = path[i + 1].clone().sub(p)
+    return incoming.lengthSq() && outgoing.lengthSq() && incoming.dot(outgoing) <= 0 ? [p, p] : [p]
+  })
+  checkVertices(points.length * (sides + 1))
   const geometry = new THREE.LatheGeometry(points, sides)
   geometry.normalizeNormals()
+  if (points.some((p, i) => !p.x || (i && p.equals(points[i - 1])))) {
+    const faces: number[] = []
+    for (let i = 0; i < sides; i++) {
+      for (let j = 0; j + 1 < points.length; j++) {
+        if (points[j].equals(points[j + 1])) continue
+        const a = i * points.length + j, b = a + points.length
+        if (points[j].x > 0) faces.push(a, b, a + 1)
+        if (points[j + 1].x > 0) faces.push(b + 1, a + 1, b)
+      }
+    }
+    if (!faces.length) throw Error('A lathe needs at least one non-empty surface')
+    geometry.setIndex(faces)
+  }
   const uv = geometry.getAttribute('uv')
-  const perimeter = 2 * Math.PI * Math.max(...points.map((p) => p.x))
+  const perimeter = 2 * Math.PI * points.reduce((r, p) => Math.max(r, p.x), 0)
   const distances = [0]
   for (let i = 1; i < points.length; i++) distances.push(distances[i - 1] + points[i].distanceTo(points[i - 1]))
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * perimeter, distances[i % points.length])
@@ -128,7 +160,7 @@ export interface RockOptions {
 }
 
 export function rock({ size = [1.4, 0.9, 1.1], seed = 1, detail = 3, roughness = 0.18 }: RockOptions = {}): THREE.BufferGeometry {
-  count(detail, 'detail', 1, 5)
+  count(detail, 'detail', 0, 5)
   bounded(roughness, 'roughness', 0, 0.45)
   size.forEach((n) => bounded(n, 'size', 0.001, 1000))
   const random = seededRandom(seed)

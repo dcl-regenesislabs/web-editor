@@ -50,6 +50,31 @@ it('grows the same fur every build, outside the skin', () => {
   expect(make({ nap: 0 }).skin.children).toHaveLength(0)
 })
 
+it('blends smooth skin markings within faces without adding triangles or vertex colors', () => {
+  const plain = make({ nap: 0 }).skin.geometry
+  const marked = make({ nap: 0, areas: [{ at: [0, .9, -.36], size: [.14, .1, .15], shade: '#ff8977' }] }).skin.geometry
+  const uv = marked.getAttribute('uv')
+  expect(uv.count).toBe(plain.index!.count)
+  expect(marked.hasAttribute('color')).toBe(false)
+  const tones = new Set(Array.from({ length: uv.count }, (_, i) => uv.getX(i)))
+  expect(tones.size).toBeGreaterThan(3)
+})
+
+it('seats features on the blended muzzle in local space even on a posed head', () => {
+  const root = new T.Group()
+  const kit = craft(root, [])
+  const head = kit.plush(root, '#a79cec', [body[0], [0, .9, -.3, .22, .14, .19]], { nap: 0 })
+  head.position.set(1, 2, 3)
+  head.rotation.y = Math.PI / 2
+  root.updateMatrixWorld(true)
+  const nose = kit.onSkin(head, [0, .9, 0])
+  expect(nose.parent).toBe(head)
+  expect(nose.position.z).toBeCloseTo(-.49, 2)
+  expect(nose.getWorldPosition(new T.Vector3()).x).toBeCloseTo(.51, 2)
+  expect(new T.Vector3(0, 0, -1).applyQuaternion(nose.quaternion).z).toBeLessThan(-.99)
+  expect(() => kit.onSkin(head, [0, 2, 0])).toThrow(/missed/)
+})
+
 it('sets the eyes on the front of the head and keeps fur off them', () => {
   const { root, skin } = make({ nap: 0.08, face: {} })
   root.updateMatrixWorld(true)

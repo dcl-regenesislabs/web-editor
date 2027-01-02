@@ -4,6 +4,8 @@ import { validateToolArguments, type JsonObject } from '@earendil-works/pi-ai'
 import { Type } from 'typebox'
 import { modelSlug, object } from '../../../contract/src/assistant.ts'
 import { GAME_PLAN_DESCRIPTION, GAME_PLAN_SCHEMA, boundModelMotion, type RecordedDesign } from './game-plan.ts'
+import { position } from './game-world.ts'
+import { modelView, type ModelView, type SceneStyle } from './scene-palette.ts'
 import { PLANNED_SOUNDS } from './make-sounds.ts'
 import { withWorkMotion } from './plan-motion.ts'
 import { physicalActionHint } from './design-bindings.ts'
@@ -40,7 +42,7 @@ export const modelReference = Type.Optional(Type.Integer({
   minimum: 1, maximum: 4, description: '1-based attachment number in the current creator message. Select only a desired design reference for this asset.'
 }))
 export const modelMotion = {
-  autoplay: Type.Optional(Type.Boolean({ description: 'Set false for script-controlled actions. Otherwise the first clip loops on new targets.' })),
+  autoplay: Type.Optional(Type.Boolean({ description: 'Set false to initialize Animator with stopped clips for script control. Otherwise the first clip loops on new targets.' })),
   requiredClips: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { maxItems: 16, uniqueItems: true }))
 }
 
@@ -59,7 +61,8 @@ export const PART_PLAN_SCHEMA = Type.Object({
   }, { description: 'For each absent job name its dependency or why it is unnecessary. Land changes delay placement only.' })),
   models: Type.Optional(Type.Array(Type.Object({
     into: Type.String({ minLength: 1, maxLength: 100 }), brief: Type.String({ minLength: 1 }),
-    surroundings: Type.Optional(Type.Boolean({ description: 'Mark the jobs that build the inhabited space around play, including sides and skyline. Required for new games unless defer.surroundings explains coverage.' })),
+    ...modelView.properties,
+    surroundings: Type.Optional(Type.Boolean({ description: 'Mark models that also frame the play space. Background and site jobs already count.' })),
     site: Type.Optional(Type.Union([Type.Literal('trees'), Type.Literal('cover')], {
       description: 'Outdoor scenery on the planned ground. Use trees for repeated tall pieces or cover for low dressing. Omit at, area, face, also and placePrefab.'
     })),
@@ -85,9 +88,9 @@ export function checkAssignments(plan: Record<string, unknown>): void {
       throw Error('Include ready ' + key + ' now or explain the dependency or reason in defer.' + key + '.')
     }
   }
-  if (Array.isArray(plan.models) && !plan.models.some(m => object(m) && (m.surroundings === true || m.site)) &&
+  if (Array.isArray(plan.models) && !plan.models.some(m => object(m) && (m.surroundings === true || m.role === 'background' || m.site)) &&
     !(object(plan.defer) && plan.defer.surroundings)) {
-    throw Error('Assign scenery with site or surroundings:true, or describe its existing coverage in defer.surroundings.')
+    throw Error('Assign scenery with role:"background", site or surroundings:true, or describe its existing coverage in defer.surroundings.')
   }
   const actions = object(plan.bindings) && plan.bindings.actions
   if (Array.isArray(actions) && actions.length && actions.every(a => object(a) && (a.avatar === 'ui' || a.avatar === 'world')) &&
@@ -150,9 +153,13 @@ export function planDraft(logger?: { info(message: string): void }, current?: ()
       if ((input.revise || (input.retry && failed?.revise)) && (input.models || input.modules || input.sounds || input.modelRows)) {
         throw Error('Send design edits without jobs.')
       }
-      const candidate: Record<string, unknown> = input.revise ? updateFields(base?.source ?? {}, input)
+      const merged: Record<string, unknown> = input.revise ? updateFields(base?.source ?? {}, input)
         : input.modelRows !== undefined ? patchModels(failed, input)
         : input.retry === true ? updateFields(failed ?? {}, input) : input
+      // Older plans and partial retries can predate the camera choice.
+      const candidate = Array.isArray(merged.models)
+        ? { ...merged, models: merged.models.map(model => object(model) ? { view: 'play', ...model } : model) }
+        : merged
       if (candidate.revise && candidate.revise !== base?.revision) throw Error('Stale design. Read the current revision.')
       if (input.retry && object(failed?.bindings) && Array.isArray(failed.bindings.actions) &&
           object(candidate.bindings) && Array.isArray(candidate.bindings.actions)) {
@@ -217,20 +224,6 @@ const isLayout = (r: unknown): r is Entry => object(r) && (r.type === 'placePref
   ['area', 'at', 'face', 'copies', 'children'].some(k => k in r)
 const key = (name: string) => name.trim().toLowerCase()
 
-function position(entry: Entry, design: Pick<RecordedDesign, 'origins'> | undefined) {
-  if (entry.at === undefined && entry.area === undefined) return undefined
-  const at = entry.at ?? [0, 0, 0]
-  if (!Array.isArray(at) || at.length !== 3 || !at.every(Number.isFinite)) throw Error('at needs three finite coordinates.')
-  if (entry.position !== undefined) throw Error('Choose either position or at.')
-  const [x, y, z] = at as number[]
-  if (entry.area === undefined) return { x, y, z }
-  if (entry.parent !== undefined && entry.parent !== '0') throw Error('A child uses local coordinates. Remove area.')
-  const matches = design?.origins?.filter(p => typeof entry.area === 'string' && key(p.name) === key(entry.area))
-  if (matches?.length !== 1) throw Error('Unknown or ambiguous planned area. Use a unique area name or world coordinates.')
-  const center = matches[0]
-  return { x: center.x + x, y: center.height + y, z: center.z + z }
-}
-
 function facing(at: unknown, face: unknown) {
   if (face === undefined) return 0
   if (!Array.isArray(at) || !Array.isArray(face) || face.length !== 2 || !face.every(Number.isFinite))
@@ -252,6 +245,14 @@ export function expandLayout(request: unknown, design?: RecordedDesign): unknown
   const input: unknown[] = batch ? request.requests as unknown[] : [request]
   function bind(item: unknown) {
     if (!object(item)) return item
+    const opening = design?.opening
+    if (opening && !design.source?.framing && item.type === 'sceneSettings' && Array.isArray(item.permissions) && item.permissions.length &&
+      Array.isArray(item.spawnPoints) && item.spawnPoints.length === 1) {
+      const point = item.spawnPoints[0]
+      const { x, y, z } = opening.position
+      if (object(point) && object(point.position) && point.position.x === x && point.position.y === y && point.position.z === z)
+        return { ...item, spawnPoints: [{ ...point, cameraTarget: opening.cameraTarget }] }
+    }
     if (item.type === 'placePrefab') return withWorkMotion(item, design?.source?.bindings)
     const into = item.into ?? item.name
     if (item.type === 'buildModel' && !item.avatar && typeof into === 'string' && design?.source?.avatarClips) {
@@ -324,6 +325,7 @@ async function displayTransform(call: BrowserCall, signal: AbortSignal) {
 }
 
 export interface TargetSpec {
+  role?: ModelView['role']
   placePrefab?: { slug: string; name: string; params?: Entry; offset?: number[] }
   nearSpawn?: boolean
   into: string
@@ -337,7 +339,13 @@ export interface TargetSpec {
   canopyScale?: number
 }
 
-export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: Pick<RecordedDesign, 'origins'>) {
+export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, string>, design?: Pick<RecordedDesign, 'origins' | 'source'>, light?: SceneStyle['light']) {
+  const world = design?.source?.world
+  const spawn = object(world) && Array.isArray(world.spawn) && world.spawn.length === 2 && world.spawn.every(Number.isFinite) ? world.spawn : undefined
+  // The DCL sun crosses the parcel diagonal, passing overhead around 12:38.
+  const hour = light?.hour
+  const sun = hour === undefined || light?.sky?.sun?.intensity === 0 ? 0 :
+    hour >= 6.5 && hour < 12 ? -Math.SQRT1_2 : hour > 13 && hour <= 18.75 ? Math.SQRT1_2 : 0
   const points = models.flatMap(model => {
     if (!model.at || !placed.has(model.into) || model.placePrefab?.params?.supply === 'look only') return []
     const at = position({ ...model }, design)
@@ -345,26 +353,37 @@ export function layoutNotes(models: TargetSpec[], placed: ReadonlyMap<string, st
     const [x, y, z] = model.placePrefab?.offset ?? [0, 0, 0]
     const yaw = facing(model.at, model.face)
     const c = Math.cos(yaw), s = Math.sin(yaw)
-    return [{ name: model.into, copyOf: model.copyOf, parent: model.parent ?? '0', c, s, oriented: !!model.face,
+    return [{ name: model.into, role: model.role, copyOf: model.copyOf, parent: model.parent ?? '0', c, s, oriented: !!model.face,
       x: at.x + c * x + s * z, y: at.y + y, z: at.z - s * x + c * z }]
   })
   const notes = new Map<string, string>()
   for (const origin of points) {
+    const local = (x: number, z: number) => [origin.c * x - origin.s * z, origin.s * x + origin.c * z]
+    const rounded = (n: number) => Number(n.toFixed(3))
     // past six copies a model's own instances would crowd out the neighbours it has to fit between
     const nearest = points.filter(p => p !== origin && p.parent === origin.parent && p.copyOf !== origin.name)
       .map(p => {
-        const x = p.x - origin.x, z = p.z - origin.z
-        return { name: p.name, delta: [origin.c * x - origin.s * z, p.y - origin.y, origin.s * x + origin.c * z] }
+        const [x, z] = local(p.x - origin.x, p.z - origin.z)
+        return { name: p.name, role: p.role, delta: [x, p.y - origin.y, z] }
       })
       .sort((a, b) => Math.hypot(...a.delta) - Math.hypot(...b.delta)).slice(0, 6)
     const copies = points.filter(p => p.copyOf === origin.name).length
-    const direction = (origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : '') +
+    let direction = (origin.oriented ? '\nAuthor the front facing local -Z. The editor turns this piece and these relative offsets already account for the turn.' : '') +
       (copies ? `\nThe editor also places ${copies} ${copies === 1 ? 'copy' : 'copies'} of this piece. Build one.` : '')
+    if (origin.parent === '0') {
+      if (spawn) {
+        direction += '\nPlayer starts at local [x,z] metres ' + JSON.stringify(local(spawn[0] - origin.x, spawn[1] - origin.z).map(rounded)) + '. Leave the approach clear.'
+        const focus = nearest.find(p => p.role === 'focal')
+        if (focus && (origin.role === 'support' || origin.role === 'background'))
+          direction += ' Frame ' + JSON.stringify(focus.name) + ' from there. Keep strong edges clear of its outline unless concealment is intended.'
+      }
+      if (sun) direction += '\nSunlight comes from local [x,z] ' + JSON.stringify(local(sun, sun).map(rounded)) + '. Shape highlights with normals and roughness. Keep shadows dynamic.'
+    }
     if (!nearest.length) {
       if (direction) notes.set(origin.name, direction)
       continue
     }
-    const offsets = nearest.map(p => [p.name, ...p.delta.map(n => Number(n.toFixed(3)))])
+    const offsets = nearest.map(p => [p.name, ...p.delta.map(rounded)])
     notes.set(origin.name, direction + '\nOther pieces ordered separately [name,dx,dy,dz] in metres from your origin: ' +
       JSON.stringify(offsets) + '. Leave room for them and their approaches. Build only your piece.')
   }

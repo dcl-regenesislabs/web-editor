@@ -156,16 +156,16 @@ components; see the [service README](../packages/service/README.md).
   `buildModel` runs a three.js script the assistant writes and places the GLB it exports.
   The script runs in a worker inside a sandboxed frame with an origin of its own and a
   policy that allows no network; the page checks the reply (size caps, known material
-  names) and measures the exported GLB. The editor reports advisory thresholds (8,000 triangles,
-  6 materials, 4 custom textures). Writers receive the visual brief. The browser applies the
-  creator’s optional triangle target to a copy after the master exports. Both modes preserve
-  the authored triangle count in the master. Standard builds allow up to 16 materials, 16 custom textures, 1024 px per side and a 20 MiB GLB.
-  The worker has 20 seconds for a build and counts up to one million vertices across geometry construction.
-  Explicit AAA or high-detail requests use `detail: "high"` on the relevant `build_models` item,
-  game plan model or direct `buildModel` request. Keep that field when rebuilding a saved script.
-  High detail allows 32 materials, 24 custom textures, 50,000,000 GLB bytes,
-  four million constructed vertices and 45 seconds for the worker. Both modes keep the script limit
-  of 60,000 characters. Author power-of-two textures up to 1024 px per side in either mode.
+  names) and measures the exported GLB. The writer receives the visual brief
+  without a default triangle allocation. Copies and distant pieces retain their surface maps.
+  The browser packs identical vertices after export while preserving triangle order,
+  seams and surface detail. It skips tagged colliders, atmosphere, skins and morph targets.
+  The original script stays editable. A creator-requested triangle target applies to
+  a separate copy of the exported master.
+  Each model allows 32 megapixels of embedded textures, four million constructed vertices,
+  60,000 script characters and 50,000,000 bytes per GLB. The worker gets 20 seconds for
+  a standard build and 45 for high detail. High detail packs vertices only if the
+  draft exceeds 50 MB. Both modes export textures up to 1024 px per side.
   For deliberate downsampling, high detail allows `addons.canvas` dimensions up to 4096 px per
   side and 33,554,432 pixels across all canvases.
   The worker scales oversized images proportionally to fit [Decentraland’s 1024 px limit](https://docs.decentraland.org/creator/scenes-sdk7/optimizing/scene-limitations)
@@ -316,7 +316,13 @@ components; see the [service README](../packages/service/README.md).
 - `plan_game` records an editable design. The [game design skill](../packages/service/skills/game-design/SKILL.md)
   guides the coordinator. Supply exact targets, actions, producers and outcomes in `bindings`.
   The full design goes to script writers. The model writer receives the setting, look and the
-  physical actions involving its target. The receipt includes a revision ID. To change one
+  physical actions involving its target. A single model uses the mood of its named `area` or,
+  for world coordinates, the nearest area measured from its playable edge. Other landmarks
+  remain visible to the writer. Copies, child offsets and ties keep the full route.
+  In new outdoor games, `areas[].atmosphere` can override the world’s ground and path colors,
+  ambient light, brightness, mist and mist color. The editor bakes the terrain colors and
+  blends the light and fog locally as each player moves. The sky and time stay shared.
+  The receipt includes a revision ID. To change one
   decision, supply that ID in `revise` with the changed fields. Lists replace in full. A rejected
   draft can be repaired with `retry: true` during the same turn. A revision launches no jobs.
   The accepted design follows the conversation and can be restored from successful calls.

@@ -166,6 +166,7 @@ it('assigns surroundings to a real model or keeps a deliberate existing setting'
   const prop = { into: 'Compass', brief: 'Brass dial' }
   const draft = { ...island, models: [prop], defer: { modules: 'Kit behavior' } }
   expect(() => checkAssignments(draft)).toThrow('surroundings')
+  expect(() => checkAssignments({ ...draft, models: [{ ...prop, role: 'background' }] })).not.toThrow()
   expect(() => checkAssignments({ ...draft, defer: { ...draft.defer, surroundings: 'Existing harbor' } })).not.toThrow()
 
   const quay = { into: 'Quay', brief: 'Stepped quayside', surroundings: true }
@@ -174,6 +175,15 @@ it('assigns surroundings to a real model or keeps a deliberate existing setting'
   const design = designOf(plan)
   expect(modelAssignment(quay, design).brief).toContain('Frame the play space')
   expect(modelAssignment(prop, design).brief).toBe(prop.brief)
+})
+
+it('keeps the intended view and action binding when refining a model by id', () => {
+  const source = {
+    models: [{ into: 'Glass Dome', role: 'background', view: 'play', placePrefab: { name: 'Cover' } }],
+    bindings: { actions: [{ id: 'lift', target: 'Cover', clip: 'Open' }] }
+  }
+  const update = { into: '512', script: 'models/src/glass-dome.js', brief: 'Round the edge' }
+  expect(modelAssignment(update, { source })).toMatchObject({ role: 'interactive', view: 'play', requiredClips: ['Open'] })
 })
 
 it('reports actual route distance independently of surrounding scenery', () => {
@@ -203,7 +213,7 @@ it('reports shortcuts without dictating a world shape, area count or minimum dis
 it('accepts open areas without retrying the route for empty gate fields', () => {
   const area = { x: 32, z: 32, radius: 10, height: 20, name: 'Port', landmark: 'Dock', introduces: 'Board the ferry', mood: 'Mist' }
   const plan = planDraft().prepare({ ...island, areas: [area] })
-  expect(designOf(plan)?.place).toContain('Gate: none')
+  expect(designOf(plan)?.text).toContain('Gate: none')
 })
 
 it('allows custom geometry beyond the dimensions of one terrain helper', () => {
