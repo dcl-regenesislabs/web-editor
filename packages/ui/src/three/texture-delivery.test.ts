@@ -53,6 +53,13 @@ describe('generated texture delivery', () => {
     expect(texturePlan(unpack(master)).map(t => t.bytes)).toEqual([png(512, 2048), png(4096, 1024)])
   })
 
+  it('scales large background art proportionally and keeps smaller maps intact', async () => {
+    const master = fixture(png(1024, 512), png(256, 512))
+    const compact = await fitTextures(master, async ({ width, height }) => png(width, height), 'compact')
+    expect(unpack(compact).parts.slice(0, 2)).toEqual([png(512, 256), png(256, 512)])
+    expect(await fitTextures(master, vi.fn(), 'repeat')).toBe(master)
+  })
+
   it('keeps instance transforms when resizing without mesh reduction', async () => {
     const model = unpack(fixture(png(2048, 512)))
     const translations = new Uint8Array(new Float32Array([2, 3, 4]).buffer)

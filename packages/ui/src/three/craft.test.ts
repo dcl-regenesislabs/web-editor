@@ -19,6 +19,17 @@ it('spends wire segments on bends and changes of thickness, keeping the length o
   expect(bent.boundingBox!.max.x).toBeCloseTo(1.04)
 })
 
+it('saves triangles on distant trim without flattening rounded silhouettes or nearby copies', () => {
+  const root = new T.Group()
+  const trim = (detail: 'repeat' | 'compact', bevel: number) =>
+    craft(root, [], detail).box(root, '#ffccaa', [0, 0, 0], [0.6, 0.1, 0.1], bevel)
+  const far = trim('compact', 0.015)
+  const close = trim('repeat', 0.015)
+  expect(far.geometry.index!.count).toBeLessThan(close.geometry.index!.count)
+  expect(new T.Box3().setFromObject(far)).toEqual(new T.Box3().setFromObject(close))
+  expect(trim('compact', 0.04).geometry.getAttribute('position').count).toBeGreaterThan(far.geometry.getAttribute('position').count)
+})
+
 it('reduces small matte curves while preserving their size and glossy highlights', () => {
   const root = new T.Group()
   const kit = craft(root, [])

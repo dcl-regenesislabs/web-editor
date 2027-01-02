@@ -648,7 +648,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   if (detail !== undefined && detail !== 'high' && detail !== 'compact') throw new Error('buildModel detail must be "high", "compact" or omitted.')
   const buildStarted = performance.now()
   const budget = placementBudget(request, held, target, slug)
-  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces, designInputs } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), budget ? 'compact' : detail, sceneDesign)
+  const buildDetail = budget && detail !== 'compact' ? 'repeat' : detail
+  const { bytes: raw, library, warnings, notes, times, atmosphere, surfaces, designInputs } = await buildCodeModel(code, name, signal, workSurface(state.snapshot, request, target), buildDetail, sceneDesign)
   const { bytes, info, sourceTextures } = await prepareModelExport(raw, detail, signal)
   const modelBuildMs = Math.round(performance.now() - buildStarted)
   if (sourceTextures.length) notes.push('Textures resized for Decentraland. Original images saved in models/src/.')
@@ -716,8 +717,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
   }
   const placed = await placeGltf({ ...request, collisions, ...display, name: request.into === undefined ? name : undefined }, rel, name, signal, settings, info.bounds)
   const also = await placeCopies(copies, earlier, typeof placed.id === 'string' ? placed.id : undefined, rel, collisions, held, info.bounds)
-  if (info.animations?.length && request.autoplay !== false) {
-    const states = info.animations.map((clip, i) => ({ clip, playing: i === 0, loop: true, speed: 1, weight: 1 }))
+  if (info.animations?.length) {
+    const states = info.animations.map((clip, i) => ({ clip, playing: i === 0 && request.autoplay !== false, loop: true, speed: 1, weight: 1 }))
     for (const { id } of [placed, ...also]) {
       if (typeof id !== 'string' || !state.snapshot[id] || !staleAnimator(state.snapshot[id].Animator, info.animations)) continue
       try {
@@ -726,8 +727,8 @@ async function buildHeldModel(request: Record<string, unknown>, copies: ModelCop
           if (!object(current) || current.src !== rel) throw Error('The model changed before playback.')
         })
       } catch (error) {
-        log.warn('autoplay Animator not written', id, error)
-        warnings.push('Could not start animation on #' + id + '. Check its Animator in Play.')
+        log.warn('Animator not written', id, error)
+        warnings.push('Could not set animation on #' + id + '. Check its Animator in Play.')
       }
     }
   }

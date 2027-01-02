@@ -1,6 +1,32 @@
 import { expect, it } from 'vitest'
 import * as T from 'three'
 import { runScript } from './run-script'
+import { designKeys, designValues, observeDesign } from './design-inputs'
+
+it('tracks the shared finishes a model actually uses, including scans', () => {
+  const oak = { scan: 'white-oak', color: '#ffefdc' }
+  const finishes = { oak, trim: { kind: 'rubber', color: '#334455' }, unused: { scan: 'rock' } }
+  const { design, keys } = observeDesign({ finishes })
+  const root = new T.Group()
+  const wood = new T.MeshStandardMaterial()
+  runScript(`
+    const { oak, trim } = addons.sceneDesign.finishes
+    box(root, mat(oak), [0,0,0], [1,1,1])
+    box(root, mat(trim), [0,1,0], [1,1,1])
+    box(root, mat('#334455','rubber'), [0,2,0], [1,1,1])
+  `, { sceneDesign: design, material(name: string, options: { color?: T.ColorRepresentation }) {
+    expect(name).toBe(oak.scan)
+    expect(options.color).toBe(oak.color)
+    return wood
+  } }, root, [])
+  const [a, b, c] = root.children as T.Mesh[]
+  expect(a.material).toBe(wood)
+  expect(b.material).toBe(c.material)
+  const inputs = designKeys([...keys])
+  const current = designValues({ finishes }, inputs)
+  expect(designValues({ finishes: { ...finishes, unused: {} } }, inputs)).toBe(current)
+  expect(designValues({ finishes: { ...finishes, oak: { scan: 'planks' } } }, inputs)).not.toBe(current)
+})
 
 function run(code: string) {
   const root = new T.Group()

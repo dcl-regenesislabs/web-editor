@@ -16,7 +16,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
 import { modelByteLimit, modelVertexLimit, type ModelDetail, type ThreeReply, type ThreeRequest } from './protocol'
-import { fitTextureBytes } from './texture-delivery'
+import { fitTextureBytes, fitTextures } from './texture-delivery'
 import { scriptError } from './script-error'
 import { runScript } from './run-script'
 import { observeDesign } from './design-inputs'
@@ -168,7 +168,7 @@ const addons = {
     generateDistrict(root, clips, input, layer, addons.terrain, libraryMaterial, looks, custom => { ground = districtSurfaces(custom) }),
   atmosphere,
   // a shared tiling material: its texture is one file for every model, laid at one tile per metre
-  material: libraryMaterial, palette,
+  palette,
   tube, lathe, rock, foliage, leafMaterial, keepUVs, grainUVs, random: seededRandom,
   tree: (options: Partial<TreeOptions> = {}) => tree({
     ...options, trunkMaterial: options.trunkMaterial ?? libraryMaterial('bark'),
@@ -257,7 +257,12 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   const canvas = modelCanvas(detail)
   const scatter = (parent: THREE.Group, variants: THREE.Object3D[], input: unknown, options?: ScatterOptions) =>
     strew(parent, variants, input, options, detail)
-  runScript(code, { ...addons, strew: scatter, sceneDesign: inputs.design, canvas: canvas.create }, root, clips, detail)
+  const material = detail === 'compact'
+    ? (name: unknown, options: Parameters<typeof libraryMaterial>[1] = {}) => libraryMaterial(name, {
+        relief: false, finish: options.metalness !== undefined || options.roughness !== undefined, ...options
+      })
+    : libraryMaterial
+  runScript(code, { ...addons, material, strew: scatter, sceneDesign: inputs.design, canvas: canvas.create }, root, clips, detail)
   canvas.finish()
   const animations = clips.filter((clip): clip is THREE.AnimationClip => clip instanceof THREE.AnimationClip)
   root.updateMatrixWorld(true)
@@ -267,7 +272,8 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   singleSided(root)
   const project = libraryProjection()
   let surrounds = false
-  const simplify = detail !== 'high' && (isCrafted(root) || detail === 'compact') && !hasTerrain && !ground
+  const compact = detail === 'compact' || detail === 'repeat'
+  const simplify = detail !== 'high' && (isCrafted(root) || compact) && !hasTerrain && !ground
   let trs = true
   root.traverse((node) => {
     if (!node.matrixAutoUpdate) trs = false
@@ -292,10 +298,17 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   let glb = source
   if (simplify && !surrounds && source.byteLength <= modelByteLimit()) {
     try {
-      const { bytes } = await simplifyGeneratedGlb(new Uint8Array(source), detail === 'compact' ? 'compact' : 'craft')
+      const { bytes } = await simplifyGeneratedGlb(new Uint8Array(source), compact ? detail : 'craft')
       if (bytes.buffer instanceof ArrayBuffer && bytes.byteLength < source.byteLength) glb = bytes.buffer
     } catch (error) {
       log.warn('Kept the original model geometry', error)
+    }
+  }
+  if (detail === 'compact' && !ground && !hasTerrain && !surrounds) {
+    try {
+      glb = (await fitTextures(new Uint8Array(glb), undefined, detail)).buffer
+    } catch (error) {
+      log.warn('Kept the original background textures', error)
     }
   }
   if (detail !== 'high' && glb.byteLength > modelByteLimit()) {

@@ -1,7 +1,7 @@
 import { SOFT_API } from './craft-soft.ts'
 
 const BASIC_PARTS = `P is root or a group. M is a shared material or hex color. Points A/B and rotations are local [x,y,z] arrays in metres and radians. Shape helpers attach to P and return the part.
-mat('#rrggbb', finish='enamel', optionalSecondHex) returns cached MeshStandardMaterial. Finishes: enamel, brass, steel, rubber, pearl, scales, silk, leather, glow, glass (translucent), matte, wood, stone, patina. Wood, stone, patina, scales, silk, brass, steel and leather bake color and aligned relief. A second color adds wood grain, stone veins or patterned accents. Stone and wood boxes tile by the metre. Choose plain enamel, matte or rubber for smooth untextured accents. Choose mid-light values so the form reads in shadow.
+mat('#rrggbb', finish='enamel', optionalSecondHex) or mat(addons.sceneDesign.finishes.key) for a supplied recipe. Returns cached MeshStandardMaterial. Smooth finishes: enamel, rubber, pearl, glow, glass (translucent), matte. Textured with aligned relief: wood, stone, patina, scales, fabric, silk, brass, steel, leather. A second color accents grain, veins or woven threads. For patina use bare metal first and dull oxide second. Stone and wood boxes tile by the metre. Choose mid-light values so the form reads in shadow.
 group(P,at=[0,0,0],rotation=[0,0,0]); mesh(P,M,geometry,at?,rotation?)
 box(P,M,at,[width,height,depth],bevel=.016,rotation?); oval(P,M,at,[rx,ry,rz] OR radius,rotation?) starts at unit scale. Animate scale as a multiplier of these radii.
 rod(P,M,A,B,radius,endRadius=radius,sides=20) straight cylinder or cone. wire(P,M,[A,B,...],radius,sides=8) capped curve through distinct points. Use one positive radius or an array of one per point.

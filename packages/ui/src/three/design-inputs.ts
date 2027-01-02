@@ -19,7 +19,7 @@ export function observeDesign(design?: Design) {
       ownKeys(obj) { keys.add(prefix ? prefix.slice(0, -1) : '*'); return Reflect.ownKeys(obj) }
     })
   }
-  for (const key of ['settings', 'controls', 'strokes']) {
+  for (const key of ['settings', 'finishes', 'controls', 'strokes']) {
     const raw = design[key]
     if (raw && typeof raw === 'object' && !Array.isArray(raw)) groups.set(key, watch(raw as Design, key + '.'))
   }
@@ -28,7 +28,7 @@ export function observeDesign(design?: Design) {
 
 export function designKeys(keys: unknown): string[] {
   if (!Array.isArray(keys) || !keys.length || keys.length > 512 ||
-      keys.some(key => typeof key !== 'string' || !/^(course|(?:settings|controls|strokes)(?:\.[\w-]+)?)$/.test(key))) return ['*']
+      keys.some(key => typeof key !== 'string' || !/^(course|(?:settings|finishes|controls|strokes)(?:\.[\w-]+)?)$/.test(key))) return ['*']
   return keys
 }
 

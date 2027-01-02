@@ -173,6 +173,7 @@ it('keeps stone and timber at metre scale with different cuts on neighbouring pa
 
 function stubCanvas() {
   class Canvas {
+    constructor(readonly width: number, readonly height: number) {}
     get canvas() {
       return this
     }
@@ -200,6 +201,29 @@ function stubCanvas() {
   vi.stubGlobal('OffscreenCanvas', Canvas)
 }
 
+it('keeps packed surface detail for close repeats and only the patterned color for distant finishes', () => {
+  stubCanvas()
+  try {
+    const oak = { kind: 'wood', color: '#996644', accent: '#884422' } as const
+    const close = craft(new T.Group(), [], 'repeat').mat(oak)
+    const far = craft(new T.Group(), [], 'compact').mat(oak)
+    expect(close.map!.image.width).toBe(256)
+    expect(far.map!.image.width).toBe(128)
+    expect(close.normalMap!.image.width).toBe(256)
+    expect(close.roughnessMap!.image.width).toBe(256)
+    expect(close.roughnessMap).toBe(close.metalnessMap)
+    expect(close.roughnessMap).toBe(close.aoMap)
+    expect([far.normalMap, far.roughnessMap, far.metalnessMap, far.aoMap]).toEqual([null, null, null, null])
+    expect(far.metalness).toBe(close.metalness)
+    const pixels: Uint8ClampedArray = close.roughnessMap!.image.pixels
+    const green = pixels.filter((_, i) => i % 4 === 1)
+    const mean = green.reduce((sum, value) => sum + value, 0) / green.length
+    expect(far.roughness).toBeCloseTo(close.roughness * mean / 255, 2)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('wraps relief at the UV seam and slopes normals away from raised texels', () => {
   stubCanvas()
   try {
@@ -211,6 +235,27 @@ it('wraps relief at the UV seam and slopes normals away from raised texels', () 
     expect(normal[1]).toBeGreaterThan(128)
     expect(normal[0]).toBe(normal[31 * 4])
     expect(() => relief(() => NaN)).toThrow(/height/)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('makes the oxide pigment rougher and less metallic than exposed metal in the same packed map', () => {
+  stubCanvas()
+  try {
+    const kit = craft(new T.Group(), [])
+    const aged = kit.mat('#ff0000', 'patina', '#00ff00')
+    const color: Uint8ClampedArray = aged.map!.image.pixels
+    const packed: Uint8ClampedArray = aged.roughnessMap!.image.pixels
+    const metal = color.findIndex((r, i) => i % 4 === 0 && r > 220 && color[i + 1] < 25)
+    const oxide = color.findIndex((g, i) => i % 4 === 1 && g > 165 && color[i - 1] < 90) - 1
+    expect(metal).toBeGreaterThanOrEqual(0)
+    expect(oxide).toBeGreaterThanOrEqual(0)
+    expect(packed[metal + 2]).toBeGreaterThan(230)
+    expect(packed[oxide + 2]).toBeLessThan(40)
+    expect(packed[oxide + 1]).toBeGreaterThan(packed[metal + 1])
+    expect(aged.metalnessMap).toBe(aged.roughnessMap)
+    expect(kit.mat('#d68425', 'patina', '#256941').metalnessMap).toBe(aged.metalnessMap)
   } finally {
     vi.unstubAllGlobals()
   }

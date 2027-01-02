@@ -1,7 +1,7 @@
 import { HIGH_DETAIL_CANVAS_SIZE, MODEL_LIMITS } from '../../../contract/src/model-budget'
 import { repack, unpack, type Model } from './glb-parts'
 import { imageSize } from './image-size'
-import { HIGH_DETAIL_GLB_BYTES, HIGH_DETAIL_PIXELS } from './protocol'
+import { HIGH_DETAIL_GLB_BYTES, HIGH_DETAIL_PIXELS, type ModelDetail } from './protocol'
 
 interface Texture {
   index: number
@@ -41,9 +41,10 @@ export function embeddedTextures(model: Model): Texture[] {
   return [...textures.values()]
 }
 
-export function texturePlan(model: Model): Texture[] {
+export function texturePlan(model: Model, detail?: ModelDetail): Texture[] {
+  const maxSide = detail === 'compact' ? limit / 2 : limit
   return embeddedTextures(model).flatMap(texture => {
-    const divisor = Math.max(texture.width, texture.height) / limit
+    const divisor = Math.max(texture.width, texture.height) / maxSide
     if (divisor <= 1) return []
     return [{ ...texture, width: Math.max(1, texture.width / divisor), height: Math.max(1, texture.height / divisor) }]
   })
@@ -66,9 +67,9 @@ async function resize({ bytes, type, width, height }: Texture) {
   return new Uint8Array(await blob.arrayBuffer())
 }
 
-export async function fitTextures(bytes: Uint8Array, resample = resize) {
+export async function fitTextures<T extends ArrayBufferLike>(bytes: Uint8Array<T>, resample = resize, detail?: ModelDetail) {
   const model = unpack(bytes)
-  const textures = texturePlan(model)
+  const textures = texturePlan(model, detail)
   for (const texture of textures) model.parts[texture.index] = await resample(texture)
   return textures.length ? repack(model) : bytes
 }

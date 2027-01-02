@@ -78,8 +78,9 @@ state. A successful GLB export does not complete that wiring.
 
 Use named pivot groups and `THREE.AnimationClip` entries in `clips` for baked prop
 motion; `addons.swing`, `addons.bob` and `addons.spin` provide looping tracks. The
-first clip autoplays without an Animator override, so explicitly establish the
-resting state for action-driven props. Start, interrupt and stop work from the
+first clip autoplays without an Animator override. Set `autoplay: false` for
+actions. New models start with stopped Animator states. Update the matching
+clip or use `Animator.createOrReplace`. Start, interrupt and stop work from the
 station state, including reset and loss of the worker. Wire the clip names the build
 returned, not the ones the brief asked for. Read animations-tweens for scene-side control;
 for player poses use [avatar motion](../game-feel/avatar-motion.md) with avatar:true.

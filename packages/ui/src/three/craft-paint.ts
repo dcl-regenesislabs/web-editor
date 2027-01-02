@@ -50,7 +50,9 @@ export const relief = measureSurface(function (sample: Height, size: number = 25
   return normalTexture(wrapped(height, size), size, false)
 })
 
-export function reliefMaps(height: Float32Array, size: number, flipY = true) {
+export const BASE_ROUGHNESS_BYTE = 218
+
+export function reliefMaps(height: Float32Array, size: number, flipY = true, oxide?: Uint8ClampedArray) {
   const at = wrapped(height, size)
   const normalMap = normalTexture(at, size, flipY)
   const orm = canvas(size)
@@ -65,8 +67,9 @@ export function reliefMaps(height: Float32Array, size: number, flipY = true) {
         shadow += Math.max(0, ridge - height[i]) / (1 + d * 0.18)
       }
       o.data[k] = Math.max(124, 255 - 115 * shadow)
-      o.data[k + 1] = 218 + 37 * Math.min(1, shadow * 1.7 - height[i] * 0.95)
-      o.data[k + 2] = 255
+      const wear = oxide ? 0.28 * oxide[i] - 36 : 0
+      o.data[k + 1] = BASE_ROUGHNESS_BYTE + wear + (255 - BASE_ROUGHNESS_BYTE) * Math.min(1, shadow * 1.7 - height[i] * 0.95)
+      o.data[k + 2] = 255 - (oxide?.[i] ?? 0)
       o.data[k + 3] = 255
     }
   const packed = tile(orm, o, flipY)

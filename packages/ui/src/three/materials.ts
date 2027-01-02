@@ -1,14 +1,8 @@
 // The shared material library: photo-scanned tiling sets (materials/T_<Name>_D|N.jpg, CC0, see CREDITS.md).
 // Every model that uses one points at the same files, written into the project once.
 import properties from './materials/properties.json'
-export const LIBRARY = [
-  'stone-blocks', 'red-brick', 'old-brick', 'cobblestone', 'rock', 'mossy-rock',
-  'planks', 'wood', 'white-oak', 'bark', 'roof-tiles',
-  'concrete', 'marble', 'floor-tiles',
-  'metal', 'rusty-metal', 'metal-plate',
-  'grass', 'sand', 'gravel', 'snow', 'ice'
-] as const
-export type LibraryName = (typeof LIBRARY)[number]
+import { LIBRARY, type LibraryName } from '../../../contract/src/model-finishes'
+export { LIBRARY, type LibraryName }
 
 export const MATERIAL_MAPS = ['color', 'normal', 'finish'] as const
 export type MaterialMap = (typeof MATERIAL_MAPS)[number]

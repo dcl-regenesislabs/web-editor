@@ -1061,7 +1061,7 @@ describe('assistant scene requests', () => {
     }
   })
 
-  it('starts the first exported clip on new visuals and copies without replacing authored states', async () => {
+  it.each([undefined, false])('initializes exported clips on new visuals and copies with autoplay %s, preserving authored states', async autoplay => {
     const budget = await sceneBudget()
     vi.mocked(sceneBudget).mockResolvedValueOnce(budget).mockResolvedValueOnce(budget)
     // a creator's stopped state stays, even naming a clip the rebuild dropped
@@ -1071,9 +1071,9 @@ describe('assistant scene requests', () => {
     editing({ '512': { Transform: {}, Animator: stale }, '513': { Transform: {} }, '514': { Transform: {}, Animator: stopped } })
     vi.mocked(buildCodeModel).mockResolvedValueOnce({ bytes: new Uint8Array(8), clips: ['Wrong'], library: [], warnings: [], notes: [] })
     vi.mocked(inspectModel).mockReturnValueOnce({ triangles: 100, materials: [], textures: 0, largestImage: 0, sharedImages: [], externalResources: [], textureProblems: [], animations: ['Walk', 'Rest'] } as unknown as ReturnType<typeof inspectModel>)
-    await browserSceneRequest({ type: 'buildModel', name: 'Actor', into: '512', also: ['513', '514'], code: 'make()' }, new AbortController().signal)
+    await browserSceneRequest({ type: 'buildModel', name: 'Actor', into: '512', also: ['513', '514'], code: 'make()', autoplay }, new AbortController().signal)
     for (const id of ['512','513']) expect(state.snapshot[id].Animator).toMatchObject({ states: [
-      { clip: 'Walk', playing: true, loop: true }, { clip: 'Rest', playing: false }
+      { clip: 'Walk', playing: autoplay !== false, loop: true }, { clip: 'Rest', playing: false }
     ] })
     expect(state.snapshot['514'].Animator).toEqual(stopped)
   })

@@ -17,7 +17,7 @@ import { parts } from './craft-parts'
 import { figure } from './craft-figure'
 import { soft } from './craft-soft'
 import { anatomy } from './craft-anatomy'
-import { finishes, tiledFinish, tileSize, tileTube, wrapFinish } from './craft-material'
+import { finishes, tiledFinish, tileSize, tileTube, wrapFinish, type Scan } from './craft-material'
 import type { ModelDetail } from './protocol'
 
 type Paint = T.Material | T.ColorRepresentation
@@ -29,8 +29,8 @@ export function isCrafted(root: T.Group) {
   return crafted.has(root)
 }
 
-export function craft(root: T.Group, clips: unknown[], detail?: ModelDetail) {
-  const tools = basics(root, clips, detail, detail === 'compact')
+export function craft(root: T.Group, clips: unknown[], detail?: ModelDetail, scan?: Scan) {
+  const tools = basics(root, clips, detail, detail === 'compact' || detail === 'repeat', finishes(detail === 'compact', scan))
   function smallParts() {
     const { oval, rod, wire, ring, turn, loft } = basics(root, clips, detail, true, tools.mat)
     return { oval, rod, wire, ring, turn, loft }
@@ -60,7 +60,8 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, sm
   function box(p: Node, m: Paint, at: Point3, size: Point3, bevel = 0.016, rot: Point3 = zero) {
     const [w, h, d] = size
     const finish = m instanceof T.Material ? tiledFinish(m) : undefined
-    const geo = bevelBox(w, h, d, bevel, finish)
+    const trim = detail === 'compact' && bevel > 0 && bevel <= 0.02
+    const geo = bevelBox(w, h, d, trim ? 0 : bevel, finish)
     if (finish === 'wood' || finish === 'stone') offsetTile(geo, at)
     return mesh(p, m, geo, at, rot)
   }

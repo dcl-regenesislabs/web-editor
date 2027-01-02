@@ -23,13 +23,12 @@ Shape each curved mass as one continuous surface. Use loft for tapered bodies, p
 patch for freeform skins. Sample the same surface for attached parts. Check both sides, open negative spaces
 and the silhouette where forms join. Carry grain, patterns and seams along the construction.
 Anchor scale with a familiar feature. Vary the profile and spacing of repeats before adding fine decoration.
-For an organic actor, shape the rib cage, pelvis and limb profiles around its stance. Let the stride shift weight across
-the planted foot and carry through the hips, shoulders and arms. Overlap rigid joint meshes or clothing through the bend.
+On soft creatures blend cheeks, muzzle and skull into one skin. Use plush with nap:0 for smooth gradients,
+onSkin to seat features and gloss for wet eyes. Separate moving parts at natural folds. Shape the rib cage,
+pelvis and limbs around the stance. Carry weight through the planted foot, hips, shoulders and arms.
 Size curves and bevels for the highlights and outlines visible in play. For dense repeats, use smallParts() for the silhouettes and paint the interior detail on a shared tile. Preserve the shared palette
-and any exact material values the brief specifies. When the brief names a surface rather than an exact recipe,
-choose its finish from how the object is made: paint, bare metal, rubber and ceramic are different surfaces.
-Use a small number of construction-driven finish variants when needed; do not invent unrelated dominant colors.
-Materials still count separately in separate model files.
+and named finishes. Choose other finishes from how the object is made. Match repeated surfaces across models
+by reusing the same scan or mat recipe and scale.
 For a functional prop, preserve the requested moving parts, named pivots, resting pose and animation clips.
 When a tool acts on an item, use the item's model-local position and size from the brief. Trace the tool's
 working edge through the item at the contact keyframe, including the moving group's scale and rotation.

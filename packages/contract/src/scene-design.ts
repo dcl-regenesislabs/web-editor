@@ -15,7 +15,7 @@ function actionPaths(key: 'stroke' | 'control', plan?: Record<string, unknown>) 
 
 export function sharedDesign(plan?: Record<string, unknown>) {
   if (!plan) return
-  const { course, settings } = plan
+  const { course, settings, finishes } = plan
   const strokes = actionPaths('stroke', plan)
   const controls = actionPaths('control', plan)
   function byClip(field: 'reach' | 'fixedHands' | 'cycle') {
@@ -25,8 +25,8 @@ export function sharedDesign(plan?: Record<string, unknown>) {
   const reaches = byClip('reach')
   const fixedHands = byClip('fixedHands')
   const cycles = byClip('cycle')
-  if (course || settings || strokes || controls || reaches || fixedHands || cycles)
-    return { course, settings, strokes, controls, reaches, fixedHands, cycles }
+  if (course || settings || finishes || strokes || controls || reaches || fixedHands || cycles)
+    return { course, settings, finishes, strokes, controls, reaches, fixedHands, cycles }
 }
 
 export function encodeSceneDesign(plan: Record<string, unknown>) {

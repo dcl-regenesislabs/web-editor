@@ -3,8 +3,11 @@ import { MeshoptSimplifier } from 'meshoptimizer/meshopt_simplifier.module.js'
 import { align4 } from './encode-glb'
 import { unpack, repack, type Model } from './glb-parts'
 
-const CRAFT = { error: 0.001, shadingWeight: 0.05 }
-const COMPACT = { error: 0.005, shadingWeight: 0.05 }
+const reduction = {
+  craft: { error: 0.001, shadingWeight: 0.05 },
+  repeat: { error: 0.005, shadingWeight: 0.05 },
+  compact: { error: 0.009, shadingWeight: 0.025 }
+}
 const VECTOR_SIZE: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }
 const INDEX_ARRAYS = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array } as const
 
@@ -120,7 +123,7 @@ function lockOutline(positions: Float32Array, indices: Uint32Array) {
   return locks
 }
 
-function reducePrimitive(model: Model, ids: Record<string, number>, index: GLTFAccessor, target: number, reserved: Set<number>, craft?: typeof CRAFT) {
+function reducePrimitive(model: Model, ids: Record<string, number>, index: GLTFAccessor, target: number, reserved: Set<number>, craft?: typeof reduction.craft) {
   const Index = INDEX_ARRAYS[index.componentType as keyof typeof INDEX_ARRAYS]
   if (!Index || index.type !== 'SCALAR') throw Error('Invalid triangle indices.')
   const data = packed(model, index, Index.BYTES_PER_ELEMENT, reserved)
@@ -169,8 +172,8 @@ function reducePrimitive(model: Model, ids: Record<string, number>, index: GLTFA
 
 type Reduction = NonNullable<ReturnType<typeof reducePrimitive>>
 
-export async function simplifyGeneratedGlb(bytes: Uint8Array, request: number | 'craft' | 'compact', limit?: number) {
-  const craft = request === 'craft' ? CRAFT : request === 'compact' ? COMPACT : undefined
+export async function simplifyGeneratedGlb(bytes: Uint8Array, request: number | keyof typeof reduction, limit?: number) {
+  const craft = typeof request === 'number' ? undefined : reduction[request]
   const ratio = typeof request === 'number' ? request : 0.1
   if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 1) throw Error('Mesh reduction ratio must be between 0 and 1.')
   const model = unpack(bytes, 'mesh')
