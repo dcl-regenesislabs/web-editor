@@ -86,4 +86,4 @@ const line = '─'.repeat(48)
 process.stdout.write(`\n${line}\nVALIDATION SUMMARY\n${line}\n`)
 for (const result of results) process.stdout.write(`  ${result.ok ? '✅ PASS' : '❌ FAIL'}  ${result.name}\n`)
 process.stdout.write(`${line}\n${failed.length === 0 ? '✅ ALL CHECKS PASSED' : '❌ VALIDATION FAILED'}\n`)
-process.exit(failed.length === 0 ? 0 : 1)
+process.exitCode = failed.length === 0 ? 0 : 1
