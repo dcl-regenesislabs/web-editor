@@ -18,6 +18,7 @@
 !packages/kit/
 !packages/kit/runtime-modules/
 !packages/kit/runtime-modules/pure/
+!packages/kit/runtime-modules/pure/areaBlend.ts
 !packages/kit/runtime-modules/pure/course.ts
 !packages/kit/runtime-modules/pure/courseSurface.ts
 !packages/kit/runtime-modules/pure/stroke.ts
