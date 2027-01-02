@@ -15,7 +15,7 @@ import { log, setSceneDebug } from './log'
 import { state, setActiveAction, topLevelSelected, setSelectionAndActive, type SpawnPointSpec } from './state'
 import {
   reloadSnapshot,
-  overlayEditorChangelog,
+  resyncSnapshot,
   applyExternalComponentWrite,
   applyExternalComponentDelete,
   applyExternalEntityDelete
@@ -231,10 +231,7 @@ async function handle(msg: PageToSceneMessage): Promise<void> {
       synthesized.clear()
       resetAnimationHold()
       resetHidden()
-      await reloadSnapshot()
-      // the pull is stale while frozen (a paused scene never ticks our writes in) —
-      // without this, entities placed this session vanish here and lose their gizmo
-      overlayEditorChangelog()
+      await resyncSnapshot()
       break
     case 'component-written':
       applyExternalComponentWrite(msg.entity, msg.name, msg.json)

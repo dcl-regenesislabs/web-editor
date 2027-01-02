@@ -18,6 +18,7 @@ import { baseParcelCorner, takeSpawnMove } from './launch-params'
 import {
   refresh,
   reloadSnapshot,
+  resyncSnapshot,
   loadInitialBaseline,
   loadComponentNames,
   pauseScene,
@@ -551,7 +552,7 @@ function handleSceneMessage(msg: SceneToPageMessage): void {
         if (wasBooting && run === bootRun && state.frozen) {
           previewArrival()
           await sendToScene({ type: 'resync' })
-          await pageTraced('re-pull after freeze', reloadSnapshot)
+          await pageTraced('re-pull after freeze', resyncSnapshot)
         }
       })()
       // Same reasoning for the viewport flags: this scene instance may have
@@ -578,7 +579,7 @@ function handleSceneMessage(msg: SceneToPageMessage): void {
         // a scene this size that is the second-biggest cost of the attach, and it
         // runs after the spinner is gone, so nothing else would ever show it.
         void Promise.allSettled([
-          pageTraced('page crdt_snapshot', reloadSnapshot),
+          pageTraced('page crdt_snapshot', resyncSnapshot),
           pageTraced('page crdt_initial', loadInitialBaseline),
           pageTraced('component_names', loadComponentNames)
         ]).then(() => {

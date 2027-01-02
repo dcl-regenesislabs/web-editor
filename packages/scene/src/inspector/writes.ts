@@ -233,12 +233,10 @@ export function applyExternalEntityDelete(entityId: string, recursive: boolean):
   removeLocal(entityId, recursive)
 }
 
-// Re-impose the session changelog over a freshly pulled snapshot. A frozen scene's
-// /crdt_snapshot lags the editor's writes, so a forced re-pull (resync) would drop
-// them — entities placed this session (a prefab, an imported model) would vanish
-// from this context's snapshot and the gizmo/pick layer would lose their target.
-// Values first, then deletions, so an edit-then-delete ends deleted.
-export function overlayEditorChangelog(): void {
+// A frozen engine snapshot can predate placements and deletes made during attach.
+export async function resyncSnapshot(): Promise<void> {
+  await reloadSnapshot()
+  if (state.status !== 'ready') return
   for (const [key, value] of state.editorValues) {
     const slash = key.indexOf('/')
     const entityId = key.slice(0, slash)
