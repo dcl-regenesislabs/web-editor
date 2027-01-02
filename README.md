@@ -349,9 +349,9 @@ optimize a copy of that file.
 Rebuilding a model updates copies that share its file and preserves their
 individual collision settings.
 
-Ask for an **AAA** or **high-detail** model to skip vertex packing
-and allow more time for the build. For example, “Make a high-detail offshore
-pilot boat for inspection from one metre away, with a rotating radar.”
+Ask for an **AAA** or **high-detail** model to allow more time for the build.
+High detail skips packing unless the draft exceeds the 50 MB delivery limit.
+For example, “Make a high-detail offshore pilot boat for inspection from one metre away, with a rotating radar.”
 Use `detail: "high"` on that model and its revisions.
 
 In both modes the assistant targets [Decentraland’s texture limit](https://docs.decentraland.org/creator/scenes-sdk7/optimizing/scene-limitations)

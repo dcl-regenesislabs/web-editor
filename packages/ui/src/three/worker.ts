@@ -282,7 +282,7 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
   const { glb: source, used } = externalizeLibraryImages(exported)
   let glb = source
-  if (detail !== 'high' && !surrounds && source.byteLength <= MODEL_GLB_BYTES) {
+  if (!surrounds && (detail !== 'high' || source.byteLength > MODEL_GLB_BYTES)) {
     try {
       const bytes = packGeneratedVertices(new Uint8Array(source))
       if (bytes.buffer instanceof ArrayBuffer && bytes.byteLength < source.byteLength) glb = bytes.buffer
@@ -290,6 +290,7 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
       log.warn('Kept the original model geometry', error)
     }
   }
+  if (glb.byteLength > MODEL_GLB_BYTES) throw Error(`The exported GLB exceeds ${MODEL_GLB_BYTES / 1_000_000} MB. Reuse repeated parts or split the model into separate assets.`)
   const times = { geometry: Math.max(0, Math.round(ready - started - surfaces)), surfaces: Math.round(surfaces), glb: Math.round(now() - ready) }
   reply({ kind: 'built', glb, times, atmosphere: surrounds, surfaces: ground, clips: animations.map((clip) => clip.name), library: used, warnings, notes,
     designInputs: [...inputs.keys] }, [glb])

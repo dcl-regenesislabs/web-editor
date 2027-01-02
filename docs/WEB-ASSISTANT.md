@@ -164,8 +164,8 @@ components; see the [service README](../packages/service/README.md).
   a separate copy of the exported master.
   Each model allows 32 megapixels of embedded textures, four million constructed vertices,
   60,000 script characters and 50,000,000 bytes per GLB. The worker gets 20 seconds for
-  a standard build and 45 for high detail. Use `detail: "high"` to skip vertex
-  packing on a focal model and its revisions. Both modes export textures up to 1024 px per side.
+  a standard build and 45 for high detail. High detail packs vertices only if the
+  draft exceeds 50 MB. Both modes export textures up to 1024 px per side.
   For deliberate downsampling, high detail allows `addons.canvas` dimensions up to 4096 px per
   side and 33,554,432 pixels across all canvases.
   The worker scales oversized images proportionally to fit [Decentraland’s 1024 px limit](https://docs.decentraland.org/creator/scenes-sdk7/optimizing/scene-limitations)

@@ -156,7 +156,7 @@ function exactVertices(attributes: Map<string, Attribute>, count: number) {
 }
 
 export function packGeneratedVertices(bytes: Uint8Array) {
-  const model = unpack(bytes, 'mesh')
+  const model = unpack(bytes, 'pack')
   if (model.accessors.some(a => a.sparse)) return bytes
   const reserved = sharedStreams(model)
   const protectedIds = protectedMeshes(model)

@@ -43,7 +43,7 @@ before the assistant reviews the generated GLB, so the review can catch lost det
 | Scene texture recommendation | Warn and measure the assembled scene |
 | Per-model delivery target | Optional when the creator requests one. The browser reduces a copy after export and reports the actual count |
 | Custom texture resolution | Deliver up to 1024 px per side in both modes. High detail accepts source canvases up to 4096 px per side. Keep originals of resized images in `models/src/`. |
-| Browser safeguards | Both modes allow 32 megapixels across embedded images and 50,000,000 bytes per GLB. [High detail](WEB-ASSISTANT.md#tools-and-lifecycle) skips vertex packing. |
+| Browser safeguards | Both modes allow 32 megapixels across embedded images and 50,000,000 bytes per GLB. [High detail](WEB-ASSISTANT.md#tools-and-lifecycle) skips vertex packing unless needed to meet the delivery limit. |
 | Runaway scripts and resource access | Keep the worker timeout, vertex guard, sandbox and checked external-resource list |
 | Deployment size, scene boundaries and client format support | Keep; handle publishing and runtime compatibility separately |
 

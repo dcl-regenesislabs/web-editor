@@ -50,9 +50,13 @@ const bundled = await build({
         return {triangles, bytes:bytes.byteLength, materials, sharedImages, clipDetails, indexed};
       }
       const source = describe(bytes);
-      const panel = "addons.craft(root,clips).mesh(root,'#344b6a',new THREE.PlaneGeometry(8,6,720,540))";
-      const standard = await buildCodeModel(panel,'Panel',signal);
-      const high = await buildCodeModel(panel,'Panel',signal,undefined,'high');
+      const panel = "let sheet = new THREE.PlaneGeometry(8,6,720,540);";
+      const place = "addons.craft(root,clips).mesh(root,'#344b6a',sheet)";
+      const high = await buildCodeModel(panel + place,'Panel',signal,undefined,'high');
+      // Separate vertices per corner exceed 50 MB until the exporter packs them.
+      const expand = "sheet=sheet.toNonIndexed();const ix=new Uint32Array(sheet.attributes.position.count);" +
+        "for(let i=0;i<ix.length;i++)ix[i]=i;sheet.setIndex(new THREE.BufferAttribute(ix,1));";
+      const standard = await buildCodeModel(panel + expand + place,'Panel',signal);
       const panels = [standard, high].map(model => describe(model.bytes));
       const target = Math.ceil(source.triangles / 3);
       const runs = [];
@@ -133,6 +137,7 @@ try {
     assert.equal(high.triangles, 720 * 540 * 2)
     assert.ok(high.bytes > 20 * 1024 ** 2)
     assert.equal(standard.triangles, high.triangles)
+    assert.ok(standard.bytes < 50_000_000)
     assert.equal(result.source.triangles, 96 * 63 * 2)
     assert.ok(result.source.indexed && result.source.materials.length > 0)
     assert.ok(result.source.sharedImages.includes('materials/T_RustyMetal_RM.png'))
