@@ -15,7 +15,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Brush, Evaluator, ADDITION, SUBTRACTION, INTERSECTION } from 'three-bvh-csg'
-import { modelByteLimit, modelVertexLimit, type ModelDetail, type ThreeReply, type ThreeRequest } from './protocol'
+import { HIGH_DETAIL_GLB_BYTES, modelByteLimit, modelVertexLimit, type ModelDetail, type ThreeReply, type ThreeRequest } from './protocol'
 import { fitTextureBytes, fitTextures } from './texture-delivery'
 import { scriptError } from './script-error'
 import { runScript } from './run-script'
@@ -296,7 +296,7 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   if (!(exported instanceof ArrayBuffer)) throw new Error('the exporter returned no binary')
   const { glb: source, used } = externalizeLibraryImages(exported)
   let glb = source
-  if (simplify && !surrounds && source.byteLength <= modelByteLimit()) {
+  if (simplify && !surrounds && source.byteLength <= HIGH_DETAIL_GLB_BYTES) {
     try {
       const { bytes } = await simplifyGeneratedGlb(new Uint8Array(source), compact ? detail : 'craft')
       if (bytes.buffer instanceof ArrayBuffer && bytes.byteLength < source.byteLength) glb = bytes.buffer

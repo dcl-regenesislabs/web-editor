@@ -1,5 +1,6 @@
 import type { GLTFAccessor } from '@dcl/gltf-validator-ts'
 import { MeshoptSimplifier } from 'meshoptimizer/meshopt_simplifier.module.js'
+import { MODEL_BUDGET } from '../../../contract/src/model-budget'
 import { align4 } from './encode-glb'
 import { unpack, repack, type Model } from './glb-parts'
 
@@ -210,7 +211,8 @@ export async function simplifyGeneratedGlb(bytes: Uint8Array, request: number | 
     }
     if (mode !== 4 || count % 3 !== 0) throw Error('Invalid triangle primitive.')
     originalTriangles += count / 3 * copies
-    const target = Math.max(1, Math.ceil(count / 3 * ratio))
+    const requested = Math.max(1, Math.ceil(count / 3 * ratio))
+    const target = craft ? Math.min(requested, MODEL_BUDGET.triangles) : requested
     if (target * 3 >= count || primitive.indices === undefined || protectedIds.has(meshId) || /_collider/i.test(String(mesh.name ?? ''))) continue
     if (primitive.targets?.length || primitive.attributes.JOINTS_0 !== undefined || primitive.attributes.WEIGHTS_0 !== undefined) continue
     const index = model.accessors[primitive.indices]

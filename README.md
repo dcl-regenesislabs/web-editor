@@ -339,7 +339,8 @@ Missing choices default to normal play. For a new standard
 model the writer aims for 8,000 triangles, or 24,000 for a focal, interactive,
 close-up or standalone piece. The aim includes details repeated inside the
 model. It does not reject an otherwise valid model or trigger an extra review.
-The editor keeps the editable script. Before export it trims redundant triangles
+The editor keeps the editable script. Before applying the standard 20 MiB
+delivery limit it trims redundant triangles
 from rigid meshes, including rigid parts of animated models. It preserves isolated
 triangles and two-triangle strips such as wire or grass blades. It skips tagged
 colliders, terrain, atmosphere and geometry driven by skinning or morph targets.
@@ -521,7 +522,9 @@ lighting, weather and spawn on untouched starter land. It uses the game's footpr
 area heights and routes, including forks and loops. For third-person openings
 the planner angles the view around nearby focal models that line up with the
 avatar. Use `world.subjectSide` to show the point at `world.face` on the left
-or right, or `center` to keep the exact aim. For a raised floor,
+or right. For an exact aim set `center` and specify the viewpoint in
+`framing`. Without a requested viewpoint, a close physical interaction
+can still move off center to clear the avatar. For a raised floor,
 `world.spawnLift` raises the spawn and camera together above the terrain. Model writers get the
 player's starting position and daytime sun direction in local coordinates
 when available. Painted paths blend into the
