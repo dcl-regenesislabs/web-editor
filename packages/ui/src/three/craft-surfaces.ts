@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { bounded, count, keepUVs, type Point3 } from './model-geometry'
+import { bounded, checkVertices, count, keepUVs, type Point3 } from './model-geometry'
+import { MODEL_VERTEX_LIMIT } from './protocol'
 import { flipped, mergeParts } from './build-passes'
 
 export type Section = readonly [number, number, number, number, number?]
@@ -35,9 +36,11 @@ function grid(rows: number, cols: number, sample: (u: number, v: number) => T.Ve
 
 export function shell(sections: Section[], sides = 24, steps = 4, profile = 2): T.BufferGeometry {
   if (!Number.isFinite(profile) || profile < 2) throw Error('Loft profile must be a finite number of at least 2.')
-  count(sections.length, 'sections', 2, 96)
-  count(sides, 'sides', 4, 80)
+  count(sections.length, 'sections', 2, MODEL_VERTEX_LIMIT)
+  count(sides, 'sides', 4, MODEL_VERTEX_LIMIT)
   count(steps, 'steps', 1, 12)
+  const rows = (sections.length - 1) * steps
+  checkVertices((rows + 1) * (sides + 1) + 2 * sides)
   const centers = sections.map(([x, y, z]) => point([x, y, z]))
   const widths = sections.map(([, , , a, b = a]) => point([a, b, 0]))
   if (widths.some((v) => v.x < 0 || v.y < 0)) throw Error('Section radii must be positive or zero at a tip')
@@ -45,7 +48,6 @@ export function shell(sections: Section[], sides = 24, steps = 4, profile = 2): 
     throw Error('Separate adjacent sections')
   const curve = new T.CatmullRomCurve3(centers)
   const spans = new T.CatmullRomCurve3(widths, false, 'catmullrom', 0.35)
-  const rows = (sections.length - 1) * steps
   const tangent = curve.getTangent(0)
   const up = Math.abs(tangent.y) > 0.94 ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0)
   up.addScaledVector(tangent, -tangent.dot(up)).normalize()
@@ -140,10 +142,9 @@ export function gridSurface(geometry: T.BufferGeometry, rows: number, sides: num
 }
 
 export function sheet(rows: number, cols: number, sample: (u: number, v: number) => T.Vector3, tileSize?: number, both = true) {
-  const maxSamples = 129 * 129
-  count(rows, 'rows', 1, maxSamples)
-  count(cols, 'columns', 1, maxSamples)
-  count((rows + 1) * (cols + 1), 'patch samples', 4, maxSamples)
+  count(rows, 'rows', 1, MODEL_VERTEX_LIMIT)
+  count(cols, 'columns', 1, MODEL_VERTEX_LIMIT)
+  checkVertices((rows + 1) * (cols + 1) * (both ? 2 : 1))
   const side = grid(rows, cols, sample)
   if (tileSize) {
     // Use the average length of each strip to keep grain continuous across curved rows.
@@ -166,7 +167,7 @@ export function sheet(rows: number, cols: number, sample: (u: number, v: number)
 
 export function canopy(left: Point3[], ridge: Point3[], right: Point3[], tileSize?: number, [rows, cols]: [number, number] = [16, 8]) {
   const rails = [left, ridge, right].map((points) => {
-    count(points.length, 'rail points', 2, 64)
+    count(points.length, 'rail points', 2, MODEL_VERTEX_LIMIT)
     return new T.CatmullRomCurve3(points.map(point))
   })
   const sample = (u: number, v: number) => {

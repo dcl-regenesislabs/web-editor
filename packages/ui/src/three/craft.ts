@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { bevelBox } from './bevel-box'
 import { takeGrainMapping } from './library-glb'
-import { count, lathe, resolution, tube, type Point3 } from './model-geometry'
+import { checkVertices, count, lathe, resolution, tube, type Point3 } from './model-geometry'
 import { canopy, gridSurface, point, sheet, shell, type Section } from './craft-surfaces'
 import { computeSurfaceTangents } from './surface-tangents'
 import { mergeStatic } from './build-passes'
@@ -84,14 +84,15 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, sm
     return frame
   }
   function rod(p: Node, m: Paint, start: Point3, end: Point3, r: number, tip = r, sides?: number) {
-    sides ??= small ? 8 : 20
+    sides = resolution(sides ?? (small ? 8 : 20), 'sides', 3)
+    checkVertices(6 * sides + 4)
     const a = point(start),
       b = point(end)
     if (a.distanceTo(b) < 1e-7) throw Error('A rod must have length')
     const part = mesh(
       p,
       m,
-      new T.CylinderGeometry(tip, r, a.distanceTo(b), resolution(sides, 'sides', 3, 96)),
+      new T.CylinderGeometry(tip, r, a.distanceTo(b), sides),
       a.clone().lerp(b, 0.5).toArray()
     )
     wrapFinish(part.geometry, part.material, Math.PI * (tip + r))
@@ -99,19 +100,9 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, sm
     return part
   }
   function wire(p: Node, m: Paint, points: Point3[], radius: number | number[], sides = small ? 5 : 8) {
-    return mesh(
-      p,
-      m,
-      tube(
-        {
-          points,
-          radii: Array.isArray(radius) ? radius : [radius],
-          segments: Math.min(72, small ? (points.length - 1) * 2 : points.length * 4),
-          sides
-        },
-        detail !== 'high'
-      )
-    )
+    const segments = small ? (points.length - 1) * 2 : points.length * 4
+    const radii = Array.isArray(radius) ? radius : [radius]
+    return mesh(p, m, tube({ points, radii, segments, sides }))
   }
   function ring(p: Node, m: Paint, at: Point3, r: number, thick: number, axis: 'x' | 'y' | 'z' = 'y') {
     const segments = small ? 16 : 40
@@ -127,14 +118,14 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, sm
   }
   function turn(p: Node, m: Paint, at: Point3, profile: [number, number][], rot: Point3 = zero) {
     const part = mesh(p, m, lathe(profile, small ? 12 : 36), at, rot)
-    wrapFinish(part.geometry, part.material, 2 * Math.PI * Math.max(...profile.map(([r]) => r)))
+    wrapFinish(part.geometry, part.material, 2 * Math.PI * profile.reduce((max, [r]) => Math.max(max, r), 0))
     return part
   }
   function sculpt(p: Node, m: Paint, ...args: Parameters<typeof sculptGeometry>) {
     return mesh(p, m, sculptGeometry(...args))
   }
   function loft(p: Node, m: Paint, sections: Section[], sides = small ? 12 : 24, profile = 2) {
-    sides = resolution(sides, 'sides', 4, 80)
+    sides = resolution(sides, 'sides', 4)
     const steps = small ? 2 : 4
     const geometry = shell(sections, sides, steps, profile)
     const surface = gridSurface(geometry, (sections.length - 1) * steps, sides)

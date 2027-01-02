@@ -117,15 +117,15 @@ describe('modeling geometry', () => {
     }
   })
 
-  it('bounds curve sampling while preserving the span of a spring and the radius of a rim', () => {
-    const points = Array.from({ length: 113 }, (_, i) => new THREE.Vector3(Math.cos(i), i / 16, Math.sin(i)).toArray())
-    const spring = tube({ points, radii: [0.02], segments: 144, sides: 8 })
-    expect(spring.index!.count / 3).toBe(128 * 8 * 2 + 16)
+  it('preserves the requested resolution on long curves and turned rims', () => {
+    const points = Array.from({ length: 193 }, (_, i) => new THREE.Vector3(Math.cos(i / 4), i / 16, Math.sin(i / 4)).toArray())
+    const spring = tube({ points, radii: [0.02], segments: 384, sides: 40 })
+    expect(spring.index!.count / 3).toBe(384 * 40 * 2 + 80)
     spring.computeBoundingBox()
-    expect(spring.boundingBox!.max.y).toBeCloseTo(7, 1)
+    expect(spring.boundingBox!.max.y).toBeCloseTo(12, 1)
     expect(spring.boundingBox!.min.y).toBeCloseTo(0, 1)
     const rim = lathe([[0.3, 0], [0.4, 1]], 128)
-    expect(rim.index!.count / 3).toBe(96 * 2)
+    expect(rim.index!.count / 3).toBe(128 * 2)
     rim.computeBoundingBox()
     expect(rim.boundingBox!.max.x).toBeCloseTo(0.4)
   })
@@ -135,6 +135,7 @@ describe('modeling geometry', () => {
     expect(() => tube({ points: [[0, 0, 0], [0, 0, 0]], radii: [1, 1] })).toThrow('distinct')
     expect(() => tube({ points: [[0, 0, 0], [0, 1, 0], [1, 1, 0]], radii: [1, 0.5] })).toThrow('one radius')
     expect(() => tube({ points: [[0, 0, 0], [0, 1, 0]], radii: [] })).toThrow('one radius')
+    expect(() => tube({ points: [[0, 0, 0], [1, 0, 0]], radii: [1], segments: 2048, sides: 2048 })).toThrow('vertices')
     expect(() => rock({ detail: 100 })).toThrow('detail')
     expect(() => foliage({ leaves: 100000 })).toThrow('leaves')
     expect(() => foliage({ leafLength: NaN })).toThrow('leafLength')

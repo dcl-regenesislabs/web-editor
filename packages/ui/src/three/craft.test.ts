@@ -4,14 +4,13 @@ import { craft, prepareCraft } from './craft'
 import { canopy, shell } from './craft-surfaces'
 import { mergeStatic, toSceneAxes } from './build-passes'
 
-it('spends wire segments on bends and changes of thickness, keeping the length of the texture', () => {
+it('keeps bends, changes of thickness and the length of the wire texture', () => {
   const root = new T.Group()
   const kit = craft(root, [])
   const path = [[0, 0, 0], [0, 1, 0], [0, 2, 0]] as const
   const straight = kit.wire(root, '#ffffff', [...path], 0.04).geometry
   const bulge = kit.wire(root, '#ffffff', [...path], [0.04, 0.09, 0.04]).geometry
   const bent = kit.wire(root, '#ffffff', [path[0], [1, 1, 0], path[2]], 0.04).geometry
-  expect(straight.index!.count / 3).toBe(32)
   expect(Math.max(...straight.getAttribute('uv').array)).toBeCloseTo(2)
   bulge.computeBoundingBox()
   bent.computeBoundingBox()
@@ -130,9 +129,10 @@ it('reduces both dimensions of repeated lofts and keeps attachment points on the
   }
 })
 
-it('keeps attachments on the last ring when a loft requests more sides than supported', () => {
+it('uses every requested side and keeps attachments on the last loft ring', () => {
   const root = new T.Group()
   const body = craft(root, []).loft(root, '#116677', [[0, 0, 0, 1], [0, 0, 2, 0.5]], 96)
+  expect(body.surface(1 / 96, 1)[1]).toBeCloseTo(0.5 * Math.cos(Math.PI / 48), 6)
   expect(body.surface(1, 1)).toEqual([0, 0.5, 2])
 })
 
@@ -175,7 +175,9 @@ it('fits details to the two visible sides of a curved sheet without resampling i
   expect(() => patch(root, '#fff', () => [0, 0, NaN])).toThrow(/finite/)
   const strip = patch(root, '#fff', (u, v) => [u, v, 0], 288, 4, 'front')
   expect(strip.surface(0.25, 0.75)).toEqual([0.25, 0.75, 0])
-  expect(() => patch(root, '#fff', () => [0, 0, 0], 288, 128)).toThrow()
+  const cloth = patch(root, '#fff', (u, v) => [u, v, 0], 288, 128)
+  expect(cloth.surface(0.5, 0.75)).toEqual([0.5, 0.75, 0])
+  expect(() => patch(root, '#fff', () => [0, 0, 0], 2048, 2048)).toThrow('vertices')
 })
 
 it('interpolates three design rails and supplies both faces', () => {

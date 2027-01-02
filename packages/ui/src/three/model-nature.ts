@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { MODEL_VERTEX_LIMIT } from './protocol'
 import { bounded, count, keepUVs, seededRandom, tube, type Point3 } from './model-geometry'
 
 export interface FoliageOptions {
@@ -15,7 +16,7 @@ export function foliage({ size = [1.2, 0.8, 1.2], leaves = 90, leafLength = 0.22
   size.forEach((n) => bounded(n, 'size', 0.001, 1000))
   const random = seededRandom(seed)
   if (path !== undefined) {
-    count(path.length, 'path.length', 2, 128)
+    count(path.length, 'path.length', 2, MODEL_VERTEX_LIMIT)
     for (const point of path) {
       if (point.length !== 3) throw new Error('Each foliage path point needs [x,y,z].')
       point.forEach((n) => bounded(n, 'point', -10000, 10000))

@@ -325,10 +325,9 @@ The `loft` profile starts at 2 for an oval. Larger values give squarer
 corners with the same number of triangles.
 For new drafts the editor converts full-width digits in numeric literals to
 ASCII while preserving text, names and existing script files.
-On rods, tubes, lathes and lofts, the editor fits positive integer side counts
-and tube segment counts to the supported range before building the mesh.
-It keeps the supplied path, profile and number of parts. Standard builds
-sample wires more densely at bends and changes of thickness. Matte and glossy parts
+Rods, tubes, lathes and lofts keep the requested side counts above the minimum for a closed shape.
+Wires follow the full path, including long braids and fine changes in thickness. The editor
+checks how many vertices a surface would use before allocating its mesh. Matte and glossy parts
 use the same curves. Narrow leaves
 use fewer strips across their width while keeping the centre fold and both edges.
 For small scattered stones, `addons.rock({detail: 0})` uses 20 triangles.
@@ -447,8 +446,8 @@ For small repeated details, `smallParts().loft` halves both the default sides an
 For a freeform sheet such as a sail, `patch(parent, material, (u, v) => [x, y, z])` samples
 a two-sided surface. Both coordinates run from 0 to 1. Use `surface(u, v, offset)` on the returned
 mesh to fit a seam or trim. Scanned and built-in finishes follow the sheet's dimensions.
-Custom artwork keeps the full UV square. A patch can sample up to 16,641 points
-across both axes, including its edges.
+Custom artwork keeps the full UV square. Patch resolution counts toward the model's
+vertex limit, including edge points and the back face of a two-sided sheet.
 For shallow repeating detail, `relief((u, v) => heightInTexels, size)` returns a
 tileable tangent-space normal map. Use a power of two from 16 to 1024 (default 256).
 For example, assign `ribbed.normalMap = relief((u, v) => 0.6 * Math.cos(48 * Math.PI * v))`

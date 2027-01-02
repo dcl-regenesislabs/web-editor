@@ -50,13 +50,27 @@ it('executes model transforms and notes once when a script uses an implicit help
   expect(notes).toBe(1)
 })
 
-it('keeps the full wire mesh in high detail with both ways of calling craft', () => {
-  const code = "const args = [root, '#fff', [[0,0,0],[0,1,0]], 0.1]; wire(...args); addons.craft(root, clips).wire(...args)"
+it('preserves a long braided path through both implicit and explicit helpers', () => {
+  const code = `
+    const path = Array.from({length:193}, (_,i) => [Math.cos(i*Math.PI/8), i/32, Math.sin(i*Math.PI/8)])
+    wire(root, '#fff', path, 0.01)
+    addons.craft(root, clips).wire(root, '#fff', path, 0.01)
+  `
   const root = new T.Group()
   runScript(code, {}, root, [])
   runScript(code, {}, root, [], 'high')
-  const [standard, explicit, high, full] = root.children.map(node => (node as T.Mesh).geometry.index!.count)
-  expect(standard).toBe(explicit)
-  expect(high).toBe(full)
-  expect(high).toBeGreaterThan(standard)
+  expect(root.children).toHaveLength(4)
+  for (const mesh of root.children as T.Mesh[]) {
+    const p = mesh.geometry.getAttribute('position')
+    const index = mesh.geometry.index!
+    const face = new T.Triangle()
+    const center = new T.Vector3()
+    let radius = Infinity
+    for (let i = 0; i < index.count; i += 3) {
+      face.setFromAttributeAndIndices(p, index.getX(i), index.getX(i + 1), index.getX(i + 2))
+      face.getMidpoint(center)
+      radius = Math.min(radius, Math.hypot(center.x, center.z))
+    }
+    expect(radius).toBeGreaterThan(0.97)
+  }
 })
