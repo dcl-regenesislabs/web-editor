@@ -1,12 +1,11 @@
 import { measureSurface } from './surface-time'
 import * as T from 'three'
-import { BASE_ROUGHNESS_BYTE, reliefMaps } from './craft-paint'
+import { BASE_ROUGHNESS_BYTE, reliefMaps, type ReliefCache } from './craft-paint'
 import { seededRandom } from './model-geometry'
 import { isLibraryName, metresPerTile } from './materials'
 import { FINISHES as presets, type Finish, type LibraryName, type SceneFinish } from '../../../contract/src/model-finishes'
 
 export type Scan = (name: LibraryName, options: { color?: T.ColorRepresentation }) => T.MeshStandardMaterial
-type Relief = Map<string, ReturnType<typeof reliefMaps>>
 let minerals: Float32Array | undefined
 
 function mineralField(size: number) {
@@ -31,7 +30,7 @@ function mineralField(size: number) {
   return field
 }
 
-const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accent: T.Color | undefined, cache: Relief, compact: boolean) {
+const bakedSurface = measureSurface(function (kind: Finish, base: T.Color, accent: T.Color | undefined, cache: ReliefCache, compact: boolean) {
   const size = (kind === 'steel' && !accent ? 128 : 256) / (compact ? 2 : 1),
     tau = 2 * Math.PI,
     rng = seededRandom(8161)
@@ -186,7 +185,7 @@ function colorKey(value: T.ColorRepresentation | undefined) {
 }
 
 export function finishes(compact = false, scan?: Scan) {
-  const relief: Relief = new Map()
+  const relief: ReliefCache = new Map()
   const textures = new Map<string, ReturnType<typeof bakedSurface>>()
   const cache = new Map<string, T.MeshStandardMaterial>()
   return (color: T.ColorRepresentation | SceneFinish, kind: Finish = 'enamel', accent?: T.ColorRepresentation) => {

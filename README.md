@@ -297,6 +297,10 @@ parts follows the long edge. Separate boards can show different grain while shar
 Procedural patina uses the first color for exposed metal and the second for dull oxidation.
 The packed occlusion, roughness and metalness map follows the color pattern.
 Fabric alternates the yarns over and under each other. Compact versions of these finishes use color alone.
+Leaves with matching vein patterns share their surface detail across colors. If a standard
+model exceeds 16 textures, the exporter can replace the least varied generated finish
+maps with average roughness. It keeps color, normal, custom and patina maps intact.
+High detail skips this adjustment.
 Each build returns two opposing low
 views and a 55° elevated view of the exported model for the assistant
 to inspect, plus its build time and file size; it is instructed to check placement and lighting in the scene. If studio

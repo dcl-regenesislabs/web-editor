@@ -285,7 +285,7 @@ async function build({ code, name: model, surface, detail, avatar, loop, sceneDe
   warnings.push(...supplyMissingUVs(root))
   warnings.push(...geometryAudit(root, animations, surface))
   packPaint(root, animations, detail)
-  const output = prepareCraft(root, animations)
+  const output = prepareCraft(root, animations, detail)
   mergeStatic(root, animations)
   supplySurfaceTangents(output, detail)
   namer.nameAll(output)

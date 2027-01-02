@@ -261,6 +261,34 @@ it('makes the oxide pigment rougher and less metallic than exposed metal in the 
   }
 })
 
+it('fits a seventeenth texture without losing custom maps, normals or patina', () => {
+  stubCanvas()
+  try {
+    const root = new T.Group(), kit = craft(root, [])
+    const oak = kit.mat('#a6714c', 'wood'), cedar = kit.mat('#cc9876', 'wood')
+    const patina = kit.mat('#772200', 'patina'), stone = kit.mat('#999999', 'stone')
+    const orm = new T.Texture()
+    const manual = new T.MeshStandardMaterial({ aoMap: orm, metalnessMap: orm, roughnessMap: orm })
+    const panels = Array.from({ length: 9 }, () => new T.MeshStandardMaterial({ map: new T.Texture() }))
+    for (const mat of [stone, patina, manual, oak, cedar, ...panels]) kit.mesh(root, mat, new T.BoxGeometry())
+    const normal = oak.normalMap, roughness = oak.roughness
+    prepareCraft(root, [])
+    expect(oak.roughnessMap).toBeInstanceOf(T.Texture)
+    manual.map = new T.Texture()
+    prepareCraft(root, [], 'high')
+    expect(oak.roughnessMap).toBeInstanceOf(T.Texture)
+    prepareCraft(root, [])
+    expect([oak.roughnessMap, cedar.aoMap, cedar.metalnessMap]).toEqual([null, null, null])
+    expect(cedar.roughness).toBeCloseTo(roughness * 218 / 255, 2)
+    expect(oak.normalMap).toBe(normal)
+    expect(manual.roughnessMap).toBe(orm)
+    expect(patina.metalnessMap).toBeInstanceOf(T.Texture)
+    expect(stone.roughnessMap).toBe(patina.metalnessMap)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 it('packs local occlusion and roughness, and shares the painted veins across blades', () => {
   stubCanvas()
   try {
@@ -321,6 +349,14 @@ it('packs local occlusion and roughness, and shares the painted veins across bla
     const leaf = blade()
     expect(leaf.material).toBe(blade().material)
     expect(leaf.material).toMatchObject({ normalMap: expect.any(T.Texture), aoMap: expect.any(T.Texture) })
+    const tinted = (ribs: number) => kit.blade(root, 0x336655, [0, 0, 0], [0, 0, 1], 0.35, 0.1, 0xaabbcc, ribs).material
+    const green = tinted(6), other = tinted(4)
+    if (!(green instanceof T.MeshStandardMaterial && other instanceof T.MeshStandardMaterial &&
+      leaf.material instanceof T.MeshStandardMaterial)) throw Error('Expected leaf materials')
+    expect(green.map).not.toBe(leaf.material.map)
+    expect(green.normalMap).toBe(leaf.material.normalMap)
+    expect(green.roughnessMap).toBe(leaf.material.roughnessMap)
+    expect(other.normalMap).not.toBe(green.normalMap)
     expect(leaf.children).toHaveLength(0)
     const narrow = kit.blade(root, 0x118844, [0, 0, 0], [0, 0, 1], 0.02, 0.1, 0xffff88, 6)
     expect(narrow.geometry.index!.count).toBeLessThan(leaf.geometry.index!.count)

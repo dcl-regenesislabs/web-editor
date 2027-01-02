@@ -7,7 +7,7 @@ import { computeSurfaceTangents } from './surface-tangents'
 import { mergeStatic } from './build-passes'
 import { bladeRails, brushed, pile, type Pattern } from './craft-detail'
 import { sculptGeometry } from './craft-sculpt'
-import { paint, venation, furRelief, relief } from './craft-paint'
+import { fitFinishMaps, paint, venation, furRelief, relief, type ReliefCache } from './craft-paint'
 import { motion } from './craft-motion'
 import { packHides, registerHide } from './craft-atlas'
 import { ramps } from './craft-ramp'
@@ -18,7 +18,7 @@ import { figure } from './craft-figure'
 import { soft } from './craft-soft'
 import { anatomy } from './craft-anatomy'
 import { finishes, tiledFinish, tileSize, tileTube, wrapFinish, type Scan } from './craft-material'
-import type { ModelDetail } from './protocol'
+import { modelLimits, type ModelDetail } from './protocol'
 
 type Paint = T.Material | T.ColorRepresentation
 type Node = T.Object3D
@@ -203,6 +203,7 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, tr
     }
   }
   const leaves = new Map<string, T.MeshStandardMaterial>()
+  const veins: ReliefCache = new Map()
   let fibers: ReturnType<typeof furRelief> | undefined
   const coats = new Map<string | Pattern, T.Material>()
   function coat(
@@ -248,7 +249,7 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, tr
             ? new T.Color(0xffffff)
             : new T.Color(vein)
       const key = [base.uuid, color.getHexString(), ribs, bakeMidrib].join('/')
-      const known = leaves.get(key) ?? venation(base, color, ribs, bakeMidrib)
+      const known = leaves.get(key) ?? venation(base, color, ribs, bakeMidrib, veins)
       leaves.set(key, known)
       finish = known
       if (bakeMidrib) return mesh(p, finish, geometry)
@@ -318,7 +319,7 @@ export function basics(root: T.Group, clips: unknown[], detail?: ModelDetail, tr
   }
 }
 
-export function prepareCraft(root: T.Group, clips: T.AnimationClip[]): T.Object3D {
+export function prepareCraft(root: T.Group, clips: T.AnimationClip[], detail?: ModelDetail): T.Object3D {
   if (!isCrafted(root)) return root
   packHides(root)
   const pivots = new Set<T.Group>()
@@ -343,12 +344,20 @@ export function prepareCraft(root: T.Group, clips: T.AnimationClip[]): T.Object3
     )
     mergeStatic(pivot, nested, 3)
   }
+  const materials = new Set<T.Material>()
   root.traverse((node) => {
-    if (!(node instanceof T.Mesh) || !node.material.normalMap) return
+    if (!(node instanceof T.Mesh)) return
+    if (Array.isArray(node.material)) {
+      for (const m of node.material) materials.add(m)
+      return
+    }
+    materials.add(node.material)
+    if (!node.material.normalMap) return
     const geo: T.BufferGeometry = node.geometry
     if (geo.hasAttribute('tangent') || !geo.hasAttribute('uv') || !geo.hasAttribute('normal')) return
     computeSurfaceTangents(geo)
   })
+  if (detail !== 'high') fitFinishMaps(materials, modelLimits(detail).textures)
   const skins = root.children.filter((n) => n instanceof T.SkinnedMesh)
   if (
     !skins.length ||
